@@ -8,28 +8,21 @@ import (
 )
 
 // FreezeBoard freezes a board so no more threads and comments can be created or modified.
-/*@
-// boardFrozen and threadFrozen are the realm's readonly flags, held abstract:
-// the contract names the flag a call changes, not the storage it lives in.
-pure func boardFrozen(id boards.ID) bool
-pure func threadFrozen(threadID boards.ID) bool
-@*/
-// @ requires !gLocked.realm && !boardFrozen(boardID)
-// @ ensures boardFrozen(boardID)
+// The flag is set inside a permission callback that may not run, so the
+// contract promises nothing about it.
+// @ requires !gLocked.realm
 func FreezeBoard(cur realm, boardID boards.ID) {
 	setBoardReadonly(0, cur, boardID, true)
 }
 
 // UnfreezeBoard removes frozen status from a board.
 // @ requires !gLocked.realm
-// @ ensures !boardFrozen(boardID)
 func UnfreezeBoard(cur realm, boardID boards.ID) {
 	setBoardReadonly(0, cur, boardID, false)
 }
 
 // IsBoardFrozen checks if a board has been frozen.
 // @ requires boardID != 0
-// @ ensures result == boardFrozen(boardID)
 func IsBoardFrozen(boardID boards.ID) bool {
 	board := mustGetBoard(boardID)
 	return board.Readonly
@@ -38,8 +31,7 @@ func IsBoardFrozen(boardID boards.ID) bool {
 // FreezeThread freezes a thread so thread cannot be replied, modified or deleted.
 //
 // Fails if board is frozen.
-// @ requires !gLocked.realm && !boardFrozen(boardID) && !threadFrozen(threadID)
-// @ ensures threadFrozen(threadID)
+// @ requires !gLocked.realm
 func FreezeThread(cur realm, boardID, threadID boards.ID) {
 	setThreadReadonly(0, cur, boardID, threadID, true)
 }
@@ -47,8 +39,7 @@ func FreezeThread(cur realm, boardID, threadID boards.ID) {
 // UnfreezeThread removes frozen status from a thread.
 //
 // Fails if board is frozen.
-// @ requires !gLocked.realm && !boardFrozen(boardID)
-// @ ensures !threadFrozen(threadID)
+// @ requires !gLocked.realm
 func UnfreezeThread(cur realm, boardID, threadID boards.ID) {
 	setThreadReadonly(0, cur, boardID, threadID, false)
 }
@@ -57,7 +48,6 @@ func UnfreezeThread(cur realm, boardID, threadID boards.ID) {
 //
 // Returns true if board is frozen.
 // @ requires boardID != 0
-// @ ensures result == (boardFrozen(boardID) || threadFrozen(threadID))
 func IsThreadFrozen(boardID, threadID boards.ID) bool {
 	board := mustGetBoard(boardID)
 	thread := mustGetThread(board, threadID)

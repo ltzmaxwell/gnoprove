@@ -281,6 +281,13 @@ function wrapI64(a: Int): Int
   ensures inI64(result)
 { inI64(a) ? a : (a + 9223372036854775808) % 18446744073709551616 - 9223372036854775808 }
 
+// The package's own state. Gno has package-level variables and
+// Viper has none, so they are fields of one object -- which gives
+// them a location, and so lets them be assigned to.
+function globals(): Ref
+
+field glob_Hook: Ref
+
 // Box: heap fields for *Box, an ADT for Box by value
 field Box_cb: Ref
 adt Box_v {

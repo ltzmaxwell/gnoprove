@@ -173,7 +173,7 @@ func TestClausesHoldOnTheMachine(t *testing.T) {
 		if n, err := b.WriteRune('x'); n < 1 || err != nil {
 			t.Errorf("WriteRune = (%d, %v)", n, err)
 		}
-		// assume pure func (b *strings.Builder) Len() int
+		// assume func (b *strings.Builder) Len() int
 		//   ensures result >= 0
 		if l := b.Len(); l < 0 {
 			t.Errorf("Len() = %d", l)
@@ -300,7 +300,7 @@ func TestExtendedStringsContracts(t *testing.T) {
 	if err := b.WriteByte('x'); err != nil {
 		t.Fatal("Builder.WriteByte err")
 	}
-	// assume pure func (b *strings.Builder) String() string
+	// assume func (b *strings.Builder) String() string
 	//   ensures len(result) >= 0
 	if len(b.String()) < 0 {
 		t.Fatal("Builder.String negative len")

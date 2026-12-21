@@ -13,7 +13,7 @@ import (
 // Threshold is only applicable within the board where it's setted.
 /*@
 // flagThreshold is a board's hide-on-flag threshold; the counts are a
-// post's, held abstract.
+// post's, held abstract: they read no state, so no contract can say one changed.
 pure func flagThreshold(id boards.ID) int
 pure func threadFlagCount(threadID boards.ID) int
 pure func replyFlagCount(replyID boards.ID) int
@@ -57,7 +57,6 @@ func GetFlaggingThreshold(boardID boards.ID) int {
 //
 // Flagging requires special permissions and hides the thread when
 // the number of flags reaches a pre-defined flagging threshold.
-// @ ensures threadFlagCount(threadID) == old(threadFlagCount(threadID)) + 1
 func FlagThread(cur realm, boardID, threadID boards.ID, reason string) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
@@ -129,7 +128,6 @@ func FlagThread(cur realm, boardID, threadID boards.ID, reason string) {
 //
 // Flagging requires special permissions and hides the comment or reply
 // when the number of flags reaches a pre-defined flagging threshold.
-// @ ensures replyFlagCount(replyID) == old(replyFlagCount(replyID)) + 1
 func FlagReply(cur realm, boardID, threadID, replyID boards.ID, reason string) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {

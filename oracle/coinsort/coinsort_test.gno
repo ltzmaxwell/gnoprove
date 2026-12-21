@@ -10,7 +10,8 @@ import (
 func TestCoinsortContracts(t *testing.T) {
 	cs := chain.Coins{chain.NewCoin("ugnot", 10), chain.NewCoin("uatom", 20)}
 	// assume func coinsort.SortByBalance(coins chain.Coins)
-	//   ensures true
+	//   requires ownsAll(coins)
+	//   ensures  ownsAll(coins) && len(coins) == old(len(coins)) && cap(coins) == old(cap(coins))
 	if func() bool { coinsort.SortByBalance(cs); return len(cs) != 2 }() {
 		t.Fatal("SortByBalance changed length")
 	}

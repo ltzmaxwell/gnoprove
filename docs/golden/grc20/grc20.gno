@@ -65,7 +65,7 @@ func (led PrivateLedger) balanceOf(addr address) int64 {
 // @ ensures  unchanged(led.totalSupply)
 // @ ensures  from.IsValid() && to.IsValid() && from != to && amount >= 0 &&
 // @ old(balance(led.balances, from)) >= amount ==> result == nil
-// @ ensures  result == nil ==> amount >= 0 && old(balance(led.balances, from)) >= amount &&
+// @ ensures  result == nil ==> from.IsValid() && to.IsValid() && from != to && amount >= 0 && old(balance(led.balances, from)) >= amount &&
 // @ balance(led.balances, from) == old(balance(led.balances, from)) - amount &&
 // @ balance(led.balances, to) == old(balance(led.balances, to)) + amount
 // @ ensures  result != nil ==> unchanged(balance(led.balances, from), balance(led.balances, to))
@@ -114,9 +114,12 @@ func (led *PrivateLedger) Transfer(from, to address, amount int64) error {
 // Mint increases the total supply of the token and adds the specified amount to the specified address.
 // @ requires reads(led.allowances, 1/4)
 // @ ensures  reads(led.allowances, 1/4)
-// @ ensures  result == nil ==> amount >= 0 &&
+// @ ensures  addr.IsValid() && amount >= 0 && amount <= 9223372036854775807 - old(led.totalSupply) ==> result == nil
+// @ ensures  result == nil ==> addr.IsValid() && amount >= 0 &&
 // @ balance(led.balances, addr) == old(balance(led.balances, addr)) + amount &&
 // @ led.totalSupply == old(led.totalSupply) + amount
+// @ ensures  result != nil ==> unchanged(led.totalSupply) && unchanged(balance(led.balances, addr))
+// @ ensures  for each k, b in led.balances where k != addr: b == old(b)
 // @ nopanic
 func (led *PrivateLedger) Mint(addr address, amount int64) error {
 	if !addr.IsValid() {
@@ -143,9 +146,12 @@ func (led *PrivateLedger) Mint(addr address, amount int64) error {
 // Burn decreases the total supply of the token and subtracts the specified amount from the specified address.
 // @ requires reads(led.allowances, 1/4)
 // @ ensures  reads(led.allowances, 1/4)
-// @ ensures  result == nil ==> amount >= 0 && old(balance(led.balances, addr)) >= amount &&
+// @ ensures  addr.IsValid() && amount >= 0 && old(balance(led.balances, addr)) >= amount ==> result == nil
+// @ ensures  result == nil ==> addr.IsValid() && amount >= 0 && old(balance(led.balances, addr)) >= amount &&
 // @ balance(led.balances, addr) == old(balance(led.balances, addr)) - amount &&
 // @ led.totalSupply == old(led.totalSupply) - amount
+// @ ensures  result != nil ==> unchanged(led.totalSupply) && unchanged(balance(led.balances, addr))
+// @ ensures  for each k, b in led.balances where k != addr: b == old(b)
 // @ nopanic
 func (led *PrivateLedger) Burn(addr address, amount int64) error {
 	if !addr.IsValid() {
@@ -199,7 +205,8 @@ func (led PrivateLedger) allowance(owner, spender address) int64 {
 // so a caller keeps whatever it knew about them across this call.
 // @ requires reads(led.allowances, 1/8) && owns(Tree(led.allowances))
 // @ ensures  reads(led.allowances, 1/8) && owns(Tree(led.allowances))
-// @ ensures  result == nil ==> amount >= 0 &&
+// @ ensures  owner.IsValid() && spender.IsValid() && amount >= 0 && old(balance(led.allowances, allowanceKey(owner, spender))) >= amount ==> result == nil
+// @ ensures  result == nil ==> owner.IsValid() && spender.IsValid() && amount >= 0 &&
 // @ old(balance(led.allowances, allowanceKey(owner, spender))) >= amount &&
 // @ balance(led.allowances, allowanceKey(owner, spender)) == old(balance(led.allowances, allowanceKey(owner, spender))) - amount
 // @ ensures  result != nil ==> unchanged(balance(led.allowances, allowanceKey(owner, spender)))
@@ -243,10 +250,17 @@ func (led *PrivateLedger) SpendAllowance(owner, spender address, amount int64) e
 // already be spent and the tokens would not have moved.
 // @ requires reads(led.allowances) && owns(Tree(led.allowances))
 // @ ensures  reads(led.allowances) && owns(Tree(led.allowances))
-// @ ensures  result == nil ==> amount >= 0 &&
+// @ ensures  owner.IsValid() && spender.IsValid() && to.IsValid() && owner != to && amount >= 0 &&
+// @ old(balance(led.balances, owner)) >= amount &&
+// @ old(balance(led.allowances, allowanceKey(owner, spender))) >= amount ==> result == nil
+// @ ensures  result == nil ==> owner.IsValid() && spender.IsValid() && to.IsValid() && owner != to && amount >= 0 &&
+// @ old(balance(led.balances, owner)) >= amount &&
 // @ balance(led.balances, owner) == old(balance(led.balances, owner)) - amount &&
 // @ balance(led.balances, to) == old(balance(led.balances, to)) + amount
-// @ ensures  result == nil ==> balance(led.allowances, allowanceKey(owner, spender)) == old(balance(led.allowances, allowanceKey(owner, spender))) - amount
+// @ ensures  result == nil ==> old(balance(led.allowances, allowanceKey(owner, spender))) >= amount &&
+// @ balance(led.allowances, allowanceKey(owner, spender)) == old(balance(led.allowances, allowanceKey(owner, spender))) - amount
+// @ ensures  result != nil ==> unchanged(balance(led.balances, owner), balance(led.balances, to))
+// @ ensures  result != nil ==> unchanged(balance(led.allowances, allowanceKey(owner, spender)))
 // @ ensures  for each k, b in led.balances where k != owner && k != to: b == old(b)
 // @ ensures  for each k, b in led.allowances where k != allowanceKey(owner, spender): b == old(b)
 // @ nopanic
@@ -285,7 +299,8 @@ func (led *PrivateLedger) TransferFrom(owner, spender, to address, amount int64)
 // Approve sets the allowance of the specified owner and spender.
 // @ requires reads(led.allowances, 1/8) && owns(Tree(led.allowances))
 // @ ensures  reads(led.allowances, 1/8) && owns(Tree(led.allowances))
-// @ ensures  result == nil ==> amount >= 0 && balance(led.allowances, allowanceKey(owner, spender)) == amount
+// @ ensures  owner.IsValid() && spender.IsValid() && amount >= 0 ==> result == nil
+// @ ensures  result == nil ==> owner.IsValid() && spender.IsValid() && amount >= 0 && balance(led.allowances, allowanceKey(owner, spender)) == amount
 // @ ensures  result != nil ==> unchanged(balance(led.allowances, allowanceKey(owner, spender)))
 // @ ensures  for each k, b in led.allowances where k != allowanceKey(owner, spender): b == old(b)
 // @ nopanic

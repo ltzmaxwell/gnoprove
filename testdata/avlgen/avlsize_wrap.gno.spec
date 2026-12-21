@@ -18,14 +18,14 @@ func rotateCaller() {
 	a := &Node{key: "a", value: any("va"), height: 0, size: 1}
 	b := NewNode("b", vb)
 	// @ assert inTree(b, "b")
-	// @ assert valueAt(b, "b") == vb
+	// @ assert same(valueAt(b, "b"), vb)
 	c := &Node{key: "c", value: any("vc"), height: 0, size: 1}
 	// @ fold owns(Mem(a))
 	// @ fold owns(Mem(c))
 	// @ assert !inTree(a, "b")
 	left := &Node{key: "b", height: 1, size: 2, leftNode: a, rightNode: b}
 	// @ fold owns(Mem(left))
-	// @ assert valueAt(left, "b") == vb
+	// @ assert same(valueAt(left, "b"), vb)
 	root := &Node{key: "c", height: 2, size: 3, leftNode: left, rightNode: c}
 	// @ assert sorted(left)
 	// @ assert maxKey(left) == "b"
@@ -37,7 +37,7 @@ func rotateCaller() {
 	// @ assert strLt(maxKeyS(left), root.key)
 	// @ label preCall
 	out := root.rotateRight()
-	// @ assert valueAtS(out, "b") == vb
+	// @ assert same(valueAtS(out, "b"), vb)
 	// @ unfold owns(MemS(out))
 	// @ assert sorted(out.leftNode)
 	// @ assert sorted(out.rightNode)
@@ -45,6 +45,6 @@ func rotateCaller() {
 	// @ assert minKey(out.rightNode) == out.key
 	// @ assert minKey(out.leftNode) == "a"
 	// @ assert maxKey(out.rightNode) == "c"
-	// @ assert ite(inTree(out.leftNode, "b"), valueAt(out.leftNode, "b"), valueAt(out.rightNode, "b")) == vb
+	// @ assert same(ite(inTree(out.leftNode, "b"), valueAt(out.leftNode, "b"), valueAt(out.rightNode, "b")), vb)
 	// @ fold owns(MemS(out))
 }

@@ -627,3 +627,43 @@ method Gauge_Raise(g: Ref)
     g.Gauge_level := wrapI64((g.Gauge_level + 1))
   }
 }
+
+// Exported struct Counter can be zero-constructed outside the package (&Counter{}),
+// so its zero value must satisfy every type invariant on Counter.
+method typeInvZero_Counter()
+{
+  var r: Ref
+  r := new(Counter_n, Counter_max)
+  inhale typeOf(r) == 1
+  r.Counter_n := 0
+  r.Counter_max := 0
+  assert r.Counter_n >= 0 && r.Counter_n <= r.Counter_max
+}
+
+// Exported struct Gauge can be zero-constructed outside the package (&Gauge{}),
+// so its zero value must satisfy every type invariant on Gauge.
+method typeInvZero_Gauge()
+  requires acc(globals().glob_floor, 1/2)
+  requires globals().glob_floor == 0
+{
+  var r: Ref
+  r := new(Gauge_level)
+  inhale typeOf(r) == 2
+  r.Gauge_level := 0
+  assert r.Gauge_level >= globals().glob_floor
+}
+
+// Exported struct Ledger can be zero-constructed outside the package (&Ledger{}),
+// so its zero value must satisfy every type invariant on Ledger.
+method typeInvZero_Ledger()
+{
+  var r: Ref
+  r := new(Ledger_total, Ledger_bals)
+  inhale typeOf(r) == 3
+  r.Ledger_total := 0
+  var tmp5: Ref
+  tmp5 := avl_NewTree()
+  inhale typeOf(tmp5) == 4
+  r.Ledger_bals := tmp5
+  assert r.Ledger_total == sum(r.Ledger_bals)
+}

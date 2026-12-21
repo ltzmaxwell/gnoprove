@@ -329,24 +329,24 @@ method bptree_NewBPTree32() returns (res0: Ref)
 
 function bptree_BPTree_Get(t: Ref, key: Seq[Int]): Ref
   requires acc(BTree(t), wildcard)
-  ensures result == bstored(t, key)
+  ensures (result == bstored(t, key))
 
 method bptree_BPTree_Set_g(t: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires acc(BTree(t))
   requires value != null
   ensures acc(BTree(t))
-  ensures bstored(t, key) == value && bkeyOf(t, value) == key
-  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> bstored(t, k) == old(bstored(t, k))))
-  ensures (forall v: Ref :: {bkeyOf(t, v)} (v != value ==> bkeyOf(t, v) == old(bkeyOf(t, v))))
+  ensures (bstored(t, key) == value) && bkeyOf(t, value) == key
+  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> (bstored(t, k) == old(bstored(t, k)))))
+  ensures (forall v: Ref :: {bkeyOf(t, v)} (!((v == value)) ==> bkeyOf(t, v) == old(bkeyOf(t, v))))
   ensures res0 == (old(bstored(t, key)) != null)
 
 method bptree_BPTree_Remove(t: Ref, key: Seq[Int]) returns (result0: Ref, result1: Bool)
   requires acc(BTree(t))
   ensures acc(BTree(t))
   ensures bstored(t, key) == null
-  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> bstored(t, k) == old(bstored(t, k))))
+  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> (bstored(t, k) == old(bstored(t, k)))))
   ensures (forall v: Ref :: {bkeyOf(t, v)} bkeyOf(t, v) == old(bkeyOf(t, v)))
-  ensures result0 == old(bstored(t, key)) && result1 == (old(bstored(t, key)) != null)
+  ensures (result0 == old(bstored(t, key))) && result1 == (old(bstored(t, key)) != null)
 
 function bptree_BPTree_Has(t: Ref, key: Seq[Int]): Bool
   requires acc(BTree(t), wildcard)
@@ -420,8 +420,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -474,8 +474,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -530,6 +530,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -884,6 +885,9 @@ method flagStorage_Add(s: Ref, f: Flag_v) returns (res0: Ref)
   var tmp27: Bool
   var held28: Perm
   var held29: Perm
+  var held30: Perm
+  var held31: Perm
+  var held32: Perm
   if ((!gno0p9_address_IsValid(f.Flag_v_User))) {
     tmp6 := ufmt_Errorf_2(strLit_b462881d28533a72(), boxN_address(f.Flag_v_User))
     if (perm(s.anon782c226675b36904_flags) > none) {
@@ -975,6 +979,15 @@ method flagStorage_Add(s: Ref, f: Flag_v) returns (res0: Ref)
   held29 := perm(s.anon782c226675b36904_flags)
   exhale acc(s.anon782c226675b36904_flags, held29) // a call through an interface can re-enter and change this
   inhale acc(s.anon782c226675b36904_flags, held29)
+  held30 := perm(s.anon782c226675b36904_flags.bptree_BPTree_root)
+  exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_root, held30) // a call through an interface can re-enter and change this
+  inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_root, held30)
+  held31 := perm(s.anon782c226675b36904_flags.bptree_BPTree_size)
+  exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_size, held31) // a call through an interface can re-enter and change this
+  inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_size, held31)
+  held32 := perm(s.anon782c226675b36904_flags.bptree_BPTree_fanout)
+  exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_fanout, held32) // a call through an interface can re-enter and change this
+  inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_fanout, held32)
   if (held28 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held28) }
   res0 := null
   label ret_end
@@ -984,20 +997,32 @@ method flagStorage_Remove(s: Ref, addr: Seq[Int]) returns (res0: Bool)
   requires acc(s.anon782c226675b36904_flags, 1/4) && acc(BTree(s.anon782c226675b36904_flags), 1/2)
   ensures acc(s.anon782c226675b36904_flags, 1/4) && acc(BTree(s.anon782c226675b36904_flags), 1/2)
 {
-  var tmp31: Ref
+  var tmp34: Ref
   var removed: Bool
-  var tmp30: Ref
-  var held32: Perm
-  var held33: Perm
-  tmp30 := s.anon782c226675b36904_flags
-  tmp31, removed := bptree_BPTree_Remove(tmp30, gno0p9_address_String(addr))
+  var tmp33: Ref
+  var held35: Perm
+  var held36: Perm
+  var held37: Perm
+  var held38: Perm
+  var held39: Perm
+  tmp33 := s.anon782c226675b36904_flags
+  tmp34, removed := bptree_BPTree_Remove(tmp33, gno0p9_address_String(addr))
   slot_reentry()
-  held32 := perm(BTree(s.anon782c226675b36904_flags))
-  exhale acc(BTree(s.anon782c226675b36904_flags), held32) // a call through an interface can re-enter and change this
-  held33 := perm(s.anon782c226675b36904_flags)
-  exhale acc(s.anon782c226675b36904_flags, held33) // a call through an interface can re-enter and change this
-  inhale acc(s.anon782c226675b36904_flags, held33)
-  if (held32 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held32) }
+  held35 := perm(BTree(s.anon782c226675b36904_flags))
+  exhale acc(BTree(s.anon782c226675b36904_flags), held35) // a call through an interface can re-enter and change this
+  held36 := perm(s.anon782c226675b36904_flags)
+  exhale acc(s.anon782c226675b36904_flags, held36) // a call through an interface can re-enter and change this
+  inhale acc(s.anon782c226675b36904_flags, held36)
+  held37 := perm(s.anon782c226675b36904_flags.bptree_BPTree_root)
+  exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_root, held37) // a call through an interface can re-enter and change this
+  inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_root, held37)
+  held38 := perm(s.anon782c226675b36904_flags.bptree_BPTree_size)
+  exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_size, held38) // a call through an interface can re-enter and change this
+  inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_size, held38)
+  held39 := perm(s.anon782c226675b36904_flags.bptree_BPTree_fanout)
+  exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_fanout, held39) // a call through an interface can re-enter and change this
+  inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_fanout, held39)
+  if (held35 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held35) }
   res0 := removed
 }
 

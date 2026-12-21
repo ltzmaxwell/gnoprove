@@ -18,7 +18,7 @@ assume pure func (t *grc20.Token) GetSymbol() string
 assume pure func (t *grc20.Token) GetDecimals() int
   ensures result >= 0
 
-assume pure func (t *grc20.Token) TotalSupply() int64
+assume func (t *grc20.Token) TotalSupply() int64
   ensures result >= 0
 
 assume func (t *grc20.Token) RealmTeller(a0 int, rlm realm) grc20.Teller

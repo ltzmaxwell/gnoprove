@@ -25,7 +25,7 @@ func witness() (any, bool) {
 	// @ assert inTree(root, "b")
 	_, value, exists := root.Get("b")
 	// @ assert exists
-	// @ assert value == any("vb")
+	// @ assert same(value, any("vb"))
 	gotC := root.Has("c")
 	// @ assert gotC
 	_, value2, exists2 := root.Get("bb")

@@ -298,6 +298,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -385,8 +386,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -439,8 +440,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -887,6 +888,7 @@ domain IfaceEqU {
   axiom ifaceEqUType {
     forall l: Ref, r: Ref :: { ifaceEqU(l, r) } typeOf(l) != typeOf(r) ==> !ifaceEqU(l, r)
   }
+  axiom ptrTags { ptrKind(2) && ptrKind(4) }
 }
 
 function refEqTag(tag: Int): Bool
@@ -1135,6 +1137,7 @@ function strLit_22cde3ec37926c29(): Seq[Int]
 
 // the float literal 0
 function fLit_0(): Flt
+  ensures fEq(result, result)
 
 // a 35-byte string constant
 function strLit_78c817b4f1e37c61(): Seq[Int]
@@ -1595,28 +1598,34 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l15(sk, i) } opqP_opq_l15(sk, i) >= none }
   function opqP_opq_l21(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l21(sk, i) } opqP_opq_l21(sk, i) >= none }
-  function opqP_opq_l28(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l28(sk, i) } opqP_opq_l28(sk, i) >= none }
-  function opqP_opq_l35(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l35(sk, i) } opqP_opq_l35(sk, i) >= none }
+  function opqP_opq_l27(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l27(sk, i) } opqP_opq_l27(sk, i) >= none }
+  function opqP_opq_l34(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l34(sk, i) } opqP_opq_l34(sk, i) >= none }
   function opqP_opq_l41(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l41(sk, i) } opqP_opq_l41(sk, i) >= none }
   function opqP_opq_l47(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l47(sk, i) } opqP_opq_l47(sk, i) >= none }
-  function opqP_opq_l238(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l238(sk, i) } opqP_opq_l238(sk, i) >= none }
-  function opqP_opq_l405(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l405(sk, i) } opqP_opq_l405(sk, i) >= none }
-  function opqP_opq_l433(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l433(sk, i) } opqP_opq_l433(sk, i) >= none }
-  function opqP_opq_l461(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l461(sk, i) } opqP_opq_l461(sk, i) >= none }
-  function opqP_opq_l486(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l486(sk, i) } opqP_opq_l486(sk, i) >= none }
-  function opqP_opq_l511(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l511(sk, i) } opqP_opq_l511(sk, i) >= none }
-  function opqP_opq_l537(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l537(sk, i) } opqP_opq_l537(sk, i) >= none }
+  function opqP_opq_l53(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l53(sk, i) } opqP_opq_l53(sk, i) >= none }
+  function opqP_opq_l59(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l59(sk, i) } opqP_opq_l59(sk, i) >= none }
+  function opqP_opq_l198(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l198(sk, i) } opqP_opq_l198(sk, i) >= none }
+  function opqP_opq_l261(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l261(sk, i) } opqP_opq_l261(sk, i) >= none }
+  function opqP_opq_l428(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l428(sk, i) } opqP_opq_l428(sk, i) >= none }
+  function opqP_opq_l456(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l456(sk, i) } opqP_opq_l456(sk, i) >= none }
+  function opqP_opq_l484(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l484(sk, i) } opqP_opq_l484(sk, i) >= none }
+  function opqP_opq_l509(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l509(sk, i) } opqP_opq_l509(sk, i) >= none }
+  function opqP_opq_l534(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l534(sk, i) } opqP_opq_l534(sk, i) >= none }
+  function opqP_opq_l560(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l560(sk, i) } opqP_opq_l560(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1643,6 +1652,16 @@ method errors_Is(a0: Ref, a1: Ref)
 // *diff_Edit, declared outside this file: its heap fields
 field diff_Edit_Type: Int
 field diff_Edit_Char: Int
+// a nil =func()() held by an interface: not nil, tagged apart from a live one
+domain NilBox_func_X28_X29_X28_X29 {
+  function nilBox_func_X28_X29_X28_X29(): Ref
+  axiom { nilBox_func_X28_X29_X28_X29() != null && typeOf(nilBox_func_X28_X29_X28_X29()) == 2 }
+}
+// a nil =func(gnobuiltins/gno0p9.realm,)() held by an interface: not nil, tagged apart from a live one
+domain NilBox_func_X28gnobuiltins_X2Fgno0p9_X2Erealm_X2C_X29_X28_X29 {
+  function nilBox_func_X28gnobuiltins_X2Fgno0p9_X2Erealm_X2C_X29_X28_X29(): Ref
+  axiom { nilBox_func_X28gnobuiltins_X2Fgno0p9_X2Erealm_X2C_X29_X28_X29() != null && typeOf(nilBox_func_X28gnobuiltins_X2Fgno0p9_X2Erealm_X2C_X29_X28_X29()) == 4 }
+}
 // ufmt_Sprintf_2, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprintf_2(a0: Seq[Int], a1: Ref)
   returns (r0: Seq[Int])
@@ -1661,88 +1680,88 @@ method istypednil(a0: Ref)
 
 method isNumberEmpty(n: Ref) returns (isNumber: Bool, isEmpty: Bool)
 {
-  var tmp374: Int
-  var tmp375: Int
-  var tmp376: Int
-  var tmp377: Int
-  var tmp378: Int
-  var tmp379: Int
-  var tmp380: Int
-  var tmp381: Int
-  var tmp382: Int
-  var tmp383: Int
-  var tmp384: Flt
-  var tmp385: Flt
+  var tmp397: Int
+  var tmp398: Int
+  var tmp399: Int
+  var tmp400: Int
+  var tmp401: Int
+  var tmp402: Int
+  var tmp403: Int
+  var tmp404: Int
+  var tmp405: Int
+  var tmp406: Int
+  var tmp407: Flt
+  var tmp408: Flt
   if (typeOf(n) == -1) {
-    tmp374 := unboxInt(n)
+    tmp397 := unboxInt(n)
     isNumber := true
-    isEmpty := (tmp374 == 0)
+    isEmpty := (tmp397 == 0)
     goto ret_end
   } else {
   if (typeOf(n) == -7) {
-    tmp375 := unboxInt(n)
+    tmp398 := unboxInt(n)
     isNumber := true
-    isEmpty := (tmp375 == 0)
+    isEmpty := (tmp398 == 0)
     goto ret_end
   } else {
   if (typeOf(n) == -8) {
-    tmp376 := unboxInt(n)
+    tmp399 := unboxInt(n)
     isNumber := true
-    isEmpty := (tmp376 == 0)
+    isEmpty := (tmp399 == 0)
     goto ret_end
   } else {
   if (typeOf(n) == -9) {
-    tmp377 := unboxInt(n)
+    tmp400 := unboxInt(n)
     isNumber := true
-    isEmpty := (tmp377 == 0)
+    isEmpty := (tmp400 == 0)
     goto ret_end
   } else {
   if (typeOf(n) == -10) {
-    tmp378 := unboxInt(n)
+    tmp401 := unboxInt(n)
     isNumber := true
-    isEmpty := (tmp378 == 0)
+    isEmpty := (tmp401 == 0)
     goto ret_end
   } else {
   if (typeOf(n) == -11) {
-    tmp379 := unboxInt(n)
+    tmp402 := unboxInt(n)
     isNumber := true
-    isEmpty := (tmp379 == 0)
+    isEmpty := (tmp402 == 0)
     goto ret_end
   } else {
   if (typeOf(n) == -12) {
-    tmp380 := unboxInt(n)
+    tmp403 := unboxInt(n)
     isNumber := true
-    isEmpty := (tmp380 == 0)
+    isEmpty := (tmp403 == 0)
     goto ret_end
   } else {
   if (typeOf(n) == -13) {
-    tmp381 := unboxInt(n)
+    tmp404 := unboxInt(n)
     isNumber := true
-    isEmpty := (tmp381 == 0)
+    isEmpty := (tmp404 == 0)
     goto ret_end
   } else {
   if (typeOf(n) == -14) {
-    tmp382 := unboxInt(n)
+    tmp405 := unboxInt(n)
     isNumber := true
-    isEmpty := (tmp382 == 0)
+    isEmpty := (tmp405 == 0)
     goto ret_end
   } else {
   if (typeOf(n) == -15) {
-    tmp383 := unboxInt(n)
+    tmp406 := unboxInt(n)
     isNumber := true
-    isEmpty := (tmp383 == 0)
+    isEmpty := (tmp406 == 0)
     goto ret_end
   } else {
   if (typeOf(n) == -6) {
-    tmp384 := unboxFlt(n)
+    tmp407 := unboxFlt(n)
     isNumber := true
-    isEmpty := fEq(tmp384, fRound32(fLit_0()))
+    isEmpty := fEq(tmp407, fRound32(fLit_0()))
     goto ret_end
   } else {
   if (typeOf(n) == -5) {
-    tmp385 := unboxFlt(n)
+    tmp408 := unboxFlt(n)
     isNumber := true
-    isEmpty := fEq(tmp385, fLit_0())
+    isEmpty := fEq(tmp408, fLit_0())
     goto ret_end
   } else {
   }

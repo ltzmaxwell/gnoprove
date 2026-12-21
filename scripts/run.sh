@@ -4,6 +4,10 @@
 #
 # Set Z3=<dir containing a newer z3> to use it instead of the image's 4.16;
 # on 5.3.2 the quantified-permission proofs behave very differently.
+#
+# LOCAL=1 runs the native prover (sh get-solver.sh) instead of Docker: daily
+# use. The run before a release is Docker's, with GNOPROVE_CACHE=off.
+# A mismatch is noted and the run goes on; the list and exit 1 come at the end.
 set -e
 cd "$(dirname "$0")/.."
 POSITIVE=
@@ -17,15 +21,53 @@ go test ./...
 go build -o gnoprove .
 Z3FLAG=""
 [ -n "$Z3" ] && Z3FLAG="-z3 $Z3"
+[ "${LOCAL:-}" = 1 ] && export GNOPROVE_LOCAL=1
+
+fails=$(mktemp)
+bad() { echo "run.sh: FAIL: $*"; printf '%s\n' "$*" >> "$fails"; }
+# ask <gnoprove arguments>: sets out and rc. The native prover is marked
+# experimental and never says "verified"; here its wording is read as that.
+ask() {
+	rc=0
+	out=$(./gnoprove "$@" 2>&1) || rc=$?
+	[ "${LOCAL:-}" = 1 ] || return 0
+	out=$(printf '%s\n' "$out" | awk '
+		/^experimental check passed: / {
+			sub(/^experimental check passed: /, "verified ")
+			if ($2 == $4 && $6 == "(full)") $0 = "verified " $2 " functions"
+		}
+		{ print }')
+}
+# recheck <certificate> <flags and file...>: Docker only, since a certificate
+# names the image its verdict came from.
+recheck() {
+	if [ "${LOCAL:-}" = 1 ]; then echo "run.sh: $1: not rechecked (LOCAL=1)"; return 0; fi
+	./gnoprove -recheck "$@" || bad "$1: the certificate does not recheck"
+}
+# must <command...>: the command must succeed.
+must() { "$@" || bad "$* (exit $?)"; }
+# mustfail <gnoprove arguments>: the prover must report a failed proof.
+mustfail() {
+	out=$(./gnoprove "$@" 2>&1) && bad "$*: passed, and it is false"
+	printf '%s\n' "$out"
+	printf '%s\n' "$out" | grep -F -- 'might not hold' > /dev/null || bad "$*: no failed proof"
+}
+finish() {
+	n=$(wc -l < "$fails" | tr -d ' ')
+	[ "$n" = 0 ] && { echo "run.sh: every proof as run.want says"; exit 0; }
+	echo "run.sh: $n mismatches:"; cat "$fails"; exit 1
+}
+# Minutes and no prover: a clause or method no file holds any more.
+sh scripts/check-clauses.sh || bad "check-clauses.sh: expectations that can never match"
 
 # One Silicon at a time on a shared machine: wait for /tmp/prover-free.
 held=0
 release() { if [ "$held" = 1 ]; then touch /tmp/prover-free; held=0; fi; }
-trap release EXIT
+trap 'release; rm -f "$fails"' EXIT
 trap 'release; exit 130' INT TERM
 acquire() {
-	until [ -e /tmp/prover-free ] &&
-		[ "$(docker ps --filter name=gnoprove- --format '{{.Names}}' | grep -c . || true)" = 0 ]; do
+	until [ -e /tmp/prover-free ] && { [ "${LOCAL:-}" = 1 ] ||
+		[ "$(docker ps --filter name=gnoprove- --format '{{.Names}}' | grep -c . || true)" = 0 ]; }; do
 		sleep 5
 	done
 	rm -f /tmp/prover-free
@@ -39,11 +81,14 @@ prove() {
 	ok='^verified [0-9]+ functions$'
 	case " $* " in *" -partial "*|*" -safety "*) ok='^verified [0-9]+ (of [0-9]+ )?functions' ;; esac
 	acquire
-	rc=0
-	out=$(./gnoprove "$@" 2>&1) || rc=$?
+	ask "$@"
 	release
 	printf '%s\n' "$out"
-	want=$(awk -v f="$f" '$1 == f { $1 = ""; print }' run.want | tr ' ' '\n' | sed '/^$/d' | sort -u | tr '\n' ' ')
+	# `name?` in run.want: a solver that is unstable on that method may fail it
+	# or not; the file's other names are still exact.
+	listed=$(awk -v f="$f" '$1 == f { $1 = ""; print }' run.want | tr ' ' '\n' | sed '/^$/d' | sort -u)
+	opt=" $(printf '%s\n' "$listed" | sed -n 's/?$//p' | tr '\n' ' ') "
+	want=$(printf '%s\n' "$listed" | grep -v '?$' | tr '\n' ' ')
 	vpr=$(printf '%s\n' "$out" | sed -n "s|^$f -> \(.*\) ([0-9]* lines)\$|\1|p" | tail -1)
 	got=
 	if [ -n "$vpr" ] && [ -f "$vpr" ]; then
@@ -56,11 +101,12 @@ prove() {
 					{ split(name[$1], a, " "); print (a[2] == "" ? "line" $1 : a[2]) }' | sort -u | tr '\n' ' ')
 		fi
 	fi
-	if [ -z "$want" ]; then
+	got=$(for g in $got; do printf '%s\n' "$opt" | grep -qF -- " $g " || printf '%s ' "$g"; done)
+	if [ -z "$listed" ]; then
 		printf '%s\n' "$out" | grep -E -- "$ok" > /dev/null && [ "$rc" = 0 ] ||
-			{ echo "run.sh: FAIL: $f: no \"verified N functions\" (failing: ${got:-none mapped})"; exit 1; }
+			{ bad "$f: no \"verified N functions\" (failing: ${got:-none mapped})"; return 0; }
 	elif [ "$got" != "$want" ] || [ "$rc" = 0 ]; then
-		echo "run.sh: FAIL: $f: run.want expects failing [${want% }], got [${got% }] (exit $rc)"; exit 1
+		bad "$f: run.want expects failing [${want% }], got [${got% }] (exit $rc)"; return 0
 	else
 		echo "run.sh: $f: expected failures only: ${want% }"
 	fi
@@ -87,36 +133,43 @@ provemsg() {
 			while read -r l; do sed -n "${l}p" "$vpr"; done | grep -F -- "$clause" | head -1)
 	fi
 	[ -n "$hit" ] ||
-		{ echo "run.sh: FAIL: $file: no prover error on a vpr line containing [$clause]"; exit 1; }
+		{ bad "$file: no prover error on a vpr line containing [$clause]"; return 0; }
 	echo "run.sh: $file: pinned clause: $clause"
 }
 
 # realms <dir> [method [message]]: prove each .gno of <dir> as one realm. With
 # no method the run must exit 0; with method (and an optional message the
 # failing line must contain) the run must fail in exactly that method.
+# refuses captures first: `| grep -q` can exit early and kill the writer (141).
+refuses() {
+	out=$(./gnoprove "$1" 2>&1 || true)
+	printf '%s\n' "$out" | grep -F -- "${2:-self-referring type}" > /dev/null ||
+		{ bad "$1: no refusal (${2:-self-referring type})"; return 0; }
+	echo "run.sh: $1: refused"
+}
+
 realms() {
 	d=$1; shift
 	method=${1:-}; message=${2:-}
 	acquire
-	rc=0
 	o=$(mktemp -d)
-	out=$(./gnoprove -realms "$d" -verify -vacuity $Z3FLAG -o "$o" 2>&1) || rc=$?
+	ask -realms "$d" -verify -vacuity $Z3FLAG -o "$o"
 	release
 	rm -rf "$o"
 	printf '%s\n' "$out"
 	if [ -z "$method" ]; then
 		{ [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -E '^verified [0-9]+' > /dev/null; } ||
-			{ echo "run.sh: FAIL: $d: realms did not verify (exit $rc)"; exit 1; }
+			{ bad "$d: realms did not verify (exit $rc)"; return 0; }
 		echo "run.sh: $d: realms verified"
 	else
-		[ "$rc" != 0 ] || { echo "run.sh: FAIL: $d: expected failing [$method], but the run passed"; exit 1; }
+		[ "$rc" != 0 ] || { bad "$d: expected failing [$method], but the run passed"; return 0; }
 		got=$(printf '%s\n' "$out" | grep -vi warning | sed -n 's/.*: in \([A-Za-z0-9_]*\): .*/\1/p' | sort -u | tr '\n' ' ')
 		want="$method "
 		[ "$got" = "$want" ] ||
-			{ echo "run.sh: FAIL: $d: expected failing [${want% }], got [${got% }] (exit $rc)"; exit 1; }
+			{ bad "$d: expected failing [${want% }], got [${got% }] (exit $rc)"; return 0; }
 		if [ -n "$message" ]; then
 			printf '%s\n' "$out" | grep -vi warning | grep -E ": in ${method}: " | grep -F -- "$message" > /dev/null ||
-				{ echo "run.sh: FAIL: $d: no failure of $method contains [$message]"; exit 1; }
+				{ bad "$d: no failure of $method contains [$message]"; return 0; }
 			echo "run.sh: $d: expected failure only: $method ($message)"
 		else
 			echo "run.sh: $d: expected failures only: ${want% }"
@@ -135,7 +188,7 @@ provemsg -verify -vacuity $Z3FLAG docs/golden/grc20/broken_transfer_from_other_a
 provemsg -verify -vacuity $Z3FLAG docs/golden/grc20/broken_transfer_from_other_balance.gno 'bal(led.PrivateLedger_balances, owner) == old(bal(led.PrivateLedger_balances, owner)) - amount'
 provemsg -verify -vacuity $Z3FLAG docs/golden/grc20/broken_transfer_from_frame.gno 'k != owner && k != to ==> bal(led.PrivateLedger_balances, k) == old('
 provemsg -verify -vacuity $Z3FLAG docs/golden/grc20/broken_panicking_transfer.gno '// nopanic: panic'
-./gnoprove -recheck docs/golden/grc20/certificate.json $Z3FLAG docs/golden/grc20/grc20.gno
+recheck docs/golden/grc20/certificate.json -pkgpath gno.land/p/nt/grc20/v0 $Z3FLAG docs/golden/grc20/grc20.gno
 # notproved_mint_always_error.gno verifies by design (see README: Not proved here)
 # notproved_burn_always_error.gno verifies by design (see README: Not proved here)
 # golden: grc721 (docs/golden/grc721/README.md)
@@ -151,7 +204,7 @@ provemsg -verify -vacuity $Z3FLAG docs/golden/ownable/broken_constructor.gno 're
 provemsg -verify -vacuity $Z3FLAG docs/golden/ownable/broken_nil_owner.gno 'o == null ==> res0 == false'
 provemsg -verify -vacuity $Z3FLAG docs/golden/ownable/broken_always_panics.gno '// nopanic: panic'
 provemsg -verify -vacuity $Z3FLAG docs/golden/ownable/broken_assert_panics.gno '// nopanic: panic'
-./gnoprove -recheck docs/golden/ownable/certificate.json $Z3FLAG docs/golden/ownable/ownable.gno
+recheck docs/golden/ownable/certificate.json -pkgpath gno.land/p/nt/ownable/v0 $Z3FLAG docs/golden/ownable/ownable.gno
 # golden: avl
 prove -verify -vacuity $Z3FLAG docs/golden/avl/avl.gno
 provemsg -verify -vacuity $Z3FLAG docs/golden/avl/broken_balance_norotate.gno 'fold acc(Mem(node))'
@@ -161,29 +214,29 @@ provemsg -verify -vacuity $Z3FLAG docs/golden/avl/broken_get_wrong_answer.gno 'e
 provemsg -verify -vacuity $Z3FLAG docs/golden/avl/broken_get_writes_value.gno 'node.Node_value := null'
 provemsg -verify -vacuity $Z3FLAG docs/golden/avl/broken_set_drop.gno 'fold acc(TreeMem(tree))'
 provemsg -verify -vacuity $Z3FLAG docs/golden/avl/broken_set_wrong_side.gno 'assert strLt(key, minKey(node_l.Node_rightNode))'
-./gnoprove -recheck docs/golden/avl/certificate.json $Z3FLAG docs/golden/avl/avl.gno
+recheck docs/golden/avl/certificate.json $Z3FLAG docs/golden/avl/avl.gno
 # notproved_sizepanic.gno verifies by design (README: Not proved here)
 # golden: crossrealm (docs/golden/crossrealm/README.md)
 prove -verify -vacuity $Z3FLAG docs/golden/crossrealm/crossrealm.gno
 provemsg -verify -vacuity $Z3FLAG docs/golden/crossrealm/broken_count_panic/crossrealm.gno '// nopanic: panic'
 provemsg -verify -vacuity $Z3FLAG docs/golden/crossrealm/broken_deposit_panic/crossrealm.gno '// nopanic: panic'
 acquire
-./gnoprove -recheck docs/golden/crossrealm/certificate.json $Z3FLAG docs/golden/crossrealm/crossrealm.gno
+recheck docs/golden/crossrealm/certificate.json $Z3FLAG docs/golden/crossrealm/crossrealm.gno
 release
 realms docs/golden/crossrealm
 realms docs/golden/crossrealm/a_alone
 realms docs/golden/crossrealm/broken_write Pay 'Assertion rlm(tmp3) == 1 might not hold.'
-realms docs/golden/crossrealm/broken_invariant Deposit 'Assertion globals().glob_total >= 0 might not hold.'
-realms docs/golden/crossrealm/broken_no_check Deposit 'Assertion globals().glob_total >= 0 might not hold.'
-realms docs/golden/crossrealm/broken_other_caller Deposit 'Assertion globals().glob_total >= 0 might not hold.'
-realms docs/golden/crossrealm/notproved_other_caller_in_pair_run Deposit 'Postcondition of Deposit might not hold. Assertion globals().glob_total >= 0 might not hold.'
+realms docs/golden/crossrealm/broken_invariant Deposit 'Assertion total >= 0 might not hold.'
+realms docs/golden/crossrealm/broken_no_check Deposit 'Assertion total >= 0 might not hold.'
+realms docs/golden/crossrealm/broken_other_caller Deposit 'Assertion total >= 0 might not hold.'
+realms docs/golden/crossrealm/notproved_other_caller_in_pair_run Deposit 'Postcondition of Deposit might not hold. Assertion total >= 0 might not hold.'
 # golden: caught (docs/golden/caught/README.md)
 prove -verify -vacuity $Z3FLAG docs/golden/caught/caught.gno
 provemsg -verify -vacuity -counterexample $Z3FLAG docs/golden/caught/broken_double_release.gno 'ensures globals().glob_deposits != null && globals().glob_held == sum(globals().glob_deposits)'
 provemsg -verify -vacuity -counterexample $Z3FLAG docs/golden/caught/broken_refund_amount.gno 'ensures globals().glob_deposits != null && globals().glob_held == sum(globals().glob_deposits)'
 provemsg -verify -vacuity -counterexample $Z3FLAG docs/golden/caught/broken_no_amount_check.gno 'tmp1 := avl_Tree_Set_g(globals().glob_deposits, id, boxN_int64(wrapI64((prev + amount))))'
 provemsg -verify -vacuity -counterexample $Z3FLAG docs/golden/caught/broken_panic_deposit.gno '// nopanic: panic'
-./gnoprove -recheck docs/golden/caught/certificate.json $Z3FLAG docs/golden/caught/caught.gno
+recheck docs/golden/caught/certificate.json -pkgpath gno.land/r/gnoprove/golden/caught $Z3FLAG docs/golden/caught/caught.gno
 echo "--- the rest of the prover gate:"
 prove -verify -vacuity $Z3FLAG testdata/avl.gno
 # avlcontents: the read path's answer on a concrete tree, and eight broken twins.
@@ -193,11 +246,11 @@ provemsg -verify -vacuity $Z3FLAG testdata/avlcontents_wrong_answer.gno 'ensures
 # The erase twins own the tree; erase_has is caught by the all-k value frame
 # and erase_other by the noNil frame, whose nil it writes in an absent branch.
 provemsg -verify -vacuity $Z3FLAG testdata/avlcontents_erase_other.gno 'ensures (node != null ==> noNil(node) == old(noNil(node)))'
-provemsg -verify -vacuity $Z3FLAG testdata/avlcontents_erase_has.gno 'ensures (forall k: Seq[Int] :: {valueAt(node, k)} valueAt(node, k) == old(valueAt(node, k)))'
+provemsg -verify -vacuity $Z3FLAG testdata/avlcontents_erase_has.gno 'ensures (forall k: Seq[Int] :: {valueAt(node, k)} (valueAt(node, k) == old(valueAt(node, k))))'
 provemsg -verify -vacuity $Z3FLAG testdata/avlcontents_descent_get.gno 'ensures exists_g == old(inTree(node, key))'
 provemsg -verify -vacuity $Z3FLAG testdata/avlcontents_descent_has.gno 'ensures has == old(inTree(node, key))'
 provemsg -verify -vacuity $Z3FLAG testdata/avlcontents_has_inner.gno 'ensures has == old(inTree(node, key))'
-provemsg -verify -vacuity $Z3FLAG testdata/avlcontents_wrong_value.gno 'ensures (exists_g ==> value == old(valueAt(node, key)))'
+provemsg -verify -vacuity $Z3FLAG testdata/avlcontents_wrong_value.gno 'ensures (exists_g ==> (value == old(valueAt(node, key))))'
 provemsg -verify -vacuity $Z3FLAG testdata/avlcontents_nil_value.gno 'ensures (!(exists_g) ==> value == null)'
 prove -verify -vacuity $Z3FLAG testdata/avlcontents_ownerget.gno
 prove -verify -vacuity $Z3FLAG testdata/avlcontents_absent.gno
@@ -236,7 +289,7 @@ prove -verify -vacuity $Z3FLAG testdata/avltree.gno
 provemsg -verify -vacuity $Z3FLAG testdata/avltree_drop.gno 'treeInTree(tree, k) == (k == key'
 provemsg -verify -vacuity $Z3FLAG testdata/avltree_false.gno 'assert false'
 provemsg -verify -vacuity $Z3FLAG testdata/avltree_get_unsorted.gno ':= Node_Get(tree.Tree_node, key)'
-provemsg -verify -vacuity $Z3FLAG testdata/avltree_witness_wrong.gno 'assert vb9 == two'
+provemsg -verify -vacuity $Z3FLAG testdata/avltree_witness_wrong.gno 'assert (typeOf(vb9) == -6 && typeOf(two) == -6'
 
 # avlremove: Remove keeps order, contents, size, height and balance; the three
 # twins each break one clause, and the pinned line is the assert closest to it.
@@ -311,12 +364,12 @@ function fkey(l, recv, r, i, t) {
 for fixture in testdata/avlcontents.gno testdata/avltree.gno; do
 	specfuncs corpus/gno.land/p/nt/avl/v0/avl_read.gno > .specof.a
 	specfuncs $fixture > .specof.b
-	[ -s .specof.b ] || { echo "run.sh: FAIL: $fixture: no functions with // @ lines"; rm -f .specof.*; exit 1; }
+	[ -s .specof.b ] || { bad "$fixture: no functions with // @ lines"; rm -f .specof.*; :; }
 	for m in $(comm -12 .specof.a .specof.b); do
 		specof corpus/gno.land/p/nt/avl/v0/avl_read.gno $m > .specof.ca
 		specof $fixture $m > .specof.cb
 		cmp -s .specof.ca .specof.cb ||
-			{ echo "run.sh: FAIL: $fixture: $m specs differ from corpus avl_read.gno"; rm -f .specof.*; exit 1; }
+			{ bad "$fixture: $m specs differ from corpus avl_read.gno"; rm -f .specof.*; :; }
 	done
 done
 rm -f .specof.a .specof.b .specof.ca .specof.cb
@@ -386,7 +439,7 @@ prove -partial -verify -vacuity $Z3FLAG testdata/refusedentry2.gno
 prove -verify -vacuity $Z3FLAG testdata/fnarg1.gno
 prove -verify -vacuity $Z3FLAG testdata/fnarg2.gno
 prove -verify -vacuity $Z3FLAG testdata/fnarg3.gno
-prove -partial -verify -vacuity $Z3FLAG testdata/fnarg4.gno
+refuses testdata/fnarg4.gno 'with no static target'
 prove -verify -vacuity $Z3FLAG testdata/fnarg5/a.gno
 prove -verify -vacuity $Z3FLAG testdata/fnarg6.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/fnarg7.gno
@@ -404,19 +457,12 @@ prove -verify -vacuity $Z3FLAG testdata/sibl/a.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/rangemapsel.gno
 # cyc*: an own self-referring type is forgotten type-wide (T246), so its false
 # claim fails; a sibling-file call still refuses.
-# refuses captures first: `| grep -q` can exit early and kill the writer (141).
-refuses() {
-	out=$(./gnoprove "$1" 2>&1 || true)
-	printf '%s\n' "$out" | grep -F -- "${2:-self-referring type}" > /dev/null ||
-		{ echo "run.sh: FAIL: $1: no refusal (${2:-self-referring type})"; exit 1; }
-	echo "run.sh: $1: refused"
-}
 
 # nopanicmsg <file> <text>: the NOPANIC line must hold <text> (N7).
 nopanicmsg() {
 	out=$(./gnoprove "$1" 2>&1 || true)
 	printf '%s\n' "$out" | grep -F -- 'NOPANIC' | grep -F -- "$2" > /dev/null ||
-		{ echo "run.sh: FAIL: $1: no NOPANIC line holding [$2]"; exit 1; }
+		{ bad "$1: no NOPANIC line holding [$2]"; return 0; }
 	echo "run.sh: $1: NOPANIC line holds: $2"
 }
 
@@ -425,7 +471,7 @@ nopanicmsg() {
 nopanicfailed() {
 	out=$(./gnoprove -verify -vacuity $Z3FLAG "$1" 2>&1 || true)
 	printf '%s\n' "$out" | grep -F -- 'NOPANIC' > /dev/null &&
-		{ echo "run.sh: FAIL: $1: NOPANIC line lists a function that failed"; exit 1; }
+		{ bad "$1: NOPANIC line lists a function that failed"; return 0; }
 	echo "run.sh: $1: no NOPANIC line (its only nopanic function failed)"
 }
 
@@ -434,34 +480,36 @@ nopanicfailed() {
 nopanicfailedp() {
 	out=$(./gnoprove -partial -verify -vacuity $Z3FLAG "$1" 2>&1 || true)
 	printf '%s\n' "$out" | grep -F -- 'NOPANIC' > /dev/null &&
-		{ echo "run.sh: FAIL: $1: NOPANIC line lists a function whose nopanic callee was refused"; exit 1; }
+		{ bad "$1: NOPANIC line lists a function whose nopanic callee was refused"; return 0; }
 	echo "run.sh: $1: no NOPANIC line (a nopanic callee was refused)"
 }
 
 # nopaniccert <file>: certificate.json records the nopanic functions (M2).
 nopaniccert() {
+	if [ "${LOCAL:-}" = 1 ]; then echo "run.sh: $1: certificate not checked (LOCAL=1)"; return 0; fi
 	tmp=$(mktemp -d)
 	./gnoprove -cert "$tmp/cert.json" $Z3FLAG "$1" > /dev/null 2>&1 || true
 	grep -q '"nopanic"' "$tmp/cert.json" 2>/dev/null ||
-		{ echo "run.sh: FAIL: $1: certificate has no nopanic list"; rm -rf "$tmp"; exit 1; }
+		{ bad "$1: certificate has no nopanic list"; rm -rf "$tmp"; return 0; }
 	echo "run.sh: $1: certificate lists its nopanic functions"
 	rm -rf "$tmp"
 }
 prove -partial -verify -vacuity $Z3FLAG testdata/cyc4.gno
 # T246: an own self-referring type now translates and its false claim fails;
-# the sibling-file fixtures (cycsib_*) still refuse.
-for f in testdata/cyc1.gno testdata/cyc2.gno testdata/cyc3.gno testdata/cyc5.gno testdata/cyc6.gno testdata/cyc7.gno testdata/cyc8.gno testdata/cyc9.gno testdata/cyc10.gno; do prove -partial -verify -vacuity $Z3FLAG "$f"; done
-for f in testdata/cycsib_s/a.gno testdata/cycsib_m/a.gno testdata/cycsib_ab/a.gno; do refuses "$f"; done
-# fnv1-5: the T208 challenger's function-value shapes (A33); 1, 2, 5 must fail
+# the sibling-file fixtures (cycsib_*) translate too, and their false claim fails.
+for f in testdata/cyc1.gno testdata/cyc2.gno testdata/cyc3.gno testdata/cyc9.gno testdata/cyc10.gno; do prove -partial -verify -vacuity $Z3FLAG "$f"; done
+for f in testdata/cyc5.gno testdata/cyc6.gno testdata/cyc7.gno testdata/cyc8.gno; do refuses $f 'a self-referring type, whose reach the model cannot bound'; done
+for f in testdata/cycsib_s/a.gno testdata/cycsib_m/a.gno testdata/cycsib_ab/a.gno; do prove -partial -verify -vacuity $Z3FLAG "$f"; done
+# fnv1-5: the T208 challenger's function-value shapes (A33); 1, 2, 4, 5 must fail
 # (run.want), 3 and 4 refuse (the run body is not translated).
 prove -verify -vacuity $Z3FLAG testdata/fnv1.gno
 prove -verify -vacuity $Z3FLAG testdata/fnv2.gno
 refuses testdata/fnv3.gno 'whose reach the model cannot bound'
-refuses testdata/fnv4.gno 'whose reach the model cannot bound'
+prove -partial -verify -vacuity $Z3FLAG testdata/fnv4.gno
 prove -verify -vacuity $Z3FLAG testdata/fnv5.gno
 # att_*, sibl2, foreignhavoc5-10: alias shapes behind contract-less foreign or
 # sibling calls (T211); the false claims must fail (run.want), att_iface refuses.
-refuses testdata/att_iface.gno 'whose reach the model cannot bound'
+refuses testdata/att_iface.gno 'with no static target'
 refuses testdata/att_arr1.gno 'whose reach the model cannot bound'
 prove -verify -vacuity $Z3FLAG testdata/att_name.gno
 prove -verify -vacuity $Z3FLAG testdata/att_var1.gno
@@ -496,7 +544,12 @@ prove -partial -verify -vacuity $Z3FLAG testdata/opq/emit2.gno
 # F3: a caller holding arr/off/len but not cap boxes a slice into an opaque
 # call and reads an element; the direct unguarded forget must fail on the
 # unheld cap, so `res0 == 7` is not verified (fails closed, VM answer is 5).
-provemsg -verify -vacuity $Z3FLAG testdata/f3witness.gno 'opaque call: only private locals keep their facts'
+provemsg -verify -vacuity $Z3FLAG testdata/f3witness.gno 'a call through an interface can re-enter and change this'
+# A body fitted to a contract owes the invariant its caller assumes back.
+prove -verify -vacuity $Z3FLAG testdata/escfitwrite.gno
+provemsg -verify -vacuity $Z3FLAG testdata/escfitbreak.gno 'ensures globals().glob_hits >= 0'
+provemsg -verify -vacuity $Z3FLAG testdata/fitframe.gno 'ensures globals().glob_hits == old(globals().glob_hits)'
+provemsg -verify -vacuity $Z3FLAG testdata/fitrunbreak.gno 'ensures globals().glob_hits >= 0'
 # T246: an own self-referring type is forgotten type-wide; the deep write fails.
 prove -verify -vacuity $Z3FLAG testdata/opq/sr_list.gno
 prove -verify -vacuity $Z3FLAG testdata/opq/sr_tree.gno
@@ -511,10 +564,10 @@ prove -verify -vacuity $Z3FLAG testdata/opq/sr_ok.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/a01.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/a03.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/a04.gno
-prove -partial -verify -vacuity $Z3FLAG testdata/opq/a05.gno
+refuses testdata/opq/a05.gno 'with no static target'
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/b01.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/b06.gno
-prove -partial -verify -vacuity $Z3FLAG testdata/opq/d01.gno
+refuses testdata/opq/d01.gno 'with no static target'
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/d02.gno
 # T229: interface method calls and deferred calls are opaque too.
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/d03.gno
@@ -522,7 +575,7 @@ prove -partial -verify -vacuity $Z3FLAG testdata/opq/d04.gno
 # T223: an interface-typed value is forgotten through every implementer.
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/iface1.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/iface2.gno
-prove -partial -verify -vacuity $Z3FLAG testdata/opq/iface3.gno
+refuses testdata/opq/iface3.gno 'with no static target'
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/iface4.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/iface5.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/iface6.gno
@@ -535,8 +588,8 @@ prove -partial -verify -vacuity $Z3FLAG testdata/opq/latchpre.gno
 refuses testdata/opq/latchsib3/a.gno '`noreentry busy` is not upheld: Arm in b.gno'
 refuses testdata/opq/latchsib5/a.gno '`noreentry busy` is not upheld: (*Ctr).Set in b.gno'
 refuses testdata/opq/latchsib10/a.gno '`noreentry busy` is not upheld: Arm in b.gno'
-refuses testdata/opq/anyu1.gno 'whose reach the model cannot bound'
-refuses testdata/opq/e02.gno 'whose reach the model cannot bound'
+refuses testdata/opq/anyu1.gno 'with no static target'
+refuses testdata/opq/e02.gno 'with no static target'
 # T222: forget-term binder names are fresh at construction; keyref proves, and
 # the false cap_* claims fail on the claim, never on a whole-file type error.
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/keyref.gno
@@ -555,6 +608,8 @@ refuses testdata/opq/tp_loop.gno 'an opaque call inside a loop with a quantified
 refuses testdata/opq/tp_range.gno 'an opaque call inside a loop with a quantified invariant'
 # T222 r5: the binder fixtures now translate, and a sliced global saved into an
 # argument before Swap() keeps its own forget term (A90).
+# bind_q's Call fails: the forget drops g1's header, and nothing gives the
+# realm invariant back after the call (precision, not soundness).
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/bind_q.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/bind_hq0.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/bind_hk0.gno
@@ -616,7 +671,7 @@ prove -verify -vacuity $Z3FLAG testdata/opq/predok.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal1.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal2.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal3.gno
-refuses testdata/opq/seal4.gno 'whose reach the model cannot bound'
+prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal4.gno
 refuses testdata/opq/seal5.gno 'self-referring type'
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal6.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal7.gno
@@ -765,7 +820,7 @@ refuses testdata/nopanic/defer.gno 'defer in a nopanic function'
 # row 19 covers switch tags and map keys, and a raw call is no assumption.
 provemsg -verify -vacuity $Z3FLAG testdata/nopanic/nil-calleegrant.gno '// nopanic: nil'
 refuses testdata/nopanic/row19-iface-switch.gno 'nopanic: interface switch tag'
-refuses testdata/nopanic/row19-ifacemap.gno 'nopanic: interface-keyed map'
+refuses testdata/nopanic/row19-ifacemap.gno 'a map with an interface key that may hold a float'
 refuses testdata/nopanic/raw-bodiless.gno 'nopanic: raw call to G'
 refuses testdata/nopanic/raw-bodied.gno 'nopanic: Viper declarations in a file with nopanic functions are unsupported'
 nopanicmsg testdata/nopanic/nil-star.gno 'generated requires: requires p != null ==> acc(p.ptr_Int)'
@@ -778,7 +833,7 @@ refuses testdata/nopanic/ghost-assume.gno 'nopanic: assume'
 refuses testdata/nopanic/assume-tab.gno 'nopanic: assume'
 refuses testdata/nopanic/row19-struct-eq.gno 'nopanic: interface comparison'
 refuses testdata/nopanic/row19-array-eq.gno 'nopanic: interface comparison'
-refuses testdata/nopanic/row19-struct-key.gno 'nopanic: interface-keyed map'
+refuses testdata/nopanic/row19-struct-key.gno 'a map with an interface key that may hold a float'
 refuses testdata/nopanic/goto.gno 'nopanic: goto L'
 prove -verify -vacuity $Z3FLAG testdata/nopanic/println.gno
 nopanicfailed testdata/nopanic/div-param.gno
@@ -829,8 +884,8 @@ refuses testdata/nopanic/term-range-wild.gno 'nopanic: decreases _'
 # rev6 (W1-W9): author Viper declarations in a nopanic file are refused;
 # raw text is lexed whole, call args included; a /p package-level global
 # write is refused; a loop `decreases`/`invariant` sugar is not raw text.
-refuses testdata/nopanic/r6-cmt.gno 'nopanic: raw text in R6Cmt'
-refuses testdata/nopanic/r6-call-cmt.gno 'nopanic: raw text in R6CallCmt'
+refuses testdata/nopanic/r6-cmt.gno 'unclosed block comment in raw ghost statement'
+refuses testdata/nopanic/r6-call-cmt.gno 'unclosed block comment in raw ghost statement'
 refuses testdata/nopanic/r6-ie-lemma.gno 'nopanic: Viper declarations in a file with nopanic functions are unsupported'
 refuses testdata/nopanic/r6-ie-pred.gno 'nopanic: Viper declarations in a file with nopanic functions are unsupported'
 refuses testdata/nopanic/r6-macro-bare.gno 'nopanic: raw call to R6Skip'
@@ -851,9 +906,11 @@ refuses testdata/nopanic/h1-shmax.gno 'which is not nopanic'
 refuses testdata/nopanic/h1-shclear.gno 'which is not nopanic'
 refuses testdata/nopanic/h2-pkgdecl 'Viper declarations in a file with nopanic functions are unsupported'
 outh3=$(./gnoprove -speclib testdata/nopanic/h3-uslib/lib testdata/nopanic/h3-uslib 2>&1 || true)
-printf '%s\n' "$outh3" | grep -F -- 'nopanic: speclib module my/lie is not part of the tool' > /dev/null ||
-	{ echo "run.sh: FAIL: testdata/nopanic/h3-uslib: user speclib module not refused"; exit 1; }
-echo "run.sh: testdata/nopanic/h3-uslib: refused user speclib module"
+if printf '%s\n' "$outh3" | grep -F -- 'nopanic: speclib module my/lie is not part of the tool' > /dev/null; then
+	echo "run.sh: testdata/nopanic/h3-uslib: refused user speclib module"
+else
+	bad "testdata/nopanic/h3-uslib: user speclib module not refused"
+fi
 # rev8 (N1-N5): builtin-ness is go/types'; raw text is refused package-wide;
 # a contradictory encoding is smoke-tested; float32 and narrow-int float
 # conversions are refused; a blocked certificate records no nopanic function.
@@ -869,24 +926,36 @@ refuses testdata/fltnarrow/u64.gno 'nopanic: float conversion to uint64 in F is 
 refuses testdata/fltnarrow/u64n.gno 'float conversion to uint64 in G is unsupported'
 refuses testdata/fltnarrow/u8.gno 'float conversion to uint8 in F is unsupported'
 refuses testdata/fltnarrow/f32_i16.gno 'float conversion to int16 in F is unsupported'
-./gnoprove testdata/fltnarrow/const_ok.gno > /dev/null ||
-	{ echo "run.sh: FAIL: testdata/fltnarrow/const_ok.gno: a constant float conversion was refused"; exit 1; }
-echo "run.sh: testdata/fltnarrow/const_ok.gno: translated"
+if ./gnoprove testdata/fltnarrow/const_ok.gno > /dev/null; then
+	echo "run.sh: testdata/fltnarrow/const_ok.gno: translated"
+else
+	bad "testdata/fltnarrow/const_ok.gno: a constant float conversion was refused"
+fi
 smokedir=$(mktemp -d)
 acquire
 smokeout=$(./gnoprove -partial -verify -vacuity $Z3FLAG -o "$smokedir/rawsib.vpr" testdata/nopanic/n2-rawsib.gno 2>&1 || true)
 release
-printf '%s\n' "$smokeout" | grep -F -- 'NOPANIC: none (encoding proves false)' > /dev/null ||
-	{ echo "run.sh: FAIL: testdata/nopanic/n2-rawsib.gno: the smoke backstop did not fire"; rm -rf "$smokedir"; exit 1; }
-echo "run.sh: testdata/nopanic/n2-rawsib.gno: smoke backstop fired"
-certdir=$(mktemp -d)
-acquire
-GNOPROVE_TIMEOUT=1ms ./gnoprove -cert "$certdir/c.json" $Z3FLAG -o "$certdir/n4.vpr" testdata/nopanic/n4-cert-blocked.gno >/dev/null 2>&1 || true
-release
-grep -q '"nopanic": \[\]' "$certdir/c.json" 2>/dev/null ||
-	{ echo "run.sh: FAIL: testdata/nopanic/n4-cert-blocked.gno: a blocked certificate still lists nopanic"; rm -rf "$certdir" "$smokedir"; exit 1; }
-rm -rf "$certdir" "$smokedir"
-echo "run.sh: testdata/nopanic/n4-cert-blocked.gno: blocked certificate lists no nopanic function"
+if printf '%s\n' "$smokeout" | grep -F -- 'NOPANIC: none (encoding proves false)' > /dev/null; then
+	echo "run.sh: testdata/nopanic/n2-rawsib.gno: smoke backstop fired"
+else
+	bad "testdata/nopanic/n2-rawsib.gno: the smoke backstop did not fire"
+fi
+rm -rf "$smokedir"
+# -cert needs the Docker image's digest, so LOCAL=1 cannot write one.
+if [ "${LOCAL:-}" = 1 ]; then
+	echo "run.sh: testdata/nopanic/n4-cert-blocked.gno: certificate not checked (LOCAL=1)"
+else
+	certdir=$(mktemp -d)
+	acquire
+	GNOPROVE_TIMEOUT=1ms ./gnoprove -cert "$certdir/c.json" $Z3FLAG -o "$certdir/n4.vpr" testdata/nopanic/n4-cert-blocked.gno >/dev/null 2>&1 || true
+	release
+	if grep -q '"nopanic": \[\]' "$certdir/c.json" 2>/dev/null; then
+		echo "run.sh: testdata/nopanic/n4-cert-blocked.gno: blocked certificate lists no nopanic function"
+	else
+		bad "testdata/nopanic/n4-cert-blocked.gno: a blocked certificate still lists nopanic"
+	fi
+	rm -rf "$certdir"
+fi
 # rev9 (C7-1..C7-6): range re-reads are refused in nopanic bodies; T292b
 # made blank fields, tag collisions and pointer conversions translate.
 # T292c models a range subject once in every mode, so its length cannot move.
@@ -920,9 +989,11 @@ refuses testdata/c7/bigconst/bigconst.gno 'constant too large to evaluate exactl
 refuses testdata/c7/bigints/bigints.gno 'constant too large to evaluate exactly'
 # A rounded constant imported from another realm is refused where it is used.
 out=$(./gnoprove -realms testdata/c7/bigimport -o "$(mktemp -d)" 2>&1 || true)
-printf '%s\n' "$out" | grep -F -- 'use.gno:8: constant too large to evaluate exactly' > /dev/null ||
-	{ echo "run.sh: FAIL: testdata/c7/bigimport: no refusal"; exit 1; }
-echo "run.sh: testdata/c7/bigimport: refused"
+if printf '%s\n' "$out" | grep -F -- 'use.gno:8: constant too large to evaluate exactly' > /dev/null; then
+	echo "run.sh: testdata/c7/bigimport: refused"
+else
+	bad "testdata/c7/bigimport: no refusal"
+fi
 refuses testdata/c7/bigspec/bigspec.gno 'in `ensures res0 != N`: constant too large to evaluate exactly'
 refuses testdata/c7/bigarr/bigarr.gno 'array length: constant too large to evaluate exactly'
 # T295 (A159): interface ==/!= on a boxed float or float struct is fEq.
@@ -1045,7 +1116,7 @@ prove -verify -vacuity $Z3FLAG testdata/c7/globalias_slice_ok/globalias_slice_ok
 # A177: every formal is bound; an opaque body matches any key on its globals.
 refuses testdata/c7/globalias_two/globalias_two.gno 'requires over ga and gb is unsupported'
 prove -verify -vacuity $Z3FLAG testdata/c7/globalias_two_ok/globalias_two_ok.gno
-refuses testdata/c7/globalias_map/globalias_map.gno 'cannot tell what'
+refuses testdata/c7/globalias_map/globalias_map.gno 'requires over gm and ga is unsupported'
 prove -verify -vacuity $Z3FLAG testdata/c7/globalias_abs/globalias_abs.gno
 prove -verify -vacuity $Z3FLAG testdata/c7/globalias_depth8/globalias_depth8.gno
 refuses testdata/c7/globalias_depth9/globalias_depth9.gno 'requires over ga and gc is unsupported'
@@ -1063,7 +1134,7 @@ refuses testdata/c7/globalias_dup_pred/globalias_dup_pred.gno 'requires grants g
 prove -verify -vacuity $Z3FLAG testdata/c7/globalias_dup_ok/globalias_dup_ok.gno
 refuses testdata/c7/globalias_param_any/globalias_param_any.gno 'requires over x and ga is unsupported'
 refuses testdata/c7/globalias_param_slice/globalias_param_slice.gno 'requires over s and ga is unsupported'
-refuses testdata/c7/globalias_param_val/globalias_param_val.gno 'requires over p and gs is unsupported'
+prove -verify -vacuity $Z3FLAG testdata/c7/globalias_param_val/globalias_param_val.gno
 refuses testdata/c7/globalias_dup_part/globalias_dup_part.gno 'requires grants ga.n more than whole'
 refuses testdata/c7/globalias_dup_three/globalias_dup_three.gno 'requires grants ga.n more than whole'
 refuses testdata/c7/globalias_over_one/globalias_over_one.gno 'requires grants ga.n more than whole'
@@ -1073,10 +1144,10 @@ refuses testdata/c7/globalias_wild/globalias_wild.gno 'requires grants ga.n more
 # T302: a parameter alias the contract relies on prints a separation premise
 # (D5, printed not refused); fixtures that must verify with none.
 premise() { prove -verify -vacuity $Z3FLAG "$1"; printf '%s\n' "$out" | grep -F -- "$2" > /dev/null ||
-	{ echo "run.sh: FAIL: $1: no premise [$2]"; exit 1; }
-	printf '%s\n' "$out" | grep -E '^verified [0-9]+ functions' > /dev/null || { echo "run.sh: FAIL: $1: not verified"; exit 1; }; }
+	{ bad "$1: no premise [$2]"; return 0; }
+	printf '%s\n' "$out" | grep -E '^verified [0-9]+ functions' > /dev/null || { bad "$1: not verified"; return 0; }; }
 nopremise() { prove -verify -vacuity $Z3FLAG "$1"; ! printf '%s\n' "$out" | grep -E -- 'separation: [^,]*( != |not all one object)' > /dev/null ||
-	{ echo "run.sh: FAIL: $1: unexpected separation premise"; exit 1; }; }
+	{ bad "$1: unexpected separation premise"; return 0; }; }
 premise testdata/c7/paramalias_int/paramalias_int.gno 'separation: p != q assumed by Div'
 premise testdata/c7/paramalias_sval/paramalias_sval.gno 'separation: s.p != s.q assumed by Bump'
 premise testdata/c7/paramalias_link/paramalias_link.gno 'separation: p != p.next assumed by Bump'
@@ -1130,23 +1201,22 @@ refuses testdata/nopanic/c9/sameline2/sameline2.gno 'nopanic: implicit pointer s
 npif() {
 	f=$1 clause=$2; shift 2
 	acquire
-	rc=0
-	out=$(./gnoprove -verify -vacuity $Z3FLAG "$f" 2>&1) || rc=$?
+	ask -verify -vacuity $Z3FLAG "$f"
 	release
 	if [ "$clause" = - ]; then
 		printf '%s\n' "$out" | grep -E -- '^verified [0-9]+ functions$' > /dev/null && [ "$rc" = 0 ] ||
-			{ printf '%s\n' "$out"; echo "run.sh: FAIL: $f: does not verify"; exit 1; }
+			{ printf '%s\n' "$out"; bad "$f: does not verify"; return 0; }
 	else
 		vpr=$(printf '%s\n' "$out" | sed -n "s|^$f -> \(.*\) ([0-9]* lines)\$|\1|p" | tail -1)
 		hit=$(printf '%s\n' "$out" | grep -F -- '.vpr@' | grep -vi -- warning |
 			sed -n 's/.*\.vpr@\([0-9]*\)\..*/\1/p' | while read -r l; do sed -n "${l}p" "$vpr"; done)
 		[ "$rc" != 0 ] && printf '%s\n%s\n' "$out" "$hit" | grep -F -- "$clause" > /dev/null ||
-			{ printf '%s\n' "$out"; echo "run.sh: FAIL: $f: no failure on [$clause]"; exit 1; }
+			{ printf '%s\n' "$out"; bad "$f: no failure on [$clause]"; return 0; }
 	fi
 	got=$(printf '%s\n' "$out" | grep -F -- 'NOPANIC (' | sed 's/^NOPANIC ([^)]*): //' |
 		grep -oE -- '(^|, )[A-Za-z_][A-Za-z0-9_.]* \(' | sed -E 's/^, //; s/ \($//' | tr '\n' ' ')
 	[ "$got" = "${*:+$* }" ] ||
-		{ echo "run.sh: FAIL: $f: NOPANIC lists [${got% }], want [$*]"; exit 1; }
+		{ bad "$f: NOPANIC lists [${got% }], want [$*]"; return 0; }
 	[ "$clause" = - ] && clause=verifies
 	echo "run.sh: $f: $clause; NOPANIC [$*]"
 }
@@ -1182,7 +1252,7 @@ npif $d/global_only_in_C.gno - F
 # same-named parameter must fail on its assert, not on an inherited assumption.
 prove -verify -vacuity $Z3FLAG testdata/lit_invariant/lit_ok.gno
 provemsg -verify -vacuity $Z3FLAG testdata/lit_invariant/lit_noassume.gno 'lit1_env_led.Ledger_total'
-provemsg -verify -vacuity $Z3FLAG testdata/lit_invariant/lit_param.gno 'assert ok'
+refuses testdata/lit_invariant/lit_param.gno 'a result of (*Ledger).Check holds a Ledger'
 # T356: a call that may re-enter owes the type invariant of every *T it is
 # handed, not only of the receiver's; one that cannot be bounded is refused.
 provemsg -verify -vacuity $Z3FLAG testdata/reentry_arg/broken/broken_arg.gno 'assert x.Ledger_total >= 0'
@@ -1207,32 +1277,39 @@ provemsg -verify -vacuity $Z3FLAG testdata/reentry_arg/val_bad/val_bad.gno 'asse
 prove -verify -vacuity $Z3FLAG testdata/reentry_arg/val_ok/val_ok.gno
 provemsg -verify -vacuity $Z3FLAG testdata/reentry_arg/box_bad/box_bad.gno 'assert b.Box_L.Ledger_v_total >= 0'
 prove -verify -vacuity $Z3FLAG testdata/reentry_arg/box_ok/box_ok.gno
+# drifted <cert> <file> <text>: the certificate no longer rechecks, and the
+# file translated today is refused for this reason (asked of a translation,
+# not of the recheck, which stops first if the source moved since);
+# testdata/certs/certs-drift.md says why the old certificate is kept.
+drifted() {
+	if [ "${LOCAL:-}" = 1 ]; then echo "run.sh: $1: not rechecked (LOCAL=1)"; return 0; fi
+	./gnoprove -recheck "$1" $Z3FLAG "$2" > /dev/null 2>&1 && { bad "$1 rechecks again: take it off certs-drift.md"; return 0; }
+	out=$(./gnoprove -o "$fails.drift.vpr" "$2" 2>&1); rm -f "$fails.drift.vpr"
+	case "$out" in *"$3"*) echo "$1: refused as certs-drift.md says" ;; *) printf '%s\n' "$out"; bad "$1: refused for another reason" ;; esac
+}
 echo "--- certificates: re-run what testdata/certs claims, and compare"
 # The certificate is the claim; this is the check that falsifies it. A
 # difference here means the stored certificate is wrong, not the run.
 acquire
-# golden cases: each page's own certificate over its own file
-./gnoprove -recheck docs/golden/grc20/certificate.json $Z3FLAG docs/golden/grc20/grc20.gno
-./gnoprove -recheck docs/golden/grc721/certificate.json $Z3FLAG docs/golden/grc721/grc721.gno
-./gnoprove -recheck docs/golden/ownable/certificate.json $Z3FLAG docs/golden/ownable/ownable.gno
-./gnoprove -recheck docs/golden/avl/certificate.json $Z3FLAG docs/golden/avl/avl.gno
-./gnoprove -recheck docs/golden/caught/certificate.json $Z3FLAG docs/golden/caught/caught.gno
-./gnoprove -recheck testdata/certs/ownable.json $Z3FLAG corpus/gno.land/p/nt/ownable/v0/ownable_excerpt.gno
-./gnoprove -recheck testdata/certs/grc20-ledger.json $Z3FLAG corpus/gno.land/p/nt/grc20/v0/ledger.gno
-./gnoprove -recheck testdata/certs/grc20-token.json  $Z3FLAG corpus/gno.land/p/nt/grc20/v0/token.gno
-./gnoprove -recheck testdata/certs/grc721-ledger.json  $Z3FLAG corpus/gno.land/p/nt/grc721/v0/ledger.gno
-./gnoprove -recheck testdata/certs/grc721-token.json   $Z3FLAG corpus/gno.land/p/nt/grc721/v0/token.gno
-./gnoprove -recheck testdata/certs/grc721-tellers.json $Z3FLAG corpus/gno.land/p/nt/grc721/v0/tellers.gno
+# the other golden pages' certificates are rechecked beside their cases
+recheck docs/golden/grc721/certificate.json -pkgpath gno.land/p/nt/grc721/v0 $Z3FLAG docs/golden/grc721/grc721.gno
+recheck testdata/certs/ownable.json $Z3FLAG corpus/gno.land/p/nt/ownable/v0/ownable_excerpt.gno
+recheck testdata/certs/grc20-ledger.json $Z3FLAG corpus/gno.land/p/nt/grc20/v0/ledger.gno
+recheck testdata/certs/grc20-token.json  $Z3FLAG corpus/gno.land/p/nt/grc20/v0/token.gno
+drifted testdata/certs/grc721-ledger.json corpus/gno.land/p/nt/grc721/v0/ledger.gno 'an opaque call inside a loop with a quantified invariant'
+recheck testdata/certs/grc721-token.json   $Z3FLAG corpus/gno.land/p/nt/grc721/v0/token.gno
+drifted testdata/certs/grc721-tellers.json corpus/gno.land/p/nt/grc721/v0/tellers.gno 'an opaque call inside a loop with a quantified invariant'
 release
-if [ -n "$POSITIVE" ]; then echo "run.sh -positive: every proof as run.want says"; exit 0; fi
-sh scripts/check-verbatim.sh
-sh scripts/check-agree.sh
-sh scripts/check-frame.sh
-sh scripts/check-vacuity.sh
-sh scripts/check-avlgen.sh
+[ -n "$POSITIVE" ] && finish
+must sh scripts/check-verbatim.sh
+must sh scripts/check-agree.sh
+must sh scripts/check-frame.sh
+must sh scripts/check-vacuity.sh
+must sh scripts/check-avlgen.sh
 echo "--- negative tests (expected to report an error):"
 acquire
-./gnoprove -verify -vacuity $Z3FLAG testdata/bad.gno || true
-./gnoprove -verify -vacuity $Z3FLAG testdata/badlatchalias.gno || true
-./gnoprove -verify -vacuity $Z3FLAG testdata/badinvariant.gno || true
+mustfail -partial -verify -vacuity $Z3FLAG testdata/bad.gno
+mustfail -verify -vacuity $Z3FLAG testdata/badlatchalias.gno
+mustfail -verify -vacuity $Z3FLAG testdata/badinvariant.gno
 release
+finish

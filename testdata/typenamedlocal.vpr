@@ -381,6 +381,7 @@ method lastPtr(xs: Ref) returns (res0: Ref)
   var tmp12: Perm
   var x: Int
   var x_c: Ref
+  p := null
   tmp7 := xs
   tmp8 := tmp7.slice_len
   inhale 0 <= tmp8 && tmp8 <= 9223372036854775807
@@ -435,6 +436,62 @@ method anyKey(m: Ref) returns (res0: Ref)
   label ret_end
 }
 
-// changelog_Render: not translated, so it promises nothing
-method changelog_Render(c: Ref, path: Seq[Int])
-  returns (res0: Seq[Int])
+method changelog_Render(c: Ref, path: Seq[Int]) returns (res0: Seq[Int])
+{
+  var opq_via: Bool
+  var tmp16: Ref
+  var tmp17: Int
+  var i_range: Int
+  var tmp18: Perm
+  var tmp19: Perm
+  var tmp20: Perm
+  var tmp21: Perm
+  var release: release_v
+  var release_c: Ref
+  var p: Ref
+  var tmp23: Ref
+  var release_s: Ref
+  opq_via := false
+  if ((path == Seq[Int]())) {
+    tmp16 := c.changelog_releases
+    tmp17 := tmp16.slice_len
+    inhale 0 <= tmp17 && tmp17 <= 9223372036854775807
+    i_range := 0
+    tmp18 := perm(tmp16.slice_arr)
+    tmp19 := perm(tmp16.slice_off)
+    tmp20 := perm(tmp16.slice_len)
+    tmp21 := perm(tmp16.slice_cap)
+    while (i_range < tmp17)
+      invariant tmp18 >= none && acc(tmp16.slice_arr, tmp18)
+      invariant tmp19 >= none && acc(tmp16.slice_off, tmp19)
+      invariant tmp20 >= none && acc(tmp16.slice_len, tmp20)
+      invariant tmp21 >= none && acc(tmp16.slice_cap, tmp21)
+      invariant tmp16.slice_off >= 0 && 0 <= tmp16.slice_len && tmp16.slice_len <= tmp16.slice_cap
+      invariant forall q22: Int :: { aloc(tmp16.slice_arr, q22) } tmp16.slice_off <= q22 && q22 < tmp16.slice_off + tmp16.slice_cap ==> acc(aloc(tmp16.slice_arr, q22).elem_release_v, tmp18)
+      invariant tmp17 == tmp16.slice_len
+      invariant 0 <= i_range
+    {
+      release := aloc(tmp16.slice_arr, tmp16.slice_off + i_range).elem_release_v
+      release_c := new(release_version, release_notes)
+      inhale typeOf(release_c) == 1
+      release_c.release_version := release.release_v_version
+      release_c.release_notes := release.release_v_notes
+      inhale 0 <= tmp17 && tmp17 <= 9223372036854775807
+      p := release_c
+      opq_via := true
+      res0 := p.release_notes
+      goto ret_end
+      i_range := i_range + 1
+    }
+    res0 := Seq[Int]()
+    goto ret_end
+  }
+  tmp23 := changelog_ByVersion(c, path)
+  release_s := tmp23
+  if ((release_s != null)) {
+    res0 := release_s.release_notes
+    goto ret_end
+  }
+  res0 := strLit_43b0fa686af95234()
+  label ret_end
+}

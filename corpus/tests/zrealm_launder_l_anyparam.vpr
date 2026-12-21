@@ -309,7 +309,6 @@ domain RealmClass {
   axiom frameIsUserCallPath { forall r: Ref :: frameIsUserCall(r) == (frameRealmPath(r) == Seq[Int]()) }
   axiom frameIsCodePath { forall r: Ref :: frameIsCode(r) == (frameRealmPath(r) != Seq[Int]()) }
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
-  axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
 // rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/launderl.
@@ -352,10 +351,9 @@ method main(cur: Ref)
   var held5: Perm
   var held6: Perm
   var held7: Perm
-  var held8: Perm
-  var tmp9: Seq[Int]
+  var tmp8: Seq[Int]
+  var held9: Perm
   var held10: Perm
-  var held11: Perm
   inhale frameOf(cur) == top
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 108, 97, 117, 110, 100, 101, 114, 108) // the crossing entry runs in its own realm
   tmp0 := laundervictim_ReadImm()
@@ -378,7 +376,7 @@ method main(cur: Ref)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   imm := tmp2
-  assert rlm(imm) == 1 // write check: a /p/ call may write its argument imm: the VM rejects a write to another realm's object
+  assert rlm(imm) == (gp != null ? rlm(gp) : 1) // write check: a /p/ call may write its argument imm: the VM rejects a write to another realm's object
   launderpkg_Object_UseAnyMutator(gp, imm, boxN_gno_X2Eland_p_demo_tests_launderattack_v0__EvilAnyMutator(0))
   slot_reentry()
   held4 := perm(gp.launderpkg_Immutable_Field)
@@ -387,26 +385,23 @@ method main(cur: Ref)
   held5 := perm(imm.launderpkg_Immutable_Field)
   exhale acc(imm.launderpkg_Immutable_Field, held5) // a call with no contract can change this
   inhale acc(imm.launderpkg_Immutable_Field, held5)
-  held6 := perm(boxN_gno_X2Eland_p_demo_tests_launderattack_v0__EvilAnyMutator(0).ptr_Int)
-  exhale acc(boxN_gno_X2Eland_p_demo_tests_launderattack_v0__EvilAnyMutator(0).ptr_Int, held6) // a call with no contract can change this
-  inhale acc(boxN_gno_X2Eland_p_demo_tests_launderattack_v0__EvilAnyMutator(0).ptr_Int, held6)
-  held7 := perm(gp.launderpkg_Immutable_Field)
-  exhale acc(gp.launderpkg_Immutable_Field, held7) // opaque call: only private locals keep their facts
-  inhale acc(gp.launderpkg_Immutable_Field, held7)
-  held8 := perm(imm.launderpkg_Immutable_Field)
-  exhale acc(imm.launderpkg_Immutable_Field, held8) // opaque call: only private locals keep their facts
-  inhale acc(imm.launderpkg_Immutable_Field, held8)
+  held6 := perm(gp.launderpkg_Immutable_Field)
+  exhale acc(gp.launderpkg_Immutable_Field, held6) // opaque call: only private locals keep their facts
+  inhale acc(gp.launderpkg_Immutable_Field, held6)
+  held7 := perm(imm.launderpkg_Immutable_Field)
+  exhale acc(imm.launderpkg_Immutable_Field, held7) // opaque call: only private locals keep their facts
+  inhale acc(imm.launderpkg_Immutable_Field, held7)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  tmp9 := laundervictim_ReadImm()
+  tmp8 := laundervictim_ReadImm()
   slot_reentry()
-  held10 := perm(gp.launderpkg_Immutable_Field)
-  exhale acc(gp.launderpkg_Immutable_Field, held10) // opaque call: only private locals keep their facts
-  inhale acc(gp.launderpkg_Immutable_Field, held10)
-  held11 := perm(imm.launderpkg_Immutable_Field)
-  exhale acc(imm.launderpkg_Immutable_Field, held11) // opaque call: only private locals keep their facts
-  inhale acc(imm.launderpkg_Immutable_Field, held11)
+  held9 := perm(gp.launderpkg_Immutable_Field)
+  exhale acc(gp.launderpkg_Immutable_Field, held9) // opaque call: only private locals keep their facts
+  inhale acc(gp.launderpkg_Immutable_Field, held9)
+  held10 := perm(imm.launderpkg_Immutable_Field)
+  exhale acc(imm.launderpkg_Immutable_Field, held10) // opaque call: only private locals keep their facts
+  inhale acc(imm.launderpkg_Immutable_Field, held10)
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))

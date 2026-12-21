@@ -36,7 +36,23 @@ func (t *translator) checkCurCall(call *gnolang.CallExpr) {
 	if known && (realm == "" || realm == own) {
 		return // the same realm's crossing function: row 3's plain call
 	}
-	if n, ok := call.Args[0].(*gnolang.NameExpr); ok && string(n.Name) == "cur" {
+	curIdx := 0
+	if sel, ok := call.Func.(*gnolang.SelectorExpr); ok && t.ti.denotesType(sel.X.GetSpan()) {
+		curIdx = 1 // method expression: Args[0] is the receiver, Args[1] is cur
+	}
+	isBadCur := false
+	if inner, isig := t.multiArg(call); inner != nil {
+		// Multi-return forwarding f(g()): g() cannot be cross(...), so any
+		// realm value forwarded in the cur position is a cur-call.
+		if curIdx < isig.Results().Len() && isRealmType(isig.Results().At(curIdx).Type()) {
+			isBadCur = true
+		}
+	} else if curIdx < len(call.Args) {
+		if !isCrossCallExpr(call.Args[curIdx]) && isRealmType(t.ti.at(call.Args[curIdx].GetSpan())) {
+			isBadCur = true
+		}
+	}
+	if isBadCur {
 		where := realm
 		if !known || where == "" {
 			where = "an unknown realm"
@@ -44,6 +60,15 @@ func (t *translator) checkCurCall(call *gnolang.CallExpr) {
 		t.errorf(call.GetSpan(), "unsupported: cannot cur-call %s: a crossing function of %s called with the caller's cur from %s; use cross(cur)",
 			callText(call.Func), where, own)
 	}
+}
+
+func isCrossCallExpr(e gnolang.Expr) bool {
+	c, ok := e.(*gnolang.CallExpr)
+	if !ok {
+		return false
+	}
+	n, ok := c.Func.(*gnolang.NameExpr)
+	return ok && n.Name == "cross"
 }
 
 // curCallee is the signature called at call, the realm its code runs in, and
@@ -80,7 +105,11 @@ func (t *translator) curCallee(call *gnolang.CallExpr) (*types.Signature, string
 		}
 		sig, _ = m.Type().(*types.Signature)
 		if sig != nil && sig.Recv() != nil && types.IsInterface(sig.Recv().Type()) {
-			realm, known := t.ifaceRealm(x.X)
+			recvExpr := x.X
+			if t.ti.denotesType(x.X.GetSpan()) && len(call.Args) > 0 {
+				recvExpr = call.Args[0]
+			}
+			realm, known := t.ifaceRealm(recvExpr)
 			return sig, realm, known
 		}
 		realm, known := t.pkgRealm(m.Pkg())
@@ -346,6 +375,10 @@ func runRealms(dir, outDir, z3 string, verify, vacuity, partial bool) int {
 }
 
 func runRealmsMode(dir, outDir, z3 string, verify, vacuity, partial, safety, gateMode bool) int {
+	return runRealmsModeStrict(dir, outDir, z3, verify, vacuity, partial, safety, gateMode, false)
+}
+
+func runRealmsModeStrict(dir, outDir, z3 string, verify, vacuity, partial, safety, gateMode, strictAI bool) int {
 	paths, err := loadRealms(dir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -364,6 +397,18 @@ func runRealmsMode(dir, outDir, z3 string, verify, vacuity, partial, safety, gat
 			worst = max(worst, 1)
 			continue
 		}
+		if strictAI {
+			if viols := checkStrictAI([]string{p}, t, partial); len(viols) > 0 {
+				for _, v := range viols {
+					fmt.Fprintln(os.Stderr, v.String())
+					if v.Hint != "" {
+						fmt.Fprintf(os.Stderr, "  hint: %s\n", v.Hint)
+					}
+				}
+				worst = max(worst, 1)
+				continue
+			}
+		}
 		for _, e := range t.errs {
 			fmt.Fprintf(os.Stderr, "%s:%s\n", p, e)
 		}
@@ -374,8 +419,12 @@ func runRealmsMode(dir, outDir, z3 string, verify, vacuity, partial, safety, gat
 			worst = max(worst, 1)
 			continue
 		}
-		for _, fault := range selfCheck(vpr) {
-			fmt.Fprintf(os.Stderr, "INTERNAL: the generated file %s\n", fault)
+		if faults := selfCheck(vpr); len(faults) > 0 {
+			for _, fault := range faults {
+				fmt.Fprintf(os.Stderr, "INTERNAL: the generated file %s\n", fault)
+			}
+			worst = max(worst, 1)
+			continue
 		}
 		if line := runPremisesLine(t); line != "" {
 			fmt.Println(line)
@@ -386,6 +435,15 @@ func runRealmsMode(dir, outDir, z3 string, verify, vacuity, partial, safety, gat
 		if line := t.inferredLine(); line != "" {
 			fmt.Println(line)
 		}
+		for _, inv := range t.invariantReport() {
+			fmt.Printf("INVARIANT (%s): %s\n", invariantHead([]string{p}, gnoNamesOf(t, t.emitted)), inv)
+		}
+		for _, rule := range t.ruleReport() {
+			fmt.Printf("RULE (checked on every exported entry point): %s\n", rule)
+		}
+		if line := terminatesLine(measuresOf(vpr)); line != "" {
+			fmt.Println(line)
+		}
 		for _, r := range t.dynamicHavocs(vpr) {
 			fmt.Printf("RE-ENTERED (a call through an interface may come back in, so the model forgets): %s\n", r)
 		}
@@ -394,6 +452,14 @@ func runRealmsMode(dir, outDir, z3 string, verify, vacuity, partial, safety, gat
 		}
 		if line := t.exposedLine(); line != "" {
 			fmt.Println(line)
+		}
+		if len(t.bindings) > 0 {
+			fmt.Printf("CALLBACKS (a callback supplied in this package is checked against the contract, one from outside is assumed): %s\n",
+				strings.Join(markPanicFits(t.bindings, vpr), ", "))
+		}
+		if len(t.assumed) > 0 {
+			fmt.Printf("ASSUMED (body not translated, contract taken on trust): %s\n",
+				strings.Join(t.assumed, ", "))
 		}
 		target := realmVpr(p, outDir)
 		check(writeVpr(target, []byte(vpr)))
@@ -406,7 +472,7 @@ func runRealmsMode(dir, outDir, z3 string, verify, vacuity, partial, safety, gat
 			vr.BodiesProbe = probePass
 			// The same gate as -verify -vacuity, per realm file: a vacuous
 			// nopanic if must not discharge an always-panicking body (T269).
-			probeText, probes := vacuityProbe(vpr, t.pureEmitted())
+			probeText, probes := vacuityProbeWithFacts(vpr, t.pureEmitted(), t.vacTypeFacts())
 			probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
 			check(writeVpr(probePath, []byte(probeText)))
 			if cRC := reportVacuity(backendOutput(probePath, z3), probes, preKind, nil); cRC != 0 {

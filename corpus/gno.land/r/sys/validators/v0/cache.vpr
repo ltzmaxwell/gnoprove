@@ -416,24 +416,24 @@ method bptree_NewBPTree32() returns (res0: Ref)
 
 function bptree_BPTree_Get(t: Ref, key: Seq[Int]): Ref
   requires acc(BTree(t), wildcard)
-  ensures result == bstored(t, key)
+  ensures (result == bstored(t, key))
 
 method bptree_BPTree_Set_g(t: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires acc(BTree(t))
   requires value != null
   ensures acc(BTree(t))
-  ensures bstored(t, key) == value && bkeyOf(t, value) == key
-  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> bstored(t, k) == old(bstored(t, k))))
-  ensures (forall v: Ref :: {bkeyOf(t, v)} (v != value ==> bkeyOf(t, v) == old(bkeyOf(t, v))))
+  ensures (bstored(t, key) == value) && bkeyOf(t, value) == key
+  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> (bstored(t, k) == old(bstored(t, k)))))
+  ensures (forall v: Ref :: {bkeyOf(t, v)} (!((v == value)) ==> bkeyOf(t, v) == old(bkeyOf(t, v))))
   ensures res0 == (old(bstored(t, key)) != null)
 
 method bptree_BPTree_Remove(t: Ref, key: Seq[Int]) returns (result0: Ref, result1: Bool)
   requires acc(BTree(t))
   ensures acc(BTree(t))
   ensures bstored(t, key) == null
-  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> bstored(t, k) == old(bstored(t, k))))
+  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> (bstored(t, k) == old(bstored(t, k)))))
   ensures (forall v: Ref :: {bkeyOf(t, v)} bkeyOf(t, v) == old(bkeyOf(t, v)))
-  ensures result0 == old(bstored(t, key)) && result1 == (old(bstored(t, key)) != null)
+  ensures (result0 == old(bstored(t, key))) && result1 == (old(bstored(t, key)) != null)
 
 function bptree_BPTree_Has(t: Ref, key: Seq[Int]): Bool
   requires acc(BTree(t), wildcard)
@@ -462,10 +462,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -492,6 +492,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -579,8 +580,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -633,8 +634,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -1042,6 +1043,7 @@ method RotateValoperSigningKey(cur: Ref, op: Seq[Int], oldPubKey: Seq[Int], newP
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
   baseline := tmp9
+  inhale 0 <= baseline.slice_len && baseline.slice_len <= 9223372036854775807
   tmp10 := new(map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
   tmp10.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v := Map[Seq[Int], gno__X2Eland__p__sys__validators__v0_Validator_v]()
   set_g := tmp10
@@ -1383,29 +1385,29 @@ method AssertGenesisValopersConsistent(cur: Ref)
   var tmp82: Ref
   var seen: Ref
   var tmp83: Ref
-  var tmp85: Ref
-  var tmp86: Bool
-  var tmp87: Ref
-  var held88: Perm
+  var tmp86: Ref
+  var tmp87: Bool
+  var tmp88: Ref
   var held89: Perm
   var held90: Perm
   var held91: Perm
   var held92: Perm
   var held93: Perm
-  var tmp94: Ref
-  var held95: Perm
+  var held94: Perm
+  var tmp95: Ref
   var held96: Perm
   var held97: Perm
-  var tmp98: Ref
-  var tmp99: Int
+  var held98: Perm
+  var tmp99: Ref
+  var tmp100: Int
   var i_range: Int
-  var tmp100: Perm
   var tmp101: Perm
-  var tmp102: Ref
-  var tmp103: Perm
+  var tmp102: Perm
+  var tmp103: Ref
   var tmp104: Perm
   var tmp105: Perm
   var tmp106: Perm
+  var tmp107: Perm
   var v: gno__X2Eland__p__sys__validators__v0_Validator_v
   tmp79 := runtime_ChainHeight()
   slot_reentry()
@@ -1428,87 +1430,87 @@ method AssertGenesisValopersConsistent(cur: Ref)
   tmp82.map_Str_Bool := Map[Seq[Int], Bool]()
   seen := tmp82
   tmp83 := glob_valoperCache()
-  tmp85 := new(lit1_env_seen)
-  inhale closureTag(tmp85) == 1
-  tmp85.lit1_env_seen := seen
-  fold ClosureEnv(tmp85)
+  tmp86 := new(lit1_env_seen)
+  inhale closureTag(tmp86) == 1
+  tmp86.lit1_env_seen := seen
+  fold ClosureEnv(tmp86)
   if (perm(tmp83.bptree_BPTree_root) > none) {
-    tmp87 := tmp83.bptree_BPTree_root
+    tmp88 := tmp83.bptree_BPTree_root
   } else {
-    tmp87 := null
+    tmp88 := null
   }
-  tmp86 := bptree_BPTree_Iterate(tmp83, Seq[Int](), Seq[Int](), tmp85)
+  tmp87 := bptree_BPTree_Iterate(tmp83, Seq[Int](), Seq[Int](), tmp86)
   slot_reentry()
-  held88 := perm(tmp83.bptree_BPTree_root)
-  exhale acc(tmp83.bptree_BPTree_root, held88) // a call with no contract can change this
-  inhale acc(tmp83.bptree_BPTree_root, held88)
-  held89 := perm(tmp83.bptree_BPTree_size)
-  exhale acc(tmp83.bptree_BPTree_size, held89) // a call with no contract can change this
-  inhale acc(tmp83.bptree_BPTree_size, held89)
-  held90 := perm(tmp83.bptree_BPTree_fanout)
-  exhale acc(tmp83.bptree_BPTree_fanout, held90) // a call with no contract can change this
-  inhale acc(tmp83.bptree_BPTree_fanout, held90)
-  held91 := perm(BTree(glob_valoperCache()))
-  exhale acc(BTree(glob_valoperCache()), held91) // a call through an interface can re-enter and change this
-  if (held91 > none) { inhale acc(BTree(glob_valoperCache()), held91) }
-  held92 := perm(seen.map_Str_Bool)
-  exhale acc(seen.map_Str_Bool, held92) // opaque call: only private locals keep their facts
-  inhale acc(seen.map_Str_Bool, held92)
-  held93 := perm(BTree(glob_valoperCache()))
-  exhale acc(BTree(glob_valoperCache()), held93) // opaque call: only private locals keep their facts
-  if (held93 > none) { inhale acc(BTree(glob_valoperCache()), held93) }
+  held89 := perm(tmp83.bptree_BPTree_root)
+  exhale acc(tmp83.bptree_BPTree_root, held89) // a call with no contract can change this
+  inhale acc(tmp83.bptree_BPTree_root, held89)
+  held90 := perm(tmp83.bptree_BPTree_size)
+  exhale acc(tmp83.bptree_BPTree_size, held90) // a call with no contract can change this
+  inhale acc(tmp83.bptree_BPTree_size, held90)
+  held91 := perm(tmp83.bptree_BPTree_fanout)
+  exhale acc(tmp83.bptree_BPTree_fanout, held91) // a call with no contract can change this
+  inhale acc(tmp83.bptree_BPTree_fanout, held91)
+  held92 := perm(BTree(glob_valoperCache()))
+  exhale acc(BTree(glob_valoperCache()), held92) // a call through an interface can re-enter and change this
+  if (held92 > none) { inhale acc(BTree(glob_valoperCache()), held92) }
+  held93 := perm(seen.map_Str_Bool)
+  exhale acc(seen.map_Str_Bool, held93) // opaque call: only private locals keep their facts
+  inhale acc(seen.map_Str_Bool, held93)
+  held94 := perm(BTree(glob_valoperCache()))
+  exhale acc(BTree(glob_valoperCache()), held94) // opaque call: only private locals keep their facts
+  if (held94 > none) { inhale acc(BTree(glob_valoperCache()), held94) }
   label opq_w21
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w21](perm(BTree(opq_q0))))
   label opq_w22
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w22](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp85)
-  tmp94 := sysparams_GetValsetEntries()
+  unfold ClosureEnv(tmp86)
+  tmp95 := sysparams_GetValsetEntries()
   slot_reentry()
-  held95 := perm(BTree(glob_valoperCache()))
-  exhale acc(BTree(glob_valoperCache()), held95) // a call through an interface can re-enter and change this
-  if (held95 > none) { inhale acc(BTree(glob_valoperCache()), held95) }
-  held96 := perm(seen.map_Str_Bool)
-  exhale acc(seen.map_Str_Bool, held96) // opaque call: only private locals keep their facts
-  inhale acc(seen.map_Str_Bool, held96)
-  held97 := perm(BTree(glob_valoperCache()))
-  exhale acc(BTree(glob_valoperCache()), held97) // opaque call: only private locals keep their facts
-  if (held97 > none) { inhale acc(BTree(glob_valoperCache()), held97) }
+  held96 := perm(BTree(glob_valoperCache()))
+  exhale acc(BTree(glob_valoperCache()), held96) // a call through an interface can re-enter and change this
+  if (held96 > none) { inhale acc(BTree(glob_valoperCache()), held96) }
+  held97 := perm(seen.map_Str_Bool)
+  exhale acc(seen.map_Str_Bool, held97) // opaque call: only private locals keep their facts
+  inhale acc(seen.map_Str_Bool, held97)
+  held98 := perm(BTree(glob_valoperCache()))
+  exhale acc(BTree(glob_valoperCache()), held98) // opaque call: only private locals keep their facts
+  if (held98 > none) { inhale acc(BTree(glob_valoperCache()), held98) }
   label opq_w23
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w23](perm(BTree(opq_q0))))
   label opq_w24
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
-  tmp98 := tmp94
-  tmp99 := tmp98.slice_len
-  inhale 0 <= tmp99 && tmp99 <= 9223372036854775807
+  tmp99 := tmp95
+  tmp100 := tmp99.slice_len
+  inhale 0 <= tmp100 && tmp100 <= 9223372036854775807
   i_range := 0
-  tmp100 := perm(ClosureEnv(tmp85))
-  tmp101 := perm(tmp85.lit1_env_seen)
-  if (tmp101 > none) {
-    tmp102 := tmp85.lit1_env_seen
+  tmp101 := perm(ClosureEnv(tmp86))
+  tmp102 := perm(tmp86.lit1_env_seen)
+  if (tmp102 > none) {
+    tmp103 := tmp86.lit1_env_seen
   }
-  tmp103 := perm(tmp98.slice_arr)
-  tmp104 := perm(tmp98.slice_off)
-  tmp105 := perm(tmp98.slice_len)
-  tmp106 := perm(tmp98.slice_cap)
-  while (i_range < tmp99)
-    invariant tmp100 >= none && acc(ClosureEnv(tmp85), tmp100)
-    invariant tmp101 >= none && acc(tmp85.lit1_env_seen, tmp101)
-    invariant tmp101 > none ==> tmp85.lit1_env_seen == tmp102
-    invariant tmp103 >= none && acc(tmp98.slice_arr, tmp103)
-    invariant tmp104 >= none && acc(tmp98.slice_off, tmp104)
-    invariant tmp105 >= none && acc(tmp98.slice_len, tmp105)
-    invariant tmp106 >= none && acc(tmp98.slice_cap, tmp106)
-    invariant tmp98.slice_off >= 0 && 0 <= tmp98.slice_len && tmp98.slice_len <= tmp98.slice_cap
-    invariant forall q107: Int :: { aloc(tmp98.slice_arr, q107) } tmp98.slice_off <= q107 && q107 < tmp98.slice_off + tmp98.slice_cap ==> acc(aloc(tmp98.slice_arr, q107).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, tmp103)
-    invariant tmp99 == tmp98.slice_len
+  tmp104 := perm(tmp99.slice_arr)
+  tmp105 := perm(tmp99.slice_off)
+  tmp106 := perm(tmp99.slice_len)
+  tmp107 := perm(tmp99.slice_cap)
+  while (i_range < tmp100)
+    invariant tmp101 >= none && acc(ClosureEnv(tmp86), tmp101)
+    invariant tmp102 >= none && acc(tmp86.lit1_env_seen, tmp102)
+    invariant tmp102 > none ==> tmp86.lit1_env_seen == tmp103
+    invariant tmp104 >= none && acc(tmp99.slice_arr, tmp104)
+    invariant tmp105 >= none && acc(tmp99.slice_off, tmp105)
+    invariant tmp106 >= none && acc(tmp99.slice_len, tmp106)
+    invariant tmp107 >= none && acc(tmp99.slice_cap, tmp107)
+    invariant tmp99.slice_off >= 0 && 0 <= tmp99.slice_len && tmp99.slice_len <= tmp99.slice_cap
+    invariant forall q108: Int :: { aloc(tmp99.slice_arr, q108) } tmp99.slice_off <= q108 && q108 < tmp99.slice_off + tmp99.slice_cap ==> acc(aloc(tmp99.slice_arr, q108).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, tmp104)
+    invariant tmp100 == tmp99.slice_len
     invariant 0 <= i_range
   {
-    v := aloc(tmp98.slice_arr, tmp98.slice_off + i_range).elem_gno__X2Eland__p__sys__validators__v0_Validator_v
-    inhale 0 <= tmp99 && tmp99 <= 9223372036854775807
+    v := aloc(tmp99.slice_arr, tmp99.slice_off + i_range).elem_gno__X2Eland__p__sys__validators__v0_Validator_v
+    inhale 0 <= tmp100 && tmp100 <= 9223372036854775807
     if ((!(gno0p9_address_String(v.gno__X2Eland__p__sys__validators__v0_Validator_v_Address) in domain(seen.map_Str_Bool) ? seen.map_Str_Bool[gno0p9_address_String(v.gno__X2Eland__p__sys__validators__v0_Validator_v_Address)] : false))) {
       assume false // panic
     }
@@ -1522,12 +1524,14 @@ method lit1(fval: Ref, lit1_unused1: Seq[Int], raw: Ref) returns (res0: Bool)
   ensures  ClosureEnv(fval)
 {
   var entry: cacheEntry_v
-  var tmp84: Seq[Int]
+  var tmp84: Ref
+  var tmp85: Seq[Int]
   unfold ClosureEnv(fval)
   assert typeOf(raw) == 1
   entry := unbox_cacheEntry(raw)
-  tmp84 := gno0p9_address_String(entry.cacheEntry_v_SigningAddress)
-  fval.lit1_env_seen.map_Str_Bool := fval.lit1_env_seen.map_Str_Bool[tmp84 := true]
+  tmp84 := fval.lit1_env_seen
+  tmp85 := gno0p9_address_String(entry.cacheEntry_v_SigningAddress)
+  tmp84.map_Str_Bool := tmp84.map_Str_Bool[tmp85 := true]
   res0 := false
   label ret_end
   fold ClosureEnv(fval)

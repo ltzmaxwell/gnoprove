@@ -345,8 +345,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -399,8 +399,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -417,6 +417,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // appendStr models Gno's append on a slice of Seq[Int]. It consumes the slice it is
 // given -- the header and the whole backing range up to the capacity -- and
@@ -468,6 +475,7 @@ method New() returns (res0: Ref)
   tmp3.slice_cap := 0
   inhale 0 <= tmp3.slice_len && tmp3.slice_len <= tmp3.slice_cap
   inhale forall q4: Int :: { aloc(tmp3.slice_arr, q4) } 0 <= q4 && q4 < 0 ==> acc(aloc(tmp3.slice_arr, q4).elem_Str)
+  inhale !isNilSlice(tmp3)
   tmp5 := new(MD_elements)
   inhale typeOf(tmp5) == 1
   tmp5.MD_elements := tmp3
@@ -480,6 +488,7 @@ method MD_H1(m: Ref, text: Seq[Int])
 {
   var tmp6: Ref
   tmp6 := appendStr(m.MD_elements, (Seq(35, 32) ++ text))
+  inhale !isNilSlice(tmp6)
   m.MD_elements := tmp6
 }
 
@@ -489,6 +498,7 @@ method MD_H3(m: Ref, text: Seq[Int])
 {
   var tmp7: Ref
   tmp7 := appendStr(m.MD_elements, (Seq(35, 35, 35, 32) ++ text))
+  inhale !isNilSlice(tmp7)
   m.MD_elements := tmp7
 }
 
@@ -498,6 +508,7 @@ method MD_P(m: Ref, text: Seq[Int])
 {
   var tmp8: Ref
   tmp8 := appendStr(m.MD_elements, text)
+  inhale !isNilSlice(tmp8)
   m.MD_elements := tmp8
 }
 
@@ -507,6 +518,7 @@ method MD_Code(m: Ref, text: Seq[Int])
 {
   var tmp9: Ref
   tmp9 := appendStr(m.MD_elements, ((strLit_f136642e44ac7b9f() ++ text) ++ strLit_79d7c477e0eaa88f()))
+  inhale !isNilSlice(tmp9)
   m.MD_elements := tmp9
 }
 
@@ -516,6 +528,7 @@ method MD_Im(m: Ref, path: Seq[Int], caption: Seq[Int])
 {
   var tmp10: Ref
   tmp10 := appendStr(m.MD_elements, ((((((Seq(33, 91) ++ caption) ++ Seq(93, 40)) ++ path) ++ Seq(32, 34)) ++ caption) ++ Seq(34, 41)))
+  inhale !isNilSlice(tmp10)
   m.MD_elements := tmp10
 }
 
@@ -525,23 +538,8 @@ method MD_Bullet(m: Ref, point: Seq[Int])
 {
   var tmp11: Ref
   tmp11 := appendStr(m.MD_elements, (Seq(45, 32) ++ point))
+  inhale !isNilSlice(tmp11)
   m.MD_elements := tmp11
-}
-
-method Link(text: Seq[Int], url: Seq[Int], title: Ref) returns (res0: Seq[Int])
-  requires acc(title.slice_arr) && acc(title.slice_off) && acc(title.slice_len) && acc(title.slice_cap)
-  requires title.slice_len >= 0 && title.slice_off >= 0 && title.slice_len <= title.slice_cap
-  ensures (acc(title.slice_arr) && acc(title.slice_off) && acc(title.slice_len) && acc(title.slice_cap) && title.slice_len == 0 ==> res0 == ((((Seq(91) ++ text) ++ Seq(93, 40)) ++ url) ++ Seq(41)))
-  ensures (title.slice_len > 0 && aloc(title.slice_arr, title.slice_off + 0).elem_Str == Seq[Int]() ==> res0 == ((((Seq(91) ++ text) ++ Seq(93, 40)) ++ url) ++ Seq(41)))
-  ensures (title.slice_len > 0 && aloc(title.slice_arr, title.slice_off + 0).elem_Str != Seq[Int]() ==> res0 == ((((((Seq(91) ++ text) ++ Seq(93, 40)) ++ url) ++ Seq(32, 34)) ++ aloc(title.slice_arr, title.slice_off + 0).elem_Str) ++ Seq(34, 41)))
-{
-  inhale 0 <= title.slice_len && title.slice_len <= 9223372036854775807
-  if (((title.slice_len > 0) && (aloc(title.slice_arr, title.slice_off + 0).elem_Str != Seq[Int]()))) {
-    res0 := ((((((Seq(91) ++ text) ++ Seq(93, 40)) ++ url) ++ Seq(32, 34)) ++ aloc(title.slice_arr, title.slice_off + 0).elem_Str) ++ Seq(34, 41))
-    goto ret_end
-  }
-  res0 := ((((Seq(91) ++ text) ++ Seq(93, 40)) ++ url) ++ Seq(41))
-  label ret_end
 }
 
 method MD_Render(m: Ref) returns (res0: Seq[Int])
@@ -552,3 +550,7 @@ method MD_Render(m: Ref) returns (res0: Seq[Int])
   tmp12 := strings_Join(m.MD_elements, Seq(10, 10))
   res0 := tmp12
 }
+
+// Link: not translated, so it promises nothing
+method Link(text: Seq[Int], url: Seq[Int], title: Ref)
+  returns (res0: Seq[Int])

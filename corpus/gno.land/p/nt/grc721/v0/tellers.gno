@@ -393,7 +393,7 @@ func (led *PrivateLedger) balanceOf(addr address) int64 {
 // @ ensures  reads(led.balances, 1/8) && owns(MapTree(led.balances))
 // @ ensures  balance == 0 ==> stored(led.balances, string(addr)) == nil
 // @ ensures  balance != 0 ==> stored(led.balances, string(addr)) == any(balance)
-// @ ensures  for each k, b in led.balances where k != string(addr): b == old(b)
+// @ ensures  for each k, b in led.balances where k != string(addr): same(b, old(b))
 func (led *PrivateLedger) setBalance(addr address, balance int64) {
 	if balance == 0 {
 		led.balances.Remove(addr.String())
@@ -632,7 +632,7 @@ func (ft *fnTeller) Approve(_ int, rlm realm, to address, tid TokenID) error {
 // @ requires reads(ft.Token.ledger.operatorApprovals) && owns(MapTree(ft.Token.ledger.operatorApprovals))
 // @ ensures  reads(ft.Token.ledger.operatorApprovals) && owns(MapTree(ft.Token.ledger.operatorApprovals))
 // @ ensures  old(ft.accountFn) == nil ==> result == ErrReadonly
-// @ ensures  for each k, b in ft.Token.ledger.operatorApprovals where old(ft.accountFn) == nil: b == old(b)
+// @ ensures  for each k, b in ft.Token.ledger.operatorApprovals where old(ft.accountFn) == nil: same(b, old(b))
 func (ft *fnTeller) SetApprovalForAll(_ int, rlm realm, operator address, approved bool) error {
 	if ft.accountFn == nil {
 		return ErrReadonly

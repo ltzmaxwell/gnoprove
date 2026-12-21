@@ -316,8 +316,11 @@ func TestRecheckPinsImage(t *testing.T) {
 	if err := recheckImage(other, pinnedImage, true); err != nil {
 		t.Errorf("-recheck-any-image refused: %v", err)
 	}
-	if err := recheckImage("mirror.example/gobra@"+digestOf(pinnedImage), pinnedImage, false); err != nil {
-		t.Errorf("the same digest under another name refused: %v", err)
+	if err := recheckImage("mirror.example/gobra@"+digestOf(pinnedImage), pinnedImage, false); err == nil || !strings.Contains(err.Error(), "IMAGE DIFFERS") {
+		t.Errorf("a spoofed registry/repo with matching digest was accepted without -recheck-any-image: %v", err)
+	}
+	if err := recheckImage("mirror.example/gobra@"+digestOf(pinnedImage), pinnedImage, true); err != nil {
+		t.Errorf("-recheck-any-image refused mirror with same digest: %v", err)
 	}
 
 	dir := t.TempDir()

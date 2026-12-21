@@ -336,6 +336,7 @@ method Payout() returns (res0: Int)
   var v: Int
   var held3: Perm
   var held4: Perm
+  assert globals().glob_busy // noreentry latch must be held across dynamic call
   lib_Keep(glob_g())
   slot_reentry()
   held0 := perm(glob_g().lib_T_X)
@@ -353,6 +354,7 @@ method Payout() returns (res0: Int)
   inhale inI64(glob_g().lib_T_X)
   v := glob_g().lib_T_X
   globals().glob_busy := true
+  assert globals().glob_busy // noreentry latch must be held across dynamic call
   lib_Fire()
   slot_reentry()
   held3 := perm(globals().glob_busy)

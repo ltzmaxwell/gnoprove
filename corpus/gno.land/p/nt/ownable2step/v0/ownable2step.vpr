@@ -403,10 +403,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -477,7 +477,7 @@ function glob_ErrPendingUnauthorized(): Ref
 method chain_Emit_5(a0: Seq[Int], a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4: Seq[Int])
 
 method NewWithAddress(addr: Seq[Int]) returns (res0: Ref)
-  ensures (res0 != null ==> (acc(res0.Ownable2Step_owner) && acc(res0.Ownable2Step_pendingOwner)))
+  ensures (res0 != null ==> (acc(res0.Ownable2Step_pendingOwner)))
   ensures res0 != null && acc(res0.Ownable2Step_owner)
   ensures res0.Ownable2Step_owner == addr && res0.Ownable2Step_pendingOwner == Seq[Int]()
   ensures (res0 != null ==> (res0.Ownable2Step_pendingOwner == Seq[Int]() || gno0p9_address_IsValid(res0.Ownable2Step_pendingOwner)))
@@ -624,4 +624,16 @@ method Ownable2Step_AssertOwnedBy(o: Ref, addr: Seq[Int])
   if ((addr != o.Ownable2Step_owner)) {
     assume false // panic
   }
+}
+
+// Exported struct Ownable2Step can be zero-constructed outside the package (&Ownable2Step{}),
+// so its zero value must satisfy every type invariant on Ownable2Step.
+method typeInvZero_Ownable2Step()
+{
+  var r: Ref
+  r := new(Ownable2Step_owner, Ownable2Step_pendingOwner)
+  inhale typeOf(r) == 1
+  r.Ownable2Step_owner := Seq[Int]()
+  r.Ownable2Step_pendingOwner := Seq[Int]()
+  assert r.Ownable2Step_pendingOwner == Seq[Int]() || gno0p9_address_IsValid(r.Ownable2Step_pendingOwner)
 }

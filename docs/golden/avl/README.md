@@ -67,7 +67,7 @@ proved here").
   half share and the ordering it was given, and terminates:
   `// @ decreases ite(node == nil, 0, H(node))`
 - **If `Get` returns, then it finds the key and returns the value stored
-  there**, with the index the recursion carries.
+  there** (its returned `index` is not constrained by this specification).
   `// @ ensures  exists == old(inTree(node, key))`
   `// @ ensures  exists ==> value == old(valueAt(node, key))`
   `// @ ensures  !exists ==> value == nil`
@@ -333,13 +333,17 @@ function.
 
 ## Not proved here
 
+- **The `index` returned by `(*Node).Get`.** `Get`'s contract constrains
+  `exists`, `value`, and key/value/shape preservation, and leaves the
+  returned `index` unconstrained: a broken copy that corrupts `index` still
+  verifies.
 - **That a call returns, without `// @ nopanic`.** Without the clause the
   tool treats a panic as a path with nothing left to prove, so a body that
   always panics passes the same proof. `notproved_sizepanic.gno`
   is a seven-function read-only excerpt (corpus `4e41c407`) with no
   `nopanic` clause and `Size`'s
   `return node.size` replaced by `panic("size")`; `GNOPROVE_CACHE=off
-  ./gnoprove -verify docs/golden/avl/notproved_sizepanic.gno` still prints
+  ./gnoprove -verify -vacuity docs/golden/avl/notproved_sizepanic.gno` still prints
   `verified 7 functions`, while on the VM that `Size` never returns. On
   `avl.gno` the `nopanic` clauses close this gap.
 - **Gas and the allocation limit.** `nopanic` excludes both, so it says
@@ -363,9 +367,7 @@ contracts unchanged.
 `expect.txt` records the method and the assertion each must fail on;
 `want.frag` pins them for `run.sh`, and `gate.frag` pins the generated Viper
 line that must carry the blame. Every twin fails exactly its own method and
-only that method -- the excerpt itself verifies whole -- except
-`broken_recursion.gno`, whose non-terminating `Node_Has` also knocks out the
-`Node_Set_g` proof (see that section).
+only that method -- the excerpt itself verifies whole.
 
 **`broken_balance_norotate.gno` -- balance leaves the left-heavy tree
 alone.** The left-heavy branch `if balance > 1 {` becomes `if false {`, so a
@@ -406,14 +408,6 @@ reaches a leaf which does not hold the key calls itself on the same node.
 measure is. The prover's line:
 
     docs/golden/avl/broken_recursion.gno: in Node_Has: [0] Method might not terminate. Termination measure might not decrease or might not be bounded. (broken_recursion.vpr@1029.5--1029.32)
-
-The non-terminating `Node_Has` also makes the backend report `Node_Set_g`'s
-postcondition unproved, though `Set`'s body is unchanged and verifies in
-`avl.gno`:
-
-    docs/golden/avl/broken_recursion.gno: in Node_Set_g: [1] Postcondition of Node_Set_g might not hold. Assertion (forall k: Seq[Int] :: { valueAt(newSelf, k) } valueAt(newSelf, k) == (k == key ? value : old(valueAt(node, k)))) might not hold. (broken_recursion.vpr@1673.12--1673.121)
-
-That is a knock-on, not a second bug: `Node_Set_g` never calls `Node_Has`.
 
 On the VM (`vm/recursion/main.gno`), `Has(z)` on a tree without `z`:
 
@@ -490,14 +484,14 @@ before the file.
 
 ```sh
 GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/avl.gno
-GNOPROVE_CACHE=off ./gnoprove -verify docs/golden/avl/broken_balance_norotate.gno
-GNOPROVE_CACHE=off ./gnoprove -verify docs/golden/avl/broken_get_height.gno
-GNOPROVE_CACHE=off ./gnoprove -verify docs/golden/avl/broken_recursion.gno
-GNOPROVE_CACHE=off ./gnoprove -verify docs/golden/avl/broken_get_wrong_answer.gno
-GNOPROVE_CACHE=off ./gnoprove -verify docs/golden/avl/broken_get_writes_value.gno
-GNOPROVE_CACHE=off ./gnoprove -verify docs/golden/avl/broken_set_drop.gno
-GNOPROVE_CACHE=off ./gnoprove -verify docs/golden/avl/broken_set_wrong_side.gno
-GNOPROVE_CACHE=off ./gnoprove -verify docs/golden/avl/notproved_sizepanic.gno
+GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/broken_balance_norotate.gno
+GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/broken_get_height.gno
+GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/broken_recursion.gno
+GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/broken_get_wrong_answer.gno
+GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/broken_get_writes_value.gno
+GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/broken_set_drop.gno
+GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/broken_set_wrong_side.gno
+GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/notproved_sizepanic.gno
 GNOPROVE_CACHE=off ./gnoprove -oracle docs/golden/avl/avl.gno
 GNOPROVE_CACHE=off ./gnoprove -cert docs/golden/avl/certificate.json -pkgpath gno.land/p/nt/avl/v0 -excerpt docs/golden/avl/avl.gno
 GNOPROVE_CACHE=off ./gnoprove -recheck docs/golden/avl/certificate.json docs/golden/avl/avl.gno

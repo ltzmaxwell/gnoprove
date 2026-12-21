@@ -298,11 +298,30 @@ predicate ClosureEnv(fval: Ref) {
   true
 }
 
+// ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 // ---- declared outside this package ----
 // *lib_T, declared outside this file: its heap fields
 field lib_T_X: Int
+// a nil =[]*x/lib.T held by an interface: not nil, tagged apart from a live one
+domain NilBox__X5B_X5D_px_X2Flib_X2ET {
+  function nilBox__X5B_X5D_px_X2Flib_X2ET(): Ref
+  axiom { nilBox__X5B_X5D_px_X2Flib_X2ET() != null && typeOf(nilBox__X5B_X5D_px_X2Flib_X2ET()) == 3 }
+}
 // lib_SetAnyS, declared in package lib: no contract, so it promises nothing
 method lib_SetAnyS(a0: Ref)
+// a nil =map[string]*x/lib.T held by an interface: not nil, tagged apart from a live one
+domain NilBox_map_X5Bstring_X5D_px_X2Flib_X2ET {
+  function nilBox_map_X5Bstring_X5D_px_X2Flib_X2ET(): Ref
+  axiom { nilBox_map_X5Bstring_X5D_px_X2Flib_X2ET() != null && typeOf(nilBox_map_X5Bstring_X5D_px_X2Flib_X2ET()) == 4 }
+}
 // lib_SetAnyM, declared in package lib: no contract, so it promises nothing
 method lib_SetAnyM(a0: Ref)
 // lib_H by value, seen as an interface: an injective bridge
@@ -310,7 +329,7 @@ domain Box_lib_H {
   function box_lib_H(v: lib_H_v): Ref
   function unbox_lib_H(r: Ref): lib_H_v
   axiom { forall v: lib_H_v :: {box_lib_H(v)} unbox_lib_H(box_lib_H(v)) == v }
-  axiom { forall v: lib_H_v :: {box_lib_H(v)} typeOf(box_lib_H(v)) == 4 }
+  axiom { forall v: lib_H_v :: {box_lib_H(v)} typeOf(box_lib_H(v)) == 6 }
 }
 // lib_SetAnyH, declared in package lib: no contract, so it promises nothing
 method lib_SetAnyH(a0: Ref)
@@ -319,7 +338,7 @@ field lib_HH_H: lib_H_v
 // a nil *struct lib_HH held by an interface: not nil, tagged apart from a live one
 domain NilBox__px_X2Flib_X2EHH {
   function nilBox__px_X2Flib_X2EHH(): Ref
-  axiom { nilBox__px_X2Flib_X2EHH() != null && typeOf(nilBox__px_X2Flib_X2EHH()) == 6 }
+  axiom { nilBox__px_X2Flib_X2EHH() != null && typeOf(nilBox__px_X2Flib_X2EHH()) == 8 }
 }
 // lib_SetAnyHH, declared in package lib: no contract, so it promises nothing
 method lib_SetAnyHH(a0: Ref)

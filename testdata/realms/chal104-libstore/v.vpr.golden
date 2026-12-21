@@ -323,24 +323,24 @@ function countOf(t: Ref, v: Ref): Int
 method avl_Tree_Get_store(t: Ref, key: Seq[Int]) returns (res0: Ref)
   requires acc(MapTree(t), 1/4)
   ensures acc(MapTree(t), 1/4)
-  ensures res0 == stored(t, key)
+  ensures (res0 == stored(t, key))
 
 method avl_Tree_Set_store(t: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires acc(MapTree(t))
   requires value != null
   ensures acc(MapTree(t))
-  ensures stored(t, key) == old(value)
-  ensures (forall k: Seq[Int] :: {stored(t, k)} (k != key ==> stored(t, k) == old(stored(t, k))))
-  ensures (forall v: Ref :: {countOf(t, v)} (v != null ==> countOf(t, v) == old(countOf(t, v)) - (old(stored(t, key)) == v ? 1 : 0) + (old(value) == v ? 1 : 0)))
+  ensures (stored(t, key) == old(value))
+  ensures (forall k: Seq[Int] :: {stored(t, k)} (k != key ==> (stored(t, k) == old(stored(t, k)))))
+  ensures (forall v: Ref :: {countOf(t, v)} (v != null ==> countOf(t, v) == old(countOf(t, v)) - ((old(stored(t, key)) == v) ? 1 : 0) + ((old(value) == v) ? 1 : 0)))
   ensures res0 == (old(stored(t, key)) != null)
 
 method avl_Tree_Remove_store(t: Ref, key: Seq[Int]) returns (result0: Ref, result1: Bool)
   requires acc(MapTree(t))
   ensures acc(MapTree(t))
   ensures stored(t, key) == null
-  ensures (forall k: Seq[Int] :: {stored(t, k)} (k != key ==> stored(t, k) == old(stored(t, k))))
-  ensures (forall v: Ref :: {countOf(t, v)} (v != null ==> countOf(t, v) == old(countOf(t, v)) - (old(stored(t, key)) == v ? 1 : 0)))
-  ensures result0 == old(stored(t, key)) && result1 == (old(stored(t, key)) != null)
+  ensures (forall k: Seq[Int] :: {stored(t, k)} (k != key ==> (stored(t, k) == old(stored(t, k)))))
+  ensures (forall v: Ref :: {countOf(t, v)} (v != null ==> countOf(t, v) == old(countOf(t, v)) - ((old(stored(t, key)) == v) ? 1 : 0)))
+  ensures (result0 == old(stored(t, key))) && result1 == (old(stored(t, key)) != null)
 
 method avl_Tree_Has_store(t: Ref, key: Seq[Int]) returns (res0: Bool)
   requires acc(MapTree(t), 1/4)
@@ -539,7 +539,6 @@ domain RealmClass {
   axiom frameIsUserCallPath { forall r: Ref :: frameIsUserCall(r) == (frameRealmPath(r) == Seq[Int]()) }
   axiom frameIsCodePath { forall r: Ref :: frameIsCode(r) == (frameRealmPath(r) != Seq[Int]()) }
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
-  axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
 // rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/gnoprove/realms/c104libstorev.

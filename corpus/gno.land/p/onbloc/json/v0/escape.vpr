@@ -307,11 +307,11 @@ method bytes_Buffer_WriteByte(b: Ref, c: Int) returns (res0: Ref)
 method bytes_Buffer_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function bytes_Buffer_Len(b: Ref): Int
-  ensures result >= 0
+method bytes_Buffer_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
-function bytes_Buffer_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method bytes_Buffer_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method bytes_Buffer_Reset(b: Ref)
   ensures true
@@ -352,6 +352,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -439,8 +440,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -493,8 +494,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -511,6 +512,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // copyInt models Gno's copy on slices of Int. The destination is held for
 // writing and the source for reading, so the two cannot overlap: an
@@ -789,6 +797,7 @@ method decodeUnicodeEscape(b: Ref) returns (res0: Int, res1: Int)
   tmp62.slice_off := b.slice_off + 6
   tmp62.slice_len := b.slice_len - 6
   tmp62.slice_cap := b.slice_cap - 6
+  inhale isNilSlice(tmp62) == isNilSlice(b)
   r2, ok := decodeSingleUnicodeEscape(tmp62)
   if ((!ok)) {
     res0 := 65533
@@ -1219,8 +1228,8 @@ method processEscapedUTF8(in_g: Ref, out: Ref) returns (res0: Int, res1: Int, re
 method Unescape(input: Ref, output: Ref)
   returns (res0: Ref, res1: Ref)
   requires output.slice_cap < input.slice_len || output.slice_len >= input.slice_len
-  ensures (res1 != null ==> res0 == null)
-  ensures (res0 != null ==> res1 == null)
+  ensures (res1 != null ==> isNilSlice(res0))
+  ensures (!isNilSlice(res0) ==> res1 == null)
 
 // unquoteBytes: not translated, so it promises nothing
 method unquoteBytes(s: Ref, border: Int)

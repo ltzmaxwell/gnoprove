@@ -346,8 +346,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -400,8 +400,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -441,10 +441,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -486,6 +486,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // a 21-byte string constant
 function strLit_59246a48c03a4a17(): Seq[Int]
@@ -555,8 +562,44 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l62(sk, i) } opqP_opq_l62(sk, i) >= none }
   function opqP_opq_l71(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l71(sk, i) } opqP_opq_l71(sk, i) >= none }
-  function opqP_opq_l87(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l87(sk, i) } opqP_opq_l87(sk, i) >= none }
+  function opqP_opq_l83(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l83(sk, i) } opqP_opq_l83(sk, i) >= none }
+  function opqP_opq_l89(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l89(sk, i) } opqP_opq_l89(sk, i) >= none }
+  function opqP_opq_l95(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l95(sk, i) } opqP_opq_l95(sk, i) >= none }
+  function opqP_opq_l101(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l101(sk, i) } opqP_opq_l101(sk, i) >= none }
+  function opqP_opq_l107(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l107(sk, i) } opqP_opq_l107(sk, i) >= none }
+  function opqP_opq_l113(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l113(sk, i) } opqP_opq_l113(sk, i) >= none }
+  function opqP_opq_l121(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l121(sk, i) } opqP_opq_l121(sk, i) >= none }
+  function opqP_opq_l127(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l127(sk, i) } opqP_opq_l127(sk, i) >= none }
+  function opqP_opq_l133(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l133(sk, i) } opqP_opq_l133(sk, i) >= none }
+  function opqP_opq_l139(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l139(sk, i) } opqP_opq_l139(sk, i) >= none }
+  function opqP_opq_l145(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l145(sk, i) } opqP_opq_l145(sk, i) >= none }
+  function opqP_opq_l151(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l151(sk, i) } opqP_opq_l151(sk, i) >= none }
+  function opqP_opq_l159(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l159(sk, i) } opqP_opq_l159(sk, i) >= none }
+  function opqP_opq_l165(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l165(sk, i) } opqP_opq_l165(sk, i) >= none }
+  function opqP_opq_l171(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l171(sk, i) } opqP_opq_l171(sk, i) >= none }
+  function opqP_opq_l177(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l177(sk, i) } opqP_opq_l177(sk, i) >= none }
+  function opqP_opq_l183(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l183(sk, i) } opqP_opq_l183(sk, i) >= none }
+  function opqP_opq_l189(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l189(sk, i) } opqP_opq_l189(sk, i) >= none }
+  function opqP_opq_l202(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l202(sk, i) } opqP_opq_l202(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -609,21 +652,21 @@ method IsValidator(addr: Seq[Int]) returns (res0: Bool)
   requires acc(globals().glob_vp, 1/2)
   ensures acc(globals().glob_vp, 1/2)
 {
-  var tmp75: Bool
-  var held76: Perm
-  var held77: Perm
-  tmp75 := gno__X2Eland__p__sys__validators__v0_ValsetProtocol_IsValidator(globals().glob_vp, addr)
+  var tmp190: Bool
+  var held191: Perm
+  var held192: Perm
+  tmp190 := gno__X2Eland__p__sys__validators__v0_ValsetProtocol_IsValidator(globals().glob_vp, addr)
   slot_reentry()
-  held76 := perm(globals().glob_vp)
-  exhale acc(globals().glob_vp, held76) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_vp, held76)
-  held77 := perm(globals().glob_vp)
-  exhale acc(globals().glob_vp, held77) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_vp, held77)
+  held191 := perm(globals().glob_vp)
+  exhale acc(globals().glob_vp, held191) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_vp, held191)
+  held192 := perm(globals().glob_vp)
+  exhale acc(globals().glob_vp, held192) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_vp, held192)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  res0 := tmp75
+  res0 := tmp190
 }
 
 method GetValidator(addr: Seq[Int]) returns (res0: gno__X2Eland__p__sys__validators__v0_Validator_v)
@@ -632,16 +675,16 @@ method GetValidator(addr: Seq[Int]) returns (res0: gno__X2Eland__p__sys__validat
 {
   var validator: gno__X2Eland__p__sys__validators__v0_Validator_v
   var err: Ref
-  var held78: Perm
-  var held79: Perm
+  var held193: Perm
+  var held194: Perm
   validator, err := gno__X2Eland__p__sys__validators__v0_ValsetProtocol_GetValidator(globals().glob_vp, addr)
   slot_reentry()
-  held78 := perm(globals().glob_vp)
-  exhale acc(globals().glob_vp, held78) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_vp, held78)
-  held79 := perm(globals().glob_vp)
-  exhale acc(globals().glob_vp, held79) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_vp, held79)
+  held193 := perm(globals().glob_vp)
+  exhale acc(globals().glob_vp, held193) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_vp, held193)
+  held194 := perm(globals().glob_vp)
+  exhale acc(globals().glob_vp, held194) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_vp, held194)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
@@ -657,58 +700,58 @@ method GetValidators() returns (res0: Ref)
   requires acc(globals().glob_vp, 1/2)
   ensures acc(globals().glob_vp, 1/2)
 {
-  var tmp80: Ref
-  var held81: Perm
-  var opqh82: Ref
-  var opqh83: Int
-  var opqh84: Int
-  var opqh85: Int
-  var opqg86: Bool
-  var opqs87: Ref
-  var held88: Perm
-  tmp80 := gno__X2Eland__p__sys__validators__v0_ValsetProtocol_GetValidators(globals().glob_vp)
+  var tmp195: Ref
+  var held196: Perm
+  var opqh197: Ref
+  var opqh198: Int
+  var opqh199: Int
+  var opqh200: Int
+  var opqg201: Bool
+  var opqs202: Ref
+  var held203: Perm
+  tmp195 := gno__X2Eland__p__sys__validators__v0_ValsetProtocol_GetValidators(globals().glob_vp)
   slot_reentry()
-  held81 := perm(globals().glob_vp)
-  exhale acc(globals().glob_vp, held81) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_vp, held81)
+  held196 := perm(globals().glob_vp)
+  exhale acc(globals().glob_vp, held196) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_vp, held196)
   if (res0 != null) {
     if (perm(res0.slice_arr) > none && perm(res0.slice_off) > none && perm(res0.slice_len) > none && perm(res0.slice_cap) > none) {
-      opqg86 := true
-      opqh82 := res0.slice_arr
-      opqh83 := res0.slice_off
-      opqh84 := res0.slice_len
-      opqh85 := res0.slice_cap
+      opqg201 := true
+      opqh197 := res0.slice_arr
+      opqh198 := res0.slice_off
+      opqh199 := res0.slice_len
+      opqh200 := res0.slice_cap
     } else {
-      opqg86 := false
-      opqh82 := null
-      opqh83 := 0
-      opqh84 := 0
-      opqh85 := 0
+      opqg201 := false
+      opqh197 := null
+      opqh198 := 0
+      opqh199 := 0
+      opqh200 := 0
     }
   } else {
-    opqg86 := false
-    opqh82 := null
-    opqh83 := 0
-    opqh84 := 0
-    opqh85 := 0
+    opqg201 := false
+    opqh197 := null
+    opqh198 := 0
+    opqh199 := 0
+    opqh200 := 0
   }
-  opqs87 := new()
-  if (opqg86) {
-    inhale (res0 != null ==> (forall hq27: Int :: { aloc(opqh82, hq27) } opqh83 <= hq27 && hq27 < opqh83 + opqh85 ==> opqP_opq_l87(opqs87, hq27) == perm(aloc(opqh82, hq27).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
-    label opq_l87 // opaque call: only private locals keep their facts
-    exhale (res0 != null ==> (forall hq27: Int :: { aloc(opqh82, hq27) } opqh83 <= hq27 && hq27 < opqh83 + opqh85 ==> acc(aloc(opqh82, hq27).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l87(opqs87, hq27)))) // opaque call: only private locals keep their facts
-    inhale (res0 != null ==> (forall hq27: Int :: { aloc(opqh82, hq27) } opqh83 <= hq27 && hq27 < opqh83 + opqh85 ==> acc(aloc(opqh82, hq27).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l87(opqs87, hq27))))
+  opqs202 := new()
+  if (opqg201) {
+    inhale (res0 != null ==> (forall hq33: Int :: { aloc(opqh197, hq33) } opqh198 <= hq33 && hq33 < opqh198 + opqh200 ==> opqP_opq_l202(opqs202, hq33) == perm(aloc(opqh197, hq33).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+    label opq_l202 // opaque call: only private locals keep their facts
+    exhale (res0 != null ==> (forall hq33: Int :: { aloc(opqh197, hq33) } opqh198 <= hq33 && hq33 < opqh198 + opqh200 ==> acc(aloc(opqh197, hq33).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l202(opqs202, hq33)))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq33: Int :: { aloc(opqh197, hq33) } opqh198 <= hq33 && hq33 < opqh198 + opqh200 ==> acc(aloc(opqh197, hq33).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l202(opqs202, hq33))))
   } else {
-    exhale (res0 != null ==> (forall hq27: Int :: { aloc(res0.slice_arr, hq27) } res0.slice_off <= hq27 && hq27 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq27).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))) // opaque call: only private locals keep their facts
-    inhale (res0 != null ==> (forall hq27: Int :: { aloc(res0.slice_arr, hq27) } res0.slice_off <= hq27 && hq27 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq27).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+    exhale (res0 != null ==> (forall hq33: Int :: { aloc(res0.slice_arr, hq33) } res0.slice_off <= hq33 && hq33 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq33).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq33: Int :: { aloc(res0.slice_arr, hq33) } res0.slice_off <= hq33 && hq33 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq33).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
   }
-  held88 := perm(globals().glob_vp)
-  exhale acc(globals().glob_vp, held88) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_vp, held88)
+  held203 := perm(globals().glob_vp)
+  exhale acc(globals().glob_vp, held203) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_vp, held203)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  res0 := tmp80
+  res0 := tmp195
 }
 
 // NewPropRequest: not translated: its contract below is ASSUMED, not checked

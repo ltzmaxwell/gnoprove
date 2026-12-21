@@ -9,6 +9,6 @@ provemsg -verify $Z3FLAG docs/golden/grc20/broken_transfer_from_other_allowance.
 provemsg -verify $Z3FLAG docs/golden/grc20/broken_transfer_from_other_balance.gno 'bal(led.PrivateLedger_balances, owner) == old(bal(led.PrivateLedger_balances, owner)) - amount'
 provemsg -verify $Z3FLAG docs/golden/grc20/broken_transfer_from_frame.gno 'k != owner && k != to ==> bal(led.PrivateLedger_balances, k) == old('
 provemsg -verify $Z3FLAG docs/golden/grc20/broken_panicking_transfer.gno '// nopanic: panic'
-./gnoprove -recheck docs/golden/grc20/certificate.json $Z3FLAG docs/golden/grc20/grc20.gno
+./gnoprove -recheck docs/golden/grc20/certificate.json -pkgpath gno.land/p/nt/grc20/v0 $Z3FLAG docs/golden/grc20/grc20.gno
 # notproved_mint_always_error.gno verifies by design (see README: Not proved here)
 # notproved_burn_always_error.gno verifies by design (see README: Not proved here)

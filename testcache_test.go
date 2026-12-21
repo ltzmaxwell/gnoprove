@@ -12,6 +12,7 @@ type transResult struct {
 	refusals, errs []string
 	pure           []string // pureEmitted
 	err            error
+	facts          *vacTypeFactSet
 }
 
 var testTransCache = map[cachedTransKey]transResult{}
@@ -42,7 +43,7 @@ func sweepTranslate(realmDir, path string) (*translator, transResult) {
 		res.vpr, tr, res.err = translatePackage([]string{path}, false)
 	}
 	if res.err == nil {
-		res.refusals, res.errs, res.pure = tr.refusals(), tr.errs, tr.pureEmitted()
+		res.refusals, res.errs, res.pure, res.facts = tr.refusals(), tr.errs, tr.pureEmitted(), tr.vacTypeFacts()
 	}
 	testTransCache[cachedTransKey{realmDir, path}] = res
 	return tr, res

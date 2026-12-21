@@ -10,7 +10,7 @@ decls: Node Tree use Node.Has Node.getLeftNode Node.getRightNode Node.Get
 // @ ensures  owns(Mem(n))
 // @ ensures  ordered(n, "", false, "", false)
 // @ ensures  inTree(n, "zz") == old(inTree(n, "zz"))
-// @ ensures  valueAt(n, "zz") == old(valueAt(n, "zz"))
+// @ ensures  same(valueAt(n, "zz"), old(valueAt(n, "zz")))
 // @ decreases
 func ownerGet(n *Node) any {
 	_, value, _ := n.Get("k")

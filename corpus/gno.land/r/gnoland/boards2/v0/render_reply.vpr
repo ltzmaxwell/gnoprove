@@ -290,6 +290,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -377,8 +378,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -431,8 +432,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -686,17 +687,23 @@ function originSend(): Ref
   ensures validCoins(result)
 
 // The coins an origin-send banker has already moved in this transaction,
-// per denom. NewBanker(BankerTypeOriginSend, rlm) starts it at zero, and
-// SendCoins advances it.
+// per denom. Crossing entries inhale originSpent(d) == 0 on user calls, and
+// SendCoins advances it under Bank().
 function originSpent(d: Seq[Int]): Int
+  requires acc(Bank(), wildcard)
   ensures result >= 0
+  decreases
 
 function unsafe_OriginSend(): Ref
   ensures (forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == chain_Coins_AmountOf(originSend(), d))
   ensures validCoins(result)
 
-// The banker's own fields, as far as a caller may name them: its type and
-// the realm that minted it (whose address is the only from SendCoins takes).
+// The banker's own fields, as far as a caller may name them: its type,
+// whether it is a canonical VM banker (returned by NewBanker or
+// NewReadonlyBanker, not an arbitrary user type implementing banker.Banker),
+// and the realm that minted it (whose address is the only from SendCoins takes).
+function canonicalBanker(b: Ref): Bool
+
 function btype(b: Ref): Int
 
 function bpkgaddr(b: Ref): Seq[Int]
@@ -705,18 +712,19 @@ function bpkgpath(b: Ref): Seq[Int]
 
 // NewBanker: Readonly (0) is refused, the type must be in range, an origin
 // send needs a user-call previous realm, and the result carries the type
-// and the realm that minted it. frameOf(rlm) == top is checked by the body
-// translator, not here: it needs the frame model (gnoprove-realms.md §2).
+// and the realm that minted it. frameOf(rlm) == top and sub-realm gating are
+// checked by the body translator, not here: they need the frame model.
 method banker_NewBanker(bt: Int, rlm: Ref) returns (res0: Ref)
   requires bt != 0
   requires bt < 4
   requires (bt == 1 ==> gno0p9_realm_IsUserCall(gno0p9_realm_Previous(rlm)))
+  ensures canonicalBanker(res0)
   ensures btype(res0) == bt
   ensures bpkgaddr(res0) == gno0p9_realm_Address(rlm)
   ensures bpkgpath(res0) == gno0p9_realm_PkgPath(rlm)
-  ensures (forall d: Seq[Int] :: {originSpent(d)} (bt == 1 ==> originSpent(d) == 0))
 
 method banker_NewReadonlyBanker() returns (res0: Ref)
+  ensures canonicalBanker(res0)
   ensures btype(res0) == 0
 
 // Every denom in `amt` moves at once: from loses amt.AmountOf(d), to gains
@@ -728,6 +736,7 @@ method banker_NewReadonlyBanker() returns (res0: Ref)
 // transaction's carried coins, and its spent ghost advances by amt.
 method banker_Banker_SendCoins(b: Ref, from: Seq[Int], to: Seq[Int], amt: Ref)
   requires acc(Bank()) && acc(amt.slice_arr, 1/2) && acc(amt.slice_off, 1/2) && acc(amt.slice_len, 1/2) && acc(amt.slice_cap, 1/2)
+  requires canonicalBanker(b)
   requires validCoins(amt)
   requires btype(b) != 0
   requires from == bpkgaddr(b)
@@ -740,9 +749,10 @@ method banker_Banker_SendCoins(b: Ref, from: Seq[Int], to: Seq[Int], amt: Ref)
 
 // Minting and burning one denom, only for the realm-issue banker. The
 // keeper's AddCoins/SubtractCoins (keeper.go:261,303) validate the single
-// coin, so amount must be positive.
+// coin, so amount must be positive and RemoveCoin requires sufficient balance.
 method banker_Banker_IssueCoin(b: Ref, addr: Seq[Int], denom: Seq[Int], amount: Int)
   requires acc(Bank())
+  requires canonicalBanker(b)
   requires btype(b) == 3
   requires amount > 0
   ensures acc(Bank())
@@ -753,26 +763,30 @@ method banker_Banker_IssueCoin(b: Ref, addr: Seq[Int], denom: Seq[Int], amount: 
 
 method banker_Banker_RemoveCoin(b: Ref, addr: Seq[Int], denom: Seq[Int], amount: Int)
   requires acc(Bank())
+  requires canonicalBanker(b)
   requires btype(b) == 3
   requires amount > 0
+  requires coinbal(addr, denom) >= amount
+  requires coinTotal(denom) >= amount
   ensures acc(Bank())
   ensures coinbal(addr, denom) == old(coinbal(addr, denom)) - amount
   ensures coinTotal(denom) == old(coinTotal(denom)) - amount
   ensures (forall a: Seq[Int] :: {coinbal(a, denom)} (a != addr ==> coinbal(a, denom) == old(coinbal(a, denom))))
   ensures (forall d: Seq[Int] :: {coinTotal(d)} (d != denom ==> coinTotal(d) == old(coinTotal(d))))
 
-// The reads: a balance, every balance, and the total.
+// The reads: a balance, every balance, and the total (guaranteed only for
+// canonical VM bankers, not arbitrary user types implementing banker.Banker).
 function banker_Banker_GetCoin(b: Ref, addr: Seq[Int], denom: Seq[Int]): Int
   requires acc(Bank(), wildcard)
-  ensures result == coinbal(addr, denom)
+  ensures (canonicalBanker(b) ==> result == coinbal(addr, denom))
 
 function banker_Banker_GetCoins(b: Ref, addr: Seq[Int]): Ref
   requires acc(Bank(), wildcard)
-  ensures (forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == coinbal(addr, d))
+  ensures (canonicalBanker(b) ==> ((forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == coinbal(addr, d))))
 
 function banker_Banker_TotalCoin(b: Ref, denom: Seq[Int]): Int
   requires acc(Bank(), wildcard)
-  ensures result == coinTotal(denom)
+  ensures (canonicalBanker(b) ==> result == coinTotal(denom))
 
 // ---- std/chain ----
 // Core chain.Coin, chain.Coins, and address derivation helpers; every clause
@@ -793,10 +807,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -1595,6 +1609,97 @@ function strLit_50aaf73118a6464c(): Seq[Int]
   ensures result[13] == 101
   ensures result[14] == 97
   ensures result[15] == 100
+
+// A forget's held amounts, snapshotted per execution: the axiom makes
+// each one a non-negative permission, as a held one is.
+domain OpqP {
+  function opqP_opq_l1679(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1679(sk, i) } opqP_opq_l1679(sk, i) >= none }
+  function opqP_opq_l1685(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1685(sk, i) } opqP_opq_l1685(sk, i) >= none }
+  function opqP_opq_l1691(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1691(sk, i) } opqP_opq_l1691(sk, i) >= none }
+  function opqP_opq_l1697(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1697(sk, i) } opqP_opq_l1697(sk, i) >= none }
+  function opqP_opq_l1703(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1703(sk, i) } opqP_opq_l1703(sk, i) >= none }
+  function opqP_opq_l1711(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1711(sk, i) } opqP_opq_l1711(sk, i) >= none }
+  function opqP_opq_l1717(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1717(sk, i) } opqP_opq_l1717(sk, i) >= none }
+  function opqP_opq_l1723(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1723(sk, i) } opqP_opq_l1723(sk, i) >= none }
+  function opqP_opq_l1729(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1729(sk, i) } opqP_opq_l1729(sk, i) >= none }
+  function opqP_opq_l1735(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1735(sk, i) } opqP_opq_l1735(sk, i) >= none }
+  function opqP_opq_l1743(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1743(sk, i) } opqP_opq_l1743(sk, i) >= none }
+  function opqP_opq_l1749(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1749(sk, i) } opqP_opq_l1749(sk, i) >= none }
+  function opqP_opq_l1755(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1755(sk, i) } opqP_opq_l1755(sk, i) >= none }
+  function opqP_opq_l1761(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1761(sk, i) } opqP_opq_l1761(sk, i) >= none }
+  function opqP_opq_l1767(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1767(sk, i) } opqP_opq_l1767(sk, i) >= none }
+  function opqP_opq_l1775(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1775(sk, i) } opqP_opq_l1775(sk, i) >= none }
+  function opqP_opq_l1781(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1781(sk, i) } opqP_opq_l1781(sk, i) >= none }
+  function opqP_opq_l1787(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1787(sk, i) } opqP_opq_l1787(sk, i) >= none }
+  function opqP_opq_l1793(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1793(sk, i) } opqP_opq_l1793(sk, i) >= none }
+  function opqP_opq_l1799(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1799(sk, i) } opqP_opq_l1799(sk, i) >= none }
+  function opqP_opq_l1807(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1807(sk, i) } opqP_opq_l1807(sk, i) >= none }
+  function opqP_opq_l1813(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1813(sk, i) } opqP_opq_l1813(sk, i) >= none }
+  function opqP_opq_l1819(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1819(sk, i) } opqP_opq_l1819(sk, i) >= none }
+  function opqP_opq_l1825(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1825(sk, i) } opqP_opq_l1825(sk, i) >= none }
+  function opqP_opq_l1831(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1831(sk, i) } opqP_opq_l1831(sk, i) >= none }
+  function opqP_opq_l1839(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1839(sk, i) } opqP_opq_l1839(sk, i) >= none }
+  function opqP_opq_l1845(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1845(sk, i) } opqP_opq_l1845(sk, i) >= none }
+  function opqP_opq_l1851(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1851(sk, i) } opqP_opq_l1851(sk, i) >= none }
+  function opqP_opq_l1857(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1857(sk, i) } opqP_opq_l1857(sk, i) >= none }
+  function opqP_opq_l1863(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1863(sk, i) } opqP_opq_l1863(sk, i) >= none }
+  function opqP_opq_l1871(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1871(sk, i) } opqP_opq_l1871(sk, i) >= none }
+  function opqP_opq_l1877(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1877(sk, i) } opqP_opq_l1877(sk, i) >= none }
+  function opqP_opq_l1883(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1883(sk, i) } opqP_opq_l1883(sk, i) >= none }
+  function opqP_opq_l1889(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1889(sk, i) } opqP_opq_l1889(sk, i) >= none }
+  function opqP_opq_l1895(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1895(sk, i) } opqP_opq_l1895(sk, i) >= none }
+  function opqP_opq_l1903(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1903(sk, i) } opqP_opq_l1903(sk, i) >= none }
+  function opqP_opq_l1909(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1909(sk, i) } opqP_opq_l1909(sk, i) >= none }
+  function opqP_opq_l1915(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1915(sk, i) } opqP_opq_l1915(sk, i) >= none }
+  function opqP_opq_l1921(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1921(sk, i) } opqP_opq_l1921(sk, i) >= none }
+  function opqP_opq_l1927(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1927(sk, i) } opqP_opq_l1927(sk, i) >= none }
+  function opqP_opq_l2386(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2386(sk, i) } opqP_opq_l2386(sk, i) >= none }
+  function opqP_opq_l2406(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2406(sk, i) } opqP_opq_l2406(sk, i) >= none }
+  function opqP_opq_l2420(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2420(sk, i) } opqP_opq_l2420(sk, i) >= none }
+}
 
 // ---- declared outside this package ----
 // mux_Request_GetVar, declared in package mux: no contract, so it promises nothing

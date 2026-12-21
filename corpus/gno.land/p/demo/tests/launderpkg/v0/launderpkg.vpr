@@ -466,7 +466,16 @@ method Immutable_Apply(i: Ref, fn: Ref)
   ensures  ClosureEnv(fn)
   ensures acc(i.Bare_Field)
 {
+  var held14: Perm
+  var held15: Perm
   Veto_call(fn, i)
+  slot_reentry()
+  held14 := perm(i.Bare_Field)
+  exhale acc(i.Bare_Field, held14) // a call through an interface can re-enter and change this
+  inhale acc(i.Bare_Field, held14)
+  held15 := perm(i.Bare_Field)
+  exhale acc(i.Bare_Field, held15) // a call through an interface can re-enter and change this
+  inhale acc(i.Bare_Field, held15)
 }
 
 method Immutable_BumpToPwn(i: Ref)
@@ -483,15 +492,24 @@ method Immutable_DeferApply(i: Ref, fn: Ref)
   ensures acc(i.Bare_Field)
 {
   var opq_d1: Bool
-  var tmp14: Ref
-  var tmp15: Ref
+  var tmp16: Ref
+  var tmp17: Ref
+  var held18: Perm
+  var held19: Perm
   opq_d1 := false
-  tmp14 := fn
-  tmp15 := i
+  tmp16 := fn
+  tmp17 := i
   opq_d1 := true
   // deferred from line 178
   if (opq_d1) {
-    Veto_call(tmp14, tmp15)
+    Veto_call(tmp16, tmp17)
+    slot_reentry()
+    held18 := perm(i.Bare_Field)
+    exhale acc(i.Bare_Field, held18) // a call through an interface can re-enter and change this
+    inhale acc(i.Bare_Field, held18)
+    held19 := perm(i.Bare_Field)
+    exhale acc(i.Bare_Field, held19) // a call through an interface can re-enter and change this
+    inhale acc(i.Bare_Field, held19)
   }
 }
 
@@ -500,7 +518,16 @@ method Immutable_PanicAfterApply(i: Ref, fn: Ref)
   requires acc(i.Bare_Field)
   ensures  ClosureEnv(fn)
 {
+  var held20: Perm
+  var held21: Perm
   Veto_call(fn, i)
+  slot_reentry()
+  held20 := perm(i.Bare_Field)
+  exhale acc(i.Bare_Field, held20) // a call through an interface can re-enter and change this
+  inhale acc(i.Bare_Field, held20)
+  held21 := perm(i.Bare_Field)
+  exhale acc(i.Bare_Field, held21) // a call through an interface can re-enter and change this
+  inhale acc(i.Bare_Field, held21)
   assume false // panic
 }
 

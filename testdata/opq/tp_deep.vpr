@@ -344,24 +344,24 @@ function countOf(t: Ref, v: Ref): Int
 method avl_Tree_Get_storage(t: Ref, key: Seq[Int]) returns (res0: Ref)
   requires acc(MapTree(t), 1/4)
   ensures acc(MapTree(t), 1/4)
-  ensures res0 == stored(t, key)
+  ensures (res0 == stored(t, key))
 
 method avl_Tree_Set_storage(t: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires acc(MapTree(t))
   requires value != null
   ensures acc(MapTree(t))
-  ensures stored(t, key) == old(value)
-  ensures (forall k: Seq[Int] :: {stored(t, k)} (k != key ==> stored(t, k) == old(stored(t, k))))
-  ensures (forall v: Ref :: {countOf(t, v)} (v != null ==> countOf(t, v) == old(countOf(t, v)) - (old(stored(t, key)) == v ? 1 : 0) + (old(value) == v ? 1 : 0)))
+  ensures (stored(t, key) == old(value))
+  ensures (forall k: Seq[Int] :: {stored(t, k)} (k != key ==> (stored(t, k) == old(stored(t, k)))))
+  ensures (forall v: Ref :: {countOf(t, v)} (v != null ==> countOf(t, v) == old(countOf(t, v)) - ((old(stored(t, key)) == v) ? 1 : 0) + ((old(value) == v) ? 1 : 0)))
   ensures res0 == (old(stored(t, key)) != null)
 
 method avl_Tree_Remove_storage(t: Ref, key: Seq[Int]) returns (result0: Ref, result1: Bool)
   requires acc(MapTree(t))
   ensures acc(MapTree(t))
   ensures stored(t, key) == null
-  ensures (forall k: Seq[Int] :: {stored(t, k)} (k != key ==> stored(t, k) == old(stored(t, k))))
-  ensures (forall v: Ref :: {countOf(t, v)} (v != null ==> countOf(t, v) == old(countOf(t, v)) - (old(stored(t, key)) == v ? 1 : 0)))
-  ensures result0 == old(stored(t, key)) && result1 == (old(stored(t, key)) != null)
+  ensures (forall k: Seq[Int] :: {stored(t, k)} (k != key ==> (stored(t, k) == old(stored(t, k)))))
+  ensures (forall v: Ref :: {countOf(t, v)} (v != null ==> countOf(t, v) == old(countOf(t, v)) - ((old(stored(t, key)) == v) ? 1 : 0)))
+  ensures (result0 == old(stored(t, key))) && result1 == (old(stored(t, key)) != null)
 
 method avl_Tree_Has_storage(t: Ref, key: Seq[Int]) returns (res0: Bool)
   requires acc(MapTree(t), 1/4)
@@ -566,6 +566,13 @@ predicate ClosureEnv(fval: Ref) {
 
 // ---- Gno builtins, modelled ----
 
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 // a 10-byte string constant
 function strLit_5322009e05ec2313(): Seq[Int]
   ensures |result| == 10
@@ -608,132 +615,332 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l28(sk, i) } opqP_opq_l28(sk, i) >= none }
   function opqP_opq_l41(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l41(sk, i) } opqP_opq_l41(sk, i) >= none }
-  function opqP_opq_l60(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l60(sk, i) } opqP_opq_l60(sk, i) >= none }
-  function opqP_opq_l88(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l88(sk, i) } opqP_opq_l88(sk, i) >= none }
-  function opqP_opq_l113(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l113(sk, i) } opqP_opq_l113(sk, i) >= none }
-  function opqP_opq_l138(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l138(sk, i) } opqP_opq_l138(sk, i) >= none }
-  function opqP_opq_l163(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l163(sk, i) } opqP_opq_l163(sk, i) >= none }
-  function opqP_opq_l190(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l190(sk, i) } opqP_opq_l190(sk, i) >= none }
-  function opqP_opq_l227(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l227(sk, i) } opqP_opq_l227(sk, i) >= none }
-  function opqP_opq_l240(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l240(sk, i) } opqP_opq_l240(sk, i) >= none }
-  function opqP_opq_l246(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l246(sk, i) } opqP_opq_l246(sk, i) >= none }
-  function opqP_opq_l252(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l252(sk, i) } opqP_opq_l252(sk, i) >= none }
-  function opqP_opq_l258(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l258(sk, i) } opqP_opq_l258(sk, i) >= none }
+  function opqP_opq_l59(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l59(sk, i) } opqP_opq_l59(sk, i) >= none }
+  function opqP_opq_l75(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l75(sk, i) } opqP_opq_l75(sk, i) >= none }
+  function opqP_opq_l90(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l90(sk, i) } opqP_opq_l90(sk, i) >= none }
+  function opqP_opq_l105(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l105(sk, i) } opqP_opq_l105(sk, i) >= none }
+  function opqP_opq_l120(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l120(sk, i) } opqP_opq_l120(sk, i) >= none }
+  function opqP_opq_l135(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l135(sk, i) } opqP_opq_l135(sk, i) >= none }
+  function opqP_opq_l141(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l141(sk, i) } opqP_opq_l141(sk, i) >= none }
+  function opqP_opq_l154(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l154(sk, i) } opqP_opq_l154(sk, i) >= none }
+  function opqP_opq_l160(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l160(sk, i) } opqP_opq_l160(sk, i) >= none }
+  function opqP_opq_l173(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l173(sk, i) } opqP_opq_l173(sk, i) >= none }
+  function opqP_opq_l188(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l188(sk, i) } opqP_opq_l188(sk, i) >= none }
+  function opqP_opq_l203(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l203(sk, i) } opqP_opq_l203(sk, i) >= none }
+  function opqP_opq_l209(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l209(sk, i) } opqP_opq_l209(sk, i) >= none }
+  function opqP_opq_l222(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l222(sk, i) } opqP_opq_l222(sk, i) >= none }
+  function opqP_opq_l228(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l228(sk, i) } opqP_opq_l228(sk, i) >= none }
+  function opqP_opq_l243(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l243(sk, i) } opqP_opq_l243(sk, i) >= none }
   function opqP_opq_l264(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l264(sk, i) } opqP_opq_l264(sk, i) >= none }
-  function opqP_opq_l270(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l270(sk, i) } opqP_opq_l270(sk, i) >= none }
-  function opqP_opq_l276(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l276(sk, i) } opqP_opq_l276(sk, i) >= none }
-  function opqP_opq_l282(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l282(sk, i) } opqP_opq_l282(sk, i) >= none }
-  function opqP_opq_l288(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l288(sk, i) } opqP_opq_l288(sk, i) >= none }
-  function opqP_opq_l294(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l294(sk, i) } opqP_opq_l294(sk, i) >= none }
-  function opqP_opq_l300(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l300(sk, i) } opqP_opq_l300(sk, i) >= none }
-  function opqP_opq_l306(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l306(sk, i) } opqP_opq_l306(sk, i) >= none }
-  function opqP_opq_l312(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l312(sk, i) } opqP_opq_l312(sk, i) >= none }
-  function opqP_opq_l318(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l318(sk, i) } opqP_opq_l318(sk, i) >= none }
-  function opqP_opq_l324(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l324(sk, i) } opqP_opq_l324(sk, i) >= none }
-  function opqP_opq_l330(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l330(sk, i) } opqP_opq_l330(sk, i) >= none }
-  function opqP_opq_l411(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l411(sk, i) } opqP_opq_l411(sk, i) >= none }
-  function opqP_opq_l424(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l424(sk, i) } opqP_opq_l424(sk, i) >= none }
-  function opqP_opq_l430(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l430(sk, i) } opqP_opq_l430(sk, i) >= none }
-  function opqP_opq_l436(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l436(sk, i) } opqP_opq_l436(sk, i) >= none }
-  function opqP_opq_l442(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l442(sk, i) } opqP_opq_l442(sk, i) >= none }
-  function opqP_opq_l448(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l448(sk, i) } opqP_opq_l448(sk, i) >= none }
-  function opqP_opq_l454(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l454(sk, i) } opqP_opq_l454(sk, i) >= none }
-  function opqP_opq_l460(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l460(sk, i) } opqP_opq_l460(sk, i) >= none }
-  function opqP_opq_l466(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l466(sk, i) } opqP_opq_l466(sk, i) >= none }
-  function opqP_opq_l472(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l472(sk, i) } opqP_opq_l472(sk, i) >= none }
-  function opqP_opq_l478(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l478(sk, i) } opqP_opq_l478(sk, i) >= none }
-  function opqP_opq_l484(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l484(sk, i) } opqP_opq_l484(sk, i) >= none }
-  function opqP_opq_l490(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l490(sk, i) } opqP_opq_l490(sk, i) >= none }
-  function opqP_opq_l496(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l496(sk, i) } opqP_opq_l496(sk, i) >= none }
-  function opqP_opq_l502(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l502(sk, i) } opqP_opq_l502(sk, i) >= none }
-  function opqP_opq_l508(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l508(sk, i) } opqP_opq_l508(sk, i) >= none }
-  function opqP_opq_l514(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l514(sk, i) } opqP_opq_l514(sk, i) >= none }
-  function opqP_opq_l583(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l583(sk, i) } opqP_opq_l583(sk, i) >= none }
-  function opqP_opq_l608(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l608(sk, i) } opqP_opq_l608(sk, i) >= none }
-  function opqP_opq_l644(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l644(sk, i) } opqP_opq_l644(sk, i) >= none }
-  function opqP_opq_l657(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l657(sk, i) } opqP_opq_l657(sk, i) >= none }
-  function opqP_opq_l663(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l663(sk, i) } opqP_opq_l663(sk, i) >= none }
-  function opqP_opq_l669(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l669(sk, i) } opqP_opq_l669(sk, i) >= none }
-  function opqP_opq_l675(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l675(sk, i) } opqP_opq_l675(sk, i) >= none }
-  function opqP_opq_l681(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l681(sk, i) } opqP_opq_l681(sk, i) >= none }
-  function opqP_opq_l687(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l687(sk, i) } opqP_opq_l687(sk, i) >= none }
-  function opqP_opq_l693(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l693(sk, i) } opqP_opq_l693(sk, i) >= none }
-  function opqP_opq_l699(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l699(sk, i) } opqP_opq_l699(sk, i) >= none }
-  function opqP_opq_l705(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l705(sk, i) } opqP_opq_l705(sk, i) >= none }
-  function opqP_opq_l711(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l711(sk, i) } opqP_opq_l711(sk, i) >= none }
-  function opqP_opq_l717(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l717(sk, i) } opqP_opq_l717(sk, i) >= none }
-  function opqP_opq_l723(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l723(sk, i) } opqP_opq_l723(sk, i) >= none }
-  function opqP_opq_l729(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l729(sk, i) } opqP_opq_l729(sk, i) >= none }
-  function opqP_opq_l735(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l735(sk, i) } opqP_opq_l735(sk, i) >= none }
-  function opqP_opq_l741(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l741(sk, i) } opqP_opq_l741(sk, i) >= none }
-  function opqP_opq_l747(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l747(sk, i) } opqP_opq_l747(sk, i) >= none }
-  function opqP_opq_l832(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l832(sk, i) } opqP_opq_l832(sk, i) >= none }
-  function opqP_opq_l860(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l860(sk, i) } opqP_opq_l860(sk, i) >= none }
-  function opqP_opq_l887(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l887(sk, i) } opqP_opq_l887(sk, i) >= none }
+  function opqP_opq_l277(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l277(sk, i) } opqP_opq_l277(sk, i) >= none }
+  function opqP_opq_l283(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l283(sk, i) } opqP_opq_l283(sk, i) >= none }
+  function opqP_opq_l289(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l289(sk, i) } opqP_opq_l289(sk, i) >= none }
+  function opqP_opq_l295(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l295(sk, i) } opqP_opq_l295(sk, i) >= none }
+  function opqP_opq_l301(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l301(sk, i) } opqP_opq_l301(sk, i) >= none }
+  function opqP_opq_l307(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l307(sk, i) } opqP_opq_l307(sk, i) >= none }
+  function opqP_opq_l313(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l313(sk, i) } opqP_opq_l313(sk, i) >= none }
+  function opqP_opq_l319(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l319(sk, i) } opqP_opq_l319(sk, i) >= none }
+  function opqP_opq_l325(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l325(sk, i) } opqP_opq_l325(sk, i) >= none }
+  function opqP_opq_l331(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l331(sk, i) } opqP_opq_l331(sk, i) >= none }
+  function opqP_opq_l337(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l337(sk, i) } opqP_opq_l337(sk, i) >= none }
+  function opqP_opq_l343(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l343(sk, i) } opqP_opq_l343(sk, i) >= none }
+  function opqP_opq_l349(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l349(sk, i) } opqP_opq_l349(sk, i) >= none }
+  function opqP_opq_l355(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l355(sk, i) } opqP_opq_l355(sk, i) >= none }
+  function opqP_opq_l361(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l361(sk, i) } opqP_opq_l361(sk, i) >= none }
+  function opqP_opq_l367(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l367(sk, i) } opqP_opq_l367(sk, i) >= none }
+  function opqP_opq_l432(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l432(sk, i) } opqP_opq_l432(sk, i) >= none }
+  function opqP_opq_l445(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l445(sk, i) } opqP_opq_l445(sk, i) >= none }
+  function opqP_opq_l451(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l451(sk, i) } opqP_opq_l451(sk, i) >= none }
+  function opqP_opq_l457(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l457(sk, i) } opqP_opq_l457(sk, i) >= none }
+  function opqP_opq_l463(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l463(sk, i) } opqP_opq_l463(sk, i) >= none }
+  function opqP_opq_l469(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l469(sk, i) } opqP_opq_l469(sk, i) >= none }
+  function opqP_opq_l475(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l475(sk, i) } opqP_opq_l475(sk, i) >= none }
+  function opqP_opq_l481(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l481(sk, i) } opqP_opq_l481(sk, i) >= none }
+  function opqP_opq_l487(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l487(sk, i) } opqP_opq_l487(sk, i) >= none }
+  function opqP_opq_l493(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l493(sk, i) } opqP_opq_l493(sk, i) >= none }
+  function opqP_opq_l499(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l499(sk, i) } opqP_opq_l499(sk, i) >= none }
+  function opqP_opq_l505(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l505(sk, i) } opqP_opq_l505(sk, i) >= none }
+  function opqP_opq_l511(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l511(sk, i) } opqP_opq_l511(sk, i) >= none }
+  function opqP_opq_l517(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l517(sk, i) } opqP_opq_l517(sk, i) >= none }
+  function opqP_opq_l523(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l523(sk, i) } opqP_opq_l523(sk, i) >= none }
+  function opqP_opq_l529(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l529(sk, i) } opqP_opq_l529(sk, i) >= none }
+  function opqP_opq_l535(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l535(sk, i) } opqP_opq_l535(sk, i) >= none }
+  function opqP_opq_l595(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l595(sk, i) } opqP_opq_l595(sk, i) >= none }
+  function opqP_opq_l601(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l601(sk, i) } opqP_opq_l601(sk, i) >= none }
+  function opqP_opq_l614(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l614(sk, i) } opqP_opq_l614(sk, i) >= none }
+  function opqP_opq_l620(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l620(sk, i) } opqP_opq_l620(sk, i) >= none }
+  function opqP_opq_l633(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l633(sk, i) } opqP_opq_l633(sk, i) >= none }
+  function opqP_opq_l639(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l639(sk, i) } opqP_opq_l639(sk, i) >= none }
+  function opqP_opq_l654(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l654(sk, i) } opqP_opq_l654(sk, i) >= none }
+  function opqP_opq_l673(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l673(sk, i) } opqP_opq_l673(sk, i) >= none }
+  function opqP_opq_l696(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l696(sk, i) } opqP_opq_l696(sk, i) >= none }
+  function opqP_opq_l709(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l709(sk, i) } opqP_opq_l709(sk, i) >= none }
+  function opqP_opq_l715(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l715(sk, i) } opqP_opq_l715(sk, i) >= none }
+  function opqP_opq_l721(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l721(sk, i) } opqP_opq_l721(sk, i) >= none }
+  function opqP_opq_l727(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l727(sk, i) } opqP_opq_l727(sk, i) >= none }
+  function opqP_opq_l733(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l733(sk, i) } opqP_opq_l733(sk, i) >= none }
+  function opqP_opq_l739(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l739(sk, i) } opqP_opq_l739(sk, i) >= none }
+  function opqP_opq_l745(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l745(sk, i) } opqP_opq_l745(sk, i) >= none }
+  function opqP_opq_l751(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l751(sk, i) } opqP_opq_l751(sk, i) >= none }
+  function opqP_opq_l757(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l757(sk, i) } opqP_opq_l757(sk, i) >= none }
+  function opqP_opq_l763(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l763(sk, i) } opqP_opq_l763(sk, i) >= none }
+  function opqP_opq_l769(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l769(sk, i) } opqP_opq_l769(sk, i) >= none }
+  function opqP_opq_l775(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l775(sk, i) } opqP_opq_l775(sk, i) >= none }
+  function opqP_opq_l781(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l781(sk, i) } opqP_opq_l781(sk, i) >= none }
+  function opqP_opq_l787(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l787(sk, i) } opqP_opq_l787(sk, i) >= none }
+  function opqP_opq_l793(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l793(sk, i) } opqP_opq_l793(sk, i) >= none }
+  function opqP_opq_l799(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l799(sk, i) } opqP_opq_l799(sk, i) >= none }
+  function opqP_opq_l875(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l875(sk, i) } opqP_opq_l875(sk, i) >= none }
+  function opqP_opq_l882(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l882(sk, i) } opqP_opq_l882(sk, i) >= none }
+  function opqP_opq_l895(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l895(sk, i) } opqP_opq_l895(sk, i) >= none }
+  function opqP_opq_l901(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l901(sk, i) } opqP_opq_l901(sk, i) >= none }
+  function opqP_opq_l907(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l907(sk, i) } opqP_opq_l907(sk, i) >= none }
+  function opqP_opq_l913(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l913(sk, i) } opqP_opq_l913(sk, i) >= none }
+  function opqP_opq_l919(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l919(sk, i) } opqP_opq_l919(sk, i) >= none }
   function opqP_opq_l925(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l925(sk, i) } opqP_opq_l925(sk, i) >= none }
+  function opqP_opq_l931(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l931(sk, i) } opqP_opq_l931(sk, i) >= none }
+  function opqP_opq_l937(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l937(sk, i) } opqP_opq_l937(sk, i) >= none }
+  function opqP_opq_l943(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l943(sk, i) } opqP_opq_l943(sk, i) >= none }
+  function opqP_opq_l949(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l949(sk, i) } opqP_opq_l949(sk, i) >= none }
+  function opqP_opq_l955(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l955(sk, i) } opqP_opq_l955(sk, i) >= none }
+  function opqP_opq_l961(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l961(sk, i) } opqP_opq_l961(sk, i) >= none }
+  function opqP_opq_l967(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l967(sk, i) } opqP_opq_l967(sk, i) >= none }
+  function opqP_opq_l973(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l973(sk, i) } opqP_opq_l973(sk, i) >= none }
+  function opqP_opq_l979(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l979(sk, i) } opqP_opq_l979(sk, i) >= none }
+  function opqP_opq_l985(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l985(sk, i) } opqP_opq_l985(sk, i) >= none }
+  function opqP_opq_l1055(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1055(sk, i) } opqP_opq_l1055(sk, i) >= none }
+  function opqP_opq_l1062(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1062(sk, i) } opqP_opq_l1062(sk, i) >= none }
+  function opqP_opq_l1075(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1075(sk, i) } opqP_opq_l1075(sk, i) >= none }
+  function opqP_opq_l1081(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1081(sk, i) } opqP_opq_l1081(sk, i) >= none }
+  function opqP_opq_l1087(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1087(sk, i) } opqP_opq_l1087(sk, i) >= none }
+  function opqP_opq_l1093(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1093(sk, i) } opqP_opq_l1093(sk, i) >= none }
+  function opqP_opq_l1099(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1099(sk, i) } opqP_opq_l1099(sk, i) >= none }
+  function opqP_opq_l1105(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1105(sk, i) } opqP_opq_l1105(sk, i) >= none }
+  function opqP_opq_l1111(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1111(sk, i) } opqP_opq_l1111(sk, i) >= none }
+  function opqP_opq_l1117(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1117(sk, i) } opqP_opq_l1117(sk, i) >= none }
+  function opqP_opq_l1123(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1123(sk, i) } opqP_opq_l1123(sk, i) >= none }
+  function opqP_opq_l1129(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1129(sk, i) } opqP_opq_l1129(sk, i) >= none }
+  function opqP_opq_l1135(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1135(sk, i) } opqP_opq_l1135(sk, i) >= none }
+  function opqP_opq_l1141(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1141(sk, i) } opqP_opq_l1141(sk, i) >= none }
+  function opqP_opq_l1147(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1147(sk, i) } opqP_opq_l1147(sk, i) >= none }
+  function opqP_opq_l1153(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1153(sk, i) } opqP_opq_l1153(sk, i) >= none }
+  function opqP_opq_l1159(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1159(sk, i) } opqP_opq_l1159(sk, i) >= none }
+  function opqP_opq_l1165(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1165(sk, i) } opqP_opq_l1165(sk, i) >= none }
+  function opqP_opq_l1234(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1234(sk, i) } opqP_opq_l1234(sk, i) >= none }
+  function opqP_opq_l1241(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1241(sk, i) } opqP_opq_l1241(sk, i) >= none }
+  function opqP_opq_l1254(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1254(sk, i) } opqP_opq_l1254(sk, i) >= none }
+  function opqP_opq_l1260(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1260(sk, i) } opqP_opq_l1260(sk, i) >= none }
+  function opqP_opq_l1266(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1266(sk, i) } opqP_opq_l1266(sk, i) >= none }
+  function opqP_opq_l1272(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1272(sk, i) } opqP_opq_l1272(sk, i) >= none }
+  function opqP_opq_l1278(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1278(sk, i) } opqP_opq_l1278(sk, i) >= none }
+  function opqP_opq_l1284(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1284(sk, i) } opqP_opq_l1284(sk, i) >= none }
+  function opqP_opq_l1290(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1290(sk, i) } opqP_opq_l1290(sk, i) >= none }
+  function opqP_opq_l1296(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1296(sk, i) } opqP_opq_l1296(sk, i) >= none }
+  function opqP_opq_l1302(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1302(sk, i) } opqP_opq_l1302(sk, i) >= none }
+  function opqP_opq_l1308(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1308(sk, i) } opqP_opq_l1308(sk, i) >= none }
+  function opqP_opq_l1314(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1314(sk, i) } opqP_opq_l1314(sk, i) >= none }
+  function opqP_opq_l1320(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1320(sk, i) } opqP_opq_l1320(sk, i) >= none }
+  function opqP_opq_l1326(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1326(sk, i) } opqP_opq_l1326(sk, i) >= none }
+  function opqP_opq_l1332(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1332(sk, i) } opqP_opq_l1332(sk, i) >= none }
+  function opqP_opq_l1338(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1338(sk, i) } opqP_opq_l1338(sk, i) >= none }
+  function opqP_opq_l1344(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1344(sk, i) } opqP_opq_l1344(sk, i) >= none }
+  function opqP_opq_l1418(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1418(sk, i) } opqP_opq_l1418(sk, i) >= none }
+  function opqP_opq_l1425(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1425(sk, i) } opqP_opq_l1425(sk, i) >= none }
+  function opqP_opq_l1431(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1431(sk, i) } opqP_opq_l1431(sk, i) >= none }
+  function opqP_opq_l1437(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1437(sk, i) } opqP_opq_l1437(sk, i) >= none }
+  function opqP_opq_l1443(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1443(sk, i) } opqP_opq_l1443(sk, i) >= none }
+  function opqP_opq_l1449(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1449(sk, i) } opqP_opq_l1449(sk, i) >= none }
+  function opqP_opq_l1455(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1455(sk, i) } opqP_opq_l1455(sk, i) >= none }
+  function opqP_opq_l1461(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1461(sk, i) } opqP_opq_l1461(sk, i) >= none }
+  function opqP_opq_l1467(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1467(sk, i) } opqP_opq_l1467(sk, i) >= none }
+  function opqP_opq_l1473(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1473(sk, i) } opqP_opq_l1473(sk, i) >= none }
+  function opqP_opq_l1479(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1479(sk, i) } opqP_opq_l1479(sk, i) >= none }
+  function opqP_opq_l1485(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1485(sk, i) } opqP_opq_l1485(sk, i) >= none }
+  function opqP_opq_l1491(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1491(sk, i) } opqP_opq_l1491(sk, i) >= none }
+  function opqP_opq_l1497(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1497(sk, i) } opqP_opq_l1497(sk, i) >= none }
+  function opqP_opq_l1503(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1503(sk, i) } opqP_opq_l1503(sk, i) >= none }
+  function opqP_opq_l1509(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1509(sk, i) } opqP_opq_l1509(sk, i) >= none }
+  function opqP_opq_l1515(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1515(sk, i) } opqP_opq_l1515(sk, i) >= none }
+  function opqP_opq_l1573(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1573(sk, i) } opqP_opq_l1573(sk, i) >= none }
+  function opqP_opq_l1586(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1586(sk, i) } opqP_opq_l1586(sk, i) >= none }
+  function opqP_opq_l1592(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1592(sk, i) } opqP_opq_l1592(sk, i) >= none }
+  function opqP_opq_l1598(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1598(sk, i) } opqP_opq_l1598(sk, i) >= none }
+  function opqP_opq_l1604(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1604(sk, i) } opqP_opq_l1604(sk, i) >= none }
+  function opqP_opq_l1610(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1610(sk, i) } opqP_opq_l1610(sk, i) >= none }
+  function opqP_opq_l1616(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1616(sk, i) } opqP_opq_l1616(sk, i) >= none }
+  function opqP_opq_l1622(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1622(sk, i) } opqP_opq_l1622(sk, i) >= none }
+  function opqP_opq_l1628(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1628(sk, i) } opqP_opq_l1628(sk, i) >= none }
+  function opqP_opq_l1634(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1634(sk, i) } opqP_opq_l1634(sk, i) >= none }
+  function opqP_opq_l1640(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1640(sk, i) } opqP_opq_l1640(sk, i) >= none }
+  function opqP_opq_l1646(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1646(sk, i) } opqP_opq_l1646(sk, i) >= none }
+  function opqP_opq_l1652(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1652(sk, i) } opqP_opq_l1652(sk, i) >= none }
+  function opqP_opq_l1658(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1658(sk, i) } opqP_opq_l1658(sk, i) >= none }
+  function opqP_opq_l1664(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1664(sk, i) } opqP_opq_l1664(sk, i) >= none }
+  function opqP_opq_l1670(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1670(sk, i) } opqP_opq_l1670(sk, i) >= none }
+  function opqP_opq_l1676(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1676(sk, i) } opqP_opq_l1676(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -795,155 +1002,55 @@ domain Box_Enumerable {
   function box_Enumerable(v: Enumerable_v): Ref
   function unbox_Enumerable(r: Ref): Enumerable_v
   axiom { forall v: Enumerable_v :: {box_Enumerable(v)} unbox_Enumerable(box_Enumerable(v)) == v }
-  axiom { forall v: Enumerable_v :: {box_Enumerable(v)} typeOf(box_Enumerable(v)) == 9 }
+  axiom { forall v: Enumerable_v :: {box_Enumerable(v)} typeOf(box_Enumerable(v)) == 10 }
 }
 // Ledger by value, seen as an interface: an injective bridge
 domain Box_Ledger {
   function box_Ledger(v: Ledger_v): Ref
   function unbox_Ledger(r: Ref): Ledger_v
   axiom { forall v: Ledger_v :: {box_Ledger(v)} unbox_Ledger(box_Ledger(v)) == v }
-  axiom { forall v: Ledger_v :: {box_Ledger(v)} typeOf(box_Ledger(v)) == 10 }
+  axiom { forall v: Ledger_v :: {box_Ledger(v)} typeOf(box_Ledger(v)) == 11 }
 }
 // storage by value, seen as an interface: an injective bridge
 domain Box_storage {
   function box_storage(v: storage_v): Ref
   function unbox_storage(r: Ref): storage_v
   axiom { forall v: storage_v :: {box_storage(v)} unbox_storage(box_storage(v)) == v }
-  axiom { forall v: storage_v :: {box_storage(v)} typeOf(box_storage(v)) == 11 }
+  axiom { forall v: storage_v :: {box_storage(v)} typeOf(box_storage(v)) == 12 }
 }
 // tokenList by value, seen as an interface: an injective bridge
 domain Box_tokenList {
   function box_tokenList(v: tokenList_v): Ref
   function unbox_tokenList(r: Ref): tokenList_v
   axiom { forall v: tokenList_v :: {box_tokenList(v)} unbox_tokenList(box_tokenList(v)) == v }
-  axiom { forall v: tokenList_v :: {box_tokenList(v)} typeOf(box_tokenList(v)) == 12 }
+  axiom { forall v: tokenList_v :: {box_tokenList(v)} typeOf(box_tokenList(v)) == 13 }
 }
 // anonf7e14e007fbc1d70 by value, seen as an interface: an injective bridge
 domain Box_anonf7e14e007fbc1d70 {
   function box_anonf7e14e007fbc1d70(v: anonf7e14e007fbc1d70_v): Ref
   function unbox_anonf7e14e007fbc1d70(r: Ref): anonf7e14e007fbc1d70_v
   axiom { forall v: anonf7e14e007fbc1d70_v :: {box_anonf7e14e007fbc1d70(v)} unbox_anonf7e14e007fbc1d70(box_anonf7e14e007fbc1d70(v)) == v }
-  axiom { forall v: anonf7e14e007fbc1d70_v :: {box_anonf7e14e007fbc1d70(v)} typeOf(box_anonf7e14e007fbc1d70(v)) == 13 }
+  axiom { forall v: anonf7e14e007fbc1d70_v :: {box_anonf7e14e007fbc1d70(v)} typeOf(box_anonf7e14e007fbc1d70(v)) == 14 }
 }
 // anonffda288f0346a5d2 by value, seen as an interface: an injective bridge
 domain Box_anonffda288f0346a5d2 {
   function box_anonffda288f0346a5d2(v: anonffda288f0346a5d2_v): Ref
   function unbox_anonffda288f0346a5d2(r: Ref): anonffda288f0346a5d2_v
   axiom { forall v: anonffda288f0346a5d2_v :: {box_anonffda288f0346a5d2(v)} unbox_anonffda288f0346a5d2(box_anonffda288f0346a5d2(v)) == v }
-  axiom { forall v: anonffda288f0346a5d2_v :: {box_anonffda288f0346a5d2(v)} typeOf(box_anonffda288f0346a5d2(v)) == 14 }
+  axiom { forall v: anonffda288f0346a5d2_v :: {box_anonffda288f0346a5d2(v)} typeOf(box_anonffda288f0346a5d2(v)) == 15 }
 }
 // anon56c692e6826fddcb by value, seen as an interface: an injective bridge
 domain Box_anon56c692e6826fddcb {
   function box_anon56c692e6826fddcb(v: anon56c692e6826fddcb_v): Ref
   function unbox_anon56c692e6826fddcb(r: Ref): anon56c692e6826fddcb_v
   axiom { forall v: anon56c692e6826fddcb_v :: {box_anon56c692e6826fddcb(v)} unbox_anon56c692e6826fddcb(box_anon56c692e6826fddcb(v)) == v }
-  axiom { forall v: anon56c692e6826fddcb_v :: {box_anon56c692e6826fddcb(v)} typeOf(box_anon56c692e6826fddcb(v)) == 15 }
+  axiom { forall v: anon56c692e6826fddcb_v :: {box_anon56c692e6826fddcb(v)} typeOf(box_anon56c692e6826fddcb(v)) == 16 }
 }
 
 method Enumerable_ExtensionKind(e: Ref) returns (res0: Seq[Int])
   ensures res0 == strLit_5322009e05ec2313()
 {
   res0 := strLit_5322009e05ec2313()
-}
-
-method Enumerable_TokenID(e: Ref) returns (res0: Seq[Int])
-  requires acc(e.Enumerable_core, 1/2)
-  ensures acc(e.Enumerable_core, 1/2) && res0 == grc721_Token_ID(e.Enumerable_core)
-{
-  var tmp51: Seq[Int]
-  var tmp52: Ref
-  var tmp53: Ref
-  var held54: Perm
-  var opqh55: Ref
-  var opqh56: Int
-  var opqh57: Int
-  var opqh58: Int
-  var opqg59: Bool
-  var opqs60: Ref
-  var held61: Perm
-  var held62: Perm
-  var held63: Perm
-  var held64: Perm
-  var held65: Perm
-  var held66: Perm
-  var held67: Perm
-  tmp51 := grc721_Token_ID(e.Enumerable_core)
-  if (perm(e.Enumerable_st) > none) {
-    tmp52 := e.Enumerable_st
-  } else {
-    tmp52 := null
-  }
-  if (perm(tmp52.storage_allTokens) > none) {
-    tmp53 := tmp52.storage_allTokens
-  } else {
-    tmp53 := null
-  }
-  slot_reentry()
-  held54 := perm(e.Enumerable_core)
-  exhale acc(e.Enumerable_core, held54) // a call through an interface can re-enter and change this
-  inhale acc(e.Enumerable_core, held54)
-  if (tmp53 != null) {
-    if (perm(tmp53.slice_arr) > none && perm(tmp53.slice_off) > none && perm(tmp53.slice_len) > none && perm(tmp53.slice_cap) > none) {
-      opqg59 := true
-      opqh55 := tmp53.slice_arr
-      opqh56 := tmp53.slice_off
-      opqh57 := tmp53.slice_len
-      opqh58 := tmp53.slice_cap
-    } else {
-      opqg59 := false
-      opqh55 := null
-      opqh56 := 0
-      opqh57 := 0
-      opqh58 := 0
-    }
-  } else {
-    opqg59 := false
-    opqh55 := null
-    opqh56 := 0
-    opqh57 := 0
-    opqh58 := 0
-  }
-  opqs60 := new()
-  if (opqg59) {
-    inhale (tmp53 != null ==> (forall hq7: Int :: { aloc(opqh55, hq7) } opqh56 <= hq7 && hq7 < opqh56 + opqh58 ==> opqP_opq_l60(opqs60, hq7) == perm(aloc(opqh55, hq7).elem_Str)))
-    label opq_l60 // opaque call: only private locals keep their facts
-    exhale (tmp53 != null ==> (forall hq7: Int :: { aloc(opqh55, hq7) } opqh56 <= hq7 && hq7 < opqh56 + opqh58 ==> acc(aloc(opqh55, hq7).elem_Str, opqP_opq_l60(opqs60, hq7)))) // opaque call: only private locals keep their facts
-    inhale (tmp53 != null ==> (forall hq7: Int :: { aloc(opqh55, hq7) } opqh56 <= hq7 && hq7 < opqh56 + opqh58 ==> acc(aloc(opqh55, hq7).elem_Str, opqP_opq_l60(opqs60, hq7))))
-  } else {
-    exhale (tmp53 != null ==> (forall hq7: Int :: { aloc(tmp53.slice_arr, hq7) } tmp53.slice_off <= hq7 && hq7 < tmp53.slice_off + tmp53.slice_cap ==> acc(aloc(tmp53.slice_arr, hq7).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp53 != null ==> (forall hq7: Int :: { aloc(tmp53.slice_arr, hq7) } tmp53.slice_off <= hq7 && hq7 < tmp53.slice_off + tmp53.slice_cap ==> acc(aloc(tmp53.slice_arr, hq7).elem_Str)))
-  }
-  held61 := perm(e.Enumerable_core)
-  exhale acc(e.Enumerable_core, held61) // opaque call: only private locals keep their facts
-  inhale acc(e.Enumerable_core, held61)
-  held62 := perm(e.Enumerable_st)
-  exhale acc(e.Enumerable_st, held62) // opaque call: only private locals keep their facts
-  inhale acc(e.Enumerable_st, held62)
-  held63 := perm(tmp52.storage_allTokens)
-  exhale acc(tmp52.storage_allTokens, held63) // opaque call: only private locals keep their facts
-  inhale acc(tmp52.storage_allTokens, held63)
-  held64 := perm(tmp52.storage_allIndex)
-  exhale acc(tmp52.storage_allIndex, held64) // opaque call: only private locals keep their facts
-  inhale acc(tmp52.storage_allIndex, held64)
-  held65 := perm(tmp52.storage_owned)
-  exhale acc(tmp52.storage_owned, held65) // opaque call: only private locals keep their facts
-  inhale acc(tmp52.storage_owned, held65)
-  held66 := perm(tmp52.storage_ownedIndex)
-  exhale acc(tmp52.storage_ownedIndex, held66) // opaque call: only private locals keep their facts
-  inhale acc(tmp52.storage_ownedIndex, held66)
-  held67 := perm(tmp52.storage_owner)
-  exhale acc(tmp52.storage_owner, held67) // opaque call: only private locals keep their facts
-  inhale acc(tmp52.storage_owner, held67)
-  label opq_w1
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w1](perm(MapTree(opq_q0))))
-  label opq_w2
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w2](perm(Tree(opq_q0))))
-  label opq_w3
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  res0 := tmp51
 }
 
 method Enumerable_TotalSupply(e: Ref) returns (res0: Int)
@@ -972,47 +1079,6 @@ method Enumerable_TokenByIndex(e: Ref, index: Int) returns (res0: Seq[Int], res1
   label ret_end
 }
 
-method Enumerable_TokenOfOwnerByIndex(e: Ref, owner: Seq[Int], index: Int) returns (res0: Seq[Int], res1: Ref)
-  requires acc(e.Enumerable_st, 1/2) && acc(e.Enumerable_st.storage_owned, 1/2)
-  ensures acc(e.Enumerable_st, 1/2) && acc(e.Enumerable_st.storage_owned, 1/2)
-  ensures (res1 != null ==> res0 == Seq[Int]())
-  ensures (res1 == null ==> res0 == aloc(Enumerable_ownedList(e, owner).anon56c692e6826fddcb_ids.slice_arr, Enumerable_ownedList(e, owner).anon56c692e6826fddcb_ids.slice_off + index).elem_Str)
-{
-  var tmp68: Ref
-  var list: Ref
-  inhale inI64(index)
-  tmp68 := Enumerable_ownedList(e, owner)
-  list := tmp68
-  if ((((list == null) || (index < 0)) || (index >= list.anon56c692e6826fddcb_ids.slice_len))) {
-    res0 := Seq[Int]()
-    res1 := glob_ErrIndexOutOfRange()
-    goto ret_end
-  }
-  res0 := aloc(list.anon56c692e6826fddcb_ids.slice_arr, list.anon56c692e6826fddcb_ids.slice_off + index).elem_Str
-  res1 := null
-  label ret_end
-}
-
-method Enumerable_ownedList(e: Ref, owner: Seq[Int]) returns (res0: Ref)
-  requires acc(e.Enumerable_st, 1/2) && acc(e.Enumerable_st.storage_owned, 1/2)
-  ensures acc(e.Enumerable_st, 1/2) && acc(e.Enumerable_st.storage_owned, 1/2)
-  ensures (res0 == null ==> avl_Tree_Get(e.Enumerable_st.storage_owned, gno0p9_address_String(owner)) == null) && (avl_Tree_Get(e.Enumerable_st.storage_owned, gno0p9_address_String(owner)) == null ==> res0 == null)
-{
-  var tmp69: Ref
-  var tmp70: Ref
-  var v: Ref
-  tmp69 := e.Enumerable_st.storage_owned
-  tmp70 := avl_Tree_Get_storage(tmp69, gno0p9_address_String(owner))
-  v := tmp70
-  if ((v == null)) {
-    res0 := null
-    goto ret_end
-  }
-  assert (typeOf(v) == 6 || v == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Ftp__deep_X2EtokenList())
-  res0 := (v == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Ftp__deep_X2EtokenList() ? null : v)
-  label ret_end
-}
-
 method Ledger_ExtensionKind(led: Ref) returns (res0: Seq[Int])
   ensures res0 == strLit_5322009e05ec2313()
 {
@@ -1026,47 +1092,35 @@ method NewEnumerable(coreLedger: Ref)
   ensures res0 != null && res1 != null
   ensures res0.Enumerable_st == res1.Enumerable_st && res0.Enumerable_core == res1.Enumerable_core
 
-// Ledger_OnMint: not translated: its contract below is ASSUMED, not checked
+// Enumerable_TokenID: not translated, so it promises nothing
+method Enumerable_TokenID(e: Ref)
+  returns (res0: Seq[Int])
+
+// Enumerable_TokenOfOwnerByIndex: not translated, so it promises nothing
+method Enumerable_TokenOfOwnerByIndex(e: Ref, owner: Seq[Int], index: Int)
+  returns (res0: Seq[Int], res1: Ref)
+
+// Enumerable_ownedList: not translated, so it promises nothing
+method Enumerable_ownedList(e: Ref, owner: Seq[Int])
+  returns (res0: Ref)
+
+// Ledger_OnMint: not translated, so it promises nothing
 method Ledger_OnMint(led: Ref, to: Seq[Int], tid: Seq[Int])
-  requires acc(led.Enumerable_st.storage_allTokens) && acc(led.Enumerable_st.storage_allTokens.slice_arr) && acc(led.Enumerable_st.storage_allTokens.slice_off) && acc(led.Enumerable_st.storage_allTokens.slice_len) && acc(led.Enumerable_st.storage_allTokens.slice_cap) && led.Enumerable_st.storage_allTokens.slice_off >= 0 && 0 <= led.Enumerable_st.storage_allTokens.slice_len && led.Enumerable_st.storage_allTokens.slice_len <= led.Enumerable_st.storage_allTokens.slice_cap && acc(led.Enumerable_st.storage_allIndex) && acc(led.Enumerable_st.storage_owned) && acc(led.Enumerable_st.storage_ownedIndex) && acc(led.Enumerable_st.storage_owner)
-  ensures acc(led.Enumerable_st.storage_allTokens) && acc(led.Enumerable_st.storage_allTokens.slice_arr) && acc(led.Enumerable_st.storage_allTokens.slice_off) && acc(led.Enumerable_st.storage_allTokens.slice_len) && acc(led.Enumerable_st.storage_allTokens.slice_cap) && led.Enumerable_st.storage_allTokens.slice_off >= 0 && 0 <= led.Enumerable_st.storage_allTokens.slice_len && led.Enumerable_st.storage_allTokens.slice_len <= led.Enumerable_st.storage_allTokens.slice_cap && acc(led.Enumerable_st.storage_allIndex) && acc(led.Enumerable_st.storage_owned) && acc(led.Enumerable_st.storage_ownedIndex) && acc(led.Enumerable_st.storage_owner)
-  ensures avl_Tree_Get(led.Enumerable_st.storage_owner, grc721_TokenID_String(tid)) == boxN_address(to) && avl_Tree_Get(led.Enumerable_st.storage_allIndex, grc721_TokenID_String(tid)) != null
-  ensures avl_Tree_Get(led.Enumerable_st.storage_ownedIndex, grc721_TokenID_String(tid)) != null
 
-// Ledger_OnTransfer: not translated: its contract below is ASSUMED, not checked
+// Ledger_OnTransfer: not translated, so it promises nothing
 method Ledger_OnTransfer(led: Ref, from: Seq[Int], to: Seq[Int], tid: Seq[Int])
-  requires acc(led.Enumerable_st.storage_allTokens) && acc(led.Enumerable_st.storage_allTokens.slice_arr) && acc(led.Enumerable_st.storage_allTokens.slice_off) && acc(led.Enumerable_st.storage_allTokens.slice_len) && acc(led.Enumerable_st.storage_allTokens.slice_cap) && led.Enumerable_st.storage_allTokens.slice_off >= 0 && 0 <= led.Enumerable_st.storage_allTokens.slice_len && led.Enumerable_st.storage_allTokens.slice_len <= led.Enumerable_st.storage_allTokens.slice_cap && acc(led.Enumerable_st.storage_allIndex) && acc(led.Enumerable_st.storage_owned) && acc(led.Enumerable_st.storage_ownedIndex) && acc(led.Enumerable_st.storage_owner)
-  ensures acc(led.Enumerable_st.storage_allTokens) && acc(led.Enumerable_st.storage_allTokens.slice_arr) && acc(led.Enumerable_st.storage_allTokens.slice_off) && acc(led.Enumerable_st.storage_allTokens.slice_len) && acc(led.Enumerable_st.storage_allTokens.slice_cap) && led.Enumerable_st.storage_allTokens.slice_off >= 0 && 0 <= led.Enumerable_st.storage_allTokens.slice_len && led.Enumerable_st.storage_allTokens.slice_len <= led.Enumerable_st.storage_allTokens.slice_cap && acc(led.Enumerable_st.storage_allIndex) && acc(led.Enumerable_st.storage_owned) && acc(led.Enumerable_st.storage_ownedIndex) && acc(led.Enumerable_st.storage_owner)
-  ensures avl_Tree_Get(led.Enumerable_st.storage_owner, grc721_TokenID_String(tid)) == boxN_address(to) && led.Enumerable_st.storage_allTokens == old(led.Enumerable_st.storage_allTokens)
-  ensures avl_Tree_Get(led.Enumerable_st.storage_ownedIndex, grc721_TokenID_String(tid)) != null
 
-// Ledger_OnBurn: not translated: its contract below is ASSUMED, not checked
+// Ledger_OnBurn: not translated, so it promises nothing
 method Ledger_OnBurn(led: Ref, tid: Seq[Int])
-  requires acc(led.Enumerable_st.storage_allTokens) && acc(led.Enumerable_st.storage_allTokens.slice_arr) && acc(led.Enumerable_st.storage_allTokens.slice_off) && acc(led.Enumerable_st.storage_allTokens.slice_len) && acc(led.Enumerable_st.storage_allTokens.slice_cap) && led.Enumerable_st.storage_allTokens.slice_off >= 0 && 0 <= led.Enumerable_st.storage_allTokens.slice_len && led.Enumerable_st.storage_allTokens.slice_len <= led.Enumerable_st.storage_allTokens.slice_cap && acc(led.Enumerable_st.storage_allIndex) && acc(led.Enumerable_st.storage_owned) && acc(led.Enumerable_st.storage_ownedIndex) && acc(led.Enumerable_st.storage_owner)
-  ensures acc(led.Enumerable_st.storage_allTokens) && acc(led.Enumerable_st.storage_allTokens.slice_arr) && acc(led.Enumerable_st.storage_allTokens.slice_off) && acc(led.Enumerable_st.storage_allTokens.slice_len) && acc(led.Enumerable_st.storage_allTokens.slice_cap) && led.Enumerable_st.storage_allTokens.slice_off >= 0 && 0 <= led.Enumerable_st.storage_allTokens.slice_len && led.Enumerable_st.storage_allTokens.slice_len <= led.Enumerable_st.storage_allTokens.slice_cap && acc(led.Enumerable_st.storage_allIndex) && acc(led.Enumerable_st.storage_owned) && acc(led.Enumerable_st.storage_ownedIndex) && acc(led.Enumerable_st.storage_owner)
-  ensures avl_Tree_Get(led.Enumerable_st.storage_owner, grc721_TokenID_String(tid)) == null && avl_Tree_Get(led.Enumerable_st.storage_allIndex, grc721_TokenID_String(tid)) == null
-  ensures avl_Tree_Get(led.Enumerable_st.storage_ownedIndex, grc721_TokenID_String(tid)) == null
 
-// Ledger_addToAll: not translated: its contract below is ASSUMED, not checked
+// Ledger_addToAll: not translated, so it promises nothing
 method Ledger_addToAll(led: Ref, tid: Seq[Int])
-  requires acc(led.Enumerable_st.storage_allTokens) && acc(led.Enumerable_st.storage_allTokens.slice_arr) && acc(led.Enumerable_st.storage_allTokens.slice_off) && acc(led.Enumerable_st.storage_allTokens.slice_len) && acc(led.Enumerable_st.storage_allTokens.slice_cap) && led.Enumerable_st.storage_allTokens.slice_off >= 0 && 0 <= led.Enumerable_st.storage_allTokens.slice_len && led.Enumerable_st.storage_allTokens.slice_len <= led.Enumerable_st.storage_allTokens.slice_cap && acc(led.Enumerable_st.storage_allIndex)
-  ensures acc(led.Enumerable_st.storage_allTokens) && acc(led.Enumerable_st.storage_allTokens.slice_arr) && acc(led.Enumerable_st.storage_allTokens.slice_off) && acc(led.Enumerable_st.storage_allTokens.slice_len) && acc(led.Enumerable_st.storage_allTokens.slice_cap) && led.Enumerable_st.storage_allTokens.slice_off >= 0 && 0 <= led.Enumerable_st.storage_allTokens.slice_len && led.Enumerable_st.storage_allTokens.slice_len <= led.Enumerable_st.storage_allTokens.slice_cap && acc(led.Enumerable_st.storage_allIndex)
-  ensures avl_Tree_Get(led.Enumerable_st.storage_allIndex, grc721_TokenID_String(tid)) != null && aloc(led.Enumerable_st.storage_allTokens.slice_arr, led.Enumerable_st.storage_allTokens.slice_off + led.Enumerable_st.storage_allTokens.slice_len - 1).elem_Str == tid
 
-// Ledger_removeFromAll: not translated: its contract below is ASSUMED, not checked
+// Ledger_removeFromAll: not translated, so it promises nothing
 method Ledger_removeFromAll(led: Ref, tid: Seq[Int])
-  requires acc(led.Enumerable_st.storage_allTokens) && acc(led.Enumerable_st.storage_allTokens.slice_arr) && acc(led.Enumerable_st.storage_allTokens.slice_off) && acc(led.Enumerable_st.storage_allTokens.slice_len) && acc(led.Enumerable_st.storage_allTokens.slice_cap) && led.Enumerable_st.storage_allTokens.slice_off >= 0 && 0 <= led.Enumerable_st.storage_allTokens.slice_len && led.Enumerable_st.storage_allTokens.slice_len <= led.Enumerable_st.storage_allTokens.slice_cap && acc(led.Enumerable_st.storage_allIndex)
-  ensures acc(led.Enumerable_st.storage_allTokens) && acc(led.Enumerable_st.storage_allTokens.slice_arr) && acc(led.Enumerable_st.storage_allTokens.slice_off) && acc(led.Enumerable_st.storage_allTokens.slice_len) && acc(led.Enumerable_st.storage_allTokens.slice_cap) && led.Enumerable_st.storage_allTokens.slice_off >= 0 && 0 <= led.Enumerable_st.storage_allTokens.slice_len && led.Enumerable_st.storage_allTokens.slice_len <= led.Enumerable_st.storage_allTokens.slice_cap && acc(led.Enumerable_st.storage_allIndex)
-  ensures avl_Tree_Get(led.Enumerable_st.storage_allIndex, grc721_TokenID_String(tid)) == null
 
-// Ledger_addToOwner: not translated: its contract below is ASSUMED, not checked
+// Ledger_addToOwner: not translated, so it promises nothing
 method Ledger_addToOwner(led: Ref, owner: Seq[Int], tid: Seq[Int])
-  requires acc(led.Enumerable_st.storage_owned) && acc(led.Enumerable_st.storage_ownedIndex) && acc(led.Enumerable_st.storage_owner)
-  ensures acc(led.Enumerable_st.storage_owned) && acc(led.Enumerable_st.storage_ownedIndex) && acc(led.Enumerable_st.storage_owner)
-  ensures avl_Tree_Get(led.Enumerable_st.storage_owner, grc721_TokenID_String(tid)) == boxN_address(owner) && avl_Tree_Get(led.Enumerable_st.storage_ownedIndex, grc721_TokenID_String(tid)) != null
 
-// Ledger_removeFromOwner: not translated: its contract below is ASSUMED, not checked
+// Ledger_removeFromOwner: not translated, so it promises nothing
 method Ledger_removeFromOwner(led: Ref, owner: Seq[Int], tid: Seq[Int])
-  requires acc(led.Enumerable_st.storage_owned) && acc(led.Enumerable_st.storage_ownedIndex) && acc(led.Enumerable_st.storage_owner)
-  ensures acc(led.Enumerable_st.storage_owned) && acc(led.Enumerable_st.storage_ownedIndex) && acc(led.Enumerable_st.storage_owner)
-  ensures avl_Tree_Get(led.Enumerable_st.storage_owner, grc721_TokenID_String(tid)) == null && avl_Tree_Get(led.Enumerable_st.storage_ownedIndex, grc721_TokenID_String(tid)) == null

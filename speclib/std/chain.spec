@@ -17,10 +17,10 @@ assume pure func (c chain.Coin) String() string
   ensures len(result) >= 0
 
 
-assume pure func (cz chain.Coins) String() string
+assume func (cz chain.Coins) String() string
   ensures len(result) >= 0
 
-assume pure func (cz chain.Coins) IsZero() bool
+assume func (cz chain.Coins) IsZero() bool
   ensures true
 
 assume func (cz chain.Coins) Add(b chain.Coins) chain.Coins

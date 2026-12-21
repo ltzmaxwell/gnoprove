@@ -331,24 +331,26 @@ method SumScores() returns (res0: Int)
   ensures acc(globals().glob_scores, 1/2) && acc(globals().glob_scores.map_Str_Int, 1/2)
 {
   var total: Int
-  var tmp1: Seq[Seq[Int]]
-  var tmp2: Int
+  var tmp1: Ref
+  var tmp2: Seq[Seq[Int]]
+  var tmp3: Int
   var k: Seq[Int]
   total := 0
-  tmp1 := enum(globals().glob_scores.map_Str_Int)
-  tmp2 := 0
-  while (tmp2 < |tmp1|)
+  tmp1 := globals().glob_scores
+  tmp2 := enum(tmp1.map_Str_Int)
+  tmp3 := 0
+  while (tmp3 < |tmp2|)
     invariant acc(globals().glob_scores, 1/2) && acc(globals().glob_scores.map_Str_Int, 1/2)
-    invariant 0 <= tmp2
-    invariant tmp1 == enum(globals().glob_scores.map_Str_Int)
+    invariant 0 <= tmp3
+    invariant tmp2 == enum(tmp1.map_Str_Int)
   {
-    k := tmp1[tmp2]
+    k := tmp2[tmp3]
     inhale inI64((k in domain(globals().glob_scores.map_Str_Int) ? globals().glob_scores.map_Str_Int[k] : 0))
     if (((((k in domain(globals().glob_scores.map_Str_Int) ? globals().glob_scores.map_Str_Int[k] : 0) > 0) && ((k in domain(globals().glob_scores.map_Str_Int) ? globals().glob_scores.map_Str_Int[k] : 0) < 1000)) && (total < 1000000))) {
       inhale inI64((k in domain(globals().glob_scores.map_Str_Int) ? globals().glob_scores.map_Str_Int[k] : 0))
       total := wrapI64(total + ((k in domain(globals().glob_scores.map_Str_Int) ? globals().glob_scores.map_Str_Int[k] : 0)))
     }
-    tmp2 := tmp2 + 1
+    tmp3 := tmp3 + 1
   }
   res0 := total
 }
@@ -377,12 +379,12 @@ method MaxLatest() returns (res0: Int)
   ensures res0 >= globals().glob_latest[0]
 {
   var m: Int
-  var tmp3: Seq[Int]
+  var tmp4: Seq[Int]
   var i: Int
   m := 0
-  tmp3 := globals().glob_latest
+  tmp4 := globals().glob_latest
   i := 0
-  while (i < |tmp3|)
+  while (i < |tmp4|)
     invariant acc(globals().glob_latest, 1/2) && |globals().glob_latest| == 3
     invariant (i == 0 ==> m == 0)
     invariant (i > 0 ==> m >= globals().glob_latest[0])
@@ -410,17 +412,17 @@ method ClearAndReset()
   ensures acc(globals().glob_count) && acc(globals().glob_latest) && |globals().glob_latest| == 3
   ensures globals().glob_latest[0] == 0
 {
-  var tmp4: Seq[Int]
+  var tmp5: Seq[Int]
   var i: Int
   var v: Int
-  tmp4 := globals().glob_latest
+  tmp5 := globals().glob_latest
   i := 0
-  while (i < |tmp4|)
+  while (i < |tmp5|)
     invariant acc(globals().glob_count) && acc(globals().glob_latest) && |globals().glob_latest| == 3
     invariant (i > 0 ==> globals().glob_latest[0] == 0)
     invariant 0 <= i
   {
-    v := tmp4[i]
+    v := tmp5[i]
     resetCount()
     if ((v != 0)) {
       globals().glob_latest := globals().glob_latest[i := 0]

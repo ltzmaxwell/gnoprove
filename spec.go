@@ -51,8 +51,27 @@ type specScope struct {
 	// True while translating an `assume func` contract (whose slice return
 	// values have no method-entry inhale for callers).
 	inAssume bool
+	// True when the `assume func` targets an imported package's function/method:
+	// its clauses must never capture globals or package vars of the importing package.
+	externalAssume bool
+	// True while translating a `requires` or `preserves` clause (forbids old/result).
+	inRequires bool
+	// True while translating a pure function (forbids old).
+	inPure bool
+	// Return value names forbidden in preconditions (`requires` / `preserves`).
+	resultVars map[string]bool
 	// Quantifier variables: never a body local, even in a ghost statement.
 	bound map[string]bool
+}
+
+func (sc *specScope) markResultVar(name string) {
+	if name == "" {
+		return
+	}
+	if sc.resultVars == nil {
+		sc.resultVars = map[string]bool{}
+	}
+	sc.resultVars[name] = true
 }
 
 // scopeFor builds the scope of a function's contract from go/types, so a
@@ -66,18 +85,25 @@ func (t *translator) scopeFor(fd *gnolang.FuncDecl) *specScope {
 	if sig == nil {
 		return sc
 	}
+	paramOrRecv := map[string]bool{}
 	if recv := sig.Recv(); recv != nil && recv.Name() != "" {
 		sc.names[recv.Name()] = recv.Type()
+		paramOrRecv[recv.Name()] = true
 	}
-	add := func(tup *types.Tuple) {
+	add := func(tup *types.Tuple, isParam bool) {
 		for i := 0; i < tup.Len(); i++ {
 			if v := tup.At(i); v.Name() != "" {
 				sc.names[v.Name()] = v.Type()
+				if isParam {
+					paramOrRecv[v.Name()] = true
+				} else if !paramOrRecv[v.Name()] {
+					sc.markResultVar(v.Name())
+				}
 			}
 		}
 	}
-	add(sig.Params())
-	add(sig.Results())
+	add(sig.Params(), true)
+	add(sig.Results(), false)
 	sc.renamed = map[string]string{}
 	rename := func(goName string, gno gnolang.Name) {
 		if goName != "" && goName != string(gno) {
@@ -102,8 +128,15 @@ func (t *translator) scopeFor(fd *gnolang.FuncDecl) *specScope {
 	// `acc(res0.set)` -- needs its type and not just the name.
 	for i := 0; i < sig.Results().Len(); i++ {
 		if v := sig.Results().At(i); v.Name() == "" {
-			sc.names[fmt.Sprintf("res%d", i)] = v.Type()
+			rn := fmt.Sprintf("res%d", i)
+			sc.names[rn] = v.Type()
+			if !paramOrRecv[rn] {
+				sc.markResultVar(rn)
+			}
 		}
+	}
+	if sig.Results().Len() == 1 && !paramOrRecv["result"] {
+		sc.markResultVar("result")
 	}
 	return sc
 }
@@ -145,18 +178,50 @@ func (t *translator) signatureOf(fd *gnolang.FuncDecl) *types.Signature {
 	return nil
 }
 
+// cutSpecKW splits a leading specification keyword followed by ASCII space,
+// tab, CR/LF, or end-of-string. Matching tabs prevents whitespace evasion
+// (e.g. `ensures\t[A, B]` falling through to verbatim Viper).
+func cutSpecKW(s, kw string) (string, bool) {
+	if !strings.HasPrefix(s, kw) {
+		return "", false
+	}
+	r := s[len(kw):]
+	if r == "" {
+		return "", true
+	}
+	if r[0] == ' ' || r[0] == '\t' || r[0] == '\r' || r[0] == '\n' {
+		return strings.TrimSpace(r), true
+	}
+	return "", false
+}
+
 // specClause translates one `// @` line. The keyword is passed through and
 // the expression after it is translated from Gno.
 func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl) string {
-	if rest, ok := strings.CutPrefix(line, "raw "); ok {
-		out := strings.TrimSpace(rest)
-		t.noteEmittedRawClause(out, fd)
-		return out // verbatim Viper, the escape hatch
+	if rest, ok := cutSpecKW(line, "raw"); ok {
+		if rest == "" {
+			t.specClauseErr(fd, line, "expected Viper text after raw")
+			return ""
+		}
+		if hasUnclosedBlockComment(rest) {
+			t.specClauseErr(fd, line, "unclosed block comment in raw clause")
+			return ""
+		}
+		t.noteUserRawViper("raw clause: " + rest)
+		t.noteEmittedRawClause(rest, fd)
+		return rest // verbatim Viper, the escape hatch
 	}
 	for _, kw := range []string{"requires", "ensures", "invariant", "preserves", "decreases"} {
-		rest, ok := strings.CutPrefix(line, kw+" ")
+		rest, ok := cutSpecKW(line, kw)
 		if !ok {
 			continue
+		}
+		if rest == "" {
+			if kw == "decreases" {
+				return "decreases"
+			}
+			t.specClauseErr(fd, line, "expected an expression after "+kw)
+			return ""
 		}
 		// `cb is NodeVisitor` binds a parameter to a callback contract, and
 		// with it the right to use whatever that callback captured: calling
@@ -164,6 +229,14 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 		// about every caller, so it is also reported as a premise.
 		if param, binding, bound := strings.Cut(strings.TrimSpace(rest), " is "); bound {
 			param, binding = strings.TrimSpace(param), strings.TrimSpace(binding)
+			if !token.IsIdentifier(param) {
+				t.specClauseErr(fd, line, fmt.Sprintf("callback binding subject %q must be a parameter identifier", param))
+				return ""
+			}
+			if _, inScope := sc.names[param]; !inScope {
+				t.specClauseErr(fd, line, fmt.Sprintf("callback binding subject %q is not a parameter in scope", param))
+				return ""
+			}
 			contract, ctx := binding, []string(nil)
 			// `cb is IterCb(t, start, end)` also names the context the
 			// callback's clauses read: the first parameters of the contract,
@@ -171,8 +244,8 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 			// the walk. They become parameters of the lifted literal.
 			if open := strings.Index(binding, "("); open >= 0 {
 				shut := strings.LastIndex(binding, ")")
-				if shut < open {
-					t.errs = append(t.errs, fmt.Sprintf("0: in `%s`: expected `)` after the context", strings.TrimSpace(line)))
+				if shut < open || strings.TrimSpace(binding[shut+1:]) != "" {
+					t.specClauseErr(fd, line, "expected `)` after the context")
 					return ""
 				}
 				contract = strings.TrimSpace(binding[:open])
@@ -182,22 +255,23 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 					}
 				}
 			}
-			if !t.contracts[contract] {
-				t.errorf(fd.GetSpan(), "in `%s`: no contract named %s", strings.TrimSpace(line), contract)
+			if !token.IsIdentifier(contract) || !t.contracts[contract] {
+				t.specClauseErr(fd, line, fmt.Sprintf("no contract named %s", contract))
 				return ""
 			}
 			cp := t.contractParams[contract]
 			if len(ctx) > len(cp) {
-				t.errs = append(t.errs, fmt.Sprintf("0: in `%s`: %s has %d parameters, not %d context names", strings.TrimSpace(line), contract, len(cp), len(ctx)))
+				t.specClauseErr(fd, line, fmt.Sprintf("%s has %d parameters, not %d context names", contract, len(cp), len(ctx)))
 				return ""
 			}
 			for i, n := range ctx {
 				if cp[i] != n {
-					t.errs = append(t.errs, fmt.Sprintf("0: in `%s`: context %s is not parameter %d of %s", strings.TrimSpace(line), n, i+1, contract))
+					t.specClauseErr(fd, line, fmt.Sprintf("context %s is not parameter %d of %s", n, i+1, contract))
 					return ""
 				}
 			}
 			t.callbackOf[param] = contract
+			t.noteSpecCall(ident(contract))
 			if len(ctx) > 0 {
 				t.callbackCtx[param] = ctx
 			}
@@ -225,7 +299,27 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 				return kw + " " + selfMark + strings.TrimSpace(rest)
 			}
 		}
-		out, err := t.specExpr(strings.TrimSpace(rest), sc, fd)
+		clauseSC := *sc
+		if kw == "requires" || kw == "preserves" {
+			clauseSC.inRequires = true
+		}
+		var out, err string
+		if kw == "decreases" {
+			trimmedRest := strings.TrimSpace(rest)
+			if trimmedRest == "*" || trimmedRest == "_" {
+				out = trimmedRest
+			} else {
+				var decType types.Type
+				out, decType, err = t.specExprWithType(trimmedRest, &clauseSC, fd)
+				if err == "" && decType != nil {
+					if vt := t.viperOf(decType); vt != "" && vt != "Int" && vt != "Ref" {
+						err = fmt.Sprintf("decreases measure must have integer type, got %s", decType.String())
+					}
+				}
+			}
+		} else {
+			out, err = t.specBoolExpr(strings.TrimSpace(rest), &clauseSC, fd)
+		}
 		if err != "" {
 			// A ghost declaration has no enclosing function to blame.
 			if fd == nil {
@@ -240,10 +334,24 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 		}
 		return kw + " " + out
 	}
-	// Not a clause we know: leave it alone rather than mangle it, but inspect
-	// whatever Viper text is emitted so unchecked assumptions cannot bypass PREMISES.
+	// Not a clause we know: refuse unclosed block comments so a single line
+	// cannot comment out generated Viper, record raw usage for -strict-ai, and
+	// inspect whatever Viper text is emitted so unchecked assumptions stay on PREMISES.
+	if hasUnclosedBlockComment(line) {
+		t.specClauseErr(fd, line, "unclosed block comment in ghost clause")
+		return ""
+	}
+	t.noteUserRawViper("raw clause: " + line)
 	t.noteEmittedRawClause(line, fd)
 	return line
+}
+
+func (t *translator) specClauseErr(fd *gnolang.FuncDecl, line, msg string) {
+	if fd == nil {
+		t.errs = append(t.errs, fmt.Sprintf("0: in `%s`: %s", strings.TrimSpace(line), msg))
+	} else {
+		t.errorf(fd.GetSpan(), "in `%s`: %s", strings.TrimSpace(line), msg)
+	}
 }
 
 // selfMark keeps a contract's clause on `self` out of C_call: `requires
@@ -325,12 +433,75 @@ func (t *translator) specExpr(src string, sc *specScope, fd *gnolang.FuncDecl) (
 	return t.slotEnvs(out), s.err
 }
 
+// specExprWithType parses a Gno expression, returns its Viper form, inferred
+// Go type (or nil if indeterminate), and any translation error.
+func (t *translator) specExprWithType(src string, sc *specScope, fd *gnolang.FuncDecl) (string, types.Type, string) {
+	s := &specTrans{t: t, sc: sc, fd: fd}
+	trimmed := strings.TrimSpace(src)
+	out := s.text(trimmed)
+	if s.err != "" {
+		return t.slotEnvs(out), nil, s.err
+	}
+	return t.slotEnvs(out), s.inferTopType(trimmed), ""
+}
+
+// specBoolExpr parses a Gno assertion/boolean specification clause and rejects
+// top-level non-boolean expressions (e.g. `requires 1`).
+func (t *translator) specBoolExpr(src string, sc *specScope, fd *gnolang.FuncDecl) (string, string) {
+	s := &specTrans{t: t, sc: sc, fd: fd, wantBool: true}
+	out := s.text(strings.TrimSpace(src))
+	return t.slotEnvs(out), s.err
+}
+
 // specStmt is specExpr for a ghost STATEMENT, which is about the body's
 // state rather than about the parameters as they were passed.
 func (t *translator) specStmt(src string, sc *specScope, fd *gnolang.FuncDecl) (string, string) {
 	s := &specTrans{t: t, sc: sc, fd: fd, inBody: true}
 	out := s.text(strings.TrimSpace(src))
 	return t.slotEnvs(out), s.err
+}
+
+// specBoolStmt is specStmt for boolean/assertion ghost statements
+// (invariant, assert, assume, inhale, exhale).
+func (t *translator) specBoolStmt(src string, sc *specScope, fd *gnolang.FuncDecl) (string, string) {
+	s := &specTrans{t: t, sc: sc, fd: fd, inBody: true, wantBool: true}
+	out := s.text(strings.TrimSpace(src))
+	return t.slotEnvs(out), s.err
+}
+
+// validPredApp reports whether translated Viper expression vpr is syntactically
+// a predicate application (`P(args)` or `acc(P(args)[, perm])`) and does not
+// name a known pure function, method, or Viper builtin.
+func (t *translator) validPredApp(vpr string) bool {
+	c := strings.TrimSpace(vpr)
+	for strings.HasPrefix(c, "(") && parenClose(c, 0) == len(c)-1 {
+		c = strings.TrimSpace(c[1 : len(c)-1])
+	}
+	if strings.HasPrefix(c, "acc(") && parenClose(c, 3) == len(c)-1 {
+		inner := strings.TrimSpace(c[4 : len(c)-1])
+		parts := splitClauseAt(inner, ",")
+		if len(parts) < 1 || len(parts) > 2 {
+			return false
+		}
+		c = strings.TrimSpace(parts[0])
+	}
+	m := callHeadRe.FindStringSubmatch(c)
+	if m == nil || parenClose(c, len(m[0])-1) != len(c)-1 {
+		return false
+	}
+	name := m[1]
+	if viperBuiltin[name] || name == "acc" || name == "old" || name == "perm" || name == "unfolding" {
+		return false
+	}
+	if t != nil {
+		if t.pure[name] || t.pureDecls[name] {
+			return false
+		}
+		if _, isGhostFn := t.ghostResult[name]; isGhostFn {
+			return false
+		}
+	}
+	return true
 }
 
 // text translates a specification expression, which Go's parser cannot read
@@ -348,7 +519,14 @@ func (s *specTrans) text(src string) string {
 	// good. Not Go syntax, so it is peeled off like the quantifiers.
 	if rest, ok := strings.CutPrefix(src, "unfolding "); ok {
 		if at := indexTopLevel(rest, " in "); at >= 0 {
-			pred := s.text(strings.TrimSpace(rest[:at]))
+			predTrans := &specTrans{t: s.t, sc: s.sc, fd: s.fd, inBody: s.inBody, inTrigger: s.inTrigger}
+			pred := predTrans.text(strings.TrimSpace(rest[:at]))
+			if predTrans.err != "" {
+				return s.fail("%s", predTrans.err)
+			}
+			if !s.t.validPredApp(pred) {
+				return s.fail("unfolding target must be a predicate application, got `%s`", strings.TrimSpace(rest[:at]))
+			}
 			body := s.text(strings.TrimSpace(rest[at+4:]))
 			return fmt.Sprintf("(unfolding %s in %s)", pred, body)
 		}
@@ -359,6 +537,11 @@ func (s *specTrans) text(src string) string {
 	}
 	// A failed v.(T) panics on the VM, so the clause holds only with its tests.
 	text, def := s.sub(e)
+	if s.wantBool && s.err == "" {
+		if sv := s.knownSort(e); sv != "" && sv != "Bool" {
+			return s.fail("type mismatch in specification: clause expects Bool, got %s", sv)
+		}
+	}
 	if def != "" && !s.inTrigger {
 		return fmt.Sprintf("(%s && (%s))", def, text)
 	}
@@ -533,9 +716,13 @@ func (s *specTrans) quantifier(q quantified) string {
 		}
 		parts = append(parts, "{"+strings.Join(terms, ", ")+"}")
 	}
+	inner.wantBool = true
 	out := inner.text(body)
 	if inner.err != "" && s.err == "" {
 		s.err = inner.err
+	}
+	if s.err == "" && q.kind == "exists" && hasImpureResource(out, s.t.preds) {
+		s.err = "exists quantifier cannot contain permission/acc(...) or predicate assertions"
 	}
 	trigger := ""
 	if len(parts) > 0 {
@@ -611,8 +798,12 @@ func (sc *specScope) with(name string, typ types.Type) *specScope {
 		resultAlias: sc.resultAlias,
 		noResult:    sc.noResult,
 		renamed:     sc.renamed,
-		inPred:      sc.inPred,
-		inAssume:    sc.inAssume,
+		inPred:         sc.inPred,
+		inAssume:       sc.inAssume,
+		externalAssume: sc.externalAssume,
+		inRequires:     sc.inRequires,
+		inPure:         sc.inPure,
+		resultVars:     sc.resultVars,
 	}
 	for k, v := range sc.names {
 		next.names[k] = v
@@ -679,7 +870,9 @@ type specTrans struct {
 	// about the parameters as passed. Only the former follows the rename
 	// a body gets for a parameter it assigns.
 	inBody bool
-	err    string
+	// Top-level assertion/clause must be boolean (or permission/predicate).
+	wantBool bool
+	err      string
 	// The type tests the clause's assertions v.(T) owe, collected as the
 	// operands are read; text puts them in front, && and || guard them.
 	defs []string
@@ -725,8 +918,21 @@ func (t *translator) annotationsAbove(line int) []string {
 		clause := specClauseText(t.lines[i])
 		t.used[i] = true
 		// A `use` clause is file-scoped and already consumed; it is not
-		// part of the contract it happens to sit above.
+		// part of the contract it happens to sit above. Never allow trailing
+		// continuation lines to jump across a `use` directive onto an earlier clause.
 		if _, ok := parseUse(clause); ok {
+			if len(raw) > 0 && !opensClause(raw[0]) {
+				if t.nopanicBad == nil {
+					t.nopanicBad = map[int]bool{}
+				}
+				if !t.nopanicBad[line] {
+					t.nopanicBad[line] = true
+					t.errs = append(t.errs, fmt.Sprintf("%d: unexpected continuation line %q after `use` directive", i+1, raw[0]))
+				}
+				for len(raw) > 0 && !opensClause(raw[0]) {
+					raw = raw[1:]
+				}
+			}
 			continue
 		}
 		// The nopanic marker is not a clause: the encoding must not move.
@@ -753,6 +959,24 @@ func (t *translator) annotationsAbove(line int) []string {
 					raw = raw[1:]
 				}
 				info.cond, info.isIf = cond, true
+			} else if len(raw) > 0 && !opensClause(raw[0]) {
+				// Bare `// @ nopanic` takes no continuation lines; refuse so a
+				// trailing `// @ && P` can never attach to a clause above it
+				// while other parsers attach it to `nopanic`.
+				if t.nopanicBad == nil {
+					t.nopanicBad = map[int]bool{}
+				}
+				if !t.nopanicBad[line] {
+					t.nopanicBad[line] = true
+					name := "this declaration"
+					if m := declNameRe.FindStringSubmatch(t.lines[line-1]); m != nil {
+						name = m[1]
+					}
+					t.errs = append(t.errs, fmt.Sprintf("%d: unexpected continuation line %q after bare `nopanic` in %s", i+1, raw[0], name))
+				}
+				for len(raw) > 0 && !opensClause(raw[0]) {
+					raw = raw[1:]
+				}
 			}
 			t.nopanicIf[line] = info
 			t.nopanicAt[line] = true
@@ -771,12 +995,18 @@ func (t *translator) annotationsAbove(line int) []string {
 				}
 				t.errs = append(t.errs, fmt.Sprintf("%d: nopanic if: the word %q after nopanic in %s is unsupported", line, word, name))
 			}
+			for len(raw) > 0 && !opensClause(raw[0]) {
+				raw = raw[1:]
+			}
 			continue
 		}
-		// A margin-level invariant is realm- or type-scoped, already read by
-		// realmInvariants; an indented one is a loop's, and stays below.
-		if strings.HasPrefix(clause, "invariant ") &&
+		// A margin-level invariant or rule is package-/type-scoped, already read
+		// by realmInvariants/packageRules; an indented invariant is a loop's.
+		if (strings.HasPrefix(clause, "invariant ") || strings.HasPrefix(clause, "rule ")) &&
 			!strings.HasPrefix(t.lines[i], " ") && !strings.HasPrefix(t.lines[i], "\t") {
+			for len(raw) > 0 && !opensClause(raw[0]) {
+				raw = raw[1:]
+			}
 			continue
 		}
 		raw = append([]string{clause}, raw...)
@@ -825,8 +1055,8 @@ const rawBlockMark = "\x00raw\n"
 // rawText strips the escape-hatch marker from a clause that is emitted
 // verbatim, so `raw` never reaches the output.
 func rawText(clause string) string {
-	if rest, ok := strings.CutPrefix(clause, "raw "); ok {
-		return strings.TrimSpace(rest)
+	if rest, ok := cutSpecKW(clause, "raw"); ok {
+		return rest
 	}
 	return clause
 }
@@ -834,11 +1064,83 @@ func rawText(clause string) string {
 var (
 	// Match Viper assumption keywords: assume, inhale, axiom, and top-level
 	// `domain Name` declarations (not Viper's built-in `domain(m)` map operator).
-	rawAssumeKwRe  = regexp.MustCompile(`\b(assume|inhale|axiom)\b|\b(domain)\s+[A-Za-z_]`)
-	rawGotoRe      = regexp.MustCompile(`\bgoto\b`)
-	rawEnsuresRe   = regexp.MustCompile(`\bensures\b`)
-	rawDeclHeadRe  = regexp.MustCompile(`^\s*(function|method)\s+([A-Za-z_][A-Za-z0-9_]*)`)
+	rawAssumeKwRe = regexp.MustCompile(`\b(assume|inhale|axiom)\b|\b(domain)\s+[A-Za-z_$]`)
+	rawGotoRe     = regexp.MustCompile(`\bgoto\b`)
+	rawControlRe  = regexp.MustCompile(`\b(if|else|while)\b`)
+	rawEnsuresRe  = regexp.MustCompile(`\bensures\b`)
+	rawDeclHeadRe = regexp.MustCompile(`^\s*(?:unique\s+)?(function|method)\s+([A-Za-z_$][A-Za-z0-9_$]*)`)
 )
+
+// hasUnclosedBlockComment reports whether s opens a /* comment without closing
+// it on the same snippet, or contains a stray */ that would close an enclosing
+// comment (outside string literals and // line comments).
+func hasUnclosedBlockComment(s string) bool {
+	inBlock := false
+	for i := 0; i < len(s); {
+		if inBlock {
+			if i+1 < len(s) && s[i] == '*' && s[i+1] == '/' {
+				inBlock = false
+				i += 2
+				continue
+			}
+			i++
+			continue
+		}
+		switch {
+		case s[i] == '"':
+			i++
+			for i < len(s) && s[i] != '"' {
+				if s[i] == '\\' && i+1 < len(s) {
+					i += 2
+					continue
+				}
+				i++
+			}
+			if i < len(s) {
+				i++
+			}
+		case i+1 < len(s) && s[i] == '/' && s[i+1] == '/':
+			for i < len(s) && s[i] != '\n' {
+				i++
+			}
+		case i+1 < len(s) && s[i] == '/' && s[i+1] == '*':
+			inBlock = true
+			i += 2
+		case i+1 < len(s) && s[i] == '*' && s[i+1] == '/':
+			return true
+		default:
+			i++
+		}
+	}
+	return inBlock
+}
+
+// hasUnbalancedBraces reports whether cleaned (comment/string-stripped) Viper
+// text has unmatched `{` or `}` braces (e.g. `if (false) {` on a single line).
+func hasUnbalancedBraces(cleaned string) bool {
+	depth := 0
+	for i := 0; i < len(cleaned); i++ {
+		switch cleaned[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth < 0 {
+				return true
+			}
+		}
+	}
+	return depth != 0
+}
+
+// hasRawInhaleExhale reports whether cleaned (comment/string-stripped) Viper
+// text contains a Viper inhale-exhale expression `[e1, e2]`. Indexing (`s[i]`),
+// map updates (`m[k := v]`), and generic type constructors (`Map[Int, Int]`)
+// are preceded by a non-keyword identifier, `)`, or `]`, whereas `[e1, e2]`
+// starts an expression (after start-of-string, operator, or keyword).
+func hasRawInhaleExhale(cleaned string) bool {
+	return !nopanicIndexBracketsOK(cleaned)
+}
 
 // stripViperComments removes // line comments, /* ... */ block comments, and
 // string literals from raw Viper text so keyword checks only inspect code.
@@ -906,9 +1208,9 @@ type rawBodilessDecl struct {
 // and string-stripped) Viper text.
 func rawBodilessEnsures(cleaned string) []rawBodilessDecl {
 	isWord := func(b byte) bool {
-		return b == '_' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+		return b == '_' || b == '$' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
 	}
-	topKws := []string{"function", "method", "predicate", "domain", "field", "define"}
+	topKws := []string{"function", "method", "predicate", "domain", "field", "define", "adt", "import", "axiom"}
 	var starts []int
 	depth := 0
 	for i := 0; i < len(cleaned); i++ {
@@ -958,11 +1260,33 @@ func rawBodilessEnsures(cleaned string) []rawBodilessDecl {
 	return out
 }
 
+func (t *translator) inShippedSpeclib() bool {
+	return t.specModule != "" && !t.userSpecModules[t.specModule]
+}
+
+func (t *translator) noteUserRawViper(desc string) {
+	if t.inShippedSpeclib() {
+		return
+	}
+	if !slices.Contains(t.userRawViper, desc) {
+		t.userRawViper = append(t.userRawViper, desc)
+	}
+}
+
+func (t *translator) noteUserAssumedDecl(name string) {
+	if t.inShippedSpeclib() {
+		return
+	}
+	if !slices.Contains(t.userAssumedDecl, name) {
+		t.userAssumedDecl = append(t.userAssumedDecl, name)
+	}
+}
+
 func (t *translator) addPremiseOnce(p string) {
 	if !slices.Contains(t.premises, p) {
 		t.premises = append(t.premises, p)
 	}
-	if t.specModule != "" && !t.userSpecModules[t.specModule] {
+	if t.inShippedSpeclib() {
 		if t.shippedPremises == nil {
 			t.shippedPremises = map[string]bool{}
 		}
@@ -1017,6 +1341,20 @@ func (t *translator) noteEmittedViperPremises(who, out string) {
 		}
 		t.addPremiseOnce(fmt.Sprintf("%s: %s (raw goto)", who, summary))
 	}
+	if hasRawInhaleExhale(cleaned) {
+		summary := rawPremiseSummary(out, cleaned, func(l string) bool { return hasRawInhaleExhale(l) })
+		if summary == "" {
+			summary = "[..., ...]"
+		}
+		t.addPremiseOnce(fmt.Sprintf("%s: %s (raw inhale-exhale)", who, summary))
+	}
+	if who != "raw block" && (rawControlRe.MatchString(cleaned) || hasUnbalancedBraces(cleaned)) {
+		summary := rawPremiseSummary(out, cleaned, func(l string) bool { return rawControlRe.MatchString(l) || hasUnbalancedBraces(l) })
+		if summary == "" {
+			summary = "control-flow"
+		}
+		t.addPremiseOnce(fmt.Sprintf("%s: %s (raw control-flow)", who, summary))
+	}
 }
 
 // noteRawBlockPremise records any assumption-introducing construct in a
@@ -1067,13 +1405,13 @@ func opensClause(line string) bool {
 		return true
 	}
 	for _, kw := range []string{
-		"requires ", "ensures ", "invariant ", "preserves ", "decreases ", "raw ",
-		"fold ", "unfold ", "assert ", "assume ", "inhale ", "exhale ",
+		"requires", "ensures", "invariant", "preserves", "decreases", "raw",
+		"fold", "unfold", "assert", "assume", "inhale", "exhale",
 		// `after <stmt>` is a statement of its own, placed once the
 		// statement below it has read its operands.
-		"after ", "slot ", "label ", "nopanic ",
+		"after", "slot", "label", "nopanic",
 	} {
-		if strings.HasPrefix(line, kw) {
+		if _, ok := cutSpecKW(line, kw); ok {
 			return true
 		}
 	}
@@ -1725,7 +2063,19 @@ func (e *sugarEnv) words(src string) (string, string) {
 					if err != "" {
 						return "", err
 					}
-					parts = append(parts, a+" == old("+a+")")
+					useSame := false
+					if parsed, perr := parser.ParseExpr(a); perr == nil && e.t != nil && e.sc != nil {
+						if typ := e.collType(parsed); typ != nil {
+							if (types.IsInterface(nonNil(typ)) && !isRealmType(typ) && !isRuntimeRealmType(typ)) || isFloaty(typ) || e.t.eqValue(typ) {
+								useSame = true
+							}
+						}
+					}
+					if useSame {
+						parts = append(parts, "same("+a+", old("+a+"))")
+					} else {
+						parts = append(parts, a+" == old("+a+")")
+					}
 				}
 				text := strings.Join(parts, " && ")
 				if !sugarSeparated(toks, i, shut) {
@@ -2343,8 +2693,11 @@ func accNotice(path string) string {
 var predDeclRe = regexp.MustCompile(`(?m)^predicate (\w+)\(`)
 
 // entryRequires lists each translated entry's author-written requires and
-// preserves clauses, from the source as written (the sugar), except those
-// that only ask for permission: the separation premise already names those.
+// preserves clauses, from the source as written (the sugar) plus any attached
+// sidecar -spec files, except those that only ask for permission: the
+// separation premise already names those. A bodied predicate whose body holds
+// non-permission constraints (e.g. `predicate Impossible() { false }`) is NOT
+// hidden as permission-only.
 func (t *translator) entryRequires(paths []string, vpr string) []certRequire {
 	entries := map[string]bool{}
 	for _, m := range append(slices.Clone(t.emitted), t.assumed...) {
@@ -2352,16 +2705,41 @@ func (t *translator) entryRequires(paths []string, vpr string) []certRequire {
 			entries[g] = true
 		}
 	}
+	bodiedBodies := map[string]string{}
+	for _, pd := range bodiedPredicateDecls(vpr) {
+		bodiedBodies[pd.name] = pd.body
+	}
 	preds := map[string]bool{}
 	for _, m := range predDeclRe.FindAllStringSubmatch(vpr, -1) {
-		preds[m[1]] = true
+		name := m[1]
+		if body, bodied := bodiedBodies[name]; !bodied || permissionOnly(body, nil) {
+			preds[name] = true
+		}
+	}
+	// Fixed-point: a bodied predicate whose body is purely acc(...) and other
+	// permission-only predicates (e.g. `acc(x.a) && Tree(x.t)`) also counts.
+	for changed := true; changed; {
+		changed = false
+		for name, body := range bodiedBodies {
+			if !preds[name] && permissionOnly(body, preds) {
+				preds[name] = true
+				changed = true
+			}
+		}
+	}
+	allPaths := append([]string{}, paths...)
+	for _, sp := range splitSpecList(sidecarSpecFlag) {
+		if !slices.Contains(allPaths, sp) {
+			allPaths = append(allPaths, sp)
+		}
 	}
 	out := []certRequire{}
-	for _, p := range paths {
+	for _, p := range allPaths {
 		src, err := os.ReadFile(p)
 		if err != nil {
 			continue
 		}
+		src = normalizeSpecCommentPrefix(src)
 		fset := token.NewFileSet()
 		f, err := parser.ParseFile(fset, p, src, parser.SkipObjectResolution)
 		if err != nil {
@@ -2374,9 +2752,9 @@ func (t *translator) entryRequires(paths []string, vpr string) []certRequire {
 				continue
 			}
 			for _, c := range authorClauses(lines, fset.Position(fd.Pos()).Line) {
-				kw, rest, _ := strings.Cut(c, " ")
+				kw, rest := splitLeadingWord(c)
 				if kw == "raw" {
-					kw, rest, _ = strings.Cut(strings.TrimSpace(rest), " ")
+					kw, rest = splitLeadingWord(rest)
 				}
 				clause := stripClauseComment(strings.TrimSpace(rest))
 				if (kw != "requires" && kw != "preserves") || clause == "" {
@@ -2393,7 +2771,10 @@ func (t *translator) entryRequires(paths []string, vpr string) []certRequire {
 					}
 					clause += " -- assumed at entry:" + strings.TrimRight(why, " ")
 				}
-				out = append(out, certRequire{Func: astDisplayName(fd), Clause: clause})
+				cr := certRequire{Func: astDisplayName(fd), Clause: clause}
+				if !slices.Contains(out, cr) {
+					out = append(out, cr)
+				}
 			}
 		}
 	}
@@ -2409,8 +2790,23 @@ func (t *translator) entryRequires(paths []string, vpr string) []certRequire {
 			}
 		}
 	}
+	for _, cr := range t.typeInvNonNilReqs {
+		if entries[cr.Func] && !slices.Contains(out, cr) {
+			out = append(out, cr)
+		}
+	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Func < out[j].Func })
 	return out
+}
+
+// splitLeadingWord splits s into its first whitespace-delimited token and the trimmed remainder.
+func splitLeadingWord(s string) (string, string) {
+	s = strings.TrimSpace(s)
+	i := strings.IndexAny(s, " \t\r\n")
+	if i < 0 {
+		return s, ""
+	}
+	return s[:i], strings.TrimSpace(s[i:])
 }
 
 // astDisplayName is gnoDisplayName for a go/ast declaration.
@@ -2437,15 +2833,31 @@ func authorClauses(lines []string, line int) []string {
 		first--
 	}
 	var out []string
+	skipCont := false
 	for _, l := range lines[first : line-1] {
 		c := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "// @"))
-		if _, ok := parseUse(c); ok || c == "" {
+		if c == "" {
 			continue
 		}
-		if len(out) > 0 && !opensClause(c) {
-			out[len(out)-1] += " " + c
+		if _, ok := parseUse(c); ok {
+			skipCont = true
 			continue
 		}
+		if (strings.HasPrefix(c, "invariant ") || strings.HasPrefix(c, "rule ")) &&
+			!strings.HasPrefix(l, " ") && !strings.HasPrefix(l, "\t") {
+			skipCont = true
+			continue
+		}
+		if !opensClause(c) {
+			if skipCont {
+				continue
+			}
+			if len(out) > 0 {
+				out[len(out)-1] += " " + c
+				continue
+			}
+		}
+		skipCont = false
 		out = append(out, c)
 	}
 	return out
@@ -2509,6 +2921,23 @@ func permissionOnly(clause string, preds map[string]bool) bool {
 		}
 		if parenClose(a, len(m[0])-1) != len(a)-1 {
 			return false
+		}
+		// Inside owns(...), reads(...), acc(...): if an argument is a predicate
+		// call P(...) (not a raw field/deref/index/aloc), require P to itself be
+		// permission-only so `owns(P())` cannot smuggle boolean preconditions past REQUIRES.
+		if permWords[m[1]] {
+			inside := strings.TrimSpace(a[len(m[0]) : len(a)-1])
+			for _, arg := range splitClauseAt(inside, ",") {
+				arg = strings.TrimSpace(arg)
+				for strings.HasPrefix(arg, "(") && parenClose(arg, 0) == len(arg)-1 {
+					arg = strings.TrimSpace(arg[1 : len(arg)-1])
+				}
+				if im := callHeadRe.FindStringSubmatch(arg); im != nil && parenClose(arg, len(im[0])-1) == len(arg)-1 {
+					if im[1] != "aloc" && im[1] != "globals" && !preds[im[1]] {
+						return false
+					}
+				}
+			}
 		}
 	}
 	return true

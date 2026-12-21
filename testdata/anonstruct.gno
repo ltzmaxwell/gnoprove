@@ -11,12 +11,12 @@ var seed = []struct {
 	{"b", "g1b"},
 }
 
-// @ requires reads(seed) && ownsAll(seed)
-// @ ensures  reads(seed) && ownsAll(seed)
+// @ requires ownsAll(seed)
+// @ ensures  ownsAll(seed)
 // @ ensures  result >= 0 && result <= len(seed)
 func countOwned(by address) int {
 	n := 0
-	// @ invariant reads(seed) && ownsAll(seed) && 0 <= n && n <= i && i <= len(seed)
+	// @ invariant ownsAll(seed) && 0 <= n && n <= i && i <= len(seed)
 	for i, e := range seed {
 		if e.Owner == by {
 			n++

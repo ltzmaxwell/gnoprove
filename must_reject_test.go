@@ -1968,7 +1968,7 @@ func TestP011RecheckFailedAndSpec(t *testing.T) {
 		gnoPath := filepath.Join(dir, "h.gno")
 		specPath := filepath.Join(dir, "hgood.spec.gno")
 		otherSpec := filepath.Join(dir, "other.spec.gno")
-		if err := os.WriteFile(gnoPath, []byte("package h\n\nfunc Bad(x int) int { return x }\n"), 0o644); err != nil {
+		if err := os.WriteFile(gnoPath, []byte("// PKGPATH: gno.land/p/h\npackage h\n\nfunc Bad(x int) int { return x }\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(specPath, []byte("package h\n\n// @ ensures res0 == x\nfunc Bad(x int) int\n"), 0o644); err != nil {
@@ -2056,7 +2056,7 @@ func TestP011RecheckFailedAndSpec(t *testing.T) {
 		}
 		defer os.Chdir(oldWD)
 
-		if err := os.WriteFile("h.gno", []byte("package h\n\nfunc Bad(x int) int { return x }\n"), 0o644); err != nil {
+		if err := os.WriteFile("h.gno", []byte("// PKGPATH: gno.land/p/h\npackage h\n\nfunc Bad(x int) int { return x }\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile("h.spec.gno", []byte("package h\n\n// @ ensures res0 == x\nfunc Bad(x int) int\n"), 0o644); err != nil {
@@ -2945,7 +2945,7 @@ func TestSmallRecheckSpeclibContent(t *testing.T) {
 	makeCase := func(t *testing.T, dir string) (string, string) {
 		t.Helper()
 		gnoPath := filepath.Join(dir, "s.gno")
-		src := "package s\n\n// @ use mylib/x\n// @ ensures res0 == x\nfunc F(x int) int { return x }\n"
+		src := "// PKGPATH: gno.land/p/s\npackage s\n\n// @ use mylib/x\n// @ ensures res0 == x\nfunc F(x int) int { return x }\n"
 		if err := os.WriteFile(gnoPath, []byte(src), 0o644); err != nil {
 			t.Fatal(err)
 		}

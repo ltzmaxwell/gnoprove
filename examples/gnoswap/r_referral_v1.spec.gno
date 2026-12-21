@@ -10,10 +10,12 @@
 //     * Setting refAddr == selfAddress removes addr from store, preserves all other
 //       entries, bypasses the 24-hour cooldown, and never mutates lastOps.
 //   - Registration / update semantics:
-//     * On non-removal success, binds store[addr] to refAddr and preserves all other keys.
+//     * On non-removal success, records addr as present in store (bstored(k.store, addr.String()) != nil),
+//       returns refAddr, and preserves all other keys.
 //   - Protocol-only write authorization:
-//     * assertValidCaller guarantees caller holds one of the 6 authorized GnoSwap roles
-//       (governance, gov_staker, router, position, staker, launchpad) in r/gnoswap/access/v1.
+//     * assertValidCaller guarantees caller holds an active role in r/gnoswap/access/v1
+//       (exists r :: accessHasRole(r) && accessRoleAddr(r) == caller; the specific 6-role slice
+//       values are not enumerated in the spec).
 //     * TryRegister with non-empty referral ALWAYS enforces that authorization check,
 //       proved even under full interface re-entrancy havoc across gReferralKeeper.register.
 package referral

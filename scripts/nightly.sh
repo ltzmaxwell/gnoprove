@@ -182,7 +182,7 @@ verifiedList() {
 	/^[[:space:]]*(prove|provemsg)[[:space:]]/ {
 		for (i = 2; i <= NF; i++)
 			if ($i ~ /\.gno$/) print $i
-	}' run.sh | sort -u
+	}' scripts/run.sh | sort -u
 }
 # usesRealm says the file needs the writable realm path: package-level state,
 # an import under gno.land/r/, or a crossing/realm builtin.
@@ -336,7 +336,7 @@ runpkg() { # work
 # A VM panic aborts before gno prints the `--- FAIL:` line, so the test name
 # in the panic's stack, next to a broken ensures, also counts.
 caught() { # out file
-	for m in $(awk -v f="$2" '$1 == f { for (i = 2; i <= NF; i++) print $i }' run.want); do
+	for m in $(awk -v f="$2" '$1 == f { for (i = 2; i <= NF; i++) { sub(/\?$/, "", $i); print $i } }' run.want); do
 		printf '%s\n' "$1" | grep -q -- "--- FAIL: TestGnoproveOracle_$m" && return 0
 		printf '%s\n' "$1" | grep -q -- "failed: \"TestGnoproveOracle_$m\"" && return 0
 		if printf '%s\n' "$1" | grep -q 'does not hold on sample' &&
@@ -412,7 +412,7 @@ for f in $verified; do
 	fi
 	# A281: a run.want twin is not dead, only its row's methods are false; drop
 	# those and fuzz the rest, so one known-bad function no longer hides a file.
-	rw=$(awk -v f="$f" '$1 == f { for (i = 2; i <= NF; i++) print $i }' run.want)
+	rw=$(awk -v f="$f" '$1 == f { for (i = 2; i <= NF; i++) { sub(/\?$/, "", $i); print $i } }' run.want)
 	if [ -n "$rw" ]; then
 		kept=
 		for l in $labels; do

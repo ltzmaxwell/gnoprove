@@ -33,12 +33,12 @@ func TestBytesContracts(t *testing.T) {
 	if n, err := b.WriteRune('é'); n < 1 || err != nil {
 		t.Fatal("WriteRune mismatch")
 	}
-	// assume pure func (b *bytes.Buffer) Len() int
+	// assume func (b *bytes.Buffer) Len() int
 	//   ensures result >= 0
 	if b.Len() < 0 {
 		t.Fatal("Len negative")
 	}
-	// assume pure func (b *bytes.Buffer) String() string
+	// assume func (b *bytes.Buffer) String() string
 	//   ensures len(result) >= 0
 	if len(b.String()) < 0 {
 		t.Fatal("String negative")

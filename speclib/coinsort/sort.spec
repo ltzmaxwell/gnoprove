@@ -2,4 +2,5 @@
 // Every clause is restated in oracle/coinsort and run on the real GnoVM.
 
 assume func coinsort.SortByBalance(coins chain.Coins)
-  ensures true
+  requires ownsAll(coins)
+  ensures  ownsAll(coins) && len(coins) == old(len(coins)) && cap(coins) == old(cap(coins))

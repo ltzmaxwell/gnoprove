@@ -295,6 +295,15 @@ predicate ClosureEnv(fval: Ref) {
   true
 }
 
+// ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 method NewProposals() returns (res0: Ref)
   requires acc(globals().glob_allowed, 1/2) && acc(globals().glob_proposals, 1/2)
   requires globals().glob_proposals != null
@@ -337,6 +346,7 @@ method init()
   tmp7.slice_cap := 0
   inhale 0 <= tmp7.slice_len && tmp7.slice_len <= tmp7.slice_cap
   inhale forall q8: Int :: { aloc(tmp7.slice_arr, q8) } 0 <= q8 && q8 < 0 ==> acc(aloc(tmp7.slice_arr, q8).elem_Str)
+  inhale isNilSlice(tmp7)
   globals().glob_allowed := tmp7
   tmp9 := new(Proposals_seq)
   inhale typeOf(tmp9) == 1

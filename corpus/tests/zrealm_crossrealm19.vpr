@@ -322,7 +322,6 @@ domain RealmClass {
   axiom frameIsUserCallPath { forall r: Ref :: frameIsUserCall(r) == (frameRealmPath(r) == Seq[Int]()) }
   axiom frameIsCodePath { forall r: Ref :: frameIsCode(r) == (frameRealmPath(r) != Seq[Int]()) }
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
-  axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
 // rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/crossrealm.
@@ -337,6 +336,11 @@ domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer {
   function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer(): Ref
   axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer()) == 2 }
 }
+// a call through a package-level slot may re-enter: whatever an
+// exported function can reach is forgotten after it
+method slot_reentry()
+// crossrealm_CallFooerFooCross, declared in package crossrealm: no contract, so it promises nothing
+method crossrealm_CallFooerFooCross(a0: Ref)
 // *container, declared outside this file: its heap fields
 // *anonf758c218db94b81f, declared outside this file: its heap fields
 field anonf758c218db94b81f_fooer: Ref
@@ -354,11 +358,6 @@ domain Box_anonf758c218db94b81f {
   axiom { forall v: anonf758c218db94b81f_v :: {box_anonf758c218db94b81f(v)} unbox_anonf758c218db94b81f(box_anonf758c218db94b81f(v)) == v }
   axiom { forall v: anonf758c218db94b81f_v :: {box_anonf758c218db94b81f(v)} typeOf(box_anonf758c218db94b81f(v)) == 4 }
 }
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
-// crossrealm_CallFooerFooCross, declared in package crossrealm: no contract, so it promises nothing
-method crossrealm_CallFooerFooCross(a0: Ref)
 // crossrealm_CallFooerBar, declared in package crossrealm: no contract, so it promises nothing
 method crossrealm_CallFooerBar()
 // crossrealm_CallFooerBarCrossing, declared in package crossrealm: no contract, so it promises nothing
@@ -388,26 +387,26 @@ method init(cur: Ref)
   var tmp2: Ref
   var tmp3: Ref
   var tmp4: Ref
-  var tmp5: Ref
-  var tmp6: Ref
-  var tmp7: Ref
-  var tmp8: Ref
-  var held9: Perm
-  var held10: Perm
-  var held11: Perm
-  var held12: Perm
+  var held5: Perm
+  var held6: Perm
+  var held7: Perm
+  var tmp8: Int
+  var tmp9: Ref
+  var tmp10: Ref
+  var tmp11: Ref
+  var tmp12: Ref
   var held13: Perm
   var held14: Perm
   var held15: Perm
   var held16: Perm
   var held17: Perm
-  var tmp18: Int
-  var tmp19: Ref
-  var tmp20: Ref
-  var tmp21: Ref
+  var held18: Perm
+  var held19: Perm
+  var held20: Perm
+  var held21: Perm
   var tmp22: Ref
-  var held23: Perm
-  var held24: Perm
+  var tmp23: Ref
+  var tmp24: Ref
   var held25: Perm
   var held26: Perm
   var held27: Perm
@@ -415,32 +414,22 @@ method init(cur: Ref)
   var held29: Perm
   var held30: Perm
   var held31: Perm
-  var tmp32: Ref
-  var tmp33: Ref
-  var tmp34: Ref
-  var held35: Perm
-  var held36: Perm
-  var held37: Perm
-  var held38: Perm
+  var held32: Perm
+  var held33: Perm
+  var tmp34: Int
+  var tmp35: Ref
+  var tmp36: Ref
+  var tmp37: Ref
+  var tmp38: Ref
   var held39: Perm
   var held40: Perm
   var held41: Perm
   var held42: Perm
   var held43: Perm
-  var tmp44: Int
-  var tmp45: Ref
-  var tmp46: Ref
-  var tmp47: Ref
-  var tmp48: Ref
-  var held49: Perm
-  var held50: Perm
-  var held51: Perm
-  var held52: Perm
-  var held53: Perm
-  var held54: Perm
-  var held55: Perm
-  var held56: Perm
-  var held57: Perm
+  var held44: Perm
+  var held45: Perm
+  var held46: Perm
+  var held47: Perm
   inhale frameOf(cur) == top2
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 99, 114, 111, 115, 115, 114, 101, 97, 108, 109) // the crossing entry runs in its own realm
   tmp0 := new(fooer_s)
@@ -451,199 +440,181 @@ method init(cur: Ref)
   assert frameOf(cur) == top2 // cross: r must be the topmost crossing frame's cur
   inhale frameOf(tmp2) == tmp1
   inhale framePrev(tmp1) == cur // cross: tmp2's previous realm is r
-  if (perm((globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f).anonf758c218db94b81f_fooer) > none) {
-    tmp4 := (globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f).anonf758c218db94b81f_fooer
+  tmp3 := crossrealm_SetFooer(tmp2, (globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f))
+  if (perm(globals().glob_f) > none) {
+    tmp4 := globals().glob_f
   } else {
     tmp4 := null
   }
-  if (perm((globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f).anonf758c218db94b81f_fooer) > none) {
-    tmp5 := (globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f).anonf758c218db94b81f_fooer
-  } else {
-    tmp5 := null
-  }
-  tmp6 := unbox_container((globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f)).container_v_fooer
-  tmp7 := unbox_anonf758c218db94b81f((globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f)).anonf758c218db94b81f_v_fooer
-  tmp3 := crossrealm_SetFooer(tmp2, (globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f))
-  if (perm(globals().glob_f) > none) {
-    tmp8 := globals().glob_f
-  } else {
-    tmp8 := null
-  }
   slot_reentry()
-  held9 := perm((globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f).anonf758c218db94b81f_fooer)
-  exhale acc((globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f).anonf758c218db94b81f_fooer, held9) // a call with no contract can change this
-  inhale acc((globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f).anonf758c218db94b81f_fooer, held9)
-  held10 := perm(tmp4.fooer_s)
-  exhale acc(tmp4.fooer_s, held10) // a call with no contract can change this
-  inhale acc(tmp4.fooer_s, held10)
-  held11 := perm((globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f).fooer_s)
-  exhale acc((globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f).fooer_s, held11) // a call with no contract can change this
-  inhale acc((globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f).fooer_s, held11)
-  held12 := perm((globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f).anonf758c218db94b81f_fooer)
-  exhale acc((globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f).anonf758c218db94b81f_fooer, held12) // a call with no contract can change this
-  inhale acc((globals().glob_f == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : globals().glob_f).anonf758c218db94b81f_fooer, held12)
-  held13 := perm(tmp5.fooer_s)
-  exhale acc(tmp5.fooer_s, held13) // a call with no contract can change this
-  inhale acc(tmp5.fooer_s, held13)
-  held14 := perm(tmp6.fooer_s)
-  exhale acc(tmp6.fooer_s, held14) // a call with no contract can change this
-  inhale acc(tmp6.fooer_s, held14)
-  held15 := perm(tmp7.fooer_s)
-  exhale acc(tmp7.fooer_s, held15) // a call with no contract can change this
-  inhale acc(tmp7.fooer_s, held15)
-  held16 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held16) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_f, held16)
-  held17 := perm(tmp8.fooer_s)
-  exhale acc(tmp8.fooer_s, held17) // opaque call: only private locals keep their facts
-  inhale acc(tmp8.fooer_s, held17)
+  held5 := perm(globals().glob_f.fooer_s)
+  exhale acc(globals().glob_f.fooer_s, held5) // a call with no contract can change this
+  inhale acc(globals().glob_f.fooer_s, held5)
+  held6 := perm(globals().glob_f)
+  exhale acc(globals().glob_f, held6) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_f, held6)
+  held7 := perm(tmp4.fooer_s)
+  exhale acc(tmp4.fooer_s, held7) // opaque call: only private locals keep their facts
+  inhale acc(tmp4.fooer_s, held7)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
   assert frameOf(cur) == top2 // cross: r must be the topmost crossing frame's cur
-  inhale frameOf(tmp19) == tmp18
-  inhale framePrev(tmp18) == cur // cross: tmp19's previous realm is r
-  crossrealm_CallFooerFooCross(tmp19)
+  inhale frameOf(tmp9) == tmp8
+  inhale framePrev(tmp8) == cur // cross: tmp9's previous realm is r
+  crossrealm_CallFooerFooCross(tmp9)
   if (perm(tmp3.anonf758c218db94b81f_fooer) > none) {
-    tmp20 := tmp3.anonf758c218db94b81f_fooer
+    tmp10 := tmp3.anonf758c218db94b81f_fooer
   } else {
-    tmp20 := null
+    tmp10 := null
   }
   if (perm(tmp3.anonf758c218db94b81f_fooer) > none) {
-    tmp21 := tmp3.anonf758c218db94b81f_fooer
+    tmp11 := tmp3.anonf758c218db94b81f_fooer
   } else {
-    tmp21 := null
+    tmp11 := null
   }
   if (perm(globals().glob_f) > none) {
-    tmp22 := globals().glob_f
+    tmp12 := globals().glob_f
   } else {
-    tmp22 := null
+    tmp12 := null
   }
   slot_reentry()
-  held23 := perm(unbox_container(tmp3).container_v_fooer.fooer_s)
-  exhale acc(unbox_container(tmp3).container_v_fooer.fooer_s, held23) // opaque call: only private locals keep their facts
-  inhale acc(unbox_container(tmp3).container_v_fooer.fooer_s, held23)
-  held24 := perm(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s)
-  exhale acc(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s, held24) // opaque call: only private locals keep their facts
-  inhale acc(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s, held24)
-  held25 := perm(tmp3.anonf758c218db94b81f_fooer)
-  exhale acc(tmp3.anonf758c218db94b81f_fooer, held25) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.anonf758c218db94b81f_fooer, held25)
-  held26 := perm(tmp20.fooer_s)
-  exhale acc(tmp20.fooer_s, held26) // opaque call: only private locals keep their facts
-  inhale acc(tmp20.fooer_s, held26)
-  held27 := perm(tmp3.fooer_s)
-  exhale acc(tmp3.fooer_s, held27) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.fooer_s, held27)
-  held28 := perm(tmp3.anonf758c218db94b81f_fooer)
-  exhale acc(tmp3.anonf758c218db94b81f_fooer, held28) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.anonf758c218db94b81f_fooer, held28)
-  held29 := perm(tmp21.fooer_s)
-  exhale acc(tmp21.fooer_s, held29) // opaque call: only private locals keep their facts
-  inhale acc(tmp21.fooer_s, held29)
-  held30 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held30) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_f, held30)
-  held31 := perm(tmp22.fooer_s)
-  exhale acc(tmp22.fooer_s, held31) // opaque call: only private locals keep their facts
-  inhale acc(tmp22.fooer_s, held31)
+  held13 := (unbox_container(tmp3).container_v_fooer != null ? perm(unbox_container(tmp3).container_v_fooer.fooer_s) : none)
+  held14 := (unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer != null ? perm(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s) : none)
+  if (unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer != null) {
+    exhale acc(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s, held14) // opaque call: only private locals keep their facts
+  }
+  if (unbox_container(tmp3).container_v_fooer != null) {
+    exhale acc(unbox_container(tmp3).container_v_fooer.fooer_s, held13) // opaque call: only private locals keep their facts
+  }
+  if (unbox_container(tmp3).container_v_fooer != null) { inhale acc(unbox_container(tmp3).container_v_fooer.fooer_s, held13) }
+  if (unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer != null) { inhale acc(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s, held14) }
+  held15 := perm(tmp3.anonf758c218db94b81f_fooer)
+  exhale acc(tmp3.anonf758c218db94b81f_fooer, held15) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.anonf758c218db94b81f_fooer, held15)
+  held16 := perm(tmp10.fooer_s)
+  exhale acc(tmp10.fooer_s, held16) // opaque call: only private locals keep their facts
+  inhale acc(tmp10.fooer_s, held16)
+  held17 := perm(tmp3.fooer_s)
+  exhale acc(tmp3.fooer_s, held17) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.fooer_s, held17)
+  held18 := perm(tmp3.anonf758c218db94b81f_fooer)
+  exhale acc(tmp3.anonf758c218db94b81f_fooer, held18) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.anonf758c218db94b81f_fooer, held18)
+  held19 := perm(tmp11.fooer_s)
+  exhale acc(tmp11.fooer_s, held19) // opaque call: only private locals keep their facts
+  inhale acc(tmp11.fooer_s, held19)
+  held20 := perm(globals().glob_f)
+  exhale acc(globals().glob_f, held20) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_f, held20)
+  held21 := perm(tmp12.fooer_s)
+  exhale acc(tmp12.fooer_s, held21) // opaque call: only private locals keep their facts
+  inhale acc(tmp12.fooer_s, held21)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   crossrealm_CallFooerBar()
   if (perm(tmp3.anonf758c218db94b81f_fooer) > none) {
-    tmp32 := tmp3.anonf758c218db94b81f_fooer
+    tmp22 := tmp3.anonf758c218db94b81f_fooer
   } else {
-    tmp32 := null
+    tmp22 := null
   }
   if (perm(tmp3.anonf758c218db94b81f_fooer) > none) {
-    tmp33 := tmp3.anonf758c218db94b81f_fooer
+    tmp23 := tmp3.anonf758c218db94b81f_fooer
   } else {
-    tmp33 := null
+    tmp23 := null
   }
   if (perm(globals().glob_f) > none) {
-    tmp34 := globals().glob_f
+    tmp24 := globals().glob_f
   } else {
-    tmp34 := null
+    tmp24 := null
   }
   slot_reentry()
-  held35 := perm(unbox_container(tmp3).container_v_fooer.fooer_s)
-  exhale acc(unbox_container(tmp3).container_v_fooer.fooer_s, held35) // opaque call: only private locals keep their facts
-  inhale acc(unbox_container(tmp3).container_v_fooer.fooer_s, held35)
-  held36 := perm(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s)
-  exhale acc(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s, held36) // opaque call: only private locals keep their facts
-  inhale acc(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s, held36)
-  held37 := perm(tmp3.anonf758c218db94b81f_fooer)
-  exhale acc(tmp3.anonf758c218db94b81f_fooer, held37) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.anonf758c218db94b81f_fooer, held37)
-  held38 := perm(tmp32.fooer_s)
-  exhale acc(tmp32.fooer_s, held38) // opaque call: only private locals keep their facts
-  inhale acc(tmp32.fooer_s, held38)
-  held39 := perm(tmp3.fooer_s)
-  exhale acc(tmp3.fooer_s, held39) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.fooer_s, held39)
-  held40 := perm(tmp3.anonf758c218db94b81f_fooer)
-  exhale acc(tmp3.anonf758c218db94b81f_fooer, held40) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.anonf758c218db94b81f_fooer, held40)
-  held41 := perm(tmp33.fooer_s)
-  exhale acc(tmp33.fooer_s, held41) // opaque call: only private locals keep their facts
-  inhale acc(tmp33.fooer_s, held41)
-  held42 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held42) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_f, held42)
-  held43 := perm(tmp34.fooer_s)
-  exhale acc(tmp34.fooer_s, held43) // opaque call: only private locals keep their facts
-  inhale acc(tmp34.fooer_s, held43)
+  held25 := (unbox_container(tmp3).container_v_fooer != null ? perm(unbox_container(tmp3).container_v_fooer.fooer_s) : none)
+  held26 := (unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer != null ? perm(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s) : none)
+  if (unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer != null) {
+    exhale acc(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s, held26) // opaque call: only private locals keep their facts
+  }
+  if (unbox_container(tmp3).container_v_fooer != null) {
+    exhale acc(unbox_container(tmp3).container_v_fooer.fooer_s, held25) // opaque call: only private locals keep their facts
+  }
+  if (unbox_container(tmp3).container_v_fooer != null) { inhale acc(unbox_container(tmp3).container_v_fooer.fooer_s, held25) }
+  if (unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer != null) { inhale acc(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s, held26) }
+  held27 := perm(tmp3.anonf758c218db94b81f_fooer)
+  exhale acc(tmp3.anonf758c218db94b81f_fooer, held27) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.anonf758c218db94b81f_fooer, held27)
+  held28 := perm(tmp22.fooer_s)
+  exhale acc(tmp22.fooer_s, held28) // opaque call: only private locals keep their facts
+  inhale acc(tmp22.fooer_s, held28)
+  held29 := perm(tmp3.fooer_s)
+  exhale acc(tmp3.fooer_s, held29) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.fooer_s, held29)
+  held30 := perm(tmp3.anonf758c218db94b81f_fooer)
+  exhale acc(tmp3.anonf758c218db94b81f_fooer, held30) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.anonf758c218db94b81f_fooer, held30)
+  held31 := perm(tmp23.fooer_s)
+  exhale acc(tmp23.fooer_s, held31) // opaque call: only private locals keep their facts
+  inhale acc(tmp23.fooer_s, held31)
+  held32 := perm(globals().glob_f)
+  exhale acc(globals().glob_f, held32) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_f, held32)
+  held33 := perm(tmp24.fooer_s)
+  exhale acc(tmp24.fooer_s, held33) // opaque call: only private locals keep their facts
+  inhale acc(tmp24.fooer_s, held33)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   assert frameOf(cur) == top2 // cross: r must be the topmost crossing frame's cur
-  inhale frameOf(tmp45) == tmp44
-  inhale framePrev(tmp44) == cur // cross: tmp45's previous realm is r
-  crossrealm_CallFooerBarCrossing(tmp45)
+  inhale frameOf(tmp35) == tmp34
+  inhale framePrev(tmp34) == cur // cross: tmp35's previous realm is r
+  crossrealm_CallFooerBarCrossing(tmp35)
   if (perm(tmp3.anonf758c218db94b81f_fooer) > none) {
-    tmp46 := tmp3.anonf758c218db94b81f_fooer
+    tmp36 := tmp3.anonf758c218db94b81f_fooer
   } else {
-    tmp46 := null
+    tmp36 := null
   }
   if (perm(tmp3.anonf758c218db94b81f_fooer) > none) {
-    tmp47 := tmp3.anonf758c218db94b81f_fooer
+    tmp37 := tmp3.anonf758c218db94b81f_fooer
   } else {
-    tmp47 := null
+    tmp37 := null
   }
   if (perm(globals().glob_f) > none) {
-    tmp48 := globals().glob_f
+    tmp38 := globals().glob_f
   } else {
-    tmp48 := null
+    tmp38 := null
   }
   slot_reentry()
-  held49 := perm(unbox_container(tmp3).container_v_fooer.fooer_s)
-  exhale acc(unbox_container(tmp3).container_v_fooer.fooer_s, held49) // opaque call: only private locals keep their facts
-  inhale acc(unbox_container(tmp3).container_v_fooer.fooer_s, held49)
-  held50 := perm(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s)
-  exhale acc(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s, held50) // opaque call: only private locals keep their facts
-  inhale acc(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s, held50)
-  held51 := perm(tmp3.anonf758c218db94b81f_fooer)
-  exhale acc(tmp3.anonf758c218db94b81f_fooer, held51) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.anonf758c218db94b81f_fooer, held51)
-  held52 := perm(tmp46.fooer_s)
-  exhale acc(tmp46.fooer_s, held52) // opaque call: only private locals keep their facts
-  inhale acc(tmp46.fooer_s, held52)
-  held53 := perm(tmp3.fooer_s)
-  exhale acc(tmp3.fooer_s, held53) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.fooer_s, held53)
-  held54 := perm(tmp3.anonf758c218db94b81f_fooer)
-  exhale acc(tmp3.anonf758c218db94b81f_fooer, held54) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.anonf758c218db94b81f_fooer, held54)
-  held55 := perm(tmp47.fooer_s)
-  exhale acc(tmp47.fooer_s, held55) // opaque call: only private locals keep their facts
-  inhale acc(tmp47.fooer_s, held55)
-  held56 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held56) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_f, held56)
-  held57 := perm(tmp48.fooer_s)
-  exhale acc(tmp48.fooer_s, held57) // opaque call: only private locals keep their facts
-  inhale acc(tmp48.fooer_s, held57)
+  held39 := (unbox_container(tmp3).container_v_fooer != null ? perm(unbox_container(tmp3).container_v_fooer.fooer_s) : none)
+  held40 := (unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer != null ? perm(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s) : none)
+  if (unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer != null) {
+    exhale acc(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s, held40) // opaque call: only private locals keep their facts
+  }
+  if (unbox_container(tmp3).container_v_fooer != null) {
+    exhale acc(unbox_container(tmp3).container_v_fooer.fooer_s, held39) // opaque call: only private locals keep their facts
+  }
+  if (unbox_container(tmp3).container_v_fooer != null) { inhale acc(unbox_container(tmp3).container_v_fooer.fooer_s, held39) }
+  if (unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer != null) { inhale acc(unbox_anonf758c218db94b81f(tmp3).anonf758c218db94b81f_v_fooer.fooer_s, held40) }
+  held41 := perm(tmp3.anonf758c218db94b81f_fooer)
+  exhale acc(tmp3.anonf758c218db94b81f_fooer, held41) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.anonf758c218db94b81f_fooer, held41)
+  held42 := perm(tmp36.fooer_s)
+  exhale acc(tmp36.fooer_s, held42) // opaque call: only private locals keep their facts
+  inhale acc(tmp36.fooer_s, held42)
+  held43 := perm(tmp3.fooer_s)
+  exhale acc(tmp3.fooer_s, held43) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.fooer_s, held43)
+  held44 := perm(tmp3.anonf758c218db94b81f_fooer)
+  exhale acc(tmp3.anonf758c218db94b81f_fooer, held44) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.anonf758c218db94b81f_fooer, held44)
+  held45 := perm(tmp37.fooer_s)
+  exhale acc(tmp37.fooer_s, held45) // opaque call: only private locals keep their facts
+  inhale acc(tmp37.fooer_s, held45)
+  held46 := perm(globals().glob_f)
+  exhale acc(globals().glob_f, held46) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_f, held46)
+  held47 := perm(tmp38.fooer_s)
+  exhale acc(tmp38.fooer_s, held47) // opaque call: only private locals keep their facts
+  inhale acc(tmp38.fooer_s, held47)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))

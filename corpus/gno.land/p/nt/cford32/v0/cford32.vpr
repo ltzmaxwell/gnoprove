@@ -336,6 +336,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -766,6 +767,13 @@ method appendInt(s: Ref, x: Int) returns (r: Ref)
              acc(aloc(r.slice_arr, k).elem_Int)
   ensures  viewInt(r) == old(viewInt(s)) ++ Seq(x)
 
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 // copyInt models Gno's copy on slices of Int. The destination is held for
 // writing and the source for reading, so the two cannot overlap: an
 // overlapping copy is refused rather than modelled as a disjoint one.
@@ -800,7 +808,7 @@ domain IfaceEqU {
   axiom ifaceEqUType {
     forall l: Ref, r: Ref :: { ifaceEqU(l, r) } typeOf(l) != typeOf(r) ==> !ifaceEqU(l, r)
   }
-  axiom ptrTags { ptrKind(2) && ptrKind(3) && ptrKind(4) && ptrKind(5) && ptrKind(6) && ptrKind(7) }
+  axiom ptrTags { ptrKind(1) && ptrKind(2) && ptrKind(3) && ptrKind(4) && ptrKind(5) && ptrKind(6) && ptrKind(7) }
 }
 
 function refEqTag(tag: Int): Bool
@@ -818,12 +826,12 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l198(sk, i) } opqP_opq_l198(sk, i) >= none }
   function opqP_opq_l274(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l274(sk, i) } opqP_opq_l274(sk, i) >= none }
-  function opqP_opq_l312(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l312(sk, i) } opqP_opq_l312(sk, i) >= none }
-  function opqP_opq_l318(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l318(sk, i) } opqP_opq_l318(sk, i) >= none }
-  function opqP_opq_l350(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l350(sk, i) } opqP_opq_l350(sk, i) >= none }
+  function opqP_opq_l313(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l313(sk, i) } opqP_opq_l313(sk, i) >= none }
+  function opqP_opq_l319(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l319(sk, i) } opqP_opq_l319(sk, i) >= none }
+  function opqP_opq_l351(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l351(sk, i) } opqP_opq_l351(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1029,28 +1037,48 @@ method AppendCompact(id: Int, b: Ref) returns (res0: Ref)
   maxCompact := 17179869184
   if ((id < maxCompact)) {
     tmp6 := appendInt(b, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 30), 31)])
+    inhale !isNilSlice(tmp6)
     tmp7 := appendInt(tmp6, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 25), 31)])
+    inhale !isNilSlice(tmp7)
     tmp8 := appendInt(tmp7, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 20), 31)])
+    inhale !isNilSlice(tmp8)
     tmp9 := appendInt(tmp8, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 15), 31)])
+    inhale !isNilSlice(tmp9)
     tmp10 := appendInt(tmp9, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 10), 31)])
+    inhale !isNilSlice(tmp10)
     tmp11 := appendInt(tmp10, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 5), 31)])
+    inhale !isNilSlice(tmp11)
     tmp12 := appendInt(tmp11, strLit_e6edc2e4b5dae350()[bAnd(id, 31)])
+    inhale !isNilSlice(tmp12)
     res0 := tmp12
     goto ret_end
   }
   tmp13 := appendInt(b, strLit_e6edc2e4b5dae350()[bOr(bAnd(bShr(id, 60), 31), 16)])
+  inhale !isNilSlice(tmp13)
   tmp14 := appendInt(tmp13, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 55), 31)])
+  inhale !isNilSlice(tmp14)
   tmp15 := appendInt(tmp14, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 50), 31)])
+  inhale !isNilSlice(tmp15)
   tmp16 := appendInt(tmp15, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 45), 31)])
+  inhale !isNilSlice(tmp16)
   tmp17 := appendInt(tmp16, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 40), 31)])
+  inhale !isNilSlice(tmp17)
   tmp18 := appendInt(tmp17, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 35), 31)])
+  inhale !isNilSlice(tmp18)
   tmp19 := appendInt(tmp18, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 30), 31)])
+  inhale !isNilSlice(tmp19)
   tmp20 := appendInt(tmp19, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 25), 31)])
+  inhale !isNilSlice(tmp20)
   tmp21 := appendInt(tmp20, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 20), 31)])
+  inhale !isNilSlice(tmp21)
   tmp22 := appendInt(tmp21, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 15), 31)])
+  inhale !isNilSlice(tmp22)
   tmp23 := appendInt(tmp22, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 10), 31)])
+  inhale !isNilSlice(tmp23)
   tmp24 := appendInt(tmp23, strLit_e6edc2e4b5dae350()[bAnd(bShr(id, 5), 31)])
+  inhale !isNilSlice(tmp24)
   tmp25 := appendInt(tmp24, strLit_e6edc2e4b5dae350()[bAnd(id, 31)])
+  inhale !isNilSlice(tmp25)
   res0 := tmp25
   label ret_end
 }
@@ -1311,11 +1339,13 @@ method AppendEncode(dst: Ref, src: Ref) returns (res0: Ref)
   tmp45.slice_off := dst_l.slice_off + dst_l.slice_len
   tmp45.slice_len := dst_l.slice_len - dst_l.slice_len
   tmp45.slice_cap := dst_l.slice_cap - dst_l.slice_len
+  inhale isNilSlice(tmp45) == isNilSlice(dst_l)
   tmp46 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp46.slice_arr := tmp45.slice_arr
   tmp46.slice_off := tmp45.slice_off + 0
   tmp46.slice_len := n - 0
   tmp46.slice_cap := tmp45.slice_cap - 0
+  inhale isNilSlice(tmp46) == isNilSlice(tmp45)
   Encode(tmp46, src)
   inhale 0 <= dst_l.slice_len && dst_l.slice_len <= 9223372036854775807
   tmp47 := new(slice_arr, slice_off, slice_len, slice_cap)
@@ -1323,6 +1353,7 @@ method AppendEncode(dst: Ref, src: Ref) returns (res0: Ref)
   tmp47.slice_off := dst_l.slice_off + 0
   tmp47.slice_len := wrapI64((dst_l.slice_len + n)) - 0
   tmp47.slice_cap := dst_l.slice_cap - 0
+  inhale isNilSlice(tmp47) == isNilSlice(dst_l)
   res0 := tmp47
 }
 
@@ -1350,11 +1381,13 @@ method AppendEncodeLower(dst: Ref, src: Ref) returns (res0: Ref)
   tmp53.slice_off := dst_l.slice_off + dst_l.slice_len
   tmp53.slice_len := dst_l.slice_len - dst_l.slice_len
   tmp53.slice_cap := dst_l.slice_cap - dst_l.slice_len
+  inhale isNilSlice(tmp53) == isNilSlice(dst_l)
   tmp54 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp54.slice_arr := tmp53.slice_arr
   tmp54.slice_off := tmp53.slice_off + 0
   tmp54.slice_len := n - 0
   tmp54.slice_cap := tmp53.slice_cap - 0
+  inhale isNilSlice(tmp54) == isNilSlice(tmp53)
   EncodeLower(tmp54, src)
   inhale 0 <= dst_l.slice_len && dst_l.slice_len <= 9223372036854775807
   tmp55 := new(slice_arr, slice_off, slice_len, slice_cap)
@@ -1362,6 +1395,7 @@ method AppendEncodeLower(dst: Ref, src: Ref) returns (res0: Ref)
   tmp55.slice_off := dst_l.slice_off + 0
   tmp55.slice_len := wrapI64((dst_l.slice_len + n)) - 0
   tmp55.slice_cap := dst_l.slice_cap - 0
+  inhale isNilSlice(tmp55) == isNilSlice(dst_l)
   res0 := tmp55
 }
 
@@ -1390,17 +1424,20 @@ method grow(s: Ref, n: Int) returns (res0: Ref)
     tmp58.slice_cap := wrapI64((s.slice_cap + n_l))
     inhale 0 <= tmp58.slice_len && tmp58.slice_len <= tmp58.slice_cap
     inhale forall q59: Int :: { aloc(tmp58.slice_arr, q59) } 0 <= q59 && q59 < wrapI64((s.slice_cap + n_l)) ==> acc(aloc(tmp58.slice_arr, q59).elem_Int)
+    inhale !isNilSlice(tmp58)
     news := tmp58
     tmp60 := new(slice_arr, slice_off, slice_len, slice_cap)
     tmp60.slice_arr := news.slice_arr
     tmp60.slice_off := news.slice_off + 0
     tmp60.slice_len := s.slice_cap - 0
     tmp60.slice_cap := news.slice_cap - 0
+    inhale isNilSlice(tmp60) == isNilSlice(news)
     tmp61 := new(slice_arr, slice_off, slice_len, slice_cap)
     tmp61.slice_arr := s.slice_arr
     tmp61.slice_off := s.slice_off + 0
     tmp61.slice_len := s.slice_cap - 0
     tmp61.slice_cap := s.slice_cap - 0
+    inhale isNilSlice(tmp61) == isNilSlice(s)
     tmp62 := copyInt(tmp60, tmp61)
     inhale 0 <= s.slice_len && s.slice_len <= 9223372036854775807
     tmp63 := new(slice_arr, slice_off, slice_len, slice_cap)
@@ -1408,6 +1445,7 @@ method grow(s: Ref, n: Int) returns (res0: Ref)
     tmp63.slice_off := news.slice_off + 0
     tmp63.slice_len := s.slice_len - 0
     tmp63.slice_cap := news.slice_cap - 0
+    inhale isNilSlice(tmp63) == isNilSlice(news)
     res0 := tmp63
     goto ret_end
   }
@@ -1430,6 +1468,7 @@ method EncodeToString(src: Ref) returns (res0: Seq[Int])
   tmp66.slice_cap := EncodedLen(src.slice_len)
   inhale 0 <= tmp66.slice_len && tmp66.slice_len <= tmp66.slice_cap
   inhale forall q67: Int :: { aloc(tmp66.slice_arr, q67) } 0 <= q67 && q67 < EncodedLen(src.slice_len) ==> acc(aloc(tmp66.slice_arr, q67).elem_Int)
+  inhale !isNilSlice(tmp66)
   buf := tmp66
   Encode(buf, src)
   res0 := viewInt(buf)
@@ -1450,6 +1489,7 @@ method EncodeToStringLower(src: Ref) returns (res0: Seq[Int])
   tmp70.slice_cap := EncodedLen(src.slice_len)
   inhale 0 <= tmp70.slice_len && tmp70.slice_len <= tmp70.slice_cap
   inhale forall q71: Int :: { aloc(tmp70.slice_arr, q71) } 0 <= q71 && q71 < EncodedLen(src.slice_len) ==> acc(aloc(tmp70.slice_arr, q71).elem_Int)
+  inhale !isNilSlice(tmp70)
   buf := tmp70
   EncodeLower(buf, src)
   res0 := viewInt(buf)
@@ -1477,7 +1517,7 @@ method decode(dst: Ref, src: Ref) returns (n: Int, err: Ref)
   while ((src_l.slice_len > 0))
   {
     inhale 0 <= src_l.slice_len && src_l.slice_len <= 9223372036854775807
-    inhale |dbuf| == 8
+    dbuf := Seq(0, 0, 0, 0, 0, 0, 0, 0)
     dlen := 8
     j := 0
     while ((j < 8))
@@ -1496,6 +1536,7 @@ method decode(dst: Ref, src: Ref) returns (n: Int, err: Ref)
       tmp72.slice_off := src_l.slice_off + 1
       tmp72.slice_len := src_l.slice_len - 1
       tmp72.slice_cap := src_l.slice_cap - 1
+      inhale isNilSlice(tmp72) == isNilSlice(src_l)
       src_l := tmp72
       dbuf := dbuf[j := strLit_0f9ef30d6c4195e4()[in_g]]
       inhale inU8(dbuf[j])
@@ -1672,6 +1713,7 @@ method Decode(dst: Ref, src: Ref) returns (n: Int, err: Ref)
   tmp227.slice_cap := src.slice_len
   inhale 0 <= tmp227.slice_len && tmp227.slice_len <= tmp227.slice_cap
   inhale forall q228: Int :: { aloc(tmp227.slice_arr, q228) } 0 <= q228 && q228 < src.slice_len ==> acc(aloc(tmp227.slice_arr, q228).elem_Int)
+  inhale !isNilSlice(tmp227)
   buf := tmp227
   tmp229 := stripNewlines(buf, src)
   l := tmp229
@@ -1680,6 +1722,7 @@ method Decode(dst: Ref, src: Ref) returns (n: Int, err: Ref)
   tmp230.slice_off := buf.slice_off + 0
   tmp230.slice_len := l - 0
   tmp230.slice_cap := buf.slice_cap - 0
+  inhale isNilSlice(tmp230) == isNilSlice(buf)
   n, err := decode(dst, tmp230)
 }
 
@@ -1708,6 +1751,7 @@ method AppendDecode(dst: Ref, src: Ref) returns (res0: Ref, res1: Ref)
   tmp236.slice_off := dst_l.slice_off + dst_l.slice_len
   tmp236.slice_len := wrapI64((dst_l.slice_len + n)) - dst_l.slice_len
   tmp236.slice_cap := dst_l.slice_cap - dst_l.slice_len
+  inhale isNilSlice(tmp236) == isNilSlice(dst_l)
   dstsl := tmp236
   n, err := Decode(dstsl, src)
   inhale 0 <= dst_l.slice_len && dst_l.slice_len <= 9223372036854775807
@@ -1716,6 +1760,7 @@ method AppendDecode(dst: Ref, src: Ref) returns (res0: Ref, res1: Ref)
   tmp237.slice_off := dst_l.slice_off + 0
   tmp237.slice_len := wrapI64((dst_l.slice_len + n)) - 0
   tmp237.slice_cap := dst_l.slice_cap - 0
+  inhale isNilSlice(tmp237) == isNilSlice(dst_l)
   res0 := tmp237
   res1 := err
 }
@@ -1745,12 +1790,14 @@ method DecodeString(s: Seq[Int]) returns (res0: Ref, res1: Ref)
   tmp241.slice_off := buf.slice_off + 0
   tmp241.slice_len := l - 0
   tmp241.slice_cap := buf.slice_cap - 0
+  inhale isNilSlice(tmp241) == isNilSlice(buf)
   n, err := decode(buf, tmp241)
   tmp242 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp242.slice_arr := buf.slice_arr
   tmp242.slice_off := buf.slice_off + 0
   tmp242.slice_len := n - 0
   tmp242.slice_cap := buf.slice_cap - 0
+  inhale isNilSlice(tmp242) == isNilSlice(buf)
   res0 := tmp242
   res1 := err
 }
@@ -1824,6 +1871,7 @@ method NewDecoder(r: Ref) returns (res0: Ref)
   tmp253.slice_off := 0
   tmp253.slice_len := 0
   tmp253.slice_cap := 0
+  inhale isNilSlice(tmp253)
   tmp251.decoder_out := tmp253
   tmp251.decoder_outbuf := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp251.decoder_outbuf.slice_off := 0

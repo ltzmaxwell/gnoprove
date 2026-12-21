@@ -460,17 +460,23 @@ function originSend(): Ref
   ensures validCoins(result)
 
 // The coins an origin-send banker has already moved in this transaction,
-// per denom. NewBanker(BankerTypeOriginSend, rlm) starts it at zero, and
-// SendCoins advances it.
+// per denom. Crossing entries inhale originSpent(d) == 0 on user calls, and
+// SendCoins advances it under Bank().
 function originSpent(d: Seq[Int]): Int
+  requires acc(Bank(), wildcard)
   ensures result >= 0
+  decreases
 
 function unsafe_OriginSend(): Ref
   ensures (forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == chain_Coins_AmountOf(originSend(), d))
   ensures validCoins(result)
 
-// The banker's own fields, as far as a caller may name them: its type and
-// the realm that minted it (whose address is the only from SendCoins takes).
+// The banker's own fields, as far as a caller may name them: its type,
+// whether it is a canonical VM banker (returned by NewBanker or
+// NewReadonlyBanker, not an arbitrary user type implementing banker.Banker),
+// and the realm that minted it (whose address is the only from SendCoins takes).
+function canonicalBanker(b: Ref): Bool
+
 function btype(b: Ref): Int
 
 function bpkgaddr(b: Ref): Seq[Int]
@@ -479,18 +485,19 @@ function bpkgpath(b: Ref): Seq[Int]
 
 // NewBanker: Readonly (0) is refused, the type must be in range, an origin
 // send needs a user-call previous realm, and the result carries the type
-// and the realm that minted it. frameOf(rlm) == top is checked by the body
-// translator, not here: it needs the frame model (gnoprove-realms.md §2).
+// and the realm that minted it. frameOf(rlm) == top and sub-realm gating are
+// checked by the body translator, not here: they need the frame model.
 method banker_NewBanker(bt: Int, rlm: Ref) returns (res0: Ref)
   requires bt != 0
   requires bt < 4
   requires (bt == 1 ==> gno0p9_realm_IsUserCall(gno0p9_realm_Previous(rlm)))
+  ensures canonicalBanker(res0)
   ensures btype(res0) == bt
   ensures bpkgaddr(res0) == gno0p9_realm_Address(rlm)
   ensures bpkgpath(res0) == gno0p9_realm_PkgPath(rlm)
-  ensures (forall d: Seq[Int] :: {originSpent(d)} (bt == 1 ==> originSpent(d) == 0))
 
 method banker_NewReadonlyBanker() returns (res0: Ref)
+  ensures canonicalBanker(res0)
   ensures btype(res0) == 0
 
 // Every denom in `amt` moves at once: from loses amt.AmountOf(d), to gains
@@ -502,6 +509,7 @@ method banker_NewReadonlyBanker() returns (res0: Ref)
 // transaction's carried coins, and its spent ghost advances by amt.
 method banker_Banker_SendCoins(b: Ref, from: Seq[Int], to: Seq[Int], amt: Ref)
   requires acc(Bank()) && acc(amt.slice_arr, 1/2) && acc(amt.slice_off, 1/2) && acc(amt.slice_len, 1/2) && acc(amt.slice_cap, 1/2)
+  requires canonicalBanker(b)
   requires validCoins(amt)
   requires btype(b) != 0
   requires from == bpkgaddr(b)
@@ -514,9 +522,10 @@ method banker_Banker_SendCoins(b: Ref, from: Seq[Int], to: Seq[Int], amt: Ref)
 
 // Minting and burning one denom, only for the realm-issue banker. The
 // keeper's AddCoins/SubtractCoins (keeper.go:261,303) validate the single
-// coin, so amount must be positive.
+// coin, so amount must be positive and RemoveCoin requires sufficient balance.
 method banker_Banker_IssueCoin(b: Ref, addr: Seq[Int], denom: Seq[Int], amount: Int)
   requires acc(Bank())
+  requires canonicalBanker(b)
   requires btype(b) == 3
   requires amount > 0
   ensures acc(Bank())
@@ -527,26 +536,30 @@ method banker_Banker_IssueCoin(b: Ref, addr: Seq[Int], denom: Seq[Int], amount: 
 
 method banker_Banker_RemoveCoin(b: Ref, addr: Seq[Int], denom: Seq[Int], amount: Int)
   requires acc(Bank())
+  requires canonicalBanker(b)
   requires btype(b) == 3
   requires amount > 0
+  requires coinbal(addr, denom) >= amount
+  requires coinTotal(denom) >= amount
   ensures acc(Bank())
   ensures coinbal(addr, denom) == old(coinbal(addr, denom)) - amount
   ensures coinTotal(denom) == old(coinTotal(denom)) - amount
   ensures (forall a: Seq[Int] :: {coinbal(a, denom)} (a != addr ==> coinbal(a, denom) == old(coinbal(a, denom))))
   ensures (forall d: Seq[Int] :: {coinTotal(d)} (d != denom ==> coinTotal(d) == old(coinTotal(d))))
 
-// The reads: a balance, every balance, and the total.
+// The reads: a balance, every balance, and the total (guaranteed only for
+// canonical VM bankers, not arbitrary user types implementing banker.Banker).
 function banker_Banker_GetCoin(b: Ref, addr: Seq[Int], denom: Seq[Int]): Int
   requires acc(Bank(), wildcard)
-  ensures result == coinbal(addr, denom)
+  ensures (canonicalBanker(b) ==> result == coinbal(addr, denom))
 
 function banker_Banker_GetCoins(b: Ref, addr: Seq[Int]): Ref
   requires acc(Bank(), wildcard)
-  ensures (forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == coinbal(addr, d))
+  ensures (canonicalBanker(b) ==> ((forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == coinbal(addr, d))))
 
 function banker_Banker_TotalCoin(b: Ref, denom: Seq[Int]): Int
   requires acc(Bank(), wildcard)
-  ensures result == coinTotal(denom)
+  ensures (canonicalBanker(b) ==> result == coinTotal(denom))
 
 // ---- std/chain ----
 // Core chain.Coin, chain.Coins, and address derivation helpers; every clause
@@ -567,10 +580,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -605,6 +618,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -692,8 +706,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -746,8 +760,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -782,6 +796,9 @@ function viewchain_Coin_v(s: Ref): Seq[chain_Coin_v]
   ensures  forall k: Int :: { result[k] } 0 <= k && k < s.slice_len ==>
              result[k] == aloc(s.slice_arr, s.slice_off + k).elem_chain_Coin_v
 
+// frameIsSub(r): true when r is a synthesized sub-realm produced by cur.Sub(...).
+function frameIsSub(r: Ref): Bool
+
 // The frame model's relations and the shipped std/realm classification
 // (gnoprove-realms.md §2). framePrev, frameRealmPath and frameOf live here because the
 // axioms below quantify over them, and a Viper axiom may only name functions
@@ -799,7 +816,6 @@ domain RealmClass {
   axiom frameIsUserCallPath { forall r: Ref :: frameIsUserCall(r) == (frameRealmPath(r) == Seq[Int]()) }
   axiom frameIsCodePath { forall r: Ref :: frameIsCode(r) == (frameRealmPath(r) != Seq[Int]()) }
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
-  axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
 // frameRealmAddr(r): the address the realm value r presents to the caller.
@@ -824,38 +840,38 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l31(sk, i) } opqP_opq_l31(sk, i) >= none }
   function opqP_opq_l37(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l37(sk, i) } opqP_opq_l37(sk, i) >= none }
-  function opqP_opq_l53(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l53(sk, i) } opqP_opq_l53(sk, i) >= none }
-  function opqP_opq_l61(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l61(sk, i) } opqP_opq_l61(sk, i) >= none }
-  function opqP_opq_l67(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l67(sk, i) } opqP_opq_l67(sk, i) >= none }
-  function opqP_opq_l84(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l84(sk, i) } opqP_opq_l84(sk, i) >= none }
-  function opqP_opq_l90(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l90(sk, i) } opqP_opq_l90(sk, i) >= none }
-  function opqP_opq_l96(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l96(sk, i) } opqP_opq_l96(sk, i) >= none }
+  function opqP_opq_l52(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l52(sk, i) } opqP_opq_l52(sk, i) >= none }
+  function opqP_opq_l58(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l58(sk, i) } opqP_opq_l58(sk, i) >= none }
+  function opqP_opq_l64(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l64(sk, i) } opqP_opq_l64(sk, i) >= none }
+  function opqP_opq_l79(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l79(sk, i) } opqP_opq_l79(sk, i) >= none }
+  function opqP_opq_l85(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l85(sk, i) } opqP_opq_l85(sk, i) >= none }
+  function opqP_opq_l91(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l91(sk, i) } opqP_opq_l91(sk, i) >= none }
+  function opqP_opq_l110(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l110(sk, i) } opqP_opq_l110(sk, i) >= none }
   function opqP_opq_l116(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l116(sk, i) } opqP_opq_l116(sk, i) >= none }
   function opqP_opq_l122(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l122(sk, i) } opqP_opq_l122(sk, i) >= none }
-  function opqP_opq_l128(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l128(sk, i) } opqP_opq_l128(sk, i) >= none }
-  function opqP_opq_l135(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l135(sk, i) } opqP_opq_l135(sk, i) >= none }
+  function opqP_opq_l129(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l129(sk, i) } opqP_opq_l129(sk, i) >= none }
+  function opqP_opq_l137(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l137(sk, i) } opqP_opq_l137(sk, i) >= none }
   function opqP_opq_l143(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l143(sk, i) } opqP_opq_l143(sk, i) >= none }
   function opqP_opq_l149(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l149(sk, i) } opqP_opq_l149(sk, i) >= none }
-  function opqP_opq_l155(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l155(sk, i) } opqP_opq_l155(sk, i) >= none }
+  function opqP_opq_l157(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l157(sk, i) } opqP_opq_l157(sk, i) >= none }
   function opqP_opq_l163(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l163(sk, i) } opqP_opq_l163(sk, i) >= none }
   function opqP_opq_l169(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l169(sk, i) } opqP_opq_l169(sk, i) >= none }
-  function opqP_opq_l175(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l175(sk, i) } opqP_opq_l175(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -894,350 +910,29 @@ method tokens_TransferFrom(a0: Ref, a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4
 method parseTokens(a0: Seq[Int])
   returns (r0: Ref, r1: Ref, r2: Ref)
 
-method DisperseUgnotString(cur: Ref, addresses: Seq[Int], amounts: Seq[Int])
-  requires acc(Bank()) && gno0p9_realm_IsUserCall(gno0p9_realm_Previous(cur))
-  ensures acc(Bank()) && coinTotal(Seq(117, 103, 110, 111, 116)) == old(coinTotal(Seq(117, 103, 110, 111, 116)))
-{
-  var parsedAddresses: Ref
-  var err: Ref
-  var held47: Perm
-  var opqh48: Ref
-  var opqh49: Int
-  var opqh50: Int
-  var opqh51: Int
-  var opqg52: Bool
-  var opqs53: Ref
-  var held54: Perm
-  var parsedAmounts: Ref
-  var held55: Perm
-  var opqh56: Ref
-  var opqh57: Int
-  var opqh58: Int
-  var opqh59: Int
-  var opqg60: Bool
-  var opqs61: Ref
-  var opqh62: Ref
-  var opqh63: Int
-  var opqh64: Int
-  var opqh65: Int
-  var opqg66: Bool
-  var opqs67: Ref
-  var held68: Perm
-  var tmp69: Ref
-  var coins: Ref
-  var tmp71: Ref
-  var tmp72: Int
-  var i: Int
-  var tmp73: Perm
-  var tmp74: Perm
-  var tmp75: Perm
-  var tmp76: Perm
-  var amount: Int
-  var held78: Perm
-  var opqh79: Ref
-  var opqh80: Int
-  var opqh81: Int
-  var opqh82: Int
-  var opqg83: Bool
-  var opqs84: Ref
-  var opqh85: Ref
-  var opqh86: Int
-  var opqh87: Int
-  var opqh88: Int
-  var opqg89: Bool
-  var opqs90: Ref
-  var opqh91: Ref
-  var opqh92: Int
-  var opqh93: Int
-  var opqh94: Int
-  var opqg95: Bool
-  var opqs96: Ref
-  var held97: Perm
-  inhale frameIsUserCall(framePrev(frameOf(cur))) ==> (forall d: Seq[Int] :: {coinbal(frameRealmAddr(cur), d)} coinbal(frameRealmAddr(cur), d) >= chain_Coins_AmountOf(originSend(), d)) && (forall d: Seq[Int] :: {originSpent(d)} originSpent(d) == 0)
-  parsedAddresses, err := parseAddresses(addresses)
-  slot_reentry()
-  held47 := perm(Bank())
-  exhale acc(Bank(), held47) // a call through an interface can re-enter and change this
-  if (held47 > none) { inhale acc(Bank(), held47) }
-  if (parsedAddresses != null) {
-    if (perm(parsedAddresses.slice_arr) > none && perm(parsedAddresses.slice_off) > none && perm(parsedAddresses.slice_len) > none && perm(parsedAddresses.slice_cap) > none) {
-      opqg52 := true
-      opqh48 := parsedAddresses.slice_arr
-      opqh49 := parsedAddresses.slice_off
-      opqh50 := parsedAddresses.slice_len
-      opqh51 := parsedAddresses.slice_cap
-    } else {
-      opqg52 := false
-      opqh48 := null
-      opqh49 := 0
-      opqh50 := 0
-      opqh51 := 0
-    }
-  } else {
-    opqg52 := false
-    opqh48 := null
-    opqh49 := 0
-    opqh50 := 0
-    opqh51 := 0
-  }
-  opqs53 := new()
-  if (opqg52) {
-    inhale (parsedAddresses != null ==> (forall hq13: Int :: { aloc(opqh48, hq13) } opqh49 <= hq13 && hq13 < opqh49 + opqh51 ==> opqP_opq_l53(opqs53, hq13) == perm(aloc(opqh48, hq13).elem_Str)))
-    label opq_l53 // opaque call: only private locals keep their facts
-    exhale (parsedAddresses != null ==> (forall hq13: Int :: { aloc(opqh48, hq13) } opqh49 <= hq13 && hq13 < opqh49 + opqh51 ==> acc(aloc(opqh48, hq13).elem_Str, opqP_opq_l53(opqs53, hq13)))) // opaque call: only private locals keep their facts
-    inhale (parsedAddresses != null ==> (forall hq13: Int :: { aloc(opqh48, hq13) } opqh49 <= hq13 && hq13 < opqh49 + opqh51 ==> acc(aloc(opqh48, hq13).elem_Str, opqP_opq_l53(opqs53, hq13))))
-  } else {
-    exhale (parsedAddresses != null ==> (forall hq13: Int :: { aloc(parsedAddresses.slice_arr, hq13) } parsedAddresses.slice_off <= hq13 && hq13 < parsedAddresses.slice_off + parsedAddresses.slice_cap ==> acc(aloc(parsedAddresses.slice_arr, hq13).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (parsedAddresses != null ==> (forall hq13: Int :: { aloc(parsedAddresses.slice_arr, hq13) } parsedAddresses.slice_off <= hq13 && hq13 < parsedAddresses.slice_off + parsedAddresses.slice_cap ==> acc(aloc(parsedAddresses.slice_arr, hq13).elem_Str)))
-  }
-  held54 := perm(Bank())
-  exhale acc(Bank(), held54) // opaque call: only private locals keep their facts
-  if (held54 > none) { inhale acc(Bank(), held54) }
-  label opq_w1
-  exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
-  inhale acc(Bank(), old[opq_w1](perm(Bank())))
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  if ((err != null)) {
-    assume false // panic
-  }
-  parsedAmounts, err := parseAmounts(amounts)
-  slot_reentry()
-  held55 := perm(Bank())
-  exhale acc(Bank(), held55) // a call through an interface can re-enter and change this
-  if (held55 > none) { inhale acc(Bank(), held55) }
-  if (parsedAddresses != null) {
-    if (perm(parsedAddresses.slice_arr) > none && perm(parsedAddresses.slice_off) > none && perm(parsedAddresses.slice_len) > none && perm(parsedAddresses.slice_cap) > none) {
-      opqg60 := true
-      opqh56 := parsedAddresses.slice_arr
-      opqh57 := parsedAddresses.slice_off
-      opqh58 := parsedAddresses.slice_len
-      opqh59 := parsedAddresses.slice_cap
-    } else {
-      opqg60 := false
-      opqh56 := null
-      opqh57 := 0
-      opqh58 := 0
-      opqh59 := 0
-    }
-  } else {
-    opqg60 := false
-    opqh56 := null
-    opqh57 := 0
-    opqh58 := 0
-    opqh59 := 0
-  }
-  opqs61 := new()
-  if (opqg60) {
-    inhale (parsedAddresses != null ==> (forall hq15: Int :: { aloc(opqh56, hq15) } opqh57 <= hq15 && hq15 < opqh57 + opqh59 ==> opqP_opq_l61(opqs61, hq15) == perm(aloc(opqh56, hq15).elem_Str)))
-    label opq_l61 // opaque call: only private locals keep their facts
-    exhale (parsedAddresses != null ==> (forall hq15: Int :: { aloc(opqh56, hq15) } opqh57 <= hq15 && hq15 < opqh57 + opqh59 ==> acc(aloc(opqh56, hq15).elem_Str, opqP_opq_l61(opqs61, hq15)))) // opaque call: only private locals keep their facts
-    inhale (parsedAddresses != null ==> (forall hq15: Int :: { aloc(opqh56, hq15) } opqh57 <= hq15 && hq15 < opqh57 + opqh59 ==> acc(aloc(opqh56, hq15).elem_Str, opqP_opq_l61(opqs61, hq15))))
-  } else {
-    exhale (parsedAddresses != null ==> (forall hq15: Int :: { aloc(parsedAddresses.slice_arr, hq15) } parsedAddresses.slice_off <= hq15 && hq15 < parsedAddresses.slice_off + parsedAddresses.slice_cap ==> acc(aloc(parsedAddresses.slice_arr, hq15).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (parsedAddresses != null ==> (forall hq15: Int :: { aloc(parsedAddresses.slice_arr, hq15) } parsedAddresses.slice_off <= hq15 && hq15 < parsedAddresses.slice_off + parsedAddresses.slice_cap ==> acc(aloc(parsedAddresses.slice_arr, hq15).elem_Str)))
-  }
-  if (parsedAmounts != null) {
-    if (perm(parsedAmounts.slice_arr) > none && perm(parsedAmounts.slice_off) > none && perm(parsedAmounts.slice_len) > none && perm(parsedAmounts.slice_cap) > none) {
-      opqg66 := true
-      opqh62 := parsedAmounts.slice_arr
-      opqh63 := parsedAmounts.slice_off
-      opqh64 := parsedAmounts.slice_len
-      opqh65 := parsedAmounts.slice_cap
-    } else {
-      opqg66 := false
-      opqh62 := null
-      opqh63 := 0
-      opqh64 := 0
-      opqh65 := 0
-    }
-  } else {
-    opqg66 := false
-    opqh62 := null
-    opqh63 := 0
-    opqh64 := 0
-    opqh65 := 0
-  }
-  opqs67 := new()
-  if (opqg66) {
-    inhale (parsedAmounts != null ==> (forall hq17: Int :: { aloc(opqh62, hq17) } opqh63 <= hq17 && hq17 < opqh63 + opqh65 ==> opqP_opq_l67(opqs67, hq17) == perm(aloc(opqh62, hq17).elem_Int)))
-    label opq_l67 // opaque call: only private locals keep their facts
-    exhale (parsedAmounts != null ==> (forall hq17: Int :: { aloc(opqh62, hq17) } opqh63 <= hq17 && hq17 < opqh63 + opqh65 ==> acc(aloc(opqh62, hq17).elem_Int, opqP_opq_l67(opqs67, hq17)))) // opaque call: only private locals keep their facts
-    inhale (parsedAmounts != null ==> (forall hq17: Int :: { aloc(opqh62, hq17) } opqh63 <= hq17 && hq17 < opqh63 + opqh65 ==> acc(aloc(opqh62, hq17).elem_Int, opqP_opq_l67(opqs67, hq17))))
-  } else {
-    exhale (parsedAmounts != null ==> (forall hq17: Int :: { aloc(parsedAmounts.slice_arr, hq17) } parsedAmounts.slice_off <= hq17 && hq17 < parsedAmounts.slice_off + parsedAmounts.slice_cap ==> acc(aloc(parsedAmounts.slice_arr, hq17).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (parsedAmounts != null ==> (forall hq17: Int :: { aloc(parsedAmounts.slice_arr, hq17) } parsedAmounts.slice_off <= hq17 && hq17 < parsedAmounts.slice_off + parsedAmounts.slice_cap ==> acc(aloc(parsedAmounts.slice_arr, hq17).elem_Int)))
-  }
-  held68 := perm(Bank())
-  exhale acc(Bank(), held68) // opaque call: only private locals keep their facts
-  if (held68 > none) { inhale acc(Bank(), held68) }
-  label opq_w3
-  exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
-  inhale acc(Bank(), old[opq_w3](perm(Bank())))
-  label opq_w4
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  if ((err != null)) {
-    assume false // panic
-  }
-  inhale 0 <= parsedAmounts.slice_len && parsedAmounts.slice_len <= 9223372036854775807
-  tmp69 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp69.slice_off := 0
-  tmp69.slice_len := parsedAmounts.slice_len
-  tmp69.slice_cap := parsedAmounts.slice_len
-  inhale 0 <= tmp69.slice_len && tmp69.slice_len <= tmp69.slice_cap
-  inhale forall q70: Int :: { aloc(tmp69.slice_arr, q70) } 0 <= q70 && q70 < parsedAmounts.slice_len ==> acc(aloc(tmp69.slice_arr, q70).elem_chain_Coin_v)
-  coins := tmp69
-  tmp71 := parsedAmounts
-  tmp72 := tmp71.slice_len
-  inhale 0 <= tmp72 && tmp72 <= 9223372036854775807
-  i := 0
-  tmp73 := perm(tmp71.slice_arr)
-  tmp74 := perm(tmp71.slice_off)
-  tmp75 := perm(tmp71.slice_len)
-  tmp76 := perm(tmp71.slice_cap)
-  while (i < tmp72)
-    invariant tmp73 >= none && acc(tmp71.slice_arr, tmp73)
-    invariant tmp74 >= none && acc(tmp71.slice_off, tmp74)
-    invariant tmp75 >= none && acc(tmp71.slice_len, tmp75)
-    invariant tmp76 >= none && acc(tmp71.slice_cap, tmp76)
-    invariant tmp71.slice_off >= 0 && 0 <= tmp71.slice_len && tmp71.slice_len <= tmp71.slice_cap
-    invariant forall q77: Int :: { aloc(tmp71.slice_arr, q77) } tmp71.slice_off <= q77 && q77 < tmp71.slice_off + tmp71.slice_cap ==> acc(aloc(tmp71.slice_arr, q77).elem_Int, tmp73)
-    invariant tmp72 == tmp71.slice_len
-    invariant 0 <= i
-  {
-    amount := aloc(tmp71.slice_arr, tmp71.slice_off + i).elem_Int
-    inhale 0 <= tmp72 && tmp72 <= 9223372036854775807
-    aloc(coins.slice_arr, coins.slice_off + i).elem_chain_Coin_v := chain_NewCoin(strLit_dcefcd182e7de8fa(), amount)
-    i := i + 1
-  }
-  DisperseUgnot(cur, parsedAddresses, coins)
-  slot_reentry()
-  held78 := perm(Bank())
-  exhale acc(Bank(), held78) // a call through an interface can re-enter and change this
-  if (held78 > none) { inhale acc(Bank(), held78) }
-  if (coins != null) {
-    if (perm(coins.slice_arr) > none && perm(coins.slice_off) > none && perm(coins.slice_len) > none && perm(coins.slice_cap) > none) {
-      opqg83 := true
-      opqh79 := coins.slice_arr
-      opqh80 := coins.slice_off
-      opqh81 := coins.slice_len
-      opqh82 := coins.slice_cap
-    } else {
-      opqg83 := false
-      opqh79 := null
-      opqh80 := 0
-      opqh81 := 0
-      opqh82 := 0
-    }
-  } else {
-    opqg83 := false
-    opqh79 := null
-    opqh80 := 0
-    opqh81 := 0
-    opqh82 := 0
-  }
-  opqs84 := new()
-  if (opqg83) {
-    inhale (coins != null ==> (forall hq19: Int :: { aloc(opqh79, hq19) } opqh80 <= hq19 && hq19 < opqh80 + opqh82 ==> opqP_opq_l84(opqs84, hq19) == perm(aloc(opqh79, hq19).elem_chain_Coin_v)))
-    label opq_l84 // opaque call: only private locals keep their facts
-    exhale (coins != null ==> (forall hq19: Int :: { aloc(opqh79, hq19) } opqh80 <= hq19 && hq19 < opqh80 + opqh82 ==> acc(aloc(opqh79, hq19).elem_chain_Coin_v, opqP_opq_l84(opqs84, hq19)))) // opaque call: only private locals keep their facts
-    inhale (coins != null ==> (forall hq19: Int :: { aloc(opqh79, hq19) } opqh80 <= hq19 && hq19 < opqh80 + opqh82 ==> acc(aloc(opqh79, hq19).elem_chain_Coin_v, opqP_opq_l84(opqs84, hq19))))
-  } else {
-    exhale (coins != null ==> (forall hq19: Int :: { aloc(coins.slice_arr, hq19) } coins.slice_off <= hq19 && hq19 < coins.slice_off + coins.slice_cap ==> acc(aloc(coins.slice_arr, hq19).elem_chain_Coin_v))) // opaque call: only private locals keep their facts
-    inhale (coins != null ==> (forall hq19: Int :: { aloc(coins.slice_arr, hq19) } coins.slice_off <= hq19 && hq19 < coins.slice_off + coins.slice_cap ==> acc(aloc(coins.slice_arr, hq19).elem_chain_Coin_v)))
-  }
-  if (parsedAddresses != null) {
-    if (perm(parsedAddresses.slice_arr) > none && perm(parsedAddresses.slice_off) > none && perm(parsedAddresses.slice_len) > none && perm(parsedAddresses.slice_cap) > none) {
-      opqg89 := true
-      opqh85 := parsedAddresses.slice_arr
-      opqh86 := parsedAddresses.slice_off
-      opqh87 := parsedAddresses.slice_len
-      opqh88 := parsedAddresses.slice_cap
-    } else {
-      opqg89 := false
-      opqh85 := null
-      opqh86 := 0
-      opqh87 := 0
-      opqh88 := 0
-    }
-  } else {
-    opqg89 := false
-    opqh85 := null
-    opqh86 := 0
-    opqh87 := 0
-    opqh88 := 0
-  }
-  opqs90 := new()
-  if (opqg89) {
-    inhale (parsedAddresses != null ==> (forall hq21: Int :: { aloc(opqh85, hq21) } opqh86 <= hq21 && hq21 < opqh86 + opqh88 ==> opqP_opq_l90(opqs90, hq21) == perm(aloc(opqh85, hq21).elem_Str)))
-    label opq_l90 // opaque call: only private locals keep their facts
-    exhale (parsedAddresses != null ==> (forall hq21: Int :: { aloc(opqh85, hq21) } opqh86 <= hq21 && hq21 < opqh86 + opqh88 ==> acc(aloc(opqh85, hq21).elem_Str, opqP_opq_l90(opqs90, hq21)))) // opaque call: only private locals keep their facts
-    inhale (parsedAddresses != null ==> (forall hq21: Int :: { aloc(opqh85, hq21) } opqh86 <= hq21 && hq21 < opqh86 + opqh88 ==> acc(aloc(opqh85, hq21).elem_Str, opqP_opq_l90(opqs90, hq21))))
-  } else {
-    exhale (parsedAddresses != null ==> (forall hq21: Int :: { aloc(parsedAddresses.slice_arr, hq21) } parsedAddresses.slice_off <= hq21 && hq21 < parsedAddresses.slice_off + parsedAddresses.slice_cap ==> acc(aloc(parsedAddresses.slice_arr, hq21).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (parsedAddresses != null ==> (forall hq21: Int :: { aloc(parsedAddresses.slice_arr, hq21) } parsedAddresses.slice_off <= hq21 && hq21 < parsedAddresses.slice_off + parsedAddresses.slice_cap ==> acc(aloc(parsedAddresses.slice_arr, hq21).elem_Str)))
-  }
-  if (parsedAmounts != null) {
-    if (perm(parsedAmounts.slice_arr) > none && perm(parsedAmounts.slice_off) > none && perm(parsedAmounts.slice_len) > none && perm(parsedAmounts.slice_cap) > none) {
-      opqg95 := true
-      opqh91 := parsedAmounts.slice_arr
-      opqh92 := parsedAmounts.slice_off
-      opqh93 := parsedAmounts.slice_len
-      opqh94 := parsedAmounts.slice_cap
-    } else {
-      opqg95 := false
-      opqh91 := null
-      opqh92 := 0
-      opqh93 := 0
-      opqh94 := 0
-    }
-  } else {
-    opqg95 := false
-    opqh91 := null
-    opqh92 := 0
-    opqh93 := 0
-    opqh94 := 0
-  }
-  opqs96 := new()
-  if (opqg95) {
-    inhale (parsedAmounts != null ==> (forall hq23: Int :: { aloc(opqh91, hq23) } opqh92 <= hq23 && hq23 < opqh92 + opqh94 ==> opqP_opq_l96(opqs96, hq23) == perm(aloc(opqh91, hq23).elem_Int)))
-    label opq_l96 // opaque call: only private locals keep their facts
-    exhale (parsedAmounts != null ==> (forall hq23: Int :: { aloc(opqh91, hq23) } opqh92 <= hq23 && hq23 < opqh92 + opqh94 ==> acc(aloc(opqh91, hq23).elem_Int, opqP_opq_l96(opqs96, hq23)))) // opaque call: only private locals keep their facts
-    inhale (parsedAmounts != null ==> (forall hq23: Int :: { aloc(opqh91, hq23) } opqh92 <= hq23 && hq23 < opqh92 + opqh94 ==> acc(aloc(opqh91, hq23).elem_Int, opqP_opq_l96(opqs96, hq23))))
-  } else {
-    exhale (parsedAmounts != null ==> (forall hq23: Int :: { aloc(parsedAmounts.slice_arr, hq23) } parsedAmounts.slice_off <= hq23 && hq23 < parsedAmounts.slice_off + parsedAmounts.slice_cap ==> acc(aloc(parsedAmounts.slice_arr, hq23).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (parsedAmounts != null ==> (forall hq23: Int :: { aloc(parsedAmounts.slice_arr, hq23) } parsedAmounts.slice_off <= hq23 && hq23 < parsedAmounts.slice_off + parsedAmounts.slice_cap ==> acc(aloc(parsedAmounts.slice_arr, hq23).elem_Int)))
-  }
-  held97 := perm(Bank())
-  exhale acc(Bank(), held97) // opaque call: only private locals keep their facts
-  if (held97 > none) { inhale acc(Bank(), held97) }
-  label opq_w5
-  exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
-  inhale acc(Bank(), old[opq_w5](perm(Bank())))
-  label opq_w6
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-}
-
 method DisperseGRC20String(cur: Ref, addresses: Seq[Int], tokens: Seq[Int])
   requires acc(Bank())
   ensures acc(Bank()) && coinTotal(Seq(117, 103, 110, 111, 116)) == old(coinTotal(Seq(117, 103, 110, 111, 116)))
 {
   var parsedAddresses: Ref
   var err: Ref
-  var held129: Perm
-  var opqh130: Ref
-  var opqh131: Int
-  var opqh132: Int
-  var opqh133: Int
-  var opqg134: Bool
-  var opqs135: Ref
-  var held136: Perm
+  var held123: Perm
+  var opqh124: Ref
+  var opqh125: Int
+  var opqh126: Int
+  var opqh127: Int
+  var opqg128: Bool
+  var opqs129: Ref
+  var held130: Perm
   var parsedAmounts: Ref
   var parsedSymbols: Ref
-  var held137: Perm
+  var held131: Perm
+  var opqh132: Ref
+  var opqh133: Int
+  var opqh134: Int
+  var opqh135: Int
+  var opqg136: Bool
+  var opqs137: Ref
   var opqh138: Ref
   var opqh139: Int
   var opqh140: Int
@@ -1250,14 +945,14 @@ method DisperseGRC20String(cur: Ref, addresses: Seq[Int], tokens: Seq[Int])
   var opqh147: Int
   var opqg148: Bool
   var opqs149: Ref
-  var opqh150: Ref
-  var opqh151: Int
-  var opqh152: Int
+  var held150: Perm
+  var held151: Perm
+  var opqh152: Ref
   var opqh153: Int
-  var opqg154: Bool
-  var opqs155: Ref
-  var held156: Perm
-  var held157: Perm
+  var opqh154: Int
+  var opqh155: Int
+  var opqg156: Bool
+  var opqs157: Ref
   var opqh158: Ref
   var opqh159: Int
   var opqh160: Int
@@ -1270,74 +965,100 @@ method DisperseGRC20String(cur: Ref, addresses: Seq[Int], tokens: Seq[Int])
   var opqh167: Int
   var opqg168: Bool
   var opqs169: Ref
-  var opqh170: Ref
-  var opqh171: Int
-  var opqh172: Int
-  var opqh173: Int
-  var opqg174: Bool
-  var opqs175: Ref
-  var held176: Perm
+  var held170: Perm
+  inhale !frameIsSub(cur) // a crossing entry runs on its realm, not a synthesized sub-realm
   inhale frameIsUserCall(framePrev(frameOf(cur))) ==> (forall d: Seq[Int] :: {coinbal(frameRealmAddr(cur), d)} coinbal(frameRealmAddr(cur), d) >= chain_Coins_AmountOf(originSend(), d)) && (forall d: Seq[Int] :: {originSpent(d)} originSpent(d) == 0)
   parsedAddresses, err := parseAddresses(addresses)
   slot_reentry()
-  held129 := perm(Bank())
-  exhale acc(Bank(), held129) // a call through an interface can re-enter and change this
-  if (held129 > none) { inhale acc(Bank(), held129) }
+  held123 := perm(Bank())
+  exhale acc(Bank(), held123) // a call through an interface can re-enter and change this
+  if (held123 > none) { inhale acc(Bank(), held123) }
   if (parsedAddresses != null) {
     if (perm(parsedAddresses.slice_arr) > none && perm(parsedAddresses.slice_off) > none && perm(parsedAddresses.slice_len) > none && perm(parsedAddresses.slice_cap) > none) {
-      opqg134 := true
-      opqh130 := parsedAddresses.slice_arr
-      opqh131 := parsedAddresses.slice_off
-      opqh132 := parsedAddresses.slice_len
-      opqh133 := parsedAddresses.slice_cap
+      opqg128 := true
+      opqh124 := parsedAddresses.slice_arr
+      opqh125 := parsedAddresses.slice_off
+      opqh126 := parsedAddresses.slice_len
+      opqh127 := parsedAddresses.slice_cap
     } else {
-      opqg134 := false
-      opqh130 := null
-      opqh131 := 0
-      opqh132 := 0
-      opqh133 := 0
+      opqg128 := false
+      opqh124 := null
+      opqh125 := 0
+      opqh126 := 0
+      opqh127 := 0
     }
   } else {
-    opqg134 := false
-    opqh130 := null
-    opqh131 := 0
-    opqh132 := 0
-    opqh133 := 0
+    opqg128 := false
+    opqh124 := null
+    opqh125 := 0
+    opqh126 := 0
+    opqh127 := 0
   }
-  opqs135 := new()
-  if (opqg134) {
-    inhale (parsedAddresses != null ==> (forall hq37: Int :: { aloc(opqh130, hq37) } opqh131 <= hq37 && hq37 < opqh131 + opqh133 ==> opqP_opq_l135(opqs135, hq37) == perm(aloc(opqh130, hq37).elem_Str)))
-    label opq_l135 // opaque call: only private locals keep their facts
-    exhale (parsedAddresses != null ==> (forall hq37: Int :: { aloc(opqh130, hq37) } opqh131 <= hq37 && hq37 < opqh131 + opqh133 ==> acc(aloc(opqh130, hq37).elem_Str, opqP_opq_l135(opqs135, hq37)))) // opaque call: only private locals keep their facts
-    inhale (parsedAddresses != null ==> (forall hq37: Int :: { aloc(opqh130, hq37) } opqh131 <= hq37 && hq37 < opqh131 + opqh133 ==> acc(aloc(opqh130, hq37).elem_Str, opqP_opq_l135(opqs135, hq37))))
+  opqs129 := new()
+  if (opqg128) {
+    inhale (parsedAddresses != null ==> (forall hq37: Int :: { aloc(opqh124, hq37) } opqh125 <= hq37 && hq37 < opqh125 + opqh127 ==> opqP_opq_l129(opqs129, hq37) == perm(aloc(opqh124, hq37).elem_Str)))
+    label opq_l129 // opaque call: only private locals keep their facts
+    exhale (parsedAddresses != null ==> (forall hq37: Int :: { aloc(opqh124, hq37) } opqh125 <= hq37 && hq37 < opqh125 + opqh127 ==> acc(aloc(opqh124, hq37).elem_Str, opqP_opq_l129(opqs129, hq37)))) // opaque call: only private locals keep their facts
+    inhale (parsedAddresses != null ==> (forall hq37: Int :: { aloc(opqh124, hq37) } opqh125 <= hq37 && hq37 < opqh125 + opqh127 ==> acc(aloc(opqh124, hq37).elem_Str, opqP_opq_l129(opqs129, hq37))))
   } else {
     exhale (parsedAddresses != null ==> (forall hq37: Int :: { aloc(parsedAddresses.slice_arr, hq37) } parsedAddresses.slice_off <= hq37 && hq37 < parsedAddresses.slice_off + parsedAddresses.slice_cap ==> acc(aloc(parsedAddresses.slice_arr, hq37).elem_Str))) // opaque call: only private locals keep their facts
     inhale (parsedAddresses != null ==> (forall hq37: Int :: { aloc(parsedAddresses.slice_arr, hq37) } parsedAddresses.slice_off <= hq37 && hq37 < parsedAddresses.slice_off + parsedAddresses.slice_cap ==> acc(aloc(parsedAddresses.slice_arr, hq37).elem_Str)))
   }
-  held136 := perm(Bank())
-  exhale acc(Bank(), held136) // opaque call: only private locals keep their facts
-  if (held136 > none) { inhale acc(Bank(), held136) }
-  label opq_w7
+  held130 := perm(Bank())
+  exhale acc(Bank(), held130) // opaque call: only private locals keep their facts
+  if (held130 > none) { inhale acc(Bank(), held130) }
+  label opq_w1
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
-  inhale acc(Bank(), old[opq_w7](perm(Bank())))
-  label opq_w8
+  inhale acc(Bank(), old[opq_w1](perm(Bank())))
+  label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   if ((err != null)) {
     assume false // panic
   }
   parsedAmounts, parsedSymbols, err := parseTokens(tokens)
   slot_reentry()
-  held137 := perm(Bank())
-  exhale acc(Bank(), held137) // a call through an interface can re-enter and change this
-  if (held137 > none) { inhale acc(Bank(), held137) }
+  held131 := perm(Bank())
+  exhale acc(Bank(), held131) // a call through an interface can re-enter and change this
+  if (held131 > none) { inhale acc(Bank(), held131) }
   if (parsedAddresses != null) {
     if (perm(parsedAddresses.slice_arr) > none && perm(parsedAddresses.slice_off) > none && perm(parsedAddresses.slice_len) > none && perm(parsedAddresses.slice_cap) > none) {
+      opqg136 := true
+      opqh132 := parsedAddresses.slice_arr
+      opqh133 := parsedAddresses.slice_off
+      opqh134 := parsedAddresses.slice_len
+      opqh135 := parsedAddresses.slice_cap
+    } else {
+      opqg136 := false
+      opqh132 := null
+      opqh133 := 0
+      opqh134 := 0
+      opqh135 := 0
+    }
+  } else {
+    opqg136 := false
+    opqh132 := null
+    opqh133 := 0
+    opqh134 := 0
+    opqh135 := 0
+  }
+  opqs137 := new()
+  if (opqg136) {
+    inhale (parsedAddresses != null ==> (forall hq39: Int :: { aloc(opqh132, hq39) } opqh133 <= hq39 && hq39 < opqh133 + opqh135 ==> opqP_opq_l137(opqs137, hq39) == perm(aloc(opqh132, hq39).elem_Str)))
+    label opq_l137 // opaque call: only private locals keep their facts
+    exhale (parsedAddresses != null ==> (forall hq39: Int :: { aloc(opqh132, hq39) } opqh133 <= hq39 && hq39 < opqh133 + opqh135 ==> acc(aloc(opqh132, hq39).elem_Str, opqP_opq_l137(opqs137, hq39)))) // opaque call: only private locals keep their facts
+    inhale (parsedAddresses != null ==> (forall hq39: Int :: { aloc(opqh132, hq39) } opqh133 <= hq39 && hq39 < opqh133 + opqh135 ==> acc(aloc(opqh132, hq39).elem_Str, opqP_opq_l137(opqs137, hq39))))
+  } else {
+    exhale (parsedAddresses != null ==> (forall hq39: Int :: { aloc(parsedAddresses.slice_arr, hq39) } parsedAddresses.slice_off <= hq39 && hq39 < parsedAddresses.slice_off + parsedAddresses.slice_cap ==> acc(aloc(parsedAddresses.slice_arr, hq39).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (parsedAddresses != null ==> (forall hq39: Int :: { aloc(parsedAddresses.slice_arr, hq39) } parsedAddresses.slice_off <= hq39 && hq39 < parsedAddresses.slice_off + parsedAddresses.slice_cap ==> acc(aloc(parsedAddresses.slice_arr, hq39).elem_Str)))
+  }
+  if (parsedAmounts != null) {
+    if (perm(parsedAmounts.slice_arr) > none && perm(parsedAmounts.slice_off) > none && perm(parsedAmounts.slice_len) > none && perm(parsedAmounts.slice_cap) > none) {
       opqg142 := true
-      opqh138 := parsedAddresses.slice_arr
-      opqh139 := parsedAddresses.slice_off
-      opqh140 := parsedAddresses.slice_len
-      opqh141 := parsedAddresses.slice_cap
+      opqh138 := parsedAmounts.slice_arr
+      opqh139 := parsedAmounts.slice_off
+      opqh140 := parsedAmounts.slice_len
+      opqh141 := parsedAmounts.slice_cap
     } else {
       opqg142 := false
       opqh138 := null
@@ -1354,21 +1075,21 @@ method DisperseGRC20String(cur: Ref, addresses: Seq[Int], tokens: Seq[Int])
   }
   opqs143 := new()
   if (opqg142) {
-    inhale (parsedAddresses != null ==> (forall hq39: Int :: { aloc(opqh138, hq39) } opqh139 <= hq39 && hq39 < opqh139 + opqh141 ==> opqP_opq_l143(opqs143, hq39) == perm(aloc(opqh138, hq39).elem_Str)))
+    inhale (parsedAmounts != null ==> (forall hq41: Int :: { aloc(opqh138, hq41) } opqh139 <= hq41 && hq41 < opqh139 + opqh141 ==> opqP_opq_l143(opqs143, hq41) == perm(aloc(opqh138, hq41).elem_Int)))
     label opq_l143 // opaque call: only private locals keep their facts
-    exhale (parsedAddresses != null ==> (forall hq39: Int :: { aloc(opqh138, hq39) } opqh139 <= hq39 && hq39 < opqh139 + opqh141 ==> acc(aloc(opqh138, hq39).elem_Str, opqP_opq_l143(opqs143, hq39)))) // opaque call: only private locals keep their facts
-    inhale (parsedAddresses != null ==> (forall hq39: Int :: { aloc(opqh138, hq39) } opqh139 <= hq39 && hq39 < opqh139 + opqh141 ==> acc(aloc(opqh138, hq39).elem_Str, opqP_opq_l143(opqs143, hq39))))
+    exhale (parsedAmounts != null ==> (forall hq41: Int :: { aloc(opqh138, hq41) } opqh139 <= hq41 && hq41 < opqh139 + opqh141 ==> acc(aloc(opqh138, hq41).elem_Int, opqP_opq_l143(opqs143, hq41)))) // opaque call: only private locals keep their facts
+    inhale (parsedAmounts != null ==> (forall hq41: Int :: { aloc(opqh138, hq41) } opqh139 <= hq41 && hq41 < opqh139 + opqh141 ==> acc(aloc(opqh138, hq41).elem_Int, opqP_opq_l143(opqs143, hq41))))
   } else {
-    exhale (parsedAddresses != null ==> (forall hq39: Int :: { aloc(parsedAddresses.slice_arr, hq39) } parsedAddresses.slice_off <= hq39 && hq39 < parsedAddresses.slice_off + parsedAddresses.slice_cap ==> acc(aloc(parsedAddresses.slice_arr, hq39).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (parsedAddresses != null ==> (forall hq39: Int :: { aloc(parsedAddresses.slice_arr, hq39) } parsedAddresses.slice_off <= hq39 && hq39 < parsedAddresses.slice_off + parsedAddresses.slice_cap ==> acc(aloc(parsedAddresses.slice_arr, hq39).elem_Str)))
+    exhale (parsedAmounts != null ==> (forall hq41: Int :: { aloc(parsedAmounts.slice_arr, hq41) } parsedAmounts.slice_off <= hq41 && hq41 < parsedAmounts.slice_off + parsedAmounts.slice_cap ==> acc(aloc(parsedAmounts.slice_arr, hq41).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (parsedAmounts != null ==> (forall hq41: Int :: { aloc(parsedAmounts.slice_arr, hq41) } parsedAmounts.slice_off <= hq41 && hq41 < parsedAmounts.slice_off + parsedAmounts.slice_cap ==> acc(aloc(parsedAmounts.slice_arr, hq41).elem_Int)))
   }
-  if (parsedAmounts != null) {
-    if (perm(parsedAmounts.slice_arr) > none && perm(parsedAmounts.slice_off) > none && perm(parsedAmounts.slice_len) > none && perm(parsedAmounts.slice_cap) > none) {
+  if (parsedSymbols != null) {
+    if (perm(parsedSymbols.slice_arr) > none && perm(parsedSymbols.slice_off) > none && perm(parsedSymbols.slice_len) > none && perm(parsedSymbols.slice_cap) > none) {
       opqg148 := true
-      opqh144 := parsedAmounts.slice_arr
-      opqh145 := parsedAmounts.slice_off
-      opqh146 := parsedAmounts.slice_len
-      opqh147 := parsedAmounts.slice_cap
+      opqh144 := parsedSymbols.slice_arr
+      opqh145 := parsedSymbols.slice_off
+      opqh146 := parsedSymbols.slice_len
+      opqh147 := parsedSymbols.slice_cap
     } else {
       opqg148 := false
       opqh144 := null
@@ -1385,69 +1106,69 @@ method DisperseGRC20String(cur: Ref, addresses: Seq[Int], tokens: Seq[Int])
   }
   opqs149 := new()
   if (opqg148) {
-    inhale (parsedAmounts != null ==> (forall hq41: Int :: { aloc(opqh144, hq41) } opqh145 <= hq41 && hq41 < opqh145 + opqh147 ==> opqP_opq_l149(opqs149, hq41) == perm(aloc(opqh144, hq41).elem_Int)))
+    inhale (parsedSymbols != null ==> (forall hq43: Int :: { aloc(opqh144, hq43) } opqh145 <= hq43 && hq43 < opqh145 + opqh147 ==> opqP_opq_l149(opqs149, hq43) == perm(aloc(opqh144, hq43).elem_Str)))
     label opq_l149 // opaque call: only private locals keep their facts
-    exhale (parsedAmounts != null ==> (forall hq41: Int :: { aloc(opqh144, hq41) } opqh145 <= hq41 && hq41 < opqh145 + opqh147 ==> acc(aloc(opqh144, hq41).elem_Int, opqP_opq_l149(opqs149, hq41)))) // opaque call: only private locals keep their facts
-    inhale (parsedAmounts != null ==> (forall hq41: Int :: { aloc(opqh144, hq41) } opqh145 <= hq41 && hq41 < opqh145 + opqh147 ==> acc(aloc(opqh144, hq41).elem_Int, opqP_opq_l149(opqs149, hq41))))
-  } else {
-    exhale (parsedAmounts != null ==> (forall hq41: Int :: { aloc(parsedAmounts.slice_arr, hq41) } parsedAmounts.slice_off <= hq41 && hq41 < parsedAmounts.slice_off + parsedAmounts.slice_cap ==> acc(aloc(parsedAmounts.slice_arr, hq41).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (parsedAmounts != null ==> (forall hq41: Int :: { aloc(parsedAmounts.slice_arr, hq41) } parsedAmounts.slice_off <= hq41 && hq41 < parsedAmounts.slice_off + parsedAmounts.slice_cap ==> acc(aloc(parsedAmounts.slice_arr, hq41).elem_Int)))
-  }
-  if (parsedSymbols != null) {
-    if (perm(parsedSymbols.slice_arr) > none && perm(parsedSymbols.slice_off) > none && perm(parsedSymbols.slice_len) > none && perm(parsedSymbols.slice_cap) > none) {
-      opqg154 := true
-      opqh150 := parsedSymbols.slice_arr
-      opqh151 := parsedSymbols.slice_off
-      opqh152 := parsedSymbols.slice_len
-      opqh153 := parsedSymbols.slice_cap
-    } else {
-      opqg154 := false
-      opqh150 := null
-      opqh151 := 0
-      opqh152 := 0
-      opqh153 := 0
-    }
-  } else {
-    opqg154 := false
-    opqh150 := null
-    opqh151 := 0
-    opqh152 := 0
-    opqh153 := 0
-  }
-  opqs155 := new()
-  if (opqg154) {
-    inhale (parsedSymbols != null ==> (forall hq43: Int :: { aloc(opqh150, hq43) } opqh151 <= hq43 && hq43 < opqh151 + opqh153 ==> opqP_opq_l155(opqs155, hq43) == perm(aloc(opqh150, hq43).elem_Str)))
-    label opq_l155 // opaque call: only private locals keep their facts
-    exhale (parsedSymbols != null ==> (forall hq43: Int :: { aloc(opqh150, hq43) } opqh151 <= hq43 && hq43 < opqh151 + opqh153 ==> acc(aloc(opqh150, hq43).elem_Str, opqP_opq_l155(opqs155, hq43)))) // opaque call: only private locals keep their facts
-    inhale (parsedSymbols != null ==> (forall hq43: Int :: { aloc(opqh150, hq43) } opqh151 <= hq43 && hq43 < opqh151 + opqh153 ==> acc(aloc(opqh150, hq43).elem_Str, opqP_opq_l155(opqs155, hq43))))
+    exhale (parsedSymbols != null ==> (forall hq43: Int :: { aloc(opqh144, hq43) } opqh145 <= hq43 && hq43 < opqh145 + opqh147 ==> acc(aloc(opqh144, hq43).elem_Str, opqP_opq_l149(opqs149, hq43)))) // opaque call: only private locals keep their facts
+    inhale (parsedSymbols != null ==> (forall hq43: Int :: { aloc(opqh144, hq43) } opqh145 <= hq43 && hq43 < opqh145 + opqh147 ==> acc(aloc(opqh144, hq43).elem_Str, opqP_opq_l149(opqs149, hq43))))
   } else {
     exhale (parsedSymbols != null ==> (forall hq43: Int :: { aloc(parsedSymbols.slice_arr, hq43) } parsedSymbols.slice_off <= hq43 && hq43 < parsedSymbols.slice_off + parsedSymbols.slice_cap ==> acc(aloc(parsedSymbols.slice_arr, hq43).elem_Str))) // opaque call: only private locals keep their facts
     inhale (parsedSymbols != null ==> (forall hq43: Int :: { aloc(parsedSymbols.slice_arr, hq43) } parsedSymbols.slice_off <= hq43 && hq43 < parsedSymbols.slice_off + parsedSymbols.slice_cap ==> acc(aloc(parsedSymbols.slice_arr, hq43).elem_Str)))
   }
-  held156 := perm(Bank())
-  exhale acc(Bank(), held156) // opaque call: only private locals keep their facts
-  if (held156 > none) { inhale acc(Bank(), held156) }
-  label opq_w9
+  held150 := perm(Bank())
+  exhale acc(Bank(), held150) // opaque call: only private locals keep their facts
+  if (held150 > none) { inhale acc(Bank(), held150) }
+  label opq_w3
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
-  inhale acc(Bank(), old[opq_w9](perm(Bank())))
-  label opq_w10
+  inhale acc(Bank(), old[opq_w3](perm(Bank())))
+  label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
   if ((err != null)) {
     assume false // panic
   }
   DisperseGRC20(cur, parsedAddresses, parsedAmounts, parsedSymbols)
   slot_reentry()
-  held157 := perm(Bank())
-  exhale acc(Bank(), held157) // a call through an interface can re-enter and change this
-  if (held157 > none) { inhale acc(Bank(), held157) }
+  held151 := perm(Bank())
+  exhale acc(Bank(), held151) // a call through an interface can re-enter and change this
+  if (held151 > none) { inhale acc(Bank(), held151) }
   if (parsedAddresses != null) {
     if (perm(parsedAddresses.slice_arr) > none && perm(parsedAddresses.slice_off) > none && perm(parsedAddresses.slice_len) > none && perm(parsedAddresses.slice_cap) > none) {
+      opqg156 := true
+      opqh152 := parsedAddresses.slice_arr
+      opqh153 := parsedAddresses.slice_off
+      opqh154 := parsedAddresses.slice_len
+      opqh155 := parsedAddresses.slice_cap
+    } else {
+      opqg156 := false
+      opqh152 := null
+      opqh153 := 0
+      opqh154 := 0
+      opqh155 := 0
+    }
+  } else {
+    opqg156 := false
+    opqh152 := null
+    opqh153 := 0
+    opqh154 := 0
+    opqh155 := 0
+  }
+  opqs157 := new()
+  if (opqg156) {
+    inhale (parsedAddresses != null ==> (forall hq45: Int :: { aloc(opqh152, hq45) } opqh153 <= hq45 && hq45 < opqh153 + opqh155 ==> opqP_opq_l157(opqs157, hq45) == perm(aloc(opqh152, hq45).elem_Str)))
+    label opq_l157 // opaque call: only private locals keep their facts
+    exhale (parsedAddresses != null ==> (forall hq45: Int :: { aloc(opqh152, hq45) } opqh153 <= hq45 && hq45 < opqh153 + opqh155 ==> acc(aloc(opqh152, hq45).elem_Str, opqP_opq_l157(opqs157, hq45)))) // opaque call: only private locals keep their facts
+    inhale (parsedAddresses != null ==> (forall hq45: Int :: { aloc(opqh152, hq45) } opqh153 <= hq45 && hq45 < opqh153 + opqh155 ==> acc(aloc(opqh152, hq45).elem_Str, opqP_opq_l157(opqs157, hq45))))
+  } else {
+    exhale (parsedAddresses != null ==> (forall hq45: Int :: { aloc(parsedAddresses.slice_arr, hq45) } parsedAddresses.slice_off <= hq45 && hq45 < parsedAddresses.slice_off + parsedAddresses.slice_cap ==> acc(aloc(parsedAddresses.slice_arr, hq45).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (parsedAddresses != null ==> (forall hq45: Int :: { aloc(parsedAddresses.slice_arr, hq45) } parsedAddresses.slice_off <= hq45 && hq45 < parsedAddresses.slice_off + parsedAddresses.slice_cap ==> acc(aloc(parsedAddresses.slice_arr, hq45).elem_Str)))
+  }
+  if (parsedAmounts != null) {
+    if (perm(parsedAmounts.slice_arr) > none && perm(parsedAmounts.slice_off) > none && perm(parsedAmounts.slice_len) > none && perm(parsedAmounts.slice_cap) > none) {
       opqg162 := true
-      opqh158 := parsedAddresses.slice_arr
-      opqh159 := parsedAddresses.slice_off
-      opqh160 := parsedAddresses.slice_len
-      opqh161 := parsedAddresses.slice_cap
+      opqh158 := parsedAmounts.slice_arr
+      opqh159 := parsedAmounts.slice_off
+      opqh160 := parsedAmounts.slice_len
+      opqh161 := parsedAmounts.slice_cap
     } else {
       opqg162 := false
       opqh158 := null
@@ -1464,21 +1185,21 @@ method DisperseGRC20String(cur: Ref, addresses: Seq[Int], tokens: Seq[Int])
   }
   opqs163 := new()
   if (opqg162) {
-    inhale (parsedAddresses != null ==> (forall hq45: Int :: { aloc(opqh158, hq45) } opqh159 <= hq45 && hq45 < opqh159 + opqh161 ==> opqP_opq_l163(opqs163, hq45) == perm(aloc(opqh158, hq45).elem_Str)))
+    inhale (parsedAmounts != null ==> (forall hq47: Int :: { aloc(opqh158, hq47) } opqh159 <= hq47 && hq47 < opqh159 + opqh161 ==> opqP_opq_l163(opqs163, hq47) == perm(aloc(opqh158, hq47).elem_Int)))
     label opq_l163 // opaque call: only private locals keep their facts
-    exhale (parsedAddresses != null ==> (forall hq45: Int :: { aloc(opqh158, hq45) } opqh159 <= hq45 && hq45 < opqh159 + opqh161 ==> acc(aloc(opqh158, hq45).elem_Str, opqP_opq_l163(opqs163, hq45)))) // opaque call: only private locals keep their facts
-    inhale (parsedAddresses != null ==> (forall hq45: Int :: { aloc(opqh158, hq45) } opqh159 <= hq45 && hq45 < opqh159 + opqh161 ==> acc(aloc(opqh158, hq45).elem_Str, opqP_opq_l163(opqs163, hq45))))
+    exhale (parsedAmounts != null ==> (forall hq47: Int :: { aloc(opqh158, hq47) } opqh159 <= hq47 && hq47 < opqh159 + opqh161 ==> acc(aloc(opqh158, hq47).elem_Int, opqP_opq_l163(opqs163, hq47)))) // opaque call: only private locals keep their facts
+    inhale (parsedAmounts != null ==> (forall hq47: Int :: { aloc(opqh158, hq47) } opqh159 <= hq47 && hq47 < opqh159 + opqh161 ==> acc(aloc(opqh158, hq47).elem_Int, opqP_opq_l163(opqs163, hq47))))
   } else {
-    exhale (parsedAddresses != null ==> (forall hq45: Int :: { aloc(parsedAddresses.slice_arr, hq45) } parsedAddresses.slice_off <= hq45 && hq45 < parsedAddresses.slice_off + parsedAddresses.slice_cap ==> acc(aloc(parsedAddresses.slice_arr, hq45).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (parsedAddresses != null ==> (forall hq45: Int :: { aloc(parsedAddresses.slice_arr, hq45) } parsedAddresses.slice_off <= hq45 && hq45 < parsedAddresses.slice_off + parsedAddresses.slice_cap ==> acc(aloc(parsedAddresses.slice_arr, hq45).elem_Str)))
+    exhale (parsedAmounts != null ==> (forall hq47: Int :: { aloc(parsedAmounts.slice_arr, hq47) } parsedAmounts.slice_off <= hq47 && hq47 < parsedAmounts.slice_off + parsedAmounts.slice_cap ==> acc(aloc(parsedAmounts.slice_arr, hq47).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (parsedAmounts != null ==> (forall hq47: Int :: { aloc(parsedAmounts.slice_arr, hq47) } parsedAmounts.slice_off <= hq47 && hq47 < parsedAmounts.slice_off + parsedAmounts.slice_cap ==> acc(aloc(parsedAmounts.slice_arr, hq47).elem_Int)))
   }
-  if (parsedAmounts != null) {
-    if (perm(parsedAmounts.slice_arr) > none && perm(parsedAmounts.slice_off) > none && perm(parsedAmounts.slice_len) > none && perm(parsedAmounts.slice_cap) > none) {
+  if (parsedSymbols != null) {
+    if (perm(parsedSymbols.slice_arr) > none && perm(parsedSymbols.slice_off) > none && perm(parsedSymbols.slice_len) > none && perm(parsedSymbols.slice_cap) > none) {
       opqg168 := true
-      opqh164 := parsedAmounts.slice_arr
-      opqh165 := parsedAmounts.slice_off
-      opqh166 := parsedAmounts.slice_len
-      opqh167 := parsedAmounts.slice_cap
+      opqh164 := parsedSymbols.slice_arr
+      opqh165 := parsedSymbols.slice_off
+      opqh166 := parsedSymbols.slice_len
+      opqh167 := parsedSymbols.slice_cap
     } else {
       opqg168 := false
       opqh164 := null
@@ -1495,54 +1216,23 @@ method DisperseGRC20String(cur: Ref, addresses: Seq[Int], tokens: Seq[Int])
   }
   opqs169 := new()
   if (opqg168) {
-    inhale (parsedAmounts != null ==> (forall hq47: Int :: { aloc(opqh164, hq47) } opqh165 <= hq47 && hq47 < opqh165 + opqh167 ==> opqP_opq_l169(opqs169, hq47) == perm(aloc(opqh164, hq47).elem_Int)))
+    inhale (parsedSymbols != null ==> (forall hq49: Int :: { aloc(opqh164, hq49) } opqh165 <= hq49 && hq49 < opqh165 + opqh167 ==> opqP_opq_l169(opqs169, hq49) == perm(aloc(opqh164, hq49).elem_Str)))
     label opq_l169 // opaque call: only private locals keep their facts
-    exhale (parsedAmounts != null ==> (forall hq47: Int :: { aloc(opqh164, hq47) } opqh165 <= hq47 && hq47 < opqh165 + opqh167 ==> acc(aloc(opqh164, hq47).elem_Int, opqP_opq_l169(opqs169, hq47)))) // opaque call: only private locals keep their facts
-    inhale (parsedAmounts != null ==> (forall hq47: Int :: { aloc(opqh164, hq47) } opqh165 <= hq47 && hq47 < opqh165 + opqh167 ==> acc(aloc(opqh164, hq47).elem_Int, opqP_opq_l169(opqs169, hq47))))
-  } else {
-    exhale (parsedAmounts != null ==> (forall hq47: Int :: { aloc(parsedAmounts.slice_arr, hq47) } parsedAmounts.slice_off <= hq47 && hq47 < parsedAmounts.slice_off + parsedAmounts.slice_cap ==> acc(aloc(parsedAmounts.slice_arr, hq47).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (parsedAmounts != null ==> (forall hq47: Int :: { aloc(parsedAmounts.slice_arr, hq47) } parsedAmounts.slice_off <= hq47 && hq47 < parsedAmounts.slice_off + parsedAmounts.slice_cap ==> acc(aloc(parsedAmounts.slice_arr, hq47).elem_Int)))
-  }
-  if (parsedSymbols != null) {
-    if (perm(parsedSymbols.slice_arr) > none && perm(parsedSymbols.slice_off) > none && perm(parsedSymbols.slice_len) > none && perm(parsedSymbols.slice_cap) > none) {
-      opqg174 := true
-      opqh170 := parsedSymbols.slice_arr
-      opqh171 := parsedSymbols.slice_off
-      opqh172 := parsedSymbols.slice_len
-      opqh173 := parsedSymbols.slice_cap
-    } else {
-      opqg174 := false
-      opqh170 := null
-      opqh171 := 0
-      opqh172 := 0
-      opqh173 := 0
-    }
-  } else {
-    opqg174 := false
-    opqh170 := null
-    opqh171 := 0
-    opqh172 := 0
-    opqh173 := 0
-  }
-  opqs175 := new()
-  if (opqg174) {
-    inhale (parsedSymbols != null ==> (forall hq49: Int :: { aloc(opqh170, hq49) } opqh171 <= hq49 && hq49 < opqh171 + opqh173 ==> opqP_opq_l175(opqs175, hq49) == perm(aloc(opqh170, hq49).elem_Str)))
-    label opq_l175 // opaque call: only private locals keep their facts
-    exhale (parsedSymbols != null ==> (forall hq49: Int :: { aloc(opqh170, hq49) } opqh171 <= hq49 && hq49 < opqh171 + opqh173 ==> acc(aloc(opqh170, hq49).elem_Str, opqP_opq_l175(opqs175, hq49)))) // opaque call: only private locals keep their facts
-    inhale (parsedSymbols != null ==> (forall hq49: Int :: { aloc(opqh170, hq49) } opqh171 <= hq49 && hq49 < opqh171 + opqh173 ==> acc(aloc(opqh170, hq49).elem_Str, opqP_opq_l175(opqs175, hq49))))
+    exhale (parsedSymbols != null ==> (forall hq49: Int :: { aloc(opqh164, hq49) } opqh165 <= hq49 && hq49 < opqh165 + opqh167 ==> acc(aloc(opqh164, hq49).elem_Str, opqP_opq_l169(opqs169, hq49)))) // opaque call: only private locals keep their facts
+    inhale (parsedSymbols != null ==> (forall hq49: Int :: { aloc(opqh164, hq49) } opqh165 <= hq49 && hq49 < opqh165 + opqh167 ==> acc(aloc(opqh164, hq49).elem_Str, opqP_opq_l169(opqs169, hq49))))
   } else {
     exhale (parsedSymbols != null ==> (forall hq49: Int :: { aloc(parsedSymbols.slice_arr, hq49) } parsedSymbols.slice_off <= hq49 && hq49 < parsedSymbols.slice_off + parsedSymbols.slice_cap ==> acc(aloc(parsedSymbols.slice_arr, hq49).elem_Str))) // opaque call: only private locals keep their facts
     inhale (parsedSymbols != null ==> (forall hq49: Int :: { aloc(parsedSymbols.slice_arr, hq49) } parsedSymbols.slice_off <= hq49 && hq49 < parsedSymbols.slice_off + parsedSymbols.slice_cap ==> acc(aloc(parsedSymbols.slice_arr, hq49).elem_Str)))
   }
-  held176 := perm(Bank())
-  exhale acc(Bank(), held176) // opaque call: only private locals keep their facts
-  if (held176 > none) { inhale acc(Bank(), held176) }
-  label opq_w11
+  held170 := perm(Bank())
+  exhale acc(Bank(), held170) // opaque call: only private locals keep their facts
+  if (held170 > none) { inhale acc(Bank(), held170) }
+  label opq_w5
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
-  inhale acc(Bank(), old[opq_w11](perm(Bank())))
-  label opq_w12
+  inhale acc(Bank(), old[opq_w5](perm(Bank())))
+  label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
 }
 
 // DisperseUgnot: not translated: its contract below is ASSUMED, not checked
@@ -1550,6 +1240,11 @@ method DisperseUgnot(cur: Ref, addresses: Ref, coins: Ref)
   requires acc(Bank()) && gno0p9_realm_IsUserCall(gno0p9_realm_Previous(cur))
   requires addresses.slice_len == coins.slice_len
   requires (forall k: Int :: {viewchain_Coin_v(coins)[k]} (0 <= k && k < |viewchain_Coin_v(coins)| ==> viewchain_Coin_v(coins)[k].chain_Coin_v_Amount > 0))
+  ensures acc(Bank()) && coinTotal(Seq(117, 103, 110, 111, 116)) == old(coinTotal(Seq(117, 103, 110, 111, 116)))
+
+// DisperseUgnotString: not translated: its contract below is ASSUMED, not checked
+method DisperseUgnotString(cur: Ref, addresses: Seq[Int], amounts: Seq[Int])
+  requires acc(Bank()) && gno0p9_realm_IsUserCall(gno0p9_realm_Previous(cur))
   ensures acc(Bank()) && coinTotal(Seq(117, 103, 110, 111, 116)) == old(coinTotal(Seq(117, 103, 110, 111, 116)))
 
 // DisperseGRC20: not translated: its contract below is ASSUMED, not checked

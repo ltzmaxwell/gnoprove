@@ -326,6 +326,7 @@ method Payout(a0: Int, rlm: Ref, token: Ref, to: Seq[Int], amount: Int) returns 
   inhale inI64(a0)
   inhale inI64(amount)
   globals().glob_busy := true
+  assert globals().glob_busy // noreentry latch must be held across dynamic call
   tmp0 := grc20_Teller_Transfer(token, 0, rlm, to, amount)
   slot_reentry()
   held1 := perm(globals().glob_busy)

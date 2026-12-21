@@ -28,8 +28,12 @@
 //     * NOT PROVED: post-call retirement effect (inBSet(store.retired, ...)),
 //       because store.retired.Set triggers bptree re-entry havoc. A broken copy
 //       that omits store.retired.Set still verifies.
-//   - IsClientRetired / IsClientRetiredAny / IsClientRetiredFor / ensureNotRetired /
-//     ensureNotRetiredFor: exact retirement lookups and packet-path guards
+//   - IsClientRetired / IsClientRetiredFor / ensureNotRetired: exact
+//     whole-client and clientID|port retirement lookups and whole-client guard.
+//   - IsClientRetiredAny: proves one-way implication inBSet(store.retired, clientID) ==> result
+//     only (NOT biconditional iff; returning true unconditionally still verifies).
+//   - ensureNotRetiredFor: proves whole-client guard !inBSet(store.retired, clientID)
+//     only (NOT per-port retirement checks over the payloads loop).
 //   - Relayers / ensureAuthorizedRelayer / ensureRelayerFor:
 //     * Proved: result == originCaller() (and non-nil slice on Relayers).
 //     * NOT PROVED: relayer whitelist membership enforcement (bsetSize == 0 ||

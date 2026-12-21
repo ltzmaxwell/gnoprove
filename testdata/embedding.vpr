@@ -391,6 +391,7 @@ method inner_set_g(i: Ref, k: Int)
 
 method readPromotedFromValue(o: outerValue_v) returns (res0: Int)
 {
+  inhale inI64(o.outerValue_v_inner.inner_v_n)
   inhale inI64(o.outerValue_v_other)
   inhale inI64(o.outerValue_v_inner.inner_v_n)
   res0 := o.outerValue_v_inner.inner_v_n
@@ -401,6 +402,7 @@ method readPromotedFromPointer(o: Ref) returns (res0: Int)
   ensures acc(o.outerValue_inner)
 {
   inhale perm(o.outerValue_other) > none ==> inI64(o.outerValue_other)
+  inhale perm(o.outerValue_inner) > none ==> inI64(o.outerValue_inner.inner_v_n)
   inhale inI64(o.outerValue_inner.inner_v_n)
   res0 := o.outerValue_inner.inner_v_n
 }
@@ -408,6 +410,7 @@ method readPromotedFromPointer(o: Ref) returns (res0: Int)
 method callPromotedFromValue(o: outerValue_v) returns (res0: Int)
 {
   var tmp0: Int
+  inhale inI64(o.outerValue_v_inner.inner_v_n)
   inhale inI64(o.outerValue_v_other)
   tmp0 := inner_get(o.outerValue_v_inner)
   res0 := tmp0
@@ -419,6 +422,7 @@ method callPromotedFromPointer(o: Ref) returns (res0: Int)
 {
   var tmp1: Int
   inhale perm(o.outerValue_other) > none ==> inI64(o.outerValue_other)
+  inhale perm(o.outerValue_inner) > none ==> inI64(o.outerValue_inner.inner_v_n)
   tmp1 := inner_get(o.outerValue_inner)
   res0 := tmp1
 }
@@ -445,6 +449,7 @@ method callThroughEmbeddedPointer(o: outerPointer_v) returns (res0: Int)
 method readTwoLevels(o: outermost_v) returns (res0: Int)
 {
   inhale inI64(o.outermost_v_middle.middle_v_inner.inner_v_n)
+  inhale inI64(o.outermost_v_middle.middle_v_inner.inner_v_n)
   res0 := o.outermost_v_middle.middle_v_inner.inner_v_n
 }
 
@@ -452,6 +457,7 @@ method readTwoLevelsThroughPointer(o: Ref) returns (res0: Int)
   requires acc(o.outermost_middle)
   ensures acc(o.outermost_middle)
 {
+  inhale perm(o.outermost_middle) > none ==> inI64(o.outermost_middle.middle_v_inner.inner_v_n)
   inhale inI64(o.outermost_middle.middle_v_inner.inner_v_n)
   res0 := o.outermost_middle.middle_v_inner.inner_v_n
 }
@@ -459,12 +465,14 @@ method readTwoLevelsThroughPointer(o: Ref) returns (res0: Int)
 method callTwoLevels(o: outermost_v) returns (res0: Int)
 {
   var tmp3: Int
+  inhale inI64(o.outermost_v_middle.middle_v_inner.inner_v_n)
   tmp3 := inner_get(o.outermost_v_middle.middle_v_inner)
   res0 := tmp3
 }
 
 method readShadowed(s: shadowing_v) returns (res0: Int)
 {
+  inhale inI64(s.shadowing_v_inner.inner_v_n)
   inhale inI64(s.shadowing_v_n)
   inhale inI64(s.shadowing_v_n)
   res0 := s.shadowing_v_n

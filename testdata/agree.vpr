@@ -444,6 +444,7 @@ method bump(h: Ref)
   requires acc(h.Holder_byRef) && acc(h.Holder_byRef.Pt_n)
   ensures acc(h.Holder_byRef) && acc(h.Holder_byRef.Pt_n)
 {
+  inhale perm(h.Holder_byValue) > none ==> inI64(h.Holder_byValue.Pt_v_n)
   Pt_touch(h.Holder_byRef)
 }
 
@@ -468,6 +469,7 @@ method nestedValue(h: Ref) returns (res0: Int)
   requires acc(h.Holder_byValue, 1/2)
   ensures acc(h.Holder_byValue, 1/2) && res0 == h.Holder_byValue.Pt_v_n
 {
+  inhale perm(h.Holder_byValue) > none ==> inI64(h.Holder_byValue.Pt_v_n)
   inhale inI64(h.Holder_byValue.Pt_v_n)
   res0 := h.Holder_byValue.Pt_v_n
 }
@@ -476,6 +478,7 @@ method nestedRef(h: Ref) returns (res0: Int)
   requires acc(h.Holder_byRef, 1/2) && acc(h.Holder_byRef.Pt_n, 1/2)
   ensures acc(h.Holder_byRef, 1/2) && acc(h.Holder_byRef.Pt_n, 1/2) && res0 == h.Holder_byRef.Pt_n
 {
+  inhale perm(h.Holder_byValue) > none ==> inI64(h.Holder_byValue.Pt_v_n)
   inhale inI64(h.Holder_byRef.Pt_n)
   res0 := h.Holder_byRef.Pt_n
 }
@@ -562,13 +565,15 @@ method throughPointer(b: Ref, p: Ref) returns (res0: Int)
 }
 
 method fadd(a: Flt, b: Flt) returns (res0: Flt)
-  ensures res0 == fAdd(a, b)
+  requires fEq((fAdd(a, b)), (fAdd(a, b)))
+  ensures fEq(res0, fAdd(a, b))
 {
   res0 := fAdd(a, b)
 }
 
 method fmul(a: Flt, b: Flt) returns (res0: Flt)
-  ensures res0 == fMul(a, b)
+  requires fEq((fMul(a, b)), (fMul(a, b)))
+  ensures fEq(res0, fMul(a, b))
 {
   res0 := fMul(a, b)
 }
@@ -594,6 +599,7 @@ function inner_Val(i: inner_v): Int
 method promotedByValue(o: outerV_v) returns (res0: Int)
   ensures res0 == inner_Val(o.outerV_v_inner)
 {
+  inhale inI64(o.outerV_v_inner.inner_v_k)
   res0 := inner_Val(o.outerV_v_inner)
 }
 
@@ -602,12 +608,14 @@ method promotedByPointer(o: Ref) returns (res0: Int)
   ensures acc(o.outerP_inner)
   ensures res0 == inner_Val(o.outerP_inner)
 {
+  inhale perm(o.outerP_inner) > none ==> inI64(o.outerP_inner.inner_v_k)
   res0 := inner_Val(o.outerP_inner)
 }
 
 method promotedFieldByValue(o: embOuterV_v) returns (res0: Int)
   ensures res0 == o.embOuterV_v_embInner.embInner_v_k
 {
+  inhale inI64(o.embOuterV_v_embInner.embInner_v_k)
   inhale inI64(o.embOuterV_v_other)
   inhale inI64(o.embOuterV_v_embInner.embInner_v_k)
   res0 := o.embOuterV_v_embInner.embInner_v_k
@@ -618,6 +626,7 @@ method promotedFieldByPointer(o: Ref) returns (res0: Int)
   ensures acc(o.embOuterP_embInner) && res0 == o.embOuterP_embInner.embInner_v_k
 {
   inhale perm(o.embOuterP_other) > none ==> inI64(o.embOuterP_other)
+  inhale perm(o.embOuterP_embInner) > none ==> inI64(o.embOuterP_embInner.embInner_v_k)
   inhale inI64(o.embOuterP_embInner.embInner_v_k)
   res0 := o.embOuterP_embInner.embInner_v_k
 }

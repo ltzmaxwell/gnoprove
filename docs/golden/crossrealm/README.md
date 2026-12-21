@@ -211,7 +211,7 @@ largest returning deposit) passes on the good file and fails on this one with
 `n` or an overflow then reaches `total += n`, breaking `ensures total >= 0` and
 the invariant. The prover's line:
 
-    docs/golden/crossrealm/broken_no_check/crossrealm.gno: in Deposit: [0] Postcondition of Deposit might not hold. Assertion globals().glob_total >= 0 might not hold. (crossrealm.vpr@332.11--332.36)
+    docs/golden/crossrealm/broken_no_check/crossrealm.gno: in Deposit: [0] Postcondition of Deposit might not hold. Assertion total >= 0 might not hold. (crossrealm.vpr@332.11--332.36)
 
 `vm/no_check/main.gno`, run against the good code and against this code:
 
@@ -248,7 +248,7 @@ A third realm (not B) that calls `Deposit(3)` then leaves the counter at
 `-1`, breaking `ensures total >= 0` and the invariant. Proved A alone, the
 twin fails; the prover's line:
 
-    docs/golden/crossrealm/broken_other_caller/crossrealm.gno: in Deposit: [0] Postcondition of Deposit might not hold. Assertion globals().glob_total >= 0 might not hold. (crossrealm.vpr@375.11--375.36)
+    docs/golden/crossrealm/broken_other_caller/crossrealm.gno: in Deposit: [0] Postcondition of Deposit might not hold. Assertion total >= 0 might not hold. (crossrealm.vpr@375.11--375.36)
 
 `vm/other/main.gno`, a third realm calling `Deposit(3)`, run against the good
 code and against this twin:
@@ -286,7 +286,7 @@ prover's line:
 to `total += n - 10`; its own checks still pass a valid `n`, so the shipped
 invariant is broken by A's own exported entry. The prover's line:
 
-    docs/golden/crossrealm/broken_invariant/crossrealm.gno: in Deposit: [0] Postcondition of Deposit might not hold. Assertion globals().glob_total >= 0 might not hold. (crossrealm.vpr@332.11--332.36)
+    docs/golden/crossrealm/broken_invariant/crossrealm.gno: in Deposit: [0] Postcondition of Deposit might not hold. Assertion total >= 0 might not hold. (crossrealm.vpr@332.11--332.36)
 
 `vm/invariant/main.gno`, run against the good code and against the twin:
 
@@ -306,20 +306,20 @@ the `-recheck` line is inside it too. Set `<z3dir>` to a directory holding
 
 ```sh
 ./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/crossrealm/crossrealm.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/crossrealm/broken_count_panic/crossrealm.gno  # must fail: Count, // nopanic: panic
-./gnoprove -verify -z3 <z3dir> docs/golden/crossrealm/broken_deposit_panic/crossrealm.gno  # must fail: Deposit, // nopanic: panic
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/crossrealm/broken_count_panic/crossrealm.gno  # must fail: Count, // nopanic: panic
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/crossrealm/broken_deposit_panic/crossrealm.gno  # must fail: Deposit, // nopanic: panic
 ./gnoprove -cert docs/golden/crossrealm/certificate.json \
     -pkgpath gno.land/r/gnoprove/golden/crossrealm -excerpt \
     -z3 <z3dir> docs/golden/crossrealm/crossrealm.gno
 ./gnoprove -recheck docs/golden/crossrealm/certificate.json \
     -z3 <z3dir> docs/golden/crossrealm/crossrealm.gno
-./gnoprove -realms docs/golden/crossrealm -verify -z3 <z3dir>
-./gnoprove -realms docs/golden/crossrealm/a_alone -verify -z3 <z3dir>
-./gnoprove -realms docs/golden/crossrealm/broken_write -verify -z3 <z3dir>
-./gnoprove -realms docs/golden/crossrealm/broken_invariant -verify -z3 <z3dir>
-./gnoprove -realms docs/golden/crossrealm/broken_no_check -verify -z3 <z3dir>
-./gnoprove -realms docs/golden/crossrealm/broken_other_caller -verify -z3 <z3dir>
-./gnoprove -realms docs/golden/crossrealm/notproved_other_caller_in_pair_run -verify -z3 <z3dir>
+./gnoprove -realms docs/golden/crossrealm -verify -vacuity -z3 <z3dir>
+./gnoprove -realms docs/golden/crossrealm/a_alone -verify -vacuity -z3 <z3dir>
+./gnoprove -realms docs/golden/crossrealm/broken_write -verify -vacuity -z3 <z3dir>
+./gnoprove -realms docs/golden/crossrealm/broken_invariant -verify -vacuity -z3 <z3dir>
+./gnoprove -realms docs/golden/crossrealm/broken_no_check -verify -vacuity -z3 <z3dir>
+./gnoprove -realms docs/golden/crossrealm/broken_other_caller -verify -vacuity -z3 <z3dir>
+./gnoprove -realms docs/golden/crossrealm/notproved_other_caller_in_pair_run -verify -vacuity -z3 <z3dir>
 ```
 
 The VM evidence is Gno code under `vm/` (one module; a `gnowork.toml` sits

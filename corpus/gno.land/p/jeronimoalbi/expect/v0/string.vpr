@@ -322,6 +322,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -409,8 +410,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -463,8 +464,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -889,6 +890,11 @@ method Context_CheckExpectation(a0: Context_v, a1: Bool, a2: Ref)
 // ufmt_Sprintf_1, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprintf_1(a0: Seq[Int])
   returns (r0: Seq[Int])
+// a nil =[]byte held by an interface: not nil, tagged apart from a live one
+domain NilBox__X5B_X5Dbyte {
+  function nilBox__X5B_X5Dbyte(): Ref
+  axiom { nilBox__X5B_X5Dbyte() != null && typeOf(nilBox__X5B_X5Dbyte()) == 3 }
+}
 // *BooleanChecker, declared outside this file: its heap fields
 field BooleanChecker_ctx: Context_v
 field BooleanChecker_value: Bool
@@ -935,147 +941,147 @@ domain Box_BooleanChecker {
   function box_BooleanChecker(v: BooleanChecker_v): Ref
   function unbox_BooleanChecker(r: Ref): BooleanChecker_v
   axiom { forall v: BooleanChecker_v :: {box_BooleanChecker(v)} unbox_BooleanChecker(box_BooleanChecker(v)) == v }
-  axiom { forall v: BooleanChecker_v :: {box_BooleanChecker(v)} typeOf(box_BooleanChecker(v)) == 4 }
+  axiom { forall v: BooleanChecker_v :: {box_BooleanChecker(v)} typeOf(box_BooleanChecker(v)) == 5 }
 }
 // Context by value, seen as an interface: an injective bridge
 domain Box_Context {
   function box_Context(v: Context_v): Ref
   function unbox_Context(r: Ref): Context_v
   axiom { forall v: Context_v :: {box_Context(v)} unbox_Context(box_Context(v)) == v }
-  axiom { forall v: Context_v :: {box_Context(v)} typeOf(box_Context(v)) == 5 }
+  axiom { forall v: Context_v :: {box_Context(v)} typeOf(box_Context(v)) == 6 }
 }
 // ErrorChecker by value, seen as an interface: an injective bridge
 domain Box_ErrorChecker {
   function box_ErrorChecker(v: ErrorChecker_v): Ref
   function unbox_ErrorChecker(r: Ref): ErrorChecker_v
   axiom { forall v: ErrorChecker_v :: {box_ErrorChecker(v)} unbox_ErrorChecker(box_ErrorChecker(v)) == v }
-  axiom { forall v: ErrorChecker_v :: {box_ErrorChecker(v)} typeOf(box_ErrorChecker(v)) == 6 }
+  axiom { forall v: ErrorChecker_v :: {box_ErrorChecker(v)} typeOf(box_ErrorChecker(v)) == 7 }
 }
 // FloatChecker by value, seen as an interface: an injective bridge
 domain Box_FloatChecker {
   function box_FloatChecker(v: FloatChecker_v): Ref
   function unbox_FloatChecker(r: Ref): FloatChecker_v
   axiom { forall v: FloatChecker_v :: {box_FloatChecker(v)} unbox_FloatChecker(box_FloatChecker(v)) == v }
-  axiom { forall v: FloatChecker_v :: {box_FloatChecker(v)} typeOf(box_FloatChecker(v)) == 7 }
+  axiom { forall v: FloatChecker_v :: {box_FloatChecker(v)} typeOf(box_FloatChecker(v)) == 8 }
 }
 // FuncChecker by value, seen as an interface: an injective bridge
 domain Box_FuncChecker {
   function box_FuncChecker(v: FuncChecker_v): Ref
   function unbox_FuncChecker(r: Ref): FuncChecker_v
   axiom { forall v: FuncChecker_v :: {box_FuncChecker(v)} unbox_FuncChecker(box_FuncChecker(v)) == v }
-  axiom { forall v: FuncChecker_v :: {box_FuncChecker(v)} typeOf(box_FuncChecker(v)) == 8 }
+  axiom { forall v: FuncChecker_v :: {box_FuncChecker(v)} typeOf(box_FuncChecker(v)) == 9 }
 }
 // IntChecker by value, seen as an interface: an injective bridge
 domain Box_IntChecker {
   function box_IntChecker(v: IntChecker_v): Ref
   function unbox_IntChecker(r: Ref): IntChecker_v
   axiom { forall v: IntChecker_v :: {box_IntChecker(v)} unbox_IntChecker(box_IntChecker(v)) == v }
-  axiom { forall v: IntChecker_v :: {box_IntChecker(v)} typeOf(box_IntChecker(v)) == 9 }
+  axiom { forall v: IntChecker_v :: {box_IntChecker(v)} typeOf(box_IntChecker(v)) == 10 }
 }
 // MessageChecker by value, seen as an interface: an injective bridge
 domain Box_MessageChecker {
   function box_MessageChecker(v: MessageChecker_v): Ref
   function unbox_MessageChecker(r: Ref): MessageChecker_v
   axiom { forall v: MessageChecker_v :: {box_MessageChecker(v)} unbox_MessageChecker(box_MessageChecker(v)) == v }
-  axiom { forall v: MessageChecker_v :: {box_MessageChecker(v)} typeOf(box_MessageChecker(v)) == 10 }
+  axiom { forall v: MessageChecker_v :: {box_MessageChecker(v)} typeOf(box_MessageChecker(v)) == 11 }
 }
 // StringChecker by value, seen as an interface: an injective bridge
 domain Box_StringChecker {
   function box_StringChecker(v: StringChecker_v): Ref
   function unbox_StringChecker(r: Ref): StringChecker_v
   axiom { forall v: StringChecker_v :: {box_StringChecker(v)} unbox_StringChecker(box_StringChecker(v)) == v }
-  axiom { forall v: StringChecker_v :: {box_StringChecker(v)} typeOf(box_StringChecker(v)) == 11 }
+  axiom { forall v: StringChecker_v :: {box_StringChecker(v)} typeOf(box_StringChecker(v)) == 12 }
 }
 // UintChecker by value, seen as an interface: an injective bridge
 domain Box_UintChecker {
   function box_UintChecker(v: UintChecker_v): Ref
   function unbox_UintChecker(r: Ref): UintChecker_v
   axiom { forall v: UintChecker_v :: {box_UintChecker(v)} unbox_UintChecker(box_UintChecker(v)) == v }
-  axiom { forall v: UintChecker_v :: {box_UintChecker(v)} typeOf(box_UintChecker(v)) == 12 }
+  axiom { forall v: UintChecker_v :: {box_UintChecker(v)} typeOf(box_UintChecker(v)) == 13 }
 }
 // ValueChecker by value, seen as an interface: an injective bridge
 domain Box_ValueChecker {
   function box_ValueChecker(v: ValueChecker_v): Ref
   function unbox_ValueChecker(r: Ref): ValueChecker_v
   axiom { forall v: ValueChecker_v :: {box_ValueChecker(v)} unbox_ValueChecker(box_ValueChecker(v)) == v }
-  axiom { forall v: ValueChecker_v :: {box_ValueChecker(v)} typeOf(box_ValueChecker(v)) == 13 }
+  axiom { forall v: ValueChecker_v :: {box_ValueChecker(v)} typeOf(box_ValueChecker(v)) == 14 }
 }
 // anon1537772a482d2456 by value, seen as an interface: an injective bridge
 domain Box_anon1537772a482d2456 {
   function box_anon1537772a482d2456(v: anon1537772a482d2456_v): Ref
   function unbox_anon1537772a482d2456(r: Ref): anon1537772a482d2456_v
   axiom { forall v: anon1537772a482d2456_v :: {box_anon1537772a482d2456(v)} unbox_anon1537772a482d2456(box_anon1537772a482d2456(v)) == v }
-  axiom { forall v: anon1537772a482d2456_v :: {box_anon1537772a482d2456(v)} typeOf(box_anon1537772a482d2456(v)) == 14 }
+  axiom { forall v: anon1537772a482d2456_v :: {box_anon1537772a482d2456(v)} typeOf(box_anon1537772a482d2456(v)) == 15 }
 }
 // anon8e4b8c492171bc62 by value, seen as an interface: an injective bridge
 domain Box_anon8e4b8c492171bc62 {
   function box_anon8e4b8c492171bc62(v: anon8e4b8c492171bc62_v): Ref
   function unbox_anon8e4b8c492171bc62(r: Ref): anon8e4b8c492171bc62_v
   axiom { forall v: anon8e4b8c492171bc62_v :: {box_anon8e4b8c492171bc62(v)} unbox_anon8e4b8c492171bc62(box_anon8e4b8c492171bc62(v)) == v }
-  axiom { forall v: anon8e4b8c492171bc62_v :: {box_anon8e4b8c492171bc62(v)} typeOf(box_anon8e4b8c492171bc62(v)) == 15 }
+  axiom { forall v: anon8e4b8c492171bc62_v :: {box_anon8e4b8c492171bc62(v)} typeOf(box_anon8e4b8c492171bc62(v)) == 16 }
 }
 // anonc0f06959b1c17313 by value, seen as an interface: an injective bridge
 domain Box_anonc0f06959b1c17313 {
   function box_anonc0f06959b1c17313(v: anonc0f06959b1c17313_v): Ref
   function unbox_anonc0f06959b1c17313(r: Ref): anonc0f06959b1c17313_v
   axiom { forall v: anonc0f06959b1c17313_v :: {box_anonc0f06959b1c17313(v)} unbox_anonc0f06959b1c17313(box_anonc0f06959b1c17313(v)) == v }
-  axiom { forall v: anonc0f06959b1c17313_v :: {box_anonc0f06959b1c17313(v)} typeOf(box_anonc0f06959b1c17313(v)) == 16 }
+  axiom { forall v: anonc0f06959b1c17313_v :: {box_anonc0f06959b1c17313(v)} typeOf(box_anonc0f06959b1c17313(v)) == 17 }
 }
 // anon588cd01ef0e0d52a by value, seen as an interface: an injective bridge
 domain Box_anon588cd01ef0e0d52a {
   function box_anon588cd01ef0e0d52a(v: anon588cd01ef0e0d52a_v): Ref
   function unbox_anon588cd01ef0e0d52a(r: Ref): anon588cd01ef0e0d52a_v
   axiom { forall v: anon588cd01ef0e0d52a_v :: {box_anon588cd01ef0e0d52a(v)} unbox_anon588cd01ef0e0d52a(box_anon588cd01ef0e0d52a(v)) == v }
-  axiom { forall v: anon588cd01ef0e0d52a_v :: {box_anon588cd01ef0e0d52a(v)} typeOf(box_anon588cd01ef0e0d52a(v)) == 17 }
+  axiom { forall v: anon588cd01ef0e0d52a_v :: {box_anon588cd01ef0e0d52a(v)} typeOf(box_anon588cd01ef0e0d52a(v)) == 18 }
 }
 // anon7e96934cee9596b4 by value, seen as an interface: an injective bridge
 domain Box_anon7e96934cee9596b4 {
   function box_anon7e96934cee9596b4(v: anon7e96934cee9596b4_v): Ref
   function unbox_anon7e96934cee9596b4(r: Ref): anon7e96934cee9596b4_v
   axiom { forall v: anon7e96934cee9596b4_v :: {box_anon7e96934cee9596b4(v)} unbox_anon7e96934cee9596b4(box_anon7e96934cee9596b4(v)) == v }
-  axiom { forall v: anon7e96934cee9596b4_v :: {box_anon7e96934cee9596b4(v)} typeOf(box_anon7e96934cee9596b4(v)) == 18 }
+  axiom { forall v: anon7e96934cee9596b4_v :: {box_anon7e96934cee9596b4(v)} typeOf(box_anon7e96934cee9596b4(v)) == 19 }
 }
 // anonf7c9bc24d2f3c822 by value, seen as an interface: an injective bridge
 domain Box_anonf7c9bc24d2f3c822 {
   function box_anonf7c9bc24d2f3c822(v: anonf7c9bc24d2f3c822_v): Ref
   function unbox_anonf7c9bc24d2f3c822(r: Ref): anonf7c9bc24d2f3c822_v
   axiom { forall v: anonf7c9bc24d2f3c822_v :: {box_anonf7c9bc24d2f3c822(v)} unbox_anonf7c9bc24d2f3c822(box_anonf7c9bc24d2f3c822(v)) == v }
-  axiom { forall v: anonf7c9bc24d2f3c822_v :: {box_anonf7c9bc24d2f3c822(v)} typeOf(box_anonf7c9bc24d2f3c822(v)) == 19 }
+  axiom { forall v: anonf7c9bc24d2f3c822_v :: {box_anonf7c9bc24d2f3c822(v)} typeOf(box_anonf7c9bc24d2f3c822(v)) == 20 }
 }
 // anonc42c4243046f22be by value, seen as an interface: an injective bridge
 domain Box_anonc42c4243046f22be {
   function box_anonc42c4243046f22be(v: anonc42c4243046f22be_v): Ref
   function unbox_anonc42c4243046f22be(r: Ref): anonc42c4243046f22be_v
   axiom { forall v: anonc42c4243046f22be_v :: {box_anonc42c4243046f22be(v)} unbox_anonc42c4243046f22be(box_anonc42c4243046f22be(v)) == v }
-  axiom { forall v: anonc42c4243046f22be_v :: {box_anonc42c4243046f22be(v)} typeOf(box_anonc42c4243046f22be(v)) == 20 }
+  axiom { forall v: anonc42c4243046f22be_v :: {box_anonc42c4243046f22be(v)} typeOf(box_anonc42c4243046f22be(v)) == 21 }
 }
 // anon1b358548c771fabd by value, seen as an interface: an injective bridge
 domain Box_anon1b358548c771fabd {
   function box_anon1b358548c771fabd(v: anon1b358548c771fabd_v): Ref
   function unbox_anon1b358548c771fabd(r: Ref): anon1b358548c771fabd_v
   axiom { forall v: anon1b358548c771fabd_v :: {box_anon1b358548c771fabd(v)} unbox_anon1b358548c771fabd(box_anon1b358548c771fabd(v)) == v }
-  axiom { forall v: anon1b358548c771fabd_v :: {box_anon1b358548c771fabd(v)} typeOf(box_anon1b358548c771fabd(v)) == 21 }
+  axiom { forall v: anon1b358548c771fabd_v :: {box_anon1b358548c771fabd(v)} typeOf(box_anon1b358548c771fabd(v)) == 22 }
 }
 // anon6113c09bbd910a33 by value, seen as an interface: an injective bridge
 domain Box_anon6113c09bbd910a33 {
   function box_anon6113c09bbd910a33(v: anon6113c09bbd910a33_v): Ref
   function unbox_anon6113c09bbd910a33(r: Ref): anon6113c09bbd910a33_v
   axiom { forall v: anon6113c09bbd910a33_v :: {box_anon6113c09bbd910a33(v)} unbox_anon6113c09bbd910a33(box_anon6113c09bbd910a33(v)) == v }
-  axiom { forall v: anon6113c09bbd910a33_v :: {box_anon6113c09bbd910a33(v)} typeOf(box_anon6113c09bbd910a33(v)) == 22 }
+  axiom { forall v: anon6113c09bbd910a33_v :: {box_anon6113c09bbd910a33(v)} typeOf(box_anon6113c09bbd910a33(v)) == 23 }
 }
 // anon3609e70f6923795c by value, seen as an interface: an injective bridge
 domain Box_anon3609e70f6923795c {
   function box_anon3609e70f6923795c(v: anon3609e70f6923795c_v): Ref
   function unbox_anon3609e70f6923795c(r: Ref): anon3609e70f6923795c_v
   axiom { forall v: anon3609e70f6923795c_v :: {box_anon3609e70f6923795c(v)} unbox_anon3609e70f6923795c(box_anon3609e70f6923795c(v)) == v }
-  axiom { forall v: anon3609e70f6923795c_v :: {box_anon3609e70f6923795c(v)} typeOf(box_anon3609e70f6923795c(v)) == 23 }
+  axiom { forall v: anon3609e70f6923795c_v :: {box_anon3609e70f6923795c(v)} typeOf(box_anon3609e70f6923795c(v)) == 24 }
 }
 // anon9e468ac07e8e8f6a by value, seen as an interface: an injective bridge
 domain Box_anon9e468ac07e8e8f6a {
   function box_anon9e468ac07e8e8f6a(v: anon9e468ac07e8e8f6a_v): Ref
   function unbox_anon9e468ac07e8e8f6a(r: Ref): anon9e468ac07e8e8f6a_v
   axiom { forall v: anon9e468ac07e8e8f6a_v :: {box_anon9e468ac07e8e8f6a(v)} unbox_anon9e468ac07e8e8f6a(box_anon9e468ac07e8e8f6a(v)) == v }
-  axiom { forall v: anon9e468ac07e8e8f6a_v :: {box_anon9e468ac07e8e8f6a(v)} typeOf(box_anon9e468ac07e8e8f6a(v)) == 24 }
+  axiom { forall v: anon9e468ac07e8e8f6a_v :: {box_anon9e468ac07e8e8f6a(v)} typeOf(box_anon9e468ac07e8e8f6a(v)) == 25 }
 }
 // ErrIncompatibleType, a package-level error: errors.New never returns nil
 function glob_ErrIncompatibleType(): Ref
@@ -1129,9 +1135,11 @@ method StringChecker_ToEqual(c: StringChecker_v, v: Seq[Int])
   tmp5 := unbox_testingT(c.StringChecker_v_ctx.Context_v_t).testingT_v_buf
   tmp3 := Context_T(c.StringChecker_v_ctx)
   slot_reentry()
-  held6 := perm(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-  exhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held6) // a call with no contract can change this
-  inhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held6)
+  held6 := (c.StringChecker_v_ctx.Context_v_t != null ? perm(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+  if (c.StringChecker_v_ctx.Context_v_t != null) {
+    exhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held6) // a call with no contract can change this
+  }
+  if (c.StringChecker_v_ctx.Context_v_t != null) { inhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held6) }
   held7 := perm(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
   exhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held7) // opaque call: only private locals keep their facts
   inhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held7)
@@ -1173,9 +1181,11 @@ method StringChecker_ToEqual(c: StringChecker_v, v: Seq[Int])
   tmp32 := unbox_testingT(tmp13.Context_v_t).testingT_v_buf
   tmp30 := Context_CheckExpectation(tmp13, tmp14, tmp29)
   slot_reentry()
-  held33 := perm(tmp13.Context_v_t.anon1537772a482d2456_buf)
-  exhale acc(tmp13.Context_v_t.anon1537772a482d2456_buf, held33) // a call with no contract can change this
-  inhale acc(tmp13.Context_v_t.anon1537772a482d2456_buf, held33)
+  held33 := (tmp13.Context_v_t != null ? perm(tmp13.Context_v_t.anon1537772a482d2456_buf) : none)
+  if (tmp13.Context_v_t != null) {
+    exhale acc(tmp13.Context_v_t.anon1537772a482d2456_buf, held33) // a call with no contract can change this
+  }
+  if (tmp13.Context_v_t != null) { inhale acc(tmp13.Context_v_t.anon1537772a482d2456_buf, held33) }
   held34 := perm(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
   exhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held34) // opaque call: only private locals keep their facts
   inhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held34)
@@ -1218,9 +1228,11 @@ method StringChecker_ToBeEmpty(c: StringChecker_v)
   tmp38 := unbox_testingT(c.StringChecker_v_ctx.Context_v_t).testingT_v_buf
   tmp36 := Context_T(c.StringChecker_v_ctx)
   slot_reentry()
-  held39 := perm(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-  exhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held39) // a call with no contract can change this
-  inhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held39)
+  held39 := (c.StringChecker_v_ctx.Context_v_t != null ? perm(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+  if (c.StringChecker_v_ctx.Context_v_t != null) {
+    exhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held39) // a call with no contract can change this
+  }
+  if (c.StringChecker_v_ctx.Context_v_t != null) { inhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held39) }
   held40 := perm(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
   exhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held40) // opaque call: only private locals keep their facts
   inhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held40)
@@ -1261,9 +1273,11 @@ method StringChecker_ToBeEmpty(c: StringChecker_v)
   tmp62 := unbox_testingT(tmp46.Context_v_t).testingT_v_buf
   tmp60 := Context_CheckExpectation(tmp46, tmp47, tmp59)
   slot_reentry()
-  held63 := perm(tmp46.Context_v_t.anon1537772a482d2456_buf)
-  exhale acc(tmp46.Context_v_t.anon1537772a482d2456_buf, held63) // a call with no contract can change this
-  inhale acc(tmp46.Context_v_t.anon1537772a482d2456_buf, held63)
+  held63 := (tmp46.Context_v_t != null ? perm(tmp46.Context_v_t.anon1537772a482d2456_buf) : none)
+  if (tmp46.Context_v_t != null) {
+    exhale acc(tmp46.Context_v_t.anon1537772a482d2456_buf, held63) // a call with no contract can change this
+  }
+  if (tmp46.Context_v_t != null) { inhale acc(tmp46.Context_v_t.anon1537772a482d2456_buf, held63) }
   held64 := perm(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
   exhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held64) // opaque call: only private locals keep their facts
   inhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held64)
@@ -1307,9 +1321,11 @@ method StringChecker_ToHaveLength(c: StringChecker_v, length: Int)
   tmp68 := unbox_testingT(c.StringChecker_v_ctx.Context_v_t).testingT_v_buf
   tmp66 := Context_T(c.StringChecker_v_ctx)
   slot_reentry()
-  held69 := perm(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-  exhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held69) // a call with no contract can change this
-  inhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held69)
+  held69 := (c.StringChecker_v_ctx.Context_v_t != null ? perm(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+  if (c.StringChecker_v_ctx.Context_v_t != null) {
+    exhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held69) // a call with no contract can change this
+  }
+  if (c.StringChecker_v_ctx.Context_v_t != null) { inhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held69) }
   held70 := perm(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
   exhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held70) // opaque call: only private locals keep their facts
   inhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held70)
@@ -1352,9 +1368,11 @@ method StringChecker_ToHaveLength(c: StringChecker_v, length: Int)
   tmp93 := unbox_testingT(tmp76.Context_v_t).testingT_v_buf
   tmp91 := Context_CheckExpectation(tmp76, tmp77, tmp90)
   slot_reentry()
-  held94 := perm(tmp76.Context_v_t.anon1537772a482d2456_buf)
-  exhale acc(tmp76.Context_v_t.anon1537772a482d2456_buf, held94) // a call with no contract can change this
-  inhale acc(tmp76.Context_v_t.anon1537772a482d2456_buf, held94)
+  held94 := (tmp76.Context_v_t != null ? perm(tmp76.Context_v_t.anon1537772a482d2456_buf) : none)
+  if (tmp76.Context_v_t != null) {
+    exhale acc(tmp76.Context_v_t.anon1537772a482d2456_buf, held94) // a call with no contract can change this
+  }
+  if (tmp76.Context_v_t != null) { inhale acc(tmp76.Context_v_t.anon1537772a482d2456_buf, held94) }
   held95 := perm(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
   exhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held95) // opaque call: only private locals keep their facts
   inhale acc(c.StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held95)
@@ -1493,13 +1511,13 @@ method asString(value: Ref) returns (res0: Seq[Int], res1: Ref)
     res1 := null
     goto ret_end
   } else {
-  if (typeOf(value) == 2) {
-    tmp98 := value
+  if ((typeOf(value) == 2 || value == nilBox__X5B_X5Dbyte())) {
+    tmp98 := (value == nilBox__X5B_X5Dbyte() ? null : value)
     res0 := viewInt(tmp98)
     res1 := null
     goto ret_end
   } else {
-  if ((value != null && implIface(typeOf(value), 3))) {
+  if ((value != null && implIface(typeOf(value), 4))) {
     tmp99 := value
     tmp100 := Stringer_String(tmp99)
     if (perm(value.BooleanChecker_ctx) > none) {
@@ -1741,66 +1759,106 @@ method asString(value: Ref) returns (res0: Seq[Int], res1: Ref)
     held178 := perm(tmp99.ptr_Str)
     exhale acc(tmp99.ptr_Str, held178) // opaque call: only private locals keep their facts
     inhale acc(tmp99.ptr_Str, held178)
-    held179 := perm(unbox_BooleanChecker(value).BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_BooleanChecker(value).BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held179) // opaque call: only private locals keep their facts
-    inhale acc(unbox_BooleanChecker(value).BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held179)
-    held180 := perm(unbox_Context(value).Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_Context(value).Context_v_t.anon1537772a482d2456_buf, held180) // opaque call: only private locals keep their facts
-    inhale acc(unbox_Context(value).Context_v_t.anon1537772a482d2456_buf, held180)
-    held181 := perm(unbox_ErrorChecker(value).ErrorChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_ErrorChecker(value).ErrorChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held181) // opaque call: only private locals keep their facts
-    inhale acc(unbox_ErrorChecker(value).ErrorChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held181)
-    held182 := perm(unbox_FloatChecker(value).FloatChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_FloatChecker(value).FloatChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held182) // opaque call: only private locals keep their facts
-    inhale acc(unbox_FloatChecker(value).FloatChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held182)
-    held183 := perm(unbox_FuncChecker(value).FuncChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_FuncChecker(value).FuncChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held183) // opaque call: only private locals keep their facts
-    inhale acc(unbox_FuncChecker(value).FuncChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held183)
-    held184 := perm(unbox_IntChecker(value).IntChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_IntChecker(value).IntChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held184) // opaque call: only private locals keep their facts
-    inhale acc(unbox_IntChecker(value).IntChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held184)
-    held185 := perm(unbox_MessageChecker(value).MessageChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_MessageChecker(value).MessageChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held185) // opaque call: only private locals keep their facts
-    inhale acc(unbox_MessageChecker(value).MessageChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held185)
-    held186 := perm(unbox_StringChecker(value).StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_StringChecker(value).StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held186) // opaque call: only private locals keep their facts
-    inhale acc(unbox_StringChecker(value).StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held186)
-    held187 := perm(unbox_UintChecker(value).UintChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_UintChecker(value).UintChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held187) // opaque call: only private locals keep their facts
-    inhale acc(unbox_UintChecker(value).UintChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held187)
-    held188 := perm(unbox_ValueChecker(value).ValueChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_ValueChecker(value).ValueChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held188) // opaque call: only private locals keep their facts
-    inhale acc(unbox_ValueChecker(value).ValueChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held188)
-    held189 := perm(unbox_anon8e4b8c492171bc62(value).anon8e4b8c492171bc62_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_anon8e4b8c492171bc62(value).anon8e4b8c492171bc62_v_ctx.Context_v_t.anon1537772a482d2456_buf, held189) // opaque call: only private locals keep their facts
-    inhale acc(unbox_anon8e4b8c492171bc62(value).anon8e4b8c492171bc62_v_ctx.Context_v_t.anon1537772a482d2456_buf, held189)
-    held190 := perm(unbox_anonc0f06959b1c17313(value).anonc0f06959b1c17313_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_anonc0f06959b1c17313(value).anonc0f06959b1c17313_v_ctx.Context_v_t.anon1537772a482d2456_buf, held190) // opaque call: only private locals keep their facts
-    inhale acc(unbox_anonc0f06959b1c17313(value).anonc0f06959b1c17313_v_ctx.Context_v_t.anon1537772a482d2456_buf, held190)
-    held191 := perm(unbox_anon588cd01ef0e0d52a(value).anon588cd01ef0e0d52a_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_anon588cd01ef0e0d52a(value).anon588cd01ef0e0d52a_v_ctx.Context_v_t.anon1537772a482d2456_buf, held191) // opaque call: only private locals keep their facts
-    inhale acc(unbox_anon588cd01ef0e0d52a(value).anon588cd01ef0e0d52a_v_ctx.Context_v_t.anon1537772a482d2456_buf, held191)
-    held192 := perm(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_ctx.Context_v_t.anon1537772a482d2456_buf, held192) // opaque call: only private locals keep their facts
-    inhale acc(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_ctx.Context_v_t.anon1537772a482d2456_buf, held192)
-    held193 := perm(unbox_anonf7c9bc24d2f3c822(value).anonf7c9bc24d2f3c822_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_anonf7c9bc24d2f3c822(value).anonf7c9bc24d2f3c822_v_ctx.Context_v_t.anon1537772a482d2456_buf, held193) // opaque call: only private locals keep their facts
-    inhale acc(unbox_anonf7c9bc24d2f3c822(value).anonf7c9bc24d2f3c822_v_ctx.Context_v_t.anon1537772a482d2456_buf, held193)
-    held194 := perm(unbox_anonc42c4243046f22be(value).anonc42c4243046f22be_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_anonc42c4243046f22be(value).anonc42c4243046f22be_v_ctx.Context_v_t.anon1537772a482d2456_buf, held194) // opaque call: only private locals keep their facts
-    inhale acc(unbox_anonc42c4243046f22be(value).anonc42c4243046f22be_v_ctx.Context_v_t.anon1537772a482d2456_buf, held194)
-    held195 := perm(unbox_anon1b358548c771fabd(value).anon1b358548c771fabd_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_anon1b358548c771fabd(value).anon1b358548c771fabd_v_ctx.Context_v_t.anon1537772a482d2456_buf, held195) // opaque call: only private locals keep their facts
-    inhale acc(unbox_anon1b358548c771fabd(value).anon1b358548c771fabd_v_ctx.Context_v_t.anon1537772a482d2456_buf, held195)
-    held196 := perm(unbox_anon6113c09bbd910a33(value).anon6113c09bbd910a33_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_anon6113c09bbd910a33(value).anon6113c09bbd910a33_v_ctx.Context_v_t.anon1537772a482d2456_buf, held196) // opaque call: only private locals keep their facts
-    inhale acc(unbox_anon6113c09bbd910a33(value).anon6113c09bbd910a33_v_ctx.Context_v_t.anon1537772a482d2456_buf, held196)
-    held197 := perm(unbox_anon3609e70f6923795c(value).anon3609e70f6923795c_v_ctx.Context_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_anon3609e70f6923795c(value).anon3609e70f6923795c_v_ctx.Context_v_t.anon1537772a482d2456_buf, held197) // opaque call: only private locals keep their facts
-    inhale acc(unbox_anon3609e70f6923795c(value).anon3609e70f6923795c_v_ctx.Context_v_t.anon1537772a482d2456_buf, held197)
-    held198 := perm(unbox_anon9e468ac07e8e8f6a(value).anon9e468ac07e8e8f6a_v_t.anon1537772a482d2456_buf)
-    exhale acc(unbox_anon9e468ac07e8e8f6a(value).anon9e468ac07e8e8f6a_v_t.anon1537772a482d2456_buf, held198) // opaque call: only private locals keep their facts
-    inhale acc(unbox_anon9e468ac07e8e8f6a(value).anon9e468ac07e8e8f6a_v_t.anon1537772a482d2456_buf, held198)
+    held179 := (unbox_BooleanChecker(value).BooleanChecker_v_ctx.Context_v_t != null ? perm(unbox_BooleanChecker(value).BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held180 := (unbox_Context(value).Context_v_t != null ? perm(unbox_Context(value).Context_v_t.anon1537772a482d2456_buf) : none)
+    held181 := (unbox_ErrorChecker(value).ErrorChecker_v_ctx.Context_v_t != null ? perm(unbox_ErrorChecker(value).ErrorChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held182 := (unbox_FloatChecker(value).FloatChecker_v_ctx.Context_v_t != null ? perm(unbox_FloatChecker(value).FloatChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held183 := (unbox_FuncChecker(value).FuncChecker_v_ctx.Context_v_t != null ? perm(unbox_FuncChecker(value).FuncChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held184 := (unbox_IntChecker(value).IntChecker_v_ctx.Context_v_t != null ? perm(unbox_IntChecker(value).IntChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held185 := (unbox_MessageChecker(value).MessageChecker_v_ctx.Context_v_t != null ? perm(unbox_MessageChecker(value).MessageChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held186 := (unbox_StringChecker(value).StringChecker_v_ctx.Context_v_t != null ? perm(unbox_StringChecker(value).StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held187 := (unbox_UintChecker(value).UintChecker_v_ctx.Context_v_t != null ? perm(unbox_UintChecker(value).UintChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held188 := (unbox_ValueChecker(value).ValueChecker_v_ctx.Context_v_t != null ? perm(unbox_ValueChecker(value).ValueChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held189 := (unbox_anon8e4b8c492171bc62(value).anon8e4b8c492171bc62_v_ctx.Context_v_t != null ? perm(unbox_anon8e4b8c492171bc62(value).anon8e4b8c492171bc62_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held190 := (unbox_anonc0f06959b1c17313(value).anonc0f06959b1c17313_v_ctx.Context_v_t != null ? perm(unbox_anonc0f06959b1c17313(value).anonc0f06959b1c17313_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held191 := (unbox_anon588cd01ef0e0d52a(value).anon588cd01ef0e0d52a_v_ctx.Context_v_t != null ? perm(unbox_anon588cd01ef0e0d52a(value).anon588cd01ef0e0d52a_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held192 := (unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_ctx.Context_v_t != null ? perm(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held193 := (unbox_anonf7c9bc24d2f3c822(value).anonf7c9bc24d2f3c822_v_ctx.Context_v_t != null ? perm(unbox_anonf7c9bc24d2f3c822(value).anonf7c9bc24d2f3c822_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held194 := (unbox_anonc42c4243046f22be(value).anonc42c4243046f22be_v_ctx.Context_v_t != null ? perm(unbox_anonc42c4243046f22be(value).anonc42c4243046f22be_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held195 := (unbox_anon1b358548c771fabd(value).anon1b358548c771fabd_v_ctx.Context_v_t != null ? perm(unbox_anon1b358548c771fabd(value).anon1b358548c771fabd_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held196 := (unbox_anon6113c09bbd910a33(value).anon6113c09bbd910a33_v_ctx.Context_v_t != null ? perm(unbox_anon6113c09bbd910a33(value).anon6113c09bbd910a33_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held197 := (unbox_anon3609e70f6923795c(value).anon3609e70f6923795c_v_ctx.Context_v_t != null ? perm(unbox_anon3609e70f6923795c(value).anon3609e70f6923795c_v_ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+    held198 := (unbox_anon9e468ac07e8e8f6a(value).anon9e468ac07e8e8f6a_v_t != null ? perm(unbox_anon9e468ac07e8e8f6a(value).anon9e468ac07e8e8f6a_v_t.anon1537772a482d2456_buf) : none)
+    if (unbox_anon9e468ac07e8e8f6a(value).anon9e468ac07e8e8f6a_v_t != null) {
+      exhale acc(unbox_anon9e468ac07e8e8f6a(value).anon9e468ac07e8e8f6a_v_t.anon1537772a482d2456_buf, held198) // opaque call: only private locals keep their facts
+    }
+    if (unbox_anon3609e70f6923795c(value).anon3609e70f6923795c_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_anon3609e70f6923795c(value).anon3609e70f6923795c_v_ctx.Context_v_t.anon1537772a482d2456_buf, held197) // opaque call: only private locals keep their facts
+    }
+    if (unbox_anon6113c09bbd910a33(value).anon6113c09bbd910a33_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_anon6113c09bbd910a33(value).anon6113c09bbd910a33_v_ctx.Context_v_t.anon1537772a482d2456_buf, held196) // opaque call: only private locals keep their facts
+    }
+    if (unbox_anon1b358548c771fabd(value).anon1b358548c771fabd_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_anon1b358548c771fabd(value).anon1b358548c771fabd_v_ctx.Context_v_t.anon1537772a482d2456_buf, held195) // opaque call: only private locals keep their facts
+    }
+    if (unbox_anonc42c4243046f22be(value).anonc42c4243046f22be_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_anonc42c4243046f22be(value).anonc42c4243046f22be_v_ctx.Context_v_t.anon1537772a482d2456_buf, held194) // opaque call: only private locals keep their facts
+    }
+    if (unbox_anonf7c9bc24d2f3c822(value).anonf7c9bc24d2f3c822_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_anonf7c9bc24d2f3c822(value).anonf7c9bc24d2f3c822_v_ctx.Context_v_t.anon1537772a482d2456_buf, held193) // opaque call: only private locals keep their facts
+    }
+    if (unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_ctx.Context_v_t.anon1537772a482d2456_buf, held192) // opaque call: only private locals keep their facts
+    }
+    if (unbox_anon588cd01ef0e0d52a(value).anon588cd01ef0e0d52a_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_anon588cd01ef0e0d52a(value).anon588cd01ef0e0d52a_v_ctx.Context_v_t.anon1537772a482d2456_buf, held191) // opaque call: only private locals keep their facts
+    }
+    if (unbox_anonc0f06959b1c17313(value).anonc0f06959b1c17313_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_anonc0f06959b1c17313(value).anonc0f06959b1c17313_v_ctx.Context_v_t.anon1537772a482d2456_buf, held190) // opaque call: only private locals keep their facts
+    }
+    if (unbox_anon8e4b8c492171bc62(value).anon8e4b8c492171bc62_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_anon8e4b8c492171bc62(value).anon8e4b8c492171bc62_v_ctx.Context_v_t.anon1537772a482d2456_buf, held189) // opaque call: only private locals keep their facts
+    }
+    if (unbox_ValueChecker(value).ValueChecker_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_ValueChecker(value).ValueChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held188) // opaque call: only private locals keep their facts
+    }
+    if (unbox_UintChecker(value).UintChecker_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_UintChecker(value).UintChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held187) // opaque call: only private locals keep their facts
+    }
+    if (unbox_StringChecker(value).StringChecker_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_StringChecker(value).StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held186) // opaque call: only private locals keep their facts
+    }
+    if (unbox_MessageChecker(value).MessageChecker_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_MessageChecker(value).MessageChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held185) // opaque call: only private locals keep their facts
+    }
+    if (unbox_IntChecker(value).IntChecker_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_IntChecker(value).IntChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held184) // opaque call: only private locals keep their facts
+    }
+    if (unbox_FuncChecker(value).FuncChecker_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_FuncChecker(value).FuncChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held183) // opaque call: only private locals keep their facts
+    }
+    if (unbox_FloatChecker(value).FloatChecker_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_FloatChecker(value).FloatChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held182) // opaque call: only private locals keep their facts
+    }
+    if (unbox_ErrorChecker(value).ErrorChecker_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_ErrorChecker(value).ErrorChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held181) // opaque call: only private locals keep their facts
+    }
+    if (unbox_Context(value).Context_v_t != null) {
+      exhale acc(unbox_Context(value).Context_v_t.anon1537772a482d2456_buf, held180) // opaque call: only private locals keep their facts
+    }
+    if (unbox_BooleanChecker(value).BooleanChecker_v_ctx.Context_v_t != null) {
+      exhale acc(unbox_BooleanChecker(value).BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held179) // opaque call: only private locals keep their facts
+    }
+    if (unbox_BooleanChecker(value).BooleanChecker_v_ctx.Context_v_t != null) { inhale acc(unbox_BooleanChecker(value).BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held179) }
+    if (unbox_Context(value).Context_v_t != null) { inhale acc(unbox_Context(value).Context_v_t.anon1537772a482d2456_buf, held180) }
+    if (unbox_ErrorChecker(value).ErrorChecker_v_ctx.Context_v_t != null) { inhale acc(unbox_ErrorChecker(value).ErrorChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held181) }
+    if (unbox_FloatChecker(value).FloatChecker_v_ctx.Context_v_t != null) { inhale acc(unbox_FloatChecker(value).FloatChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held182) }
+    if (unbox_FuncChecker(value).FuncChecker_v_ctx.Context_v_t != null) { inhale acc(unbox_FuncChecker(value).FuncChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held183) }
+    if (unbox_IntChecker(value).IntChecker_v_ctx.Context_v_t != null) { inhale acc(unbox_IntChecker(value).IntChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held184) }
+    if (unbox_MessageChecker(value).MessageChecker_v_ctx.Context_v_t != null) { inhale acc(unbox_MessageChecker(value).MessageChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held185) }
+    if (unbox_StringChecker(value).StringChecker_v_ctx.Context_v_t != null) { inhale acc(unbox_StringChecker(value).StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held186) }
+    if (unbox_UintChecker(value).UintChecker_v_ctx.Context_v_t != null) { inhale acc(unbox_UintChecker(value).UintChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held187) }
+    if (unbox_ValueChecker(value).ValueChecker_v_ctx.Context_v_t != null) { inhale acc(unbox_ValueChecker(value).ValueChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held188) }
+    if (unbox_anon8e4b8c492171bc62(value).anon8e4b8c492171bc62_v_ctx.Context_v_t != null) { inhale acc(unbox_anon8e4b8c492171bc62(value).anon8e4b8c492171bc62_v_ctx.Context_v_t.anon1537772a482d2456_buf, held189) }
+    if (unbox_anonc0f06959b1c17313(value).anonc0f06959b1c17313_v_ctx.Context_v_t != null) { inhale acc(unbox_anonc0f06959b1c17313(value).anonc0f06959b1c17313_v_ctx.Context_v_t.anon1537772a482d2456_buf, held190) }
+    if (unbox_anon588cd01ef0e0d52a(value).anon588cd01ef0e0d52a_v_ctx.Context_v_t != null) { inhale acc(unbox_anon588cd01ef0e0d52a(value).anon588cd01ef0e0d52a_v_ctx.Context_v_t.anon1537772a482d2456_buf, held191) }
+    if (unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_ctx.Context_v_t != null) { inhale acc(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_ctx.Context_v_t.anon1537772a482d2456_buf, held192) }
+    if (unbox_anonf7c9bc24d2f3c822(value).anonf7c9bc24d2f3c822_v_ctx.Context_v_t != null) { inhale acc(unbox_anonf7c9bc24d2f3c822(value).anonf7c9bc24d2f3c822_v_ctx.Context_v_t.anon1537772a482d2456_buf, held193) }
+    if (unbox_anonc42c4243046f22be(value).anonc42c4243046f22be_v_ctx.Context_v_t != null) { inhale acc(unbox_anonc42c4243046f22be(value).anonc42c4243046f22be_v_ctx.Context_v_t.anon1537772a482d2456_buf, held194) }
+    if (unbox_anon1b358548c771fabd(value).anon1b358548c771fabd_v_ctx.Context_v_t != null) { inhale acc(unbox_anon1b358548c771fabd(value).anon1b358548c771fabd_v_ctx.Context_v_t.anon1537772a482d2456_buf, held195) }
+    if (unbox_anon6113c09bbd910a33(value).anon6113c09bbd910a33_v_ctx.Context_v_t != null) { inhale acc(unbox_anon6113c09bbd910a33(value).anon6113c09bbd910a33_v_ctx.Context_v_t.anon1537772a482d2456_buf, held196) }
+    if (unbox_anon3609e70f6923795c(value).anon3609e70f6923795c_v_ctx.Context_v_t != null) { inhale acc(unbox_anon3609e70f6923795c(value).anon3609e70f6923795c_v_ctx.Context_v_t.anon1537772a482d2456_buf, held197) }
+    if (unbox_anon9e468ac07e8e8f6a(value).anon9e468ac07e8e8f6a_v_t != null) { inhale acc(unbox_anon9e468ac07e8e8f6a(value).anon9e468ac07e8e8f6a_v_t.anon1537772a482d2456_buf, held198) }
     held199 := perm(value.ptr_Ref)
     exhale acc(value.ptr_Ref, held199) // opaque call: only private locals keep their facts
     inhale acc(value.ptr_Ref, held199)
@@ -2021,7 +2079,7 @@ method asString(value: Ref) returns (res0: Seq[Int], res1: Ref)
     res1 := null
     goto ret_end
   } else {
-  if (typeOf(value) == 25) {
+  if (typeOf(value) == 26) {
     tmp270 := unboxStr(value)
     res0 := gno0p9_address_String(tmp270)
     res1 := null
@@ -2069,9 +2127,11 @@ method lit1(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
     tmp18 := fval.lit1_env_c
   }
   slot_reentry()
-  held19 := perm(ctx.Context_v_t.anon1537772a482d2456_buf)
-  exhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held19) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held19)
+  held19 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+  if (ctx.Context_v_t != null) {
+    exhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held19) // a call with no contract can change this
+  }
+  if (ctx.Context_v_t != null) { inhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held19) }
   held20 := perm(ctx.Context_v_t.anon1537772a482d2456_buf)
   exhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held20) // opaque call: only private locals keep their facts
   inhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held20)
@@ -2129,9 +2189,11 @@ method lit2(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
     tmp51 := fval.lit2_env_c
   }
   slot_reentry()
-  held52 := perm(ctx.Context_v_t.anon1537772a482d2456_buf)
-  exhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held52) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held52)
+  held52 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+  if (ctx.Context_v_t != null) {
+    exhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held52) // a call with no contract can change this
+  }
+  if (ctx.Context_v_t != null) { inhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held52) }
   held53 := perm(ctx.Context_v_t.anon1537772a482d2456_buf)
   exhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held53) // opaque call: only private locals keep their facts
   inhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held53)
@@ -2188,9 +2250,11 @@ method lit3(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
     tmp81 := fval.lit3_env_c
   }
   slot_reentry()
-  held82 := perm(ctx.Context_v_t.anon1537772a482d2456_buf)
-  exhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held82) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held82)
+  held82 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.anon1537772a482d2456_buf) : none)
+  if (ctx.Context_v_t != null) {
+    exhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held82) // a call with no contract can change this
+  }
+  if (ctx.Context_v_t != null) { inhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held82) }
   held83 := perm(ctx.Context_v_t.anon1537772a482d2456_buf)
   exhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held83) // opaque call: only private locals keep their facts
   inhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held83)

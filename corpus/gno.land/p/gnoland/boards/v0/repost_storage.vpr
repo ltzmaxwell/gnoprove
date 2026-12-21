@@ -325,24 +325,24 @@ method bptree_NewBPTree32() returns (res0: Ref)
 
 function bptree_BPTree_Get(t: Ref, key: Seq[Int]): Ref
   requires acc(BTree(t), wildcard)
-  ensures result == bstored(t, key)
+  ensures (result == bstored(t, key))
 
 method bptree_BPTree_Set_g(t: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires acc(BTree(t))
   requires value != null
   ensures acc(BTree(t))
-  ensures bstored(t, key) == value && bkeyOf(t, value) == key
-  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> bstored(t, k) == old(bstored(t, k))))
-  ensures (forall v: Ref :: {bkeyOf(t, v)} (v != value ==> bkeyOf(t, v) == old(bkeyOf(t, v))))
+  ensures (bstored(t, key) == value) && bkeyOf(t, value) == key
+  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> (bstored(t, k) == old(bstored(t, k)))))
+  ensures (forall v: Ref :: {bkeyOf(t, v)} (!((v == value)) ==> bkeyOf(t, v) == old(bkeyOf(t, v))))
   ensures res0 == (old(bstored(t, key)) != null)
 
 method bptree_BPTree_Remove(t: Ref, key: Seq[Int]) returns (result0: Ref, result1: Bool)
   requires acc(BTree(t))
   ensures acc(BTree(t))
   ensures bstored(t, key) == null
-  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> bstored(t, k) == old(bstored(t, k))))
+  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> (bstored(t, k) == old(bstored(t, k)))))
   ensures (forall v: Ref :: {bkeyOf(t, v)} bkeyOf(t, v) == old(bkeyOf(t, v)))
-  ensures result0 == old(bstored(t, key)) && result1 == (old(bstored(t, key)) != null)
+  ensures (result0 == old(bstored(t, key))) && result1 == (old(bstored(t, key)) != null)
 
 function bptree_BPTree_Has(t: Ref, key: Seq[Int]): Bool
   requires acc(BTree(t), wildcard)
@@ -443,8 +443,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -497,8 +497,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -524,6 +524,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -690,6 +691,13 @@ function strLit_04faac038d3925cd(): Seq[Int]
   ensures result[31] == 101
   ensures result[32] == 100
 
+// A forget's held amounts, snapshotted per execution: the axiom makes
+// each one a non-negative permission, as a held one is.
+domain OpqP {
+  function opqP_opq_l188(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l188(sk, i) } opqP_opq_l188(sk, i) >= none }
+}
+
 // ---- declared outside this package ----
 // *bptree_BPTree, declared outside this file: its heap fields
 field bptree_BPTree_root: Ref
@@ -765,6 +773,10 @@ domain BoxNamed_ID {
   function boxN_ID(v: Int): Ref
   axiom { forall v: Int :: {boxN_ID(v)} unboxInt(boxN_ID(v)) == v && typeOf(boxN_ID(v)) == 3 }
 }
+// *time_Time, declared outside this file: its heap fields
+field time_Time_sec: Int
+field time_Time_nsec: Int
+field time_Time_loc: Ref
 // seqid_FromString, declared in package seqid: no contract, so it promises nothing
 method seqid_FromString(a0: Seq[Int])
   returns (r0: Int, r1: Ref)
@@ -845,68 +857,90 @@ method repostStorage_Remove(s: Ref, boardID: Int) returns (res0: Bool)
   requires acc(s.anon1638a7c9762ef01b_reposts, 1/4) && acc(BTree(s.anon1638a7c9762ef01b_reposts), 1/2)
   ensures acc(s.anon1638a7c9762ef01b_reposts, 1/4) && acc(BTree(s.anon1638a7c9762ef01b_reposts), 1/2)
 {
-  var tmp120: Ref
+  var tmp231: Ref
   var removed: Bool
-  var tmp109: Ref
-  var tmp110: Seq[Int]
-  var tmp111: Ref
-  var held112: Perm
-  var held113: Perm
-  var held114: Perm
-  var held115: Perm
-  var held116: Perm
-  var held117: Perm
-  var held118: Perm
-  var held119: Perm
-  var held121: Perm
-  var held122: Perm
+  var tmp220: Ref
+  var tmp221: Seq[Int]
+  var tmp222: Ref
+  var held223: Perm
+  var held224: Perm
+  var held225: Perm
+  var held226: Perm
+  var held227: Perm
+  var held228: Perm
+  var held229: Perm
+  var held230: Perm
+  var held232: Perm
+  var held233: Perm
+  var held234: Perm
+  var held235: Perm
+  var held236: Perm
+  var held237: Perm
   inhale inU64(boardID)
-  tmp109 := s.anon1638a7c9762ef01b_reposts
-  tmp110 := ID_Key(boardID)
+  tmp220 := s.anon1638a7c9762ef01b_reposts
+  tmp221 := ID_Key(boardID)
   if (perm(s.anon1638a7c9762ef01b_reposts) > none) {
-    tmp111 := s.anon1638a7c9762ef01b_reposts
+    tmp222 := s.anon1638a7c9762ef01b_reposts
   } else {
-    tmp111 := null
+    tmp222 := null
   }
   slot_reentry()
-  held112 := perm(BTree(s.anon1638a7c9762ef01b_reposts))
-  exhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held112) // a call through an interface can re-enter and change this
-  held113 := perm(s.anon1638a7c9762ef01b_reposts)
-  exhale acc(s.anon1638a7c9762ef01b_reposts, held113) // a call through an interface can re-enter and change this
-  inhale acc(s.anon1638a7c9762ef01b_reposts, held113)
-  if (held112 > none) { inhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held112) }
-  held114 := perm(BTree(s.anon1638a7c9762ef01b_reposts))
-  exhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held114) // opaque call: only private locals keep their facts
-  if (held114 > none) { inhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held114) }
-  held115 := perm(s.anon1638a7c9762ef01b_reposts)
-  exhale acc(s.anon1638a7c9762ef01b_reposts, held115) // opaque call: only private locals keep their facts
-  inhale acc(s.anon1638a7c9762ef01b_reposts, held115)
-  held116 := perm(s.anon1638a7c9762ef01b_reposts)
-  exhale acc(s.anon1638a7c9762ef01b_reposts, held116) // opaque call: only private locals keep their facts
-  inhale acc(s.anon1638a7c9762ef01b_reposts, held116)
-  held117 := perm(tmp111.bptree_BPTree_root)
-  exhale acc(tmp111.bptree_BPTree_root, held117) // opaque call: only private locals keep their facts
-  inhale acc(tmp111.bptree_BPTree_root, held117)
-  held118 := perm(tmp111.bptree_BPTree_size)
-  exhale acc(tmp111.bptree_BPTree_size, held118) // opaque call: only private locals keep their facts
-  inhale acc(tmp111.bptree_BPTree_size, held118)
-  held119 := perm(tmp111.bptree_BPTree_fanout)
-  exhale acc(tmp111.bptree_BPTree_fanout, held119) // opaque call: only private locals keep their facts
-  inhale acc(tmp111.bptree_BPTree_fanout, held119)
+  held223 := perm(BTree(s.anon1638a7c9762ef01b_reposts))
+  exhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held223) // a call through an interface can re-enter and change this
+  held224 := perm(s.anon1638a7c9762ef01b_reposts)
+  exhale acc(s.anon1638a7c9762ef01b_reposts, held224) // a call through an interface can re-enter and change this
+  inhale acc(s.anon1638a7c9762ef01b_reposts, held224)
+  if (held223 > none) { inhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held223) }
+  held225 := perm(BTree(s.anon1638a7c9762ef01b_reposts))
+  exhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held225) // opaque call: only private locals keep their facts
+  if (held225 > none) { inhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held225) }
+  held226 := perm(s.anon1638a7c9762ef01b_reposts)
+  exhale acc(s.anon1638a7c9762ef01b_reposts, held226) // opaque call: only private locals keep their facts
+  inhale acc(s.anon1638a7c9762ef01b_reposts, held226)
+  held227 := perm(s.anon1638a7c9762ef01b_reposts)
+  exhale acc(s.anon1638a7c9762ef01b_reposts, held227) // opaque call: only private locals keep their facts
+  inhale acc(s.anon1638a7c9762ef01b_reposts, held227)
+  held228 := perm(tmp222.bptree_BPTree_root)
+  exhale acc(tmp222.bptree_BPTree_root, held228) // opaque call: only private locals keep their facts
+  inhale acc(tmp222.bptree_BPTree_root, held228)
+  held229 := perm(tmp222.bptree_BPTree_size)
+  exhale acc(tmp222.bptree_BPTree_size, held229) // opaque call: only private locals keep their facts
+  inhale acc(tmp222.bptree_BPTree_size, held229)
+  held230 := perm(tmp222.bptree_BPTree_fanout)
+  exhale acc(tmp222.bptree_BPTree_fanout, held230) // opaque call: only private locals keep their facts
+  inhale acc(tmp222.bptree_BPTree_fanout, held230)
   label opq_w3
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w3](perm(BTree(opq_q0))))
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  tmp120, removed := bptree_BPTree_Remove(tmp109, tmp110)
+  tmp231, removed := bptree_BPTree_Remove(tmp220, tmp221)
   slot_reentry()
-  held121 := perm(BTree(s.anon1638a7c9762ef01b_reposts))
-  exhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held121) // a call through an interface can re-enter and change this
-  held122 := perm(s.anon1638a7c9762ef01b_reposts)
-  exhale acc(s.anon1638a7c9762ef01b_reposts, held122) // a call through an interface can re-enter and change this
-  inhale acc(s.anon1638a7c9762ef01b_reposts, held122)
-  if (held121 > none) { inhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held121) }
+  held232 := perm(BTree(s.anon1638a7c9762ef01b_reposts))
+  exhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held232) // a call through an interface can re-enter and change this
+  held233 := perm(s.anon1638a7c9762ef01b_reposts)
+  held234 := perm(s.anon1638a7c9762ef01b_reposts)
+  held235 := (held234 > none ? perm(s.anon1638a7c9762ef01b_reposts.bptree_BPTree_root) : none)
+  held236 := (held234 > none ? perm(s.anon1638a7c9762ef01b_reposts.bptree_BPTree_size) : none)
+  held237 := (held234 > none ? perm(s.anon1638a7c9762ef01b_reposts.bptree_BPTree_fanout) : none)
+  if (held234 > none) {
+    exhale acc(s.anon1638a7c9762ef01b_reposts.bptree_BPTree_fanout, held237) // a call through an interface can re-enter and change this
+  }
+  if (held234 > none) {
+    exhale acc(s.anon1638a7c9762ef01b_reposts.bptree_BPTree_size, held236) // a call through an interface can re-enter and change this
+  }
+  if (held234 > none) {
+    exhale acc(s.anon1638a7c9762ef01b_reposts.bptree_BPTree_root, held235) // a call through an interface can re-enter and change this
+  }
+  exhale acc(s.anon1638a7c9762ef01b_reposts, held234) // a call through an interface can re-enter and change this
+  exhale acc(s.anon1638a7c9762ef01b_reposts, held233) // a call through an interface can re-enter and change this
+  inhale acc(s.anon1638a7c9762ef01b_reposts, held233)
+  inhale acc(s.anon1638a7c9762ef01b_reposts, held234)
+  if (held234 > none) { inhale acc(s.anon1638a7c9762ef01b_reposts.bptree_BPTree_root, held235) }
+  if (held234 > none) { inhale acc(s.anon1638a7c9762ef01b_reposts.bptree_BPTree_size, held236) }
+  if (held234 > none) { inhale acc(s.anon1638a7c9762ef01b_reposts.bptree_BPTree_fanout, held237) }
+  if (held232 > none) { inhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held232) }
   res0 := removed
 }
 

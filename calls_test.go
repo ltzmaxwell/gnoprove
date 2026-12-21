@@ -89,7 +89,7 @@ func TestProbesAreWellFormed(t *testing.T) {
 				name string
 				text string
 			}{
-				{"vacuity", mustProbe(vacuityProbe(res.vpr, res.pure))},
+				{"vacuity", mustProbe(vacuityProbeWithFacts(res.vpr, res.pure, res.facts))},
 				{"body", mustProbe(bodyProbe(res.vpr))},
 			} {
 				// Empty would make this test pass by proving nothing,

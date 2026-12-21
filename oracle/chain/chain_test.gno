@@ -35,12 +35,12 @@ func TestChainContracts(t *testing.T) {
 		}
 	}
 	cz := chain.NewCoins(chain.NewCoin("ugnot", 10))
-	// assume pure func (cz chain.Coins) IsZero() bool
+	// assume func (cz chain.Coins) IsZero() bool
 	//   ensures true
 	if cz.IsZero() && false {
 		t.Fatal("unreachable")
 	}
-	// assume pure func (cz chain.Coins) String() string
+	// assume func (cz chain.Coins) String() string
 	//   ensures len(result) >= 0
 	if len(cz.String()) < 0 {
 		t.Fatal("Coins.String negative")

@@ -4,8 +4,8 @@ type A struct{ n int }
 
 var gs A
 
-// gs is never addressed, so no caller can pass it: a needless but sound
-// refusal (A180), pinned so lifting it is deliberate.
+// gs is never addressed, so no caller can pass it: the A180 refusal is
+// lifted and the claim verifies with p's separation premise.
 // @ requires owns(p.n)
 // @ ensures owns(p.n) && res0 == 0
 func Bump(p *A) int {

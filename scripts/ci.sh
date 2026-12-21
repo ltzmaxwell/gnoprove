@@ -45,6 +45,7 @@ unit() {
 	step go test; go test ./...
 	step check-coverage; sh scripts/check-coverage.sh # re-derives docs/coverage.md's checked block
 	step check-agree; sh scripts/check-agree.sh # spec vs code translation parity on testdata/agree.gno
+	step check-clauses; sh scripts/check-clauses.sh # every clause run.sh pins is in the generated Viper
 	step check-avlgen; sh scripts/check-avlgen.sh # testdata/avl*.gno/.vpr match avl_read.gno
 	step check-backends -ci; sh scripts/check-backends.sh -ci # docs/backends.md present and current
 	step gen-exposure; sh scripts/gen-exposure.sh -ci # translation only: a new accepted shape fails

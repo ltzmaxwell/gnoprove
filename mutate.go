@@ -641,7 +641,7 @@ func verifyMutantPackage(workPaths []string, workDir, focusFunc string, opts mut
 	}
 
 	if opts.Vacuity {
-		vacText, vacProbes := vacuityProbe(vpr, tr.pureEmitted())
+		vacText, vacProbes := vacuityProbeWithFacts(vpr, tr.pureEmitted(), tr.vacTypeFacts())
 		if len(vacProbes) > 0 {
 			vacPath := filepath.Join(workDir, "vac.vpr")
 			if err := writeVpr(vacPath, []byte(vacText)); err == nil {

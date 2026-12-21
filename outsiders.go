@@ -238,6 +238,181 @@ func isPointerType(typ types.Type) bool {
 	return ok
 }
 
+// takenTypes lists the types outside code hands values to the package in: what
+// its functions take, and what a call returns unless the callee is its own or a
+// library's, which keeps no state and so returns only what it was given.
+func takenTypes(ti *typeIndex, pkgName string) []types.Type {
+	seen := map[types.Type]bool{}
+	fields := func(l *ast.FieldList) {
+		if l != nil {
+			for _, f := range l.List {
+				if e, ok := f.Type.(*ast.Ellipsis); ok {
+					seen[ti.goInfo.TypeOf(e.Elt)] = true
+					continue
+				}
+				seen[ti.goInfo.TypeOf(f.Type)] = true
+			}
+		}
+	}
+	for _, f := range ti.goFiles {
+		if f.Name.Name != pkgName || filepath.Base(ti.goFset.Position(f.Pos()).Filename) == ".gnobuiltins.gno" {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.FuncDecl:
+				fields(x.Recv)
+				fields(x.Type.Params)
+			case *ast.FuncLit:
+				fields(x.Type.Params)
+			case *ast.CallExpr:
+				if !keepsNothing(x, ti) {
+					seen[ti.goInfo.TypeOf(x)] = true
+				}
+			}
+			return true
+		})
+	}
+	return slices.Collect(maps.Keys(seen))
+}
+
+// keepsNothing: call is a conversion, a builtin, or calls a function known by
+// name that is not a realm's. The package's own are read where they stand.
+func keepsNothing(call *ast.CallExpr, ti *typeIndex) bool {
+	fn := ast.Unparen(call.Fun)
+	if tv := ti.goInfo.Types[fn]; tv.IsType() || tv.IsBuiltin() {
+		return true
+	}
+	var o types.Object
+	switch x := fn.(type) {
+	case *ast.Ident:
+		o = ti.goInfo.Uses[x]
+	case *ast.SelectorExpr:
+		if s := ti.goInfo.Selections[x]; s != nil && types.IsInterface(s.Recv()) {
+			return false
+		}
+		o = ti.goInfo.Uses[x.Sel]
+	}
+	f, ok := o.(*types.Func)
+	return ok && (f.Pkg() == nil || f.Pkg() == ti.pkg || !strings.Contains(f.Pkg().Path(), "/r/"))
+}
+
+// notePointed adds each pointer and slice type info has an expression of.
+func notePointed(info *types.Info, into map[string]bool) {
+	for _, tv := range info.Types {
+		if tv.Type != nil {
+			switch tv.Type.Underlying().(type) {
+			case *types.Pointer, *types.Slice:
+				into[typeKey(tv.Type.Underlying())] = true
+			}
+		}
+	}
+}
+
+// addressTaken reports whether a value of one of these types can bring the
+// address of the exported variable v, or of a part of it, to code that writes
+// through it. Outside code cannot write through &pkg.X itself, the VM stops
+// it: only a function of this package given that address can, or a library it
+// passes it to. Behind an interface it must first be read back as a pointer,
+// by that code or by a function handed in.
+func addressTaken(v *types.Var, takes []types.Type, pointed map[string]bool) bool {
+	var ptrs []types.Type
+	var part func(p types.Type)
+	part = func(p types.Type) {
+		ptrs = append(ptrs, types.NewPointer(p))
+		switch u := p.Underlying().(type) {
+		case *types.Struct:
+			for i := 0; i < u.NumFields(); i++ {
+				part(u.Field(i).Type())
+			}
+		case *types.Array:
+			ptrs = append(ptrs, types.NewSlice(u.Elem()))
+			part(u.Elem())
+		}
+	}
+	part(v.Type())
+	readBack := slices.ContainsFunc(ptrs, func(p types.Type) bool { return pointed[typeKey(p)] })
+	fitsAny := func(fits func(h, p types.Type) bool) func(types.Type) bool {
+		return func(h types.Type) bool {
+			return slices.ContainsFunc(ptrs, func(p types.Type) bool { return fits(h, p) })
+		}
+	}
+	boxes := fitsAny(func(h, p types.Type) bool {
+		i, ok := h.Underlying().(*types.Interface)
+		return ok && types.Implements(p, i)
+	})
+	holds := fitsAny(func(h, p types.Type) bool { return types.Identical(h.Underlying(), p) }) // the VM refuses a converted address
+	return slices.ContainsFunc(takes, func(h types.Type) bool {
+		return typeReaches(h, v.Pkg(), func(h types.Type) bool {
+			return holds(h) || boxes(h) && readBack || calledWith(h, func(a types.Type) bool { return typeReaches(a, v.Pkg(), boxes) })
+		})
+	})
+}
+
+// calledWith: h is a function or interface value from outside, and a parameter
+// of it is of a type take accepts.
+func calledWith(h types.Type, take func(types.Type) bool) bool {
+	params := func(sig *types.Signature) bool {
+		for i := 0; i < sig.Params().Len(); i++ {
+			if take(sig.Params().At(i).Type()) {
+				return true
+			}
+		}
+		return false
+	}
+	switch u := h.Underlying().(type) {
+	case *types.Signature:
+		return params(u)
+	case *types.Interface:
+		for i := 0; i < u.NumMethods(); i++ {
+			if params(u.Method(i).Type().(*types.Signature)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// typeReaches: typ, or a type a value of typ holds, is one want accepts. Only pkg
+// fills its own unexported fields, so nothing from outside is in them.
+func typeReaches(typ types.Type, pkg *types.Package, want func(types.Type) bool) bool {
+	seen := map[types.Type]bool{}
+	var in func(h types.Type) bool
+	in = func(h types.Type) bool {
+		if h == nil || seen[h] {
+			return false
+		}
+		seen[h] = true
+		if want(h) {
+			return true
+		}
+		switch u := h.Underlying().(type) {
+		case *types.Pointer:
+			return in(u.Elem())
+		case *types.Slice:
+			return in(u.Elem())
+		case *types.Array:
+			return in(u.Elem())
+		case *types.Map:
+			return in(u.Key()) || in(u.Elem())
+		case *types.Tuple:
+			for i := 0; i < u.Len(); i++ {
+				if in(u.At(i).Type()) {
+					return true
+				}
+			}
+		case *types.Struct:
+			for i := 0; i < u.NumFields(); i++ {
+				if f := u.Field(i); (f.Exported() || f.Pkg() != pkg) && in(f.Type()) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return in(typ)
+}
+
 // topNames is every name f declares at the top level, init and _ aside.
 func topNames(f *ast.File) []string {
 	var out []string
@@ -312,7 +487,7 @@ func (t *translator) outsideBreaker(clause, typ, binder string) (read, who strin
 func (t *translator) refuseOutsideInvariants() {
 	for _, inv := range t.invariants {
 		if read, who := t.outsideBreaker(inv, "", ""); read != "" {
-			t.errs = append(t.errs, fmt.Sprintf("0: unsupported: the invariant `%s`, because %s writes %s and is not checked in this run: give the package's directory instead of one file", inv, who, read))
+			t.refuseInv(inv, fmt.Sprintf("0: unsupported: the invariant `%s`, because %s writes %s and is not checked in this run: give the package's directory instead of one file", inv, who, read))
 		}
 	}
 }

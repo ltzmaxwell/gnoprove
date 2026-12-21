@@ -525,12 +525,16 @@ method ReadonlySet_Has(r: ReadonlySet_v, addr: Seq[Int]) returns (res0: Bool)
   var held5: Perm
   tmp2 := Set_Has(r.ReadonlySet_v_set, addr)
   slot_reentry()
-  held3 := perm(r.ReadonlySet_v_set.Set_tree)
-  exhale acc(r.ReadonlySet_v_set.Set_tree, held3) // a call with no contract can change this
-  inhale acc(r.ReadonlySet_v_set.Set_tree, held3)
-  held4 := perm(r.ReadonlySet_v_set.Set_tree)
-  exhale acc(r.ReadonlySet_v_set.Set_tree, held4) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlySet_v_set.Set_tree, held4)
+  held3 := (r.ReadonlySet_v_set != null ? perm(r.ReadonlySet_v_set.Set_tree) : none)
+  if (r.ReadonlySet_v_set != null) {
+    exhale acc(r.ReadonlySet_v_set.Set_tree, held3) // a call with no contract can change this
+  }
+  if (r.ReadonlySet_v_set != null) { inhale acc(r.ReadonlySet_v_set.Set_tree, held3) }
+  held4 := (r.ReadonlySet_v_set != null ? perm(r.ReadonlySet_v_set.Set_tree) : none)
+  if (r.ReadonlySet_v_set != null) {
+    exhale acc(r.ReadonlySet_v_set.Set_tree, held4) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlySet_v_set != null) { inhale acc(r.ReadonlySet_v_set.Set_tree, held4) }
   held5 := perm(r.ReadonlySet_v_set.Set_tree)
   exhale acc(r.ReadonlySet_v_set.Set_tree, held5) // opaque call: only private locals keep their facts
   inhale acc(r.ReadonlySet_v_set.Set_tree, held5)
@@ -548,17 +552,27 @@ method ReadonlySet_Size(r: ReadonlySet_v) returns (res0: Int)
   ensures acc(r.ReadonlySet_v_set.Set_tree, 1/2) && r.ReadonlySet_v_set.Set_tree == old(r.ReadonlySet_v_set.Set_tree)
 {
   var tmp6: Int
+  var held10: Perm
   var held7: Perm
   var held8: Perm
   var held9: Perm
   tmp6 := Set_Size(r.ReadonlySet_v_set)
+  held10 := (r.ReadonlySet_v_set != null ? perm(r.ReadonlySet_v_set.Set_tree) : none)
+  if (r.ReadonlySet_v_set != null) {
+    exhale acc(r.ReadonlySet_v_set.Set_tree, held10) // an escaped receiver or address left the frame: a re-entry may write it
+  }
+  if (r.ReadonlySet_v_set != null) { inhale acc(r.ReadonlySet_v_set.Set_tree, held10) }
   slot_reentry()
-  held7 := perm(r.ReadonlySet_v_set.Set_tree)
-  exhale acc(r.ReadonlySet_v_set.Set_tree, held7) // a call with no contract can change this
-  inhale acc(r.ReadonlySet_v_set.Set_tree, held7)
-  held8 := perm(r.ReadonlySet_v_set.Set_tree)
-  exhale acc(r.ReadonlySet_v_set.Set_tree, held8) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlySet_v_set.Set_tree, held8)
+  held7 := (r.ReadonlySet_v_set != null ? perm(r.ReadonlySet_v_set.Set_tree) : none)
+  if (r.ReadonlySet_v_set != null) {
+    exhale acc(r.ReadonlySet_v_set.Set_tree, held7) // a call with no contract can change this
+  }
+  if (r.ReadonlySet_v_set != null) { inhale acc(r.ReadonlySet_v_set.Set_tree, held7) }
+  held8 := (r.ReadonlySet_v_set != null ? perm(r.ReadonlySet_v_set.Set_tree) : none)
+  if (r.ReadonlySet_v_set != null) {
+    exhale acc(r.ReadonlySet_v_set.Set_tree, held8) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlySet_v_set != null) { inhale acc(r.ReadonlySet_v_set.Set_tree, held8) }
   held9 := perm(r.ReadonlySet_v_set.Set_tree)
   exhale acc(r.ReadonlySet_v_set.Set_tree, held9) // opaque call: only private locals keep their facts
   inhale acc(r.ReadonlySet_v_set.Set_tree, held9)
@@ -571,14 +585,10 @@ method ReadonlySet_Size(r: ReadonlySet_v) returns (res0: Int)
   res0 := tmp6
 }
 
-// ReadonlySet_IterateByOffset: not translated: its contract below is ASSUMED, not checked
+// ReadonlySet_IterateByOffset: not translated, so it promises nothing
 method ReadonlySet_IterateByOffset(r: ReadonlySet_v, offset: Int, count: Int, fn: Ref)
   returns (stopped: Bool)
-  requires acc(r.ReadonlySet_v_set.Set_tree, 1/2)
-  ensures acc(r.ReadonlySet_v_set.Set_tree, 1/2) && r.ReadonlySet_v_set.Set_tree == old(r.ReadonlySet_v_set.Set_tree)
 
-// ReadonlySet_ReverseIterateByOffset: not translated: its contract below is ASSUMED, not checked
+// ReadonlySet_ReverseIterateByOffset: not translated, so it promises nothing
 method ReadonlySet_ReverseIterateByOffset(r: ReadonlySet_v, offset: Int, count: Int, fn: Ref)
   returns (stopped: Bool)
-  requires acc(r.ReadonlySet_v_set.Set_tree, 1/2)
-  ensures acc(r.ReadonlySet_v_set.Set_tree, 1/2) && r.ReadonlySet_v_set.Set_tree == old(r.ReadonlySet_v_set.Set_tree)

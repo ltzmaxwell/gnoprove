@@ -27,23 +27,23 @@ assume func avl.NewTree() *avl.Tree
 assume func (t *avl.Tree) Get(key string) any
   requires acc(Tree(t), 1/4)
   ensures  acc(Tree(t), 1/4)
-  ensures  result == treeStored(t, key)
+  ensures  same(result, treeStored(t, key))
 
 // Set takes no nil: a nil stored would be held (Has) yet read back as absent.
 assume func (t *avl.Tree) Set(key string, value any) bool
   requires acc(Tree(t))
   requires value != nil
   ensures  acc(Tree(t))
-  ensures  treeStored(t, key) == old(value)
-  ensures  forall k string :: {treeStored(t, k)} k != key ==> treeStored(t, k) == old(treeStored(t, k))
+  ensures  same(treeStored(t, key), old(value))
+  ensures  forall k string :: {treeStored(t, k)} k != key ==> same(treeStored(t, k), old(treeStored(t, k)))
   ensures  result == (old(treeStored(t, key)) != nil)
 
 assume func (t *avl.Tree) Remove(key string) (any, bool)
   requires acc(Tree(t))
   ensures  acc(Tree(t))
   ensures  treeStored(t, key) == nil
-  ensures  forall k string :: {treeStored(t, k)} k != key ==> treeStored(t, k) == old(treeStored(t, k))
-  ensures  result0 == old(treeStored(t, key)) && result1 == (old(treeStored(t, key)) != nil)
+  ensures  forall k string :: {treeStored(t, k)} k != key ==> same(treeStored(t, k), old(treeStored(t, k)))
+  ensures  same(result0, old(treeStored(t, key))) && result1 == (old(treeStored(t, key)) != nil)
 
 assume func (t *avl.Tree) Has(key string) bool
   requires acc(Tree(t), 1/4)

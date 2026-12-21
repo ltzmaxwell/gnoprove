@@ -83,6 +83,9 @@ type typeIndex struct {
 	// Constant expressions whose go/types value may differ from the VM's.
 	inexact map[[4]int]bool
 	// badConst is every constant built from a rounded value, in any package;
+	// pointed is every pointer and slice type this package or an import has a
+	// value of, by name.
+	pointed map[string]bool
 	// badLen holds lines whose array length is built from one.
 	badConst map[*types.Const]bool
 	badLen   []int
@@ -115,6 +118,8 @@ type typeIndex struct {
 	stdlibPkg map[string]bool
 	// Package names whose import no root holds, by whole span, to the path.
 	missingPkg map[[4]int]string
+	// What this file's import names stand for: the alias, or the package's own.
+	fileImports map[string]*types.Package
 	// The signature of whatever is called at a position, so an argument can
 	// be coerced to the parameter type the callee declares.
 	sigAt map[[2]int]map[string]*types.Signature
@@ -525,9 +530,10 @@ func checkTypes(path string, src []byte) *typeIndex {
 	}
 
 	info := &types.Info{
-		Types: map[ast.Expr]types.TypeAndValue{},
-		Defs:  map[*ast.Ident]types.Object{},
-		Uses:  map[*ast.Ident]types.Object{},
+		Types:     map[ast.Expr]types.TypeAndValue{},
+		Defs:      map[*ast.Ident]types.Object{},
+		Implicits: map[ast.Node]types.Object{},
+		Uses:      map[*ast.Ident]types.Object{},
 		// x.M(): a method selection is recorded here rather than in Uses.
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 	}
@@ -549,6 +555,7 @@ func checkTypes(path string, src []byte) *typeIndex {
 		constBySpan:   map[[4]int]constant.Value{},
 		pkgSpan:       map[[4]int]bool{},
 		missingPkg:    map[[4]int]string{},
+		fileImports:   map[string]*types.Package{},
 		shared:        map[[2]int]bool{},
 		seenEnd:       map[[2]int][2]int{},
 		entryEnd:      map[string][2]int{},
@@ -605,6 +612,17 @@ func checkTypes(path string, src []byte) *typeIndex {
 	sort.Slice(idx.candidates, func(i, j int) bool {
 		return identityTypeString(idx.candidates[i]) < identityTypeString(idx.candidates[j])
 	})
+	noteImport := func(n ast.Node, obj types.Object) {
+		if pn, ok := obj.(*types.PkgName); ok && filepath.Base(gofset.Position(n.Pos()).Filename) == self {
+			idx.fileImports[pn.Name()] = pn.Imported()
+		}
+	}
+	for id, obj := range info.Defs {
+		noteImport(id, obj)
+	}
+	for n, obj := range info.Implicits {
+		noteImport(n, obj)
+	}
 	for expr, tv := range info.Types {
 		p := gofset.Position(expr.Pos())
 		e := gofset.Position(expr.End())
@@ -829,11 +847,13 @@ func checkTypes(path string, src []byte) *typeIndex {
 		}
 	}
 	idx.escapedInto, idx.funcIface = escapesInto(gofs, gofset, info, checked, self, imp.callable)
-	idx.stateAt, idx.pPkgAt = pStateMarks(gofs, gofset, info, self)
+	idx.stateAt, idx.pPkgAt = pStateMarks(gofs, gofset, info, self, idx.impAST)
 	markInexactConsts(gofs, info, imp.badConst)
 	idx.inexact = inexactConstSpans(gofs, gofset, info, self, imp.badConst)
 	idx.badConst = imp.badConst
 	idx.badLen = badLenLines(gofs, gofset, info, self, imp)
+	notePointed(info, imp.pointed)
+	idx.pointed = imp.pointed
 	idx.localRename = buildLocalRenames(gofs, gofset, info, self)
 	return idx
 }
@@ -971,8 +991,9 @@ func buildLocalRenames(gofs []*ast.File, fset *token.FileSet, info *types.Info, 
 }
 
 // pStateMarks finds the identifiers whose value is /p/ package state: names
-// of /p/ packages, and locals assigned a pointer from one, plus their uses.
-func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self string) (map[[2]int]bool, map[[2]int]bool) {
+// of /p/ packages, and locals assigned a pointer/ref/value-with-ref from one
+// (including through /p/ getters), plus their uses.
+func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self string, impAST map[string][]*ast.File) (map[[2]int]bool, map[[2]int]bool) {
 	pPkgAt := map[[2]int]bool{}
 	for id, obj := range info.Uses {
 		pn, ok := obj.(*types.PkgName)
@@ -984,7 +1005,9 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 		}
 	}
 	stateObjs := map[types.Object]bool{}
-	fromP := func(e ast.Expr) bool {
+	var fromPSlot func(e ast.Expr, slot int) bool
+	fromP := func(e ast.Expr) bool { return fromPSlot(e, 0) }
+	fromPSlot = func(e ast.Expr, slot int) bool {
 		for {
 			p, ok := e.(*ast.ParenExpr)
 			if !ok {
@@ -998,6 +1021,40 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 				if _, isPkg := info.Uses[id].(*types.PkgName); isPkg {
 					p := fset.Position(id.Pos())
 					return pPkgAt[[2]int{p.Line, p.Column}]
+				}
+			}
+			return fromP(x.X)
+		case *ast.IndexExpr:
+			return fromP(x.X)
+		case *ast.StarExpr:
+			return fromP(x.X)
+		case *ast.SliceExpr:
+			return fromP(x.X)
+		case *ast.TypeAssertExpr:
+			return fromP(x.X)
+		case *ast.UnaryExpr:
+			if x.Op == token.AND {
+				return fromP(x.X)
+			}
+		case *ast.CallExpr:
+			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+				if fn, ok := info.Uses[sel.Sel].(*types.Func); ok && fn.Pkg() != nil {
+					p := fn.Pkg().Path()
+					if !isRealmPath(p) && strings.Contains(p, "/p/") && funcReturnsPStateSlotAST(impAST, fn, slot, map[string]bool{}) {
+						return true
+					}
+				}
+				if id, ok := sel.X.(*ast.Ident); ok {
+					if _, isPkg := info.Uses[id].(*types.PkgName); !isPkg && fromP(sel.X) {
+						return true
+					}
+				} else if fromP(sel.X) {
+					return true
+				}
+			}
+			for _, a := range x.Args {
+				if fromP(a) {
+					return true
 				}
 			}
 		case *ast.Ident:
@@ -1017,11 +1074,25 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 								changed = true
 							}
 						}
+					} else if len(x.Rhs) == 1 && len(x.Lhs) > 0 {
+						for i, l := range x.Lhs {
+							idx := i
+							if markPState(info, stateObjs, l, x.Rhs[0], func(e ast.Expr) bool { return fromPSlot(e, idx) }) {
+								changed = true
+							}
+						}
 					}
 				case *ast.ValueSpec:
 					if len(x.Names) == len(x.Values) {
 						for i, id := range x.Names {
 							if markPState(info, stateObjs, id, x.Values[i], fromP) {
+								changed = true
+							}
+						}
+					} else if len(x.Values) == 1 && len(x.Names) > 1 {
+						for i, id := range x.Names {
+							idx := i
+							if markPState(info, stateObjs, id, x.Values[0], func(e ast.Expr) bool { return fromPSlot(e, idx) }) {
 								changed = true
 							}
 						}
@@ -1046,7 +1117,7 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 }
 
 // markPState records lhs as holding /p/ package state when rhs comes from it
-// and lhs is a pointer.
+// and lhs is a pointer or holds a mutable reference (slice, map, pointer field).
 func markPState(info *types.Info, stateObjs map[types.Object]bool, lhs, rhs ast.Expr, fromP func(ast.Expr) bool) bool {
 	id, ok := lhs.(*ast.Ident)
 	if !ok {
@@ -1059,7 +1130,7 @@ func markPState(info *types.Info, stateObjs map[types.Object]bool, lhs, rhs ast.
 	if obj == nil || stateObjs[obj] {
 		return false
 	}
-	if _, isPtr := obj.Type().(*types.Pointer); !isPtr {
+	if !typeHasMutableRef(obj.Type(), map[types.Type]bool{}) {
 		return false
 	}
 	if !fromP(rhs) {
@@ -1275,6 +1346,8 @@ type gnoImporter struct {
 	badConst map[*types.Const]bool
 	// Packages declaring an array whose length is built from a rounded value.
 	badLenPkg map[string]bool
+	// Every pointer and slice type an import's code has a value of.
+	pointed map[string]bool
 }
 
 // detectDomainRoots infers local repository roots from a directory's gnomod.toml
@@ -1316,7 +1389,7 @@ func newGnoImporter(from string) *gnoImporter {
 	root := gnoRoot(from)
 	imp := &gnoImporter{cache: map[string]*types.Package{}, missing: map[string]bool{},
 		astFiles: map[string][]*ast.File{}, stdlib: map[string]bool{},
-		badConst: map[*types.Const]bool{}, badLenPkg: map[string]bool{}}
+		badConst: map[*types.Const]bool{}, badLenPkg: map[string]bool{}, pointed: map[string]bool{}}
 	if root != "" {
 		imp.stdlibRoot = filepath.Join(root, "gnovm", "stdlibs")
 		// The stdlib root comes first: find("chain") must reach
@@ -1420,6 +1493,7 @@ func (imp *gnoImporter) checkSource(path, name string, files []*std.MemFile) (*t
 		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
 	pkg, _ := conf.Check(path, gofset, gofs, info)
 	markInexactConsts(gofs, info, imp.badConst)
+	notePointed(info, imp.pointed)
 	if len(badLenLines(gofs, gofset, info, "", imp)) > 0 {
 		imp.badLenPkg[path] = true
 	}
@@ -1801,11 +1875,14 @@ func isUntypedNil(t types.Type) bool {
 	return ok && b.Kind() == types.UntypedNil
 }
 
-// isNilRef is a pointer, or in a nopanic package a map: a Ref whose nil, put
-// in an interface, is a typed nil the VM sees as != nil, so it boxes as a nilBox.
+// isNilRef is a pointer, map, slice, or func: a Ref whose nil, put in an
+// interface, is a typed nil the VM sees as != nil, so it boxes as a nilBox.
 func (t *translator) isNilRef(ty types.Type) bool {
-	_, isMap := types.Unalias(nonNil(ty)).Underlying().(*types.Map)
-	return isPointer(ty) || isMap && t.nopanicPkg()
+	u := types.Unalias(nonNil(ty)).Underlying()
+	_, isMap := u.(*types.Map)
+	_, isSlice := u.(*types.Slice)
+	_, isFunc := u.(*types.Signature)
+	return isPointer(ty) || isMap || isSlice || isFunc
 }
 
 // isPointer reports whether t is a pointer type.
@@ -1977,19 +2054,26 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 		}
 		return p != nil && p != pkg && holdsMethods(info.TypeOf(e), pkg, callable(p), map[types.Type]bool{})
 	}
-	toIface := func(e ast.Expr, want types.Type) {
-		if want == nil || !types.IsInterface(want) || !holdsFunc(info.TypeOf(e), pkg, map[types.Type]bool{}) {
+	toIfaceType := func(e ast.Expr, et, want types.Type) {
+		if want == nil || !types.IsInterface(want) || et == nil {
+			return
+		}
+		_, bare := et.Underlying().(*types.Signature)
+		if !bare && !holdsFunc(et, pkg, map[types.Type]bool{}) {
 			return
 		}
 		if _, seen := out[everyPkg]; !seen {
 			out[everyPkg] = site(e, "a function value made an interface")
 		}
-		// Refused only for a bare function: a struct holding one keeps its tag.
-		_, bare := info.TypeOf(e).Underlying().(*types.Signature)
+		// Refused only for a bare function (including named local func types):
+		// a struct holding one keeps its tag.
 		if bare && filepath.Base(fset.Position(e.Pos()).Filename) == self {
 			p, q := fset.Position(e.Pos()), fset.Position(e.End())
 			ifaceAt[[4]int{p.Line, p.Column, q.Line, q.Column}] = true
 		}
+	}
+	toIface := func(e ast.Expr, want types.Type) {
+		toIfaceType(e, info.TypeOf(e), want)
 	}
 	// calleePkg is the package a call goes into, or nil for a conversion.
 	calleePkg := func(c *ast.CallExpr) (*types.Package, *types.Signature) {
@@ -2073,6 +2157,16 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 					toIface(a, want)
 				}
 			case *ast.AssignStmt:
+				if len(x.Rhs) == 1 && len(x.Lhs) > 1 {
+					if tup, ok := info.TypeOf(x.Rhs[0]).(*types.Tuple); ok {
+						for i, l := range x.Lhs {
+							if i < tup.Len() {
+								toIfaceType(x.Rhs[0], tup.At(i).Type(), info.TypeOf(l))
+							}
+						}
+					}
+					return true
+				}
 				for i, l := range x.Lhs {
 					if i >= len(x.Rhs) {
 						break
@@ -2116,6 +2210,12 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 					for i, r := range x.Results {
 						toIface(r, sig.Results().At(i).Type())
 					}
+				} else if sig != nil && len(x.Results) == 1 && sig.Results().Len() > 1 {
+					if tup, ok := info.TypeOf(x.Results[0]).(*types.Tuple); ok {
+						for i := 0; i < sig.Results().Len() && i < tup.Len(); i++ {
+							toIfaceType(x.Results[0], tup.At(i).Type(), sig.Results().At(i).Type())
+						}
+					}
 				}
 			case *ast.CompositeLit:
 				t := info.TypeOf(x)
@@ -2123,7 +2223,7 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 					return true
 				}
 				owner := foreignOf(t)
-				for _, el := range x.Elts {
+				for idx, el := range x.Elts {
 					v := el
 					var want types.Type
 					if kv, ok := el.(*ast.KeyValueExpr); ok {
@@ -2137,6 +2237,8 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 								}
 							}
 						}
+					} else if st, ok := t.Underlying().(*types.Struct); ok && idx < st.NumFields() {
+						want = st.Field(idx).Type()
 					}
 					switch u := t.Underlying().(type) {
 					case *types.Slice:
@@ -2353,6 +2455,34 @@ func inexactConstSpans(gofs []*ast.File, fset *token.FileSet, info *types.Info, 
 		}
 	}
 	return out
+}
+
+// refuseBadLen refuses fd for an array length go/types rounds: one in fd, or
+// one no function holds, since that type can be used anywhere in the package.
+func (t *translator) refuseBadLen(fd *gnolang.FuncDecl, tis []*typeIndex) {
+	for i, ti := range tis {
+		for _, ln := range ti.badLenLines() {
+			switch declAtLine(t.pkgFiles[i], ln) {
+			case fd:
+				t.errs = append(t.errs, fmt.Sprintf("%d: array length: %s", ln, inexactConstMsg))
+			case nil:
+				t.errorf(fd.GetSpan(), "%s: the array length at %s:%d, which it may use, is not exact", fd.Name, filepath.Base(ti.self), ln)
+				return
+			}
+		}
+	}
+}
+
+// declAtLine is the function of file whose lines include ln, or nil.
+func declAtLine(file *gnolang.FileNode, ln int) *gnolang.FuncDecl {
+	for _, d := range file.Decls {
+		if fd, ok := d.(*gnolang.FuncDecl); ok {
+			if sp := fd.GetSpan(); sp.Pos.Line <= ln && ln <= sp.End.Line {
+				return fd
+			}
+		}
+	}
+	return nil
 }
 
 // badLenLines lists the lines of file self (every file when self is "") with

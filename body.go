@@ -620,25 +620,28 @@ func (t *translator) assignedParams(fd *gnolang.FuncDecl) []string {
 // or the struct value (or array) a field or element write rebuilds; ""
 // when the write goes through a reference instead.
 func (t *translator) assignedRoot(l gnolang.Expr) string {
+	// Keep 1D slice/map `s[i] = e` top-level behavior for assignedParams
+	// while recursing strictly through value containers (arrays/structs)
+	// for nested targets like `a[0][0] = e`, `a[0].V = e`, `v.a[0][0] = e`.
+	if ix, ok := l.(*gnolang.IndexExpr); ok {
+		if n, ok := ix.X.(*gnolang.NameExpr); ok {
+			return string(n.Name)
+		}
+	}
+	return t.assignedValueRoot(l)
+}
+
+func (t *translator) assignedValueRoot(l gnolang.Expr) string {
 	switch target := l.(type) {
 	case *gnolang.NameExpr:
 		return string(target.Name)
 	case *gnolang.IndexExpr:
-		if n, ok := target.X.(*gnolang.NameExpr); ok {
-			return string(n.Name)
-		} else if n, ok := rootExpr(target).(*gnolang.NameExpr); ok &&
-			isStructValue(t.ti.at(n.GetSpan())) {
-			return string(n.Name) // `v.a[i] = e` rebuilds v
+		if t.ti != nil && isArrayType(t.ti.at(target.X.GetSpan())) {
+			return t.assignedValueRoot(target.X)
 		}
 	case *gnolang.SelectorExpr:
-		// `v.f = e` assigns to v only when v is a struct value;
-		// through a pointer it writes to the heap instead. The
-		// chain matters as much as the first hop: `c.ctx.n = e`
-		// rebuilds c, and the parameter is assigned even though
-		// its name is nowhere on the left.
-		if n, ok := rootExpr(target).(*gnolang.NameExpr); ok &&
-			isStructValue(t.ti.at(n.GetSpan())) {
-			return string(n.Name)
+		if t.ti != nil && isStructValue(t.ti.at(target.X.GetSpan())) {
+			return t.assignedValueRoot(target.X)
 		}
 	}
 	return ""
@@ -729,7 +732,13 @@ func (t *translator) defineBoxedStruct(b *strings.Builder, indent, name, key str
 	fields := t.fields[key]
 	values := make([]string, len(fields))
 	for i, f := range fields {
-		values[i] = zeroValue(f.viper)
+		if values[i] = t.fieldZero(f); values[i] == "" {
+			values[i] = zeroValue(f.viper)
+		}
+		if values[i] == "" {
+			t.errorf(gnolang.Span{}, "zero-initializing addressed struct %s is unsupported: no zero value for field %s", key, f.name)
+			return
+		}
 	}
 	switch rhs := init.(type) {
 	case nil:
@@ -808,6 +817,7 @@ func (t *translator) noteBoxAlias(lhs, rhs gnolang.Expr) {
 // noteRefAlias remembers p := &s of a struct-valued package variable: p is
 // the variable's location, and a field write through p needs its permissions.
 func (t *translator) noteRefAlias(lhs, rhs gnolang.Expr) {
+	t.noteGlobalAlias(lhs, rhs)
 	n, ok := lhs.(*gnolang.NameExpr)
 	if !ok || n.Name == "_" {
 		return
@@ -836,8 +846,14 @@ func (t *translator) noteRefAlias(lhs, rhs gnolang.Expr) {
 		delete(t.refAliasGlobal, name)
 		return
 	}
-	t.refAlias[name] = t.globalSlot(string(g.Name))
-	t.refAliasGlobal[name] = string(g.Name)
+	// If the local itself is boxed (addressed or mutated by a closure), it
+	// can change indirectly, so never record it as a must-alias in refAlias.
+	if _, boxed := t.boxed[name]; boxed {
+		delete(t.refAlias, name)
+	} else {
+		t.refAlias[name] = t.globalSlot(string(g.Name))
+	}
+	t.refAliasGlobal[name] = map[string]bool{string(g.Name): true}
 }
 
 func (t *translator) storeBoxedStruct(b *strings.Builder, indent, cell, key string, values []string) {
@@ -884,6 +900,9 @@ func (t *translator) boxCopy(b *strings.Builder, indent, name, v string) {
 // call-shaped. A package-level variable is a function here, and `f() := e`
 // is not a parse error we should hand to the backend: it costs the file.
 func (t *translator) assignTarget(l gnolang.Expr, pre *[]string, indent string) (string, bool) {
+	if t.refuseChainCoinsMutation(l) || t.refuseCallbackAssign(l) {
+		return "", false
+	}
 	if name, ok := l.(*gnolang.NameExpr); ok {
 		if _, written := t.globals[string(name.Name)]; written && !t.locals[string(name.Name)] {
 			t.touchGlobal(string(name.Name), true)
@@ -961,33 +980,82 @@ func ghostKeyword(text string) string {
 func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string, bool) {
 	// `after <stmt>` is an ordinary ghost statement with a placement mark.
 	// Translate what follows, and keep the mark for block() to act on.
-	if rest, ok := strings.CutPrefix(clause, "after "); ok {
-		return "after " + t.ghostStmt(strings.TrimSpace(rest), fd), true
+	if rest, ok := cutSpecKW(clause, "after"); ok {
+		if rest == "" {
+			t.errorf(fd.GetSpan(), "in `%s`: expected a ghost statement after after", clause)
+			return "", false
+		}
+		if _, dup := cutSpecKW(rest, "after"); dup {
+			t.errorf(fd.GetSpan(), "in `%s`: duplicate `after` in ghost statement", clause)
+			return "", false
+		}
+		return "after " + t.ghostStmt(rest, fd), true
+	}
+	// `raw <viper>` is the explicit escape hatch; forbid unclosed block
+	// comments so a single line cannot comment out the generated method body.
+	// Raw control-flow / unbalanced braces remain allowed under explicit `raw`
+	// (recorded on PREMISES and rejected by -strict-ai).
+	if rest, ok := cutSpecKW(clause, "raw"); ok {
+		if rest == "" {
+			t.errorf(fd.GetSpan(), "in `%s`: expected Viper statement after raw", clause)
+			return "", false
+		}
+		if hasUnclosedBlockComment(rest) {
+			t.errorf(fd.GetSpan(), "in `%s`: unclosed block comment in raw ghost statement", clause)
+			return "", false
+		}
+		t.noteUserRawViper("raw stmt: " + rest)
+		return rest, false
 	}
 	// `label L` names this point for old[L](e) further down.
-	if l, ok := strings.CutPrefix(clause, "label "); ok {
-		if l = strings.TrimSpace(l); token.IsIdentifier(l) {
-			return "label " + l, false
+	if l, ok := cutSpecKW(clause, "label"); ok {
+		if l == "" || !token.IsIdentifier(l) {
+			t.errorf(fd.GetSpan(), "in `%s`: expected a valid identifier label name", clause)
+			return "", false
 		}
+		return "label " + ident(l), false
 	}
-	for _, kw := range []string{"invariant ", "decreases ", "fold ", "unfold ", "assert ", "assume ", "inhale ", "exhale "} {
-		rest, ok := strings.CutPrefix(clause, kw)
+	for _, kw := range []string{"invariant", "decreases", "fold", "unfold", "assert", "assume", "inhale", "exhale"} {
+		trimmed, ok := cutSpecKW(clause, kw)
 		if !ok {
 			continue
 		}
-		trimmed := strings.TrimSpace(rest)
-		if kw == "decreases " && (trimmed == "*" || trimmed == "_") {
+		if trimmed == "" {
+			if kw == "decreases" {
+				return "decreases", false
+			}
+			t.errorf(fd.GetSpan(), "in `%s`: expected an expression after %s", clause, kw)
+			return "", false
+		}
+		if kw == "decreases" && (trimmed == "*" || trimmed == "_") {
 			return "decreases " + trimmed, false
 		}
-		out, err := t.specStmt(trimmed, t.ghostScope(fd), fd)
+		var out, err string
+		if kw == "decreases" || kw == "fold" || kw == "unfold" {
+			out, err = t.specStmt(trimmed, t.ghostScope(fd), fd)
+		} else {
+			out, err = t.specBoolStmt(trimmed, t.ghostScope(fd), fd)
+		}
 		if err != "" {
 			t.errorf(fd.GetSpan(), "in `%s`: %s", clause, err)
 			return "", false
 		}
-		k := strings.TrimSpace(kw)
-		t.ghostPremise(k, rest, fd)
-		return k + " " + out, k == "assume" || k == "inhale"
+		if (kw == "fold" || kw == "unfold") && !t.validPredApp(out) {
+			t.errorf(fd.GetSpan(), "in `%s`: %s target must be a predicate application, got `%s`", clause, kw, trimmed)
+			return "", false
+		}
+		t.ghostPremise(kw, trimmed, fd)
+		return kw + " " + out, kw == "assume" || kw == "inhale"
 	}
+	if hasUnclosedBlockComment(clause) {
+		t.errorf(fd.GetSpan(), "in `%s`: unclosed block comment in ghost statement", clause)
+		return "", false
+	}
+	if hasUnbalancedBraces(stripViperComments(clause)) {
+		t.errorf(fd.GetSpan(), "in `%s`: unbalanced braces in ghost statement", clause)
+		return "", false
+	}
+	t.noteUserRawViper("raw stmt: " + clause)
 	return t.rawStmt(clause, fd), false
 }
 
@@ -1089,11 +1157,31 @@ func (t *translator) rebuildValue(sel *gnolang.SelectorExpr, rhs string, pre *[]
 	}
 	value = fmt.Sprintf("%s(%s)", ctorName(owner), strings.Join(args, ", "))
 
-	// The base is itself a field of a value: that one has to be rebuilt too.
+	// The base is itself a field of a value or an array element: rebuild outward.
 	if inner, ok := sel.X.(*gnolang.SelectorExpr); ok && isStructValue(t.ti.at(inner.X.GetSpan())) {
 		return t.rebuildValue(inner, value, pre, indent)
 	}
+	if ix, ok := sel.X.(*gnolang.IndexExpr); ok && t.isArrayExpr(ix.X) {
+		return t.rebuildArray(ix, value, pre, indent)
+	}
 	return base, value
+}
+
+func (t *translator) rebuildArray(ix *gnolang.IndexExpr, elemVal string, pre *[]string, indent string) (target, value string) {
+	if t.nopanicOn() {
+		t.nopanicRefuse(ix.GetSpan(), "index")
+		return "", ""
+	}
+	arr := t.expr(ix.X, pre, indent)
+	idx := t.expr(ix.Index, pre, indent)
+	updated := fmt.Sprintf("%s[%s := %s]", arr, idx, elemVal)
+	if inner, ok := ix.X.(*gnolang.IndexExpr); ok && t.isArrayExpr(inner.X) {
+		return t.rebuildArray(inner, updated, pre, indent)
+	}
+	if sel, ok := ix.X.(*gnolang.SelectorExpr); ok && isStructValue(nonNil(t.ti.at(sel.X.GetSpan()))) && !t.boxedBase(sel) {
+		return t.rebuildValue(sel, updated, pre, indent)
+	}
+	return arr, updated
 }
 
 // pointeeStruct names the struct an expression points at, or "" when it is
@@ -1299,9 +1387,10 @@ func (t *translator) unscoped(e *gnolang.NameExpr) bool {
 // as statements to inline there; anything else is a call whose arguments Go
 // evaluates now, so they are already in temporaries.
 type deferral struct {
-	body gnolang.Body // defer func(){ ... }()
-	line string       // or a rendered call
-	span gnolang.Span
+	body   gnolang.Body      // defer func(){ ... }()
+	rename map[string]string // t.rename snapshot at the defer site (e.g. type-switch bindings)
+	line   string            // or a rendered call
+	span   gnolang.Span
 	// An opaque deferred call forgets again at the exit, when every local
 	// the function declares exists (T229).
 	opaqueCall   *gnolang.CallExpr
@@ -1311,22 +1400,43 @@ type deferral struct {
 
 // slot names where one result of a two-result assignment goes. Viper has
 // no blank, so `_` gets a local nobody reads.
-func (t *translator) slot(b *strings.Builder, indent string, lhs gnolang.Expr, typ string, define bool) string {
+func (t *translator) slot(b *strings.Builder, indent string, lhs gnolang.Expr, typ string, define bool) (string, bool) {
 	if n, ok := lhs.(*gnolang.NameExpr); ok && n.Name == "_" {
 		name := t.fresh(typ)
 		t.declare(b, indent, name, typ)
-		return name
+		return name, true
+	}
+	if t.refuseChainCoinsMutation(lhs) || t.refuseCallbackAssign(lhs) {
+		return "", false
+	}
+	if !define && t.refuseNonLocationTarget(lhs, "a comma-ok assignment") {
+		return "", false
 	}
 	if n, ok := lhs.(*gnolang.NameExpr); ok && define {
+		if t.boxedStruct[string(n.Name)] != "" {
+			t.errorf(lhs.GetSpan(), "assigning an addressed struct local %s in a comma-ok assignment is unsupported", n.Name)
+			return "", false
+		}
 		t.avoidGhostLocal(string(n.Name))
+		t.allocCell(b, indent, string(n.Name), n.GetSpan())
 	}
 	var pre []string
-	name := t.expr(lhs, &pre, indent)
+	var name string
+	if !define {
+		t.noteGlobalWriteTo(lhs)
+		var ok bool
+		name, ok = t.assignTarget(lhs, &pre, indent)
+		if !ok {
+			return "", false
+		}
+	} else {
+		name = t.expr(lhs, &pre, indent)
+	}
 	writeAll(b, pre)
-	if define {
+	if define && !strings.Contains(name, ".") {
 		t.declare(b, indent, name, typ)
 	}
-	return name
+	return name, true
 }
 
 // avoidGhostLocal mangles a local whose Gno name is also a Viper declaration

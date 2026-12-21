@@ -27,10 +27,29 @@ func (t *translator) fnvalueArgLocs(name string, call *gnolang.CallExpr) ([]stri
 		return nil, nil
 	}
 	args := t.callArgs[call]
+	unboxed := t.argExprs[call]
 	var out []string
 	var caps []capRef
 	for i := 0; i < sig.Params().Len() && i+1 < len(args); i++ {
-		out = t.reachOf(out, args[i+1], sig.Params().At(i).Type(), nil, &caps, false)
+		typ := sig.Params().At(i).Type()
+		expr := args[i+1]
+		if _, isIface := nonNil(typ).(*types.Interface); isIface && i < len(call.Args) {
+			at := t.ti.at(call.Args[i].GetSpan())
+			if at != nil && !types.IsInterface(nonNil(at)) {
+				if i+1 < len(unboxed) {
+					expr = unboxed[i+1]
+				}
+				typ = at
+			} else if t.ifaceRefuses(typ) {
+				if i+1 < len(unboxed) {
+					expr = unboxed[i+1]
+				}
+				if at != nil {
+					typ = at
+				}
+			}
+		}
+		out = t.reachOf(out, expr, typ, nil, &caps, false)
 	}
 	return slices.DeleteFunc(out, func(l string) bool { return l == "" }), caps
 }
@@ -132,17 +151,25 @@ func (t *translator) foreignArgLocs(call *gnolang.CallExpr, foreign bool) ([]str
 	for j := 0; j < params.Len() && i < len(args); j++ {
 		typ := params.At(j).Type()
 		expr := args[i]
-		// A boxed argument (any or a local interface) holds the argument's
-		// concrete value: what a write through it reaches is that concrete
-		// type, not the box, so use the unboxed expression and the argument's
-		// static type. A foreign named interface is opaque (its concrete type
-		// lives in that package): do not unbox, reach nothing.
-		if _, isIface := nonNil(typ).(*types.Interface); isIface && t.ifaceRefuses(typ) {
-			if ae := t.argExprs[call]; i < len(ae) {
-				expr = ae[i]
-			}
-			if at := t.ti.at(call.Args[j].GetSpan()); at != nil {
+		// A boxed argument (any, a local interface, or a foreign interface like
+		// sort.Interface whose contract mutates its argument) holds the argument's
+		// concrete value: what a write through it reaches is that concrete type,
+		// not the ternary box expression, so use the unboxed expression and the
+		// argument's static type whenever the argument is concrete.
+		if _, isIface := nonNil(typ).(*types.Interface); isIface {
+			at := t.ti.at(call.Args[j].GetSpan())
+			if at != nil && !types.IsInterface(nonNil(at)) {
+				if ae := t.argExprs[call]; i < len(ae) {
+					expr = ae[i]
+				}
 				typ = at
+			} else if t.ifaceRefuses(typ) {
+				if ae := t.argExprs[call]; i < len(ae) {
+					expr = ae[i]
+				}
+				if at != nil {
+					typ = at
+				}
 			}
 		}
 		if sig.Variadic() && j == params.Len()-1 {
@@ -590,7 +617,11 @@ func (t *translator) ifaceCandidateReach(out []string, expr string, cand types.T
 			t.refuseReach(cand) // **T is not a case the walk bounds
 			return out
 		}
-		return t.reachOf(out, expr, cand, path, caps, union)
+		target := expr
+		if _, retagged := t.retagBox(cand); retagged {
+			target = fmt.Sprintf("gnoUnretag(%s)", expr)
+		}
+		return t.reachOf(out, target, cand, path, caps, union)
 	case *types.Struct:
 		adt := t.adtFor(cand)
 		if adt == "" {
@@ -601,7 +632,11 @@ func (t *translator) ifaceCandidateReach(out []string, expr string, cand types.T
 		t.boxDomain(name, adt)
 		return t.structValueReach(out, "unbox_"+name+"("+expr+")", cand, path, caps, union)
 	case *types.Slice, *types.Map:
-		return t.reachOf(out, expr, cand, path, caps, union)
+		target := expr
+		if _, retagged := t.retagBox(cand); retagged {
+			target = fmt.Sprintf("gnoUnretag(%s)", expr)
+		}
+		return t.reachOf(out, target, cand, path, caps, union)
 	case *types.Signature:
 		return out // function values are the escape model's (C45)
 	case *types.Basic:
@@ -748,7 +783,11 @@ func (t *translator) ifaceCandidateElemReach(expr string, cand types.Type, path 
 		t.boxDomain(name, adt)
 		return t.elemReach("unbox_"+name+"("+expr+")", cand, path)
 	case *types.Slice, *types.Map:
-		return t.elemReach(expr, cand, path)
+		target := expr
+		if _, retagged := t.retagBox(cand); retagged {
+			target = fmt.Sprintf("gnoUnretag(%s)", expr)
+		}
+		return t.elemReach(target, cand, path)
 	case *types.Signature:
 		return ""
 	case *types.Basic:
@@ -1514,7 +1553,7 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 			d.opaqueCall, d.opaqueCallee, d.opaquePre = call, callee, slices.Clone(*pre)
 		}
 		groups := t.opaqueForget(call.GetSpan(), callee, *pre, indent)
-		if t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] {
+		if t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] || t.mutatesArgs[callee] {
 			// the argument forget below already takes these, pointees first (K1):
 			// again after its element forget they would read havocked elements
 			argLocs := t.argLocs[call]
@@ -1552,7 +1591,7 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 	// pointer, slice and map arguments may be written through: forget what
 	// each reaches (T205).
 	t.havocSpan = call.GetSpan()
-	if t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] {
+	if t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] || t.mutatesArgs[callee] {
 		if locs := t.argLocs[call]; len(locs) > 0 {
 			t.havocLocList(locs, map[string]bool{}, pre, indent, "a call with no contract can change this")
 		}
@@ -1582,7 +1621,7 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 	}
 	fvLocs, fvCaps := t.fnvalueArgLocs(callee, call)
 	emitCaps(pre, indent, fvCaps)
-	t.havocReachable(name, callee, fvLocs, pre, indent, opqCaps)
+	t.havocReachable(name, callee, fvLocs, pre, indent, opqCaps, opaque)
 	// The argument forget and the opaque forget can build the same reach twice;
 	// the second exhale would read what the first already re-aimed, so drop it.
 	// Likewise, drop any predicate instance that havocReachable already exhaled
@@ -1754,18 +1793,25 @@ domain GnoRetag {
 	return t.tagOf(k), true
 }
 
-// ptrStructIdent is the identity of the struct a pointer type points to, by
-// its underlying type: *A, *B and `type P *A` share it when A and B match.
+// ptrStructIdent groups reference-encoded Go types (pointers, slices, maps)
+// that share an underlying representation and may therefore be converted or
+// assigned between distinct named/unnamed Go types: *A vs *B, MySlice vs []int,
+// MyMap vs map[K]V. When two distinct Go types share a key, boxPtr/unboxPtr
+// wraps them in gnoRetag/gnoUnretag so dynamic type assertions distinguish them.
 func ptrStructIdent(typ types.Type) (string, bool) {
-	p, ok := nonNil(typ).Underlying().(*types.Pointer)
-	if !ok {
-		return "", false
+	u := nonNil(typ).Underlying()
+	switch x := u.(type) {
+	case *types.Pointer:
+		if st, ok := x.Elem().Underlying().(*types.Struct); ok {
+			return "ptr:" + identityTypeString(st), true
+		}
+		return "ptr:" + identityTypeString(x.Elem().Underlying()), true
+	case *types.Slice:
+		return "slice:" + identityTypeString(x.Elem()), true
+	case *types.Map:
+		return "map:" + identityTypeString(x.Key()) + "->" + identityTypeString(x.Elem()), true
 	}
-	st, ok := p.Elem().Underlying().(*types.Struct)
-	if !ok {
-		return "", false
-	}
-	return identityTypeString(st), true
+	return "", false
 }
 
 // retagClasses marks each struct identity that two distinct pointer types

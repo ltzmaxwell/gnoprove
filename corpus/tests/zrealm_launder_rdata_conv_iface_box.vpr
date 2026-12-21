@@ -316,7 +316,6 @@ domain RealmClass {
   axiom frameIsUserCallPath { forall r: Ref :: frameIsUserCall(r) == (frameRealmPath(r) == Seq[Int]()) }
   axiom frameIsCodePath { forall r: Ref :: frameIsCode(r) == (frameRealmPath(r) != Seq[Int]()) }
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
-  axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
 // a 28-byte string constant
@@ -702,7 +701,7 @@ method lit1(fval: Ref, top2: Int)
 {
   var tmp1: Ref
   var w: Ref
-  var box_s: Ref
+  var box: Ref
   var tmp2: Ref
   unfold ClosureEnv(fval)
   tmp1 := launderrvictim_GetWithBarePtr()
@@ -711,10 +710,10 @@ method lit1(fval: Ref, top2: Int)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
   w := tmp1
-  box_s := (w.launderrvictim_WithBarePtr_Inner == null ? nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare() : w.launderrvictim_WithBarePtr_Inner)
+  box := (w.launderrvictim_WithBarePtr_Inner == null ? nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare() : w.launderrvictim_WithBarePtr_Inner)
   assert rlm(tmp2) == 1 // write check: cannot directly modify readonly tainted object
-  assert (typeOf(box_s) == 2 || box_s == nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare())
-  (box_s == nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare() ? null : box_s).launderpkg_Bare_Field := strLit_604999126212cfb1()
+  assert (typeOf(box) == 2 || box == nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare())
+  (box == nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare() ? null : box).launderpkg_Bare_Field := strLit_604999126212cfb1()
   fold ClosureEnv(fval)
 }
 
@@ -762,7 +761,7 @@ method lit4(fval: Ref, top5: Int)
   requires ClosureEnv(fval) && closureTag(fval) == 4
   ensures  ClosureEnv(fval)
 {
-  var box_s2: Ref
+  var box_s: Ref
   var tmp10: Ref
   var tmp11: Ref
   var tmp12: Ref
@@ -786,13 +785,13 @@ method lit4(fval: Ref, top5: Int)
   var held30: Perm
   unfold ClosureEnv(fval)
   tmp10 := launderrvictim_GetBareSlice()
-  if (perm(box_s2.ptr_Ref) > none) {
-    tmp11 := box_s2.ptr_Ref
+  if (perm(box_s.ptr_Ref) > none) {
+    tmp11 := box_s.ptr_Ref
   } else {
     tmp11 := null
   }
-  if (perm(box_s2.launderrvictim_WithBarePtr_Inner) > none) {
-    tmp12 := box_s2.launderrvictim_WithBarePtr_Inner
+  if (perm(box_s.launderrvictim_WithBarePtr_Inner) > none) {
+    tmp12 := box_s.launderrvictim_WithBarePtr_Inner
   } else {
     tmp12 := null
   }
@@ -828,13 +827,13 @@ method lit4(fval: Ref, top5: Int)
     exhale (tmp11 != null ==> (perm(tmp11.slice_arr) > none && perm(tmp11.slice_off) > none && perm(tmp11.slice_len) > none && perm(tmp11.slice_cap) > none ==> (forall hq1: Int :: { aloc(tmp11.slice_arr, hq1) } tmp11.slice_off <= hq1 && hq1 < tmp11.slice_off + tmp11.slice_cap ==> acc(aloc(tmp11.slice_arr, hq1).elem_launderpkg_Bare_v)))) // opaque call: only private locals keep their facts
     inhale (tmp11 != null ==> (perm(tmp11.slice_arr) > none && perm(tmp11.slice_off) > none && perm(tmp11.slice_len) > none && perm(tmp11.slice_cap) > none ==> (forall hq1: Int :: { aloc(tmp11.slice_arr, hq1) } tmp11.slice_off <= hq1 && hq1 < tmp11.slice_off + tmp11.slice_cap ==> acc(aloc(tmp11.slice_arr, hq1).elem_launderpkg_Bare_v))))
   }
-  if (box_s2 != null) {
-    if (perm(box_s2.slice_arr) > none && perm(box_s2.slice_off) > none && perm(box_s2.slice_len) > none && perm(box_s2.slice_cap) > none) {
+  if (box_s != null) {
+    if (perm(box_s.slice_arr) > none && perm(box_s.slice_off) > none && perm(box_s.slice_len) > none && perm(box_s.slice_cap) > none) {
       opqg23 := true
-      opqh19 := box_s2.slice_arr
-      opqh20 := box_s2.slice_off
-      opqh21 := box_s2.slice_len
-      opqh22 := box_s2.slice_cap
+      opqh19 := box_s.slice_arr
+      opqh20 := box_s.slice_off
+      opqh21 := box_s.slice_len
+      opqh22 := box_s.slice_cap
     } else {
       opqg23 := false
       opqh19 := null
@@ -851,37 +850,37 @@ method lit4(fval: Ref, top5: Int)
   }
   opqs24 := new()
   if (opqg23) {
-    inhale (box_s2 != null ==> ((forall hq3: Int :: { aloc(opqh19, hq3) } opqh20 <= hq3 && hq3 < opqh20 + opqh22 ==> opqP_opq_l24(opqs24, hq3) == perm(aloc(opqh19, hq3).elem_launderpkg_Bare_v))))
+    inhale (box_s != null ==> ((forall hq3: Int :: { aloc(opqh19, hq3) } opqh20 <= hq3 && hq3 < opqh20 + opqh22 ==> opqP_opq_l24(opqs24, hq3) == perm(aloc(opqh19, hq3).elem_launderpkg_Bare_v))))
     label opq_l24 // opaque call: only private locals keep their facts
-    exhale (box_s2 != null ==> ((forall hq3: Int :: { aloc(opqh19, hq3) } opqh20 <= hq3 && hq3 < opqh20 + opqh22 ==> acc(aloc(opqh19, hq3).elem_launderpkg_Bare_v, opqP_opq_l24(opqs24, hq3))))) // opaque call: only private locals keep their facts
-    inhale (box_s2 != null ==> ((forall hq3: Int :: { aloc(opqh19, hq3) } opqh20 <= hq3 && hq3 < opqh20 + opqh22 ==> acc(aloc(opqh19, hq3).elem_launderpkg_Bare_v, opqP_opq_l24(opqs24, hq3)))))
+    exhale (box_s != null ==> ((forall hq3: Int :: { aloc(opqh19, hq3) } opqh20 <= hq3 && hq3 < opqh20 + opqh22 ==> acc(aloc(opqh19, hq3).elem_launderpkg_Bare_v, opqP_opq_l24(opqs24, hq3))))) // opaque call: only private locals keep their facts
+    inhale (box_s != null ==> ((forall hq3: Int :: { aloc(opqh19, hq3) } opqh20 <= hq3 && hq3 < opqh20 + opqh22 ==> acc(aloc(opqh19, hq3).elem_launderpkg_Bare_v, opqP_opq_l24(opqs24, hq3)))))
   } else {
-    exhale (box_s2 != null ==> (perm(box_s2.slice_arr) > none && perm(box_s2.slice_off) > none && perm(box_s2.slice_len) > none && perm(box_s2.slice_cap) > none ==> (forall hq3: Int :: { aloc(box_s2.slice_arr, hq3) } box_s2.slice_off <= hq3 && hq3 < box_s2.slice_off + box_s2.slice_cap ==> acc(aloc(box_s2.slice_arr, hq3).elem_launderpkg_Bare_v)))) // opaque call: only private locals keep their facts
-    inhale (box_s2 != null ==> (perm(box_s2.slice_arr) > none && perm(box_s2.slice_off) > none && perm(box_s2.slice_len) > none && perm(box_s2.slice_cap) > none ==> (forall hq3: Int :: { aloc(box_s2.slice_arr, hq3) } box_s2.slice_off <= hq3 && hq3 < box_s2.slice_off + box_s2.slice_cap ==> acc(aloc(box_s2.slice_arr, hq3).elem_launderpkg_Bare_v))))
+    exhale (box_s != null ==> (perm(box_s.slice_arr) > none && perm(box_s.slice_off) > none && perm(box_s.slice_len) > none && perm(box_s.slice_cap) > none ==> (forall hq3: Int :: { aloc(box_s.slice_arr, hq3) } box_s.slice_off <= hq3 && hq3 < box_s.slice_off + box_s.slice_cap ==> acc(aloc(box_s.slice_arr, hq3).elem_launderpkg_Bare_v)))) // opaque call: only private locals keep their facts
+    inhale (box_s != null ==> (perm(box_s.slice_arr) > none && perm(box_s.slice_off) > none && perm(box_s.slice_len) > none && perm(box_s.slice_cap) > none ==> (forall hq3: Int :: { aloc(box_s.slice_arr, hq3) } box_s.slice_off <= hq3 && hq3 < box_s.slice_off + box_s.slice_cap ==> acc(aloc(box_s.slice_arr, hq3).elem_launderpkg_Bare_v))))
   }
-  held25 := perm(box_s2.ptr_Ref)
-  exhale acc(box_s2.ptr_Ref, held25) // opaque call: only private locals keep their facts
-  inhale acc(box_s2.ptr_Ref, held25)
-  held26 := perm(box_s2.launderpkg_Bare_Field)
-  exhale acc(box_s2.launderpkg_Bare_Field, held26) // opaque call: only private locals keep their facts
-  inhale acc(box_s2.launderpkg_Bare_Field, held26)
-  held27 := perm(box_s2.launderrvictim_WithBarePtr_Inner)
-  exhale acc(box_s2.launderrvictim_WithBarePtr_Inner, held27) // opaque call: only private locals keep their facts
-  inhale acc(box_s2.launderrvictim_WithBarePtr_Inner, held27)
+  held25 := perm(box_s.ptr_Ref)
+  exhale acc(box_s.ptr_Ref, held25) // opaque call: only private locals keep their facts
+  inhale acc(box_s.ptr_Ref, held25)
+  held26 := perm(box_s.launderpkg_Bare_Field)
+  exhale acc(box_s.launderpkg_Bare_Field, held26) // opaque call: only private locals keep their facts
+  inhale acc(box_s.launderpkg_Bare_Field, held26)
+  held27 := perm(box_s.launderrvictim_WithBarePtr_Inner)
+  exhale acc(box_s.launderrvictim_WithBarePtr_Inner, held27) // opaque call: only private locals keep their facts
+  inhale acc(box_s.launderrvictim_WithBarePtr_Inner, held27)
   held28 := perm(tmp12.launderpkg_Bare_Field)
   exhale acc(tmp12.launderpkg_Bare_Field, held28) // opaque call: only private locals keep their facts
   inhale acc(tmp12.launderpkg_Bare_Field, held28)
-  held29 := perm(box_s2.ptr_Int)
-  exhale acc(box_s2.ptr_Int, held29) // opaque call: only private locals keep their facts
-  inhale acc(box_s2.ptr_Int, held29)
-  held30 := perm(box_s2.ptr_Str)
-  exhale acc(box_s2.ptr_Str, held30) // opaque call: only private locals keep their facts
-  inhale acc(box_s2.ptr_Str, held30)
+  held29 := perm(box_s.ptr_Int)
+  exhale acc(box_s.ptr_Int, held29) // opaque call: only private locals keep their facts
+  inhale acc(box_s.ptr_Int, held29)
+  held30 := perm(box_s.ptr_Str)
+  exhale acc(box_s.ptr_Str, held30) // opaque call: only private locals keep their facts
+  inhale acc(box_s.ptr_Str, held30)
   label opq_w11
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
-  box_s2 := box_launderpkg_Bare(aloc(tmp10.slice_arr, tmp10.slice_off + 0).elem_launderpkg_Bare_v)
-  assert (typeOf(box_s2) == 2 || box_s2 == nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare())
+  box_s := box_launderpkg_Bare(aloc(tmp10.slice_arr, tmp10.slice_off + 0).elem_launderpkg_Bare_v)
+  assert (typeOf(box_s) == 2 || box_s == nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare())
   fold ClosureEnv(fval)
 }
 
@@ -890,7 +889,7 @@ method lit5(fval: Ref, top6: Int)
   requires ClosureEnv(fval) && closureTag(fval) == 5
   ensures  ClosureEnv(fval)
 {
-  var box: Ref
+  var box_s2: Ref
   var tmp32: Ref
   var tmp33: Ref
   var tmp34: Ref
@@ -915,13 +914,13 @@ method lit5(fval: Ref, top6: Int)
   var b: launderpkg_Bare_v
   unfold ClosureEnv(fval)
   tmp32 := launderrvictim_GetBareSlice()
-  if (perm(box.ptr_Ref) > none) {
-    tmp33 := box.ptr_Ref
+  if (perm(box_s2.ptr_Ref) > none) {
+    tmp33 := box_s2.ptr_Ref
   } else {
     tmp33 := null
   }
-  if (perm(box.launderrvictim_WithBarePtr_Inner) > none) {
-    tmp34 := box.launderrvictim_WithBarePtr_Inner
+  if (perm(box_s2.launderrvictim_WithBarePtr_Inner) > none) {
+    tmp34 := box_s2.launderrvictim_WithBarePtr_Inner
   } else {
     tmp34 := null
   }
@@ -957,13 +956,13 @@ method lit5(fval: Ref, top6: Int)
     exhale (tmp33 != null ==> (perm(tmp33.slice_arr) > none && perm(tmp33.slice_off) > none && perm(tmp33.slice_len) > none && perm(tmp33.slice_cap) > none ==> (forall hq5: Int :: { aloc(tmp33.slice_arr, hq5) } tmp33.slice_off <= hq5 && hq5 < tmp33.slice_off + tmp33.slice_cap ==> acc(aloc(tmp33.slice_arr, hq5).elem_launderpkg_Bare_v)))) // opaque call: only private locals keep their facts
     inhale (tmp33 != null ==> (perm(tmp33.slice_arr) > none && perm(tmp33.slice_off) > none && perm(tmp33.slice_len) > none && perm(tmp33.slice_cap) > none ==> (forall hq5: Int :: { aloc(tmp33.slice_arr, hq5) } tmp33.slice_off <= hq5 && hq5 < tmp33.slice_off + tmp33.slice_cap ==> acc(aloc(tmp33.slice_arr, hq5).elem_launderpkg_Bare_v))))
   }
-  if (box != null) {
-    if (perm(box.slice_arr) > none && perm(box.slice_off) > none && perm(box.slice_len) > none && perm(box.slice_cap) > none) {
+  if (box_s2 != null) {
+    if (perm(box_s2.slice_arr) > none && perm(box_s2.slice_off) > none && perm(box_s2.slice_len) > none && perm(box_s2.slice_cap) > none) {
       opqg45 := true
-      opqh41 := box.slice_arr
-      opqh42 := box.slice_off
-      opqh43 := box.slice_len
-      opqh44 := box.slice_cap
+      opqh41 := box_s2.slice_arr
+      opqh42 := box_s2.slice_off
+      opqh43 := box_s2.slice_len
+      opqh44 := box_s2.slice_cap
     } else {
       opqg45 := false
       opqh41 := null
@@ -980,38 +979,38 @@ method lit5(fval: Ref, top6: Int)
   }
   opqs46 := new()
   if (opqg45) {
-    inhale (box != null ==> ((forall hq7: Int :: { aloc(opqh41, hq7) } opqh42 <= hq7 && hq7 < opqh42 + opqh44 ==> opqP_opq_l46(opqs46, hq7) == perm(aloc(opqh41, hq7).elem_launderpkg_Bare_v))))
+    inhale (box_s2 != null ==> ((forall hq7: Int :: { aloc(opqh41, hq7) } opqh42 <= hq7 && hq7 < opqh42 + opqh44 ==> opqP_opq_l46(opqs46, hq7) == perm(aloc(opqh41, hq7).elem_launderpkg_Bare_v))))
     label opq_l46 // opaque call: only private locals keep their facts
-    exhale (box != null ==> ((forall hq7: Int :: { aloc(opqh41, hq7) } opqh42 <= hq7 && hq7 < opqh42 + opqh44 ==> acc(aloc(opqh41, hq7).elem_launderpkg_Bare_v, opqP_opq_l46(opqs46, hq7))))) // opaque call: only private locals keep their facts
-    inhale (box != null ==> ((forall hq7: Int :: { aloc(opqh41, hq7) } opqh42 <= hq7 && hq7 < opqh42 + opqh44 ==> acc(aloc(opqh41, hq7).elem_launderpkg_Bare_v, opqP_opq_l46(opqs46, hq7)))))
+    exhale (box_s2 != null ==> ((forall hq7: Int :: { aloc(opqh41, hq7) } opqh42 <= hq7 && hq7 < opqh42 + opqh44 ==> acc(aloc(opqh41, hq7).elem_launderpkg_Bare_v, opqP_opq_l46(opqs46, hq7))))) // opaque call: only private locals keep their facts
+    inhale (box_s2 != null ==> ((forall hq7: Int :: { aloc(opqh41, hq7) } opqh42 <= hq7 && hq7 < opqh42 + opqh44 ==> acc(aloc(opqh41, hq7).elem_launderpkg_Bare_v, opqP_opq_l46(opqs46, hq7)))))
   } else {
-    exhale (box != null ==> (perm(box.slice_arr) > none && perm(box.slice_off) > none && perm(box.slice_len) > none && perm(box.slice_cap) > none ==> (forall hq7: Int :: { aloc(box.slice_arr, hq7) } box.slice_off <= hq7 && hq7 < box.slice_off + box.slice_cap ==> acc(aloc(box.slice_arr, hq7).elem_launderpkg_Bare_v)))) // opaque call: only private locals keep their facts
-    inhale (box != null ==> (perm(box.slice_arr) > none && perm(box.slice_off) > none && perm(box.slice_len) > none && perm(box.slice_cap) > none ==> (forall hq7: Int :: { aloc(box.slice_arr, hq7) } box.slice_off <= hq7 && hq7 < box.slice_off + box.slice_cap ==> acc(aloc(box.slice_arr, hq7).elem_launderpkg_Bare_v))))
+    exhale (box_s2 != null ==> (perm(box_s2.slice_arr) > none && perm(box_s2.slice_off) > none && perm(box_s2.slice_len) > none && perm(box_s2.slice_cap) > none ==> (forall hq7: Int :: { aloc(box_s2.slice_arr, hq7) } box_s2.slice_off <= hq7 && hq7 < box_s2.slice_off + box_s2.slice_cap ==> acc(aloc(box_s2.slice_arr, hq7).elem_launderpkg_Bare_v)))) // opaque call: only private locals keep their facts
+    inhale (box_s2 != null ==> (perm(box_s2.slice_arr) > none && perm(box_s2.slice_off) > none && perm(box_s2.slice_len) > none && perm(box_s2.slice_cap) > none ==> (forall hq7: Int :: { aloc(box_s2.slice_arr, hq7) } box_s2.slice_off <= hq7 && hq7 < box_s2.slice_off + box_s2.slice_cap ==> acc(aloc(box_s2.slice_arr, hq7).elem_launderpkg_Bare_v))))
   }
-  held47 := perm(box.ptr_Ref)
-  exhale acc(box.ptr_Ref, held47) // opaque call: only private locals keep their facts
-  inhale acc(box.ptr_Ref, held47)
-  held48 := perm(box.launderpkg_Bare_Field)
-  exhale acc(box.launderpkg_Bare_Field, held48) // opaque call: only private locals keep their facts
-  inhale acc(box.launderpkg_Bare_Field, held48)
-  held49 := perm(box.launderrvictim_WithBarePtr_Inner)
-  exhale acc(box.launderrvictim_WithBarePtr_Inner, held49) // opaque call: only private locals keep their facts
-  inhale acc(box.launderrvictim_WithBarePtr_Inner, held49)
+  held47 := perm(box_s2.ptr_Ref)
+  exhale acc(box_s2.ptr_Ref, held47) // opaque call: only private locals keep their facts
+  inhale acc(box_s2.ptr_Ref, held47)
+  held48 := perm(box_s2.launderpkg_Bare_Field)
+  exhale acc(box_s2.launderpkg_Bare_Field, held48) // opaque call: only private locals keep their facts
+  inhale acc(box_s2.launderpkg_Bare_Field, held48)
+  held49 := perm(box_s2.launderrvictim_WithBarePtr_Inner)
+  exhale acc(box_s2.launderrvictim_WithBarePtr_Inner, held49) // opaque call: only private locals keep their facts
+  inhale acc(box_s2.launderrvictim_WithBarePtr_Inner, held49)
   held50 := perm(tmp34.launderpkg_Bare_Field)
   exhale acc(tmp34.launderpkg_Bare_Field, held50) // opaque call: only private locals keep their facts
   inhale acc(tmp34.launderpkg_Bare_Field, held50)
-  held51 := perm(box.ptr_Int)
-  exhale acc(box.ptr_Int, held51) // opaque call: only private locals keep their facts
-  inhale acc(box.ptr_Int, held51)
-  held52 := perm(box.ptr_Str)
-  exhale acc(box.ptr_Str, held52) // opaque call: only private locals keep their facts
-  inhale acc(box.ptr_Str, held52)
+  held51 := perm(box_s2.ptr_Int)
+  exhale acc(box_s2.ptr_Int, held51) // opaque call: only private locals keep their facts
+  inhale acc(box_s2.ptr_Int, held51)
+  held52 := perm(box_s2.ptr_Str)
+  exhale acc(box_s2.ptr_Str, held52) // opaque call: only private locals keep their facts
+  inhale acc(box_s2.ptr_Str, held52)
   label opq_w12
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  box := box_launderpkg_Bare(aloc(tmp32.slice_arr, tmp32.slice_off + 0).elem_launderpkg_Bare_v)
-  assert typeOf(box) == 3
-  b := unbox_launderpkg_Bare(box)
+  box_s2 := box_launderpkg_Bare(aloc(tmp32.slice_arr, tmp32.slice_off + 0).elem_launderpkg_Bare_v)
+  assert typeOf(box_s2) == 3
+  b := unbox_launderpkg_Bare(box_s2)
   b := launderpkg_Bare_v_mk(strLit_628638c33ea11c61())
   fold ClosureEnv(fval)
 }

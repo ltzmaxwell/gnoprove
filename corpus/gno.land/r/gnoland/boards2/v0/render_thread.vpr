@@ -290,6 +290,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -377,8 +378,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -431,8 +432,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -686,17 +687,23 @@ function originSend(): Ref
   ensures validCoins(result)
 
 // The coins an origin-send banker has already moved in this transaction,
-// per denom. NewBanker(BankerTypeOriginSend, rlm) starts it at zero, and
-// SendCoins advances it.
+// per denom. Crossing entries inhale originSpent(d) == 0 on user calls, and
+// SendCoins advances it under Bank().
 function originSpent(d: Seq[Int]): Int
+  requires acc(Bank(), wildcard)
   ensures result >= 0
+  decreases
 
 function unsafe_OriginSend(): Ref
   ensures (forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == chain_Coins_AmountOf(originSend(), d))
   ensures validCoins(result)
 
-// The banker's own fields, as far as a caller may name them: its type and
-// the realm that minted it (whose address is the only from SendCoins takes).
+// The banker's own fields, as far as a caller may name them: its type,
+// whether it is a canonical VM banker (returned by NewBanker or
+// NewReadonlyBanker, not an arbitrary user type implementing banker.Banker),
+// and the realm that minted it (whose address is the only from SendCoins takes).
+function canonicalBanker(b: Ref): Bool
+
 function btype(b: Ref): Int
 
 function bpkgaddr(b: Ref): Seq[Int]
@@ -705,18 +712,19 @@ function bpkgpath(b: Ref): Seq[Int]
 
 // NewBanker: Readonly (0) is refused, the type must be in range, an origin
 // send needs a user-call previous realm, and the result carries the type
-// and the realm that minted it. frameOf(rlm) == top is checked by the body
-// translator, not here: it needs the frame model (gnoprove-realms.md §2).
+// and the realm that minted it. frameOf(rlm) == top and sub-realm gating are
+// checked by the body translator, not here: they need the frame model.
 method banker_NewBanker(bt: Int, rlm: Ref) returns (res0: Ref)
   requires bt != 0
   requires bt < 4
   requires (bt == 1 ==> gno0p9_realm_IsUserCall(gno0p9_realm_Previous(rlm)))
+  ensures canonicalBanker(res0)
   ensures btype(res0) == bt
   ensures bpkgaddr(res0) == gno0p9_realm_Address(rlm)
   ensures bpkgpath(res0) == gno0p9_realm_PkgPath(rlm)
-  ensures (forall d: Seq[Int] :: {originSpent(d)} (bt == 1 ==> originSpent(d) == 0))
 
 method banker_NewReadonlyBanker() returns (res0: Ref)
+  ensures canonicalBanker(res0)
   ensures btype(res0) == 0
 
 // Every denom in `amt` moves at once: from loses amt.AmountOf(d), to gains
@@ -728,6 +736,7 @@ method banker_NewReadonlyBanker() returns (res0: Ref)
 // transaction's carried coins, and its spent ghost advances by amt.
 method banker_Banker_SendCoins(b: Ref, from: Seq[Int], to: Seq[Int], amt: Ref)
   requires acc(Bank()) && acc(amt.slice_arr, 1/2) && acc(amt.slice_off, 1/2) && acc(amt.slice_len, 1/2) && acc(amt.slice_cap, 1/2)
+  requires canonicalBanker(b)
   requires validCoins(amt)
   requires btype(b) != 0
   requires from == bpkgaddr(b)
@@ -740,9 +749,10 @@ method banker_Banker_SendCoins(b: Ref, from: Seq[Int], to: Seq[Int], amt: Ref)
 
 // Minting and burning one denom, only for the realm-issue banker. The
 // keeper's AddCoins/SubtractCoins (keeper.go:261,303) validate the single
-// coin, so amount must be positive.
+// coin, so amount must be positive and RemoveCoin requires sufficient balance.
 method banker_Banker_IssueCoin(b: Ref, addr: Seq[Int], denom: Seq[Int], amount: Int)
   requires acc(Bank())
+  requires canonicalBanker(b)
   requires btype(b) == 3
   requires amount > 0
   ensures acc(Bank())
@@ -753,26 +763,30 @@ method banker_Banker_IssueCoin(b: Ref, addr: Seq[Int], denom: Seq[Int], amount: 
 
 method banker_Banker_RemoveCoin(b: Ref, addr: Seq[Int], denom: Seq[Int], amount: Int)
   requires acc(Bank())
+  requires canonicalBanker(b)
   requires btype(b) == 3
   requires amount > 0
+  requires coinbal(addr, denom) >= amount
+  requires coinTotal(denom) >= amount
   ensures acc(Bank())
   ensures coinbal(addr, denom) == old(coinbal(addr, denom)) - amount
   ensures coinTotal(denom) == old(coinTotal(denom)) - amount
   ensures (forall a: Seq[Int] :: {coinbal(a, denom)} (a != addr ==> coinbal(a, denom) == old(coinbal(a, denom))))
   ensures (forall d: Seq[Int] :: {coinTotal(d)} (d != denom ==> coinTotal(d) == old(coinTotal(d))))
 
-// The reads: a balance, every balance, and the total.
+// The reads: a balance, every balance, and the total (guaranteed only for
+// canonical VM bankers, not arbitrary user types implementing banker.Banker).
 function banker_Banker_GetCoin(b: Ref, addr: Seq[Int], denom: Seq[Int]): Int
   requires acc(Bank(), wildcard)
-  ensures result == coinbal(addr, denom)
+  ensures (canonicalBanker(b) ==> result == coinbal(addr, denom))
 
 function banker_Banker_GetCoins(b: Ref, addr: Seq[Int]): Ref
   requires acc(Bank(), wildcard)
-  ensures (forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == coinbal(addr, d))
+  ensures (canonicalBanker(b) ==> ((forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == coinbal(addr, d))))
 
 function banker_Banker_TotalCoin(b: Ref, denom: Seq[Int]): Int
   requires acc(Bank(), wildcard)
-  ensures result == coinTotal(denom)
+  ensures (canonicalBanker(b) ==> result == coinTotal(denom))
 
 // ---- std/chain ----
 // Core chain.Coin, chain.Coins, and address derivation helpers; every clause
@@ -793,10 +807,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -1979,6 +1993,213 @@ function strLit_6696192c8ff28cb1(): Seq[Int]
   ensures result[22] == 37
   ensures result[23] == 115
   ensures result[24] == 46
+
+// A forget's held amounts, snapshotted per execution: the axiom makes
+// each one a non-negative permission, as a held one is.
+domain OpqP {
+  function opqP_opq_l1940(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1940(sk, i) } opqP_opq_l1940(sk, i) >= none }
+  function opqP_opq_l2216(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2216(sk, i) } opqP_opq_l2216(sk, i) >= none }
+  function opqP_opq_l2222(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2222(sk, i) } opqP_opq_l2222(sk, i) >= none }
+  function opqP_opq_l2228(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2228(sk, i) } opqP_opq_l2228(sk, i) >= none }
+  function opqP_opq_l2234(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2234(sk, i) } opqP_opq_l2234(sk, i) >= none }
+  function opqP_opq_l2240(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2240(sk, i) } opqP_opq_l2240(sk, i) >= none }
+  function opqP_opq_l2246(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2246(sk, i) } opqP_opq_l2246(sk, i) >= none }
+  function opqP_opq_l2252(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2252(sk, i) } opqP_opq_l2252(sk, i) >= none }
+  function opqP_opq_l2258(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2258(sk, i) } opqP_opq_l2258(sk, i) >= none }
+  function opqP_opq_l2266(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2266(sk, i) } opqP_opq_l2266(sk, i) >= none }
+  function opqP_opq_l2272(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2272(sk, i) } opqP_opq_l2272(sk, i) >= none }
+  function opqP_opq_l2278(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2278(sk, i) } opqP_opq_l2278(sk, i) >= none }
+  function opqP_opq_l2284(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2284(sk, i) } opqP_opq_l2284(sk, i) >= none }
+  function opqP_opq_l2290(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2290(sk, i) } opqP_opq_l2290(sk, i) >= none }
+  function opqP_opq_l2296(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2296(sk, i) } opqP_opq_l2296(sk, i) >= none }
+  function opqP_opq_l2302(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2302(sk, i) } opqP_opq_l2302(sk, i) >= none }
+  function opqP_opq_l2308(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2308(sk, i) } opqP_opq_l2308(sk, i) >= none }
+  function opqP_opq_l2316(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2316(sk, i) } opqP_opq_l2316(sk, i) >= none }
+  function opqP_opq_l2322(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2322(sk, i) } opqP_opq_l2322(sk, i) >= none }
+  function opqP_opq_l2328(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2328(sk, i) } opqP_opq_l2328(sk, i) >= none }
+  function opqP_opq_l2334(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2334(sk, i) } opqP_opq_l2334(sk, i) >= none }
+  function opqP_opq_l2340(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2340(sk, i) } opqP_opq_l2340(sk, i) >= none }
+  function opqP_opq_l2346(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2346(sk, i) } opqP_opq_l2346(sk, i) >= none }
+  function opqP_opq_l2352(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2352(sk, i) } opqP_opq_l2352(sk, i) >= none }
+  function opqP_opq_l2358(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2358(sk, i) } opqP_opq_l2358(sk, i) >= none }
+  function opqP_opq_l2366(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2366(sk, i) } opqP_opq_l2366(sk, i) >= none }
+  function opqP_opq_l2372(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2372(sk, i) } opqP_opq_l2372(sk, i) >= none }
+  function opqP_opq_l2378(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2378(sk, i) } opqP_opq_l2378(sk, i) >= none }
+  function opqP_opq_l2384(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2384(sk, i) } opqP_opq_l2384(sk, i) >= none }
+  function opqP_opq_l2390(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2390(sk, i) } opqP_opq_l2390(sk, i) >= none }
+  function opqP_opq_l2396(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2396(sk, i) } opqP_opq_l2396(sk, i) >= none }
+  function opqP_opq_l2402(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2402(sk, i) } opqP_opq_l2402(sk, i) >= none }
+  function opqP_opq_l2408(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2408(sk, i) } opqP_opq_l2408(sk, i) >= none }
+  function opqP_opq_l2416(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2416(sk, i) } opqP_opq_l2416(sk, i) >= none }
+  function opqP_opq_l2422(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2422(sk, i) } opqP_opq_l2422(sk, i) >= none }
+  function opqP_opq_l2428(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2428(sk, i) } opqP_opq_l2428(sk, i) >= none }
+  function opqP_opq_l2434(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2434(sk, i) } opqP_opq_l2434(sk, i) >= none }
+  function opqP_opq_l2440(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2440(sk, i) } opqP_opq_l2440(sk, i) >= none }
+  function opqP_opq_l2446(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2446(sk, i) } opqP_opq_l2446(sk, i) >= none }
+  function opqP_opq_l2452(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2452(sk, i) } opqP_opq_l2452(sk, i) >= none }
+  function opqP_opq_l2458(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2458(sk, i) } opqP_opq_l2458(sk, i) >= none }
+  function opqP_opq_l2466(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2466(sk, i) } opqP_opq_l2466(sk, i) >= none }
+  function opqP_opq_l2472(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2472(sk, i) } opqP_opq_l2472(sk, i) >= none }
+  function opqP_opq_l2478(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2478(sk, i) } opqP_opq_l2478(sk, i) >= none }
+  function opqP_opq_l2484(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2484(sk, i) } opqP_opq_l2484(sk, i) >= none }
+  function opqP_opq_l2490(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2490(sk, i) } opqP_opq_l2490(sk, i) >= none }
+  function opqP_opq_l2496(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2496(sk, i) } opqP_opq_l2496(sk, i) >= none }
+  function opqP_opq_l2502(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2502(sk, i) } opqP_opq_l2502(sk, i) >= none }
+  function opqP_opq_l2508(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2508(sk, i) } opqP_opq_l2508(sk, i) >= none }
+  function opqP_opq_l2516(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2516(sk, i) } opqP_opq_l2516(sk, i) >= none }
+  function opqP_opq_l2522(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2522(sk, i) } opqP_opq_l2522(sk, i) >= none }
+  function opqP_opq_l2528(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2528(sk, i) } opqP_opq_l2528(sk, i) >= none }
+  function opqP_opq_l2534(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2534(sk, i) } opqP_opq_l2534(sk, i) >= none }
+  function opqP_opq_l2540(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2540(sk, i) } opqP_opq_l2540(sk, i) >= none }
+  function opqP_opq_l2546(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2546(sk, i) } opqP_opq_l2546(sk, i) >= none }
+  function opqP_opq_l2552(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2552(sk, i) } opqP_opq_l2552(sk, i) >= none }
+  function opqP_opq_l2558(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2558(sk, i) } opqP_opq_l2558(sk, i) >= none }
+  function opqP_opq_l2566(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2566(sk, i) } opqP_opq_l2566(sk, i) >= none }
+  function opqP_opq_l2572(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2572(sk, i) } opqP_opq_l2572(sk, i) >= none }
+  function opqP_opq_l2578(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2578(sk, i) } opqP_opq_l2578(sk, i) >= none }
+  function opqP_opq_l2584(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2584(sk, i) } opqP_opq_l2584(sk, i) >= none }
+  function opqP_opq_l2590(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2590(sk, i) } opqP_opq_l2590(sk, i) >= none }
+  function opqP_opq_l2596(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2596(sk, i) } opqP_opq_l2596(sk, i) >= none }
+  function opqP_opq_l2602(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2602(sk, i) } opqP_opq_l2602(sk, i) >= none }
+  function opqP_opq_l2608(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2608(sk, i) } opqP_opq_l2608(sk, i) >= none }
+  function opqP_opq_l2616(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2616(sk, i) } opqP_opq_l2616(sk, i) >= none }
+  function opqP_opq_l2622(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2622(sk, i) } opqP_opq_l2622(sk, i) >= none }
+  function opqP_opq_l2628(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2628(sk, i) } opqP_opq_l2628(sk, i) >= none }
+  function opqP_opq_l2634(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2634(sk, i) } opqP_opq_l2634(sk, i) >= none }
+  function opqP_opq_l2640(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2640(sk, i) } opqP_opq_l2640(sk, i) >= none }
+  function opqP_opq_l2646(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2646(sk, i) } opqP_opq_l2646(sk, i) >= none }
+  function opqP_opq_l2652(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2652(sk, i) } opqP_opq_l2652(sk, i) >= none }
+  function opqP_opq_l2658(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2658(sk, i) } opqP_opq_l2658(sk, i) >= none }
+  function opqP_opq_l2666(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2666(sk, i) } opqP_opq_l2666(sk, i) >= none }
+  function opqP_opq_l2672(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2672(sk, i) } opqP_opq_l2672(sk, i) >= none }
+  function opqP_opq_l2678(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2678(sk, i) } opqP_opq_l2678(sk, i) >= none }
+  function opqP_opq_l2684(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2684(sk, i) } opqP_opq_l2684(sk, i) >= none }
+  function opqP_opq_l2690(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2690(sk, i) } opqP_opq_l2690(sk, i) >= none }
+  function opqP_opq_l2696(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2696(sk, i) } opqP_opq_l2696(sk, i) >= none }
+  function opqP_opq_l2702(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2702(sk, i) } opqP_opq_l2702(sk, i) >= none }
+  function opqP_opq_l2708(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2708(sk, i) } opqP_opq_l2708(sk, i) >= none }
+  function opqP_opq_l3153(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3153(sk, i) } opqP_opq_l3153(sk, i) >= none }
+  function opqP_opq_l3159(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3159(sk, i) } opqP_opq_l3159(sk, i) >= none }
+  function opqP_opq_l3165(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3165(sk, i) } opqP_opq_l3165(sk, i) >= none }
+  function opqP_opq_l3171(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3171(sk, i) } opqP_opq_l3171(sk, i) >= none }
+  function opqP_opq_l3179(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3179(sk, i) } opqP_opq_l3179(sk, i) >= none }
+  function opqP_opq_l3185(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3185(sk, i) } opqP_opq_l3185(sk, i) >= none }
+  function opqP_opq_l3191(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3191(sk, i) } opqP_opq_l3191(sk, i) >= none }
+  function opqP_opq_l3197(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3197(sk, i) } opqP_opq_l3197(sk, i) >= none }
+  function opqP_opq_l3205(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3205(sk, i) } opqP_opq_l3205(sk, i) >= none }
+  function opqP_opq_l3211(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3211(sk, i) } opqP_opq_l3211(sk, i) >= none }
+  function opqP_opq_l3217(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3217(sk, i) } opqP_opq_l3217(sk, i) >= none }
+  function opqP_opq_l3223(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3223(sk, i) } opqP_opq_l3223(sk, i) >= none }
+  function opqP_opq_l3231(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3231(sk, i) } opqP_opq_l3231(sk, i) >= none }
+  function opqP_opq_l3237(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3237(sk, i) } opqP_opq_l3237(sk, i) >= none }
+  function opqP_opq_l3243(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3243(sk, i) } opqP_opq_l3243(sk, i) >= none }
+  function opqP_opq_l3249(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3249(sk, i) } opqP_opq_l3249(sk, i) >= none }
+  function opqP_opq_l3257(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3257(sk, i) } opqP_opq_l3257(sk, i) >= none }
+  function opqP_opq_l3263(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3263(sk, i) } opqP_opq_l3263(sk, i) >= none }
+  function opqP_opq_l3269(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3269(sk, i) } opqP_opq_l3269(sk, i) >= none }
+  function opqP_opq_l3275(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3275(sk, i) } opqP_opq_l3275(sk, i) >= none }
+}
 
 // ---- declared outside this package ----
 // mux_Request_GetVar, declared in package mux: no contract, so it promises nothing

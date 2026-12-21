@@ -435,6 +435,7 @@ method Do7c() returns (res0: Int)
   var l: Ref
   var tmp11: Ref
   var tmp16: Perm
+  var held17: Perm
   var tmp12: Ref
   var held13: Perm
   var held14: Perm
@@ -453,6 +454,9 @@ method Do7c() returns (res0: Int)
   exhale acc(p.Node_child, tmp16) // p's address left the frame: a re-entry may write it
   fnlib_Run(tmp11)
   inhale acc(p.Node_child, tmp16)
+  held17 := perm(p.Node_child.Inner_n)
+  exhale acc(p.Node_child.Inner_n, held17) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(p.Node_child.Inner_n, held17)
   if (perm(p.Node_child) > none) {
     tmp12 := p.Node_child
   } else {

@@ -95,6 +95,10 @@ func TestForgetWellFormed(t *testing.T) {
 			if d.IsDir() || !(strings.HasSuffix(path, ".vpr") || strings.HasSuffix(path, ".vpr.golden")) {
 				return nil
 			}
+			// Probe files are run.sh's ignored leftovers, not goldens.
+			if strings.HasSuffix(path, ".vac.vpr") || strings.HasSuffix(path, ".body.vpr") {
+				return nil
+			}
 			data, err := os.ReadFile(path)
 			if err != nil {
 				return err

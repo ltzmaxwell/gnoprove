@@ -364,8 +364,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -418,8 +418,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -436,6 +436,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // appendStr models Gno's append on a slice of Seq[Int]. It consumes the slice it is
 // given -- the header and the whole backing range up to the capacity -- and
@@ -600,8 +607,9 @@ method New(attributes: Ref) returns (res0: Ref)
   var tmp12: Seq[Int]
   var name: Seq[Int]
   var value: Seq[Int]
-  var tmp13: Seq[Int]
-  var tmp14: Ref
+  var tmp13: Ref
+  var tmp14: Seq[Int]
+  var tmp15: Ref
   assertEvenAttributes(attributes)
   tmp3 := new(Form_attrs, Form_fields)
   inhale typeOf(tmp3) == 1
@@ -609,11 +617,13 @@ method New(attributes: Ref) returns (res0: Ref)
   tmp4.slice_off := 0
   tmp4.slice_len := 0
   tmp4.slice_cap := 0
+  inhale isNilSlice(tmp4)
   tmp3.Form_attrs := tmp4
   tmp5 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp5.slice_off := 0
   tmp5.slice_len := 0
   tmp5.slice_cap := 0
+  inhale isNilSlice(tmp5)
   tmp3.Form_fields := tmp5
   form := tmp3
   i := 0
@@ -636,9 +646,11 @@ method New(attributes: Ref) returns (res0: Ref)
     name := tmp11
     value := tmp12
     assertIsValidAttribute(name, glob_formAttributes())
-    tmp13 := formatAttribute(name, value)
-    tmp14 := appendStr(form.Form_attrs, tmp13)
-    form.Form_attrs := tmp14
+    tmp13 := form.Form_attrs
+    tmp14 := formatAttribute(name, value)
+    tmp15 := appendStr(tmp13, tmp14)
+    inhale !isNilSlice(tmp15)
+    form.Form_attrs := tmp15
     i := wrapI64(i + (2))
   }
   res0 := form
@@ -650,91 +662,96 @@ method Form_Input(f: Ref, name: Seq[Int], attributes: Ref) returns (res0: Ref)
   ensures acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap && res0 == f
 {
   var name_l: Seq[Int]
-  var tmp15: Seq[Int]
-  var tmp16: Ref
+  var tmp16: Seq[Int]
+  var tmp17: Ref
   var attrs: Ref
   var i: Int
-  var tmp18: Perm
   var tmp19: Perm
   var tmp20: Perm
   var tmp21: Perm
-  var tmp23: Perm
+  var tmp22: Perm
   var tmp24: Perm
   var tmp25: Perm
   var tmp26: Perm
-  var tmp28: Seq[Int]
+  var tmp27: Perm
   var tmp29: Seq[Int]
+  var tmp30: Seq[Int]
   var name_s: Seq[Int]
   var value: Seq[Int]
-  var tmp30: Seq[Int]
   var tmp31: Seq[Int]
-  var tmp32: Ref
-  var tmp33: Seq[Int]
+  var tmp32: Seq[Int]
+  var tmp33: Ref
   var tmp34: Ref
+  var tmp35: Seq[Int]
+  var tmp36: Ref
   name_l := name
   name_l := strings_TrimSpace(name_l)
   if ((name_l == Seq[Int]())) {
     assume false // panic
   }
   assertEvenAttributes(attributes)
-  tmp15 := formatAttribute(Seq(110, 97, 109, 101), name_l)
-  tmp16 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp16.slice_off := 0
-  tmp16.slice_len := 1
-  tmp16.slice_cap := 1
-  inhale 0 <= tmp16.slice_len && tmp16.slice_len <= tmp16.slice_cap
-  inhale forall q17: Int :: { aloc(tmp16.slice_arr, q17) } 0 <= q17 && q17 < 1 ==> acc(aloc(tmp16.slice_arr, q17).elem_Str)
-  aloc(tmp16.slice_arr, 0).elem_Str := tmp15
-  attrs := tmp16
+  tmp16 := formatAttribute(Seq(110, 97, 109, 101), name_l)
+  tmp17 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp17.slice_off := 0
+  tmp17.slice_len := 1
+  tmp17.slice_cap := 1
+  inhale 0 <= tmp17.slice_len && tmp17.slice_len <= tmp17.slice_cap
+  inhale forall q18: Int :: { aloc(tmp17.slice_arr, q18) } 0 <= q18 && q18 < 1 ==> acc(aloc(tmp17.slice_arr, q18).elem_Str)
+  inhale !isNilSlice(tmp17)
+  aloc(tmp17.slice_arr, 0).elem_Str := tmp16
+  attrs := tmp17
   i := 0
-  tmp18 := perm(attributes.slice_arr)
-  tmp19 := perm(attributes.slice_off)
-  tmp20 := perm(attributes.slice_len)
-  tmp21 := perm(attributes.slice_cap)
-  tmp23 := perm(attrs.slice_arr)
-  tmp24 := perm(attrs.slice_off)
-  tmp25 := perm(attrs.slice_len)
-  tmp26 := perm(attrs.slice_cap)
+  tmp19 := perm(attributes.slice_arr)
+  tmp20 := perm(attributes.slice_off)
+  tmp21 := perm(attributes.slice_len)
+  tmp22 := perm(attributes.slice_cap)
+  tmp24 := perm(attrs.slice_arr)
+  tmp25 := perm(attrs.slice_off)
+  tmp26 := perm(attrs.slice_len)
+  tmp27 := perm(attrs.slice_cap)
   while ((i < attributes.slice_len))
-    invariant tmp18 >= none && acc(attributes.slice_arr, tmp18)
-    invariant tmp19 >= none && acc(attributes.slice_off, tmp19)
-    invariant tmp20 >= none && acc(attributes.slice_len, tmp20)
-    invariant tmp21 >= none && acc(attributes.slice_cap, tmp21)
+    invariant tmp19 >= none && acc(attributes.slice_arr, tmp19)
+    invariant tmp20 >= none && acc(attributes.slice_off, tmp20)
+    invariant tmp21 >= none && acc(attributes.slice_len, tmp21)
+    invariant tmp22 >= none && acc(attributes.slice_cap, tmp22)
     invariant attributes.slice_off >= 0 && 0 <= attributes.slice_len && attributes.slice_len <= attributes.slice_cap
-    invariant forall q22: Int :: { aloc(attributes.slice_arr, q22) } attributes.slice_off <= q22 && q22 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, q22).elem_Str, tmp18)
-    invariant tmp23 >= none && acc(attrs.slice_arr, tmp23)
-    invariant tmp24 >= none && acc(attrs.slice_off, tmp24)
-    invariant tmp25 >= none && acc(attrs.slice_len, tmp25)
-    invariant tmp26 >= none && acc(attrs.slice_cap, tmp26)
+    invariant forall q23: Int :: { aloc(attributes.slice_arr, q23) } attributes.slice_off <= q23 && q23 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, q23).elem_Str, tmp19)
+    invariant tmp24 >= none && acc(attrs.slice_arr, tmp24)
+    invariant tmp25 >= none && acc(attrs.slice_off, tmp25)
+    invariant tmp26 >= none && acc(attrs.slice_len, tmp26)
+    invariant tmp27 >= none && acc(attrs.slice_cap, tmp27)
     invariant attrs.slice_off >= 0 && 0 <= attrs.slice_len && attrs.slice_len <= attrs.slice_cap
-    invariant forall q27: Int :: { aloc(attrs.slice_arr, q27) } attrs.slice_off <= q27 && q27 < attrs.slice_off + attrs.slice_cap ==> acc(aloc(attrs.slice_arr, q27).elem_Str, tmp23)
+    invariant forall q28: Int :: { aloc(attrs.slice_arr, q28) } attrs.slice_off <= q28 && q28 < attrs.slice_off + attrs.slice_cap ==> acc(aloc(attrs.slice_arr, q28).elem_Str, tmp24)
     invariant 0 <= i && i % 2 == 0
   {
     inhale 0 <= attributes.slice_len && attributes.slice_len <= 9223372036854775807
-    tmp28 := aloc(attributes.slice_arr, attributes.slice_off + i).elem_Str
-    tmp29 := aloc(attributes.slice_arr, attributes.slice_off + wrapI64((i + 1))).elem_Str
-    name_s := tmp28
-    value := tmp29
+    tmp29 := aloc(attributes.slice_arr, attributes.slice_off + i).elem_Str
+    tmp30 := aloc(attributes.slice_arr, attributes.slice_off + wrapI64((i + 1))).elem_Str
+    name_s := tmp29
+    value := tmp30
     if ((name_s == Seq(116, 121, 112, 101))) {
-      tmp30 := value
-      if (tmp30 == strLit_8813d411d1692d14()) {
+      tmp31 := value
+      if (tmp31 == strLit_8813d411d1692d14()) {
         assume false // panic
       } else {
-      if (tmp30 == strLit_26653529b19c5158()) {
+      if (tmp31 == strLit_26653529b19c5158()) {
         assume false // panic
       } else {
       }
       }
     }
     assertIsValidAttribute(name_s, glob_inputAttributes())
-    tmp31 := formatAttribute(name_s, value)
-    tmp32 := appendStr(attrs, tmp31)
-    attrs := tmp32
+    tmp32 := formatAttribute(name_s, value)
+    tmp33 := appendStr(attrs, tmp32)
+    inhale !isNilSlice(tmp33)
+    attrs := tmp33
     i := wrapI64(i + (2))
   }
-  tmp33 := strings_Join(attrs, Seq(32))
-  tmp34 := appendStr(f.Form_fields, ((strLit_ca96e9a1bc278f8a() ++ tmp33) ++ Seq(32, 47, 62)))
-  f.Form_fields := tmp34
+  tmp34 := f.Form_fields
+  tmp35 := strings_Join(attrs, Seq(32))
+  tmp36 := appendStr(tmp34, ((strLit_ca96e9a1bc278f8a() ++ tmp35) ++ Seq(32, 47, 62)))
+  inhale !isNilSlice(tmp36)
+  f.Form_fields := tmp36
   res0 := f
 }
 
@@ -743,9 +760,9 @@ method Form_Radio(f: Ref, name: Seq[Int], value: Seq[Int], attributes: Ref) retu
   requires attributes.slice_len >= 0 && attributes.slice_off >= 0 && attributes.slice_len <= attributes.slice_cap
   ensures acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap && res0 == f
 {
-  var tmp35: Ref
-  tmp35 := Form_appendInputType(f, strLit_8813d411d1692d14(), name, value, attributes)
-  res0 := tmp35
+  var tmp37: Ref
+  tmp37 := Form_appendInputType(f, strLit_8813d411d1692d14(), name, value, attributes)
+  res0 := tmp37
 }
 
 method Form_Checkbox(f: Ref, name: Seq[Int], value: Seq[Int], attributes: Ref) returns (res0: Ref)
@@ -753,9 +770,9 @@ method Form_Checkbox(f: Ref, name: Seq[Int], value: Seq[Int], attributes: Ref) r
   requires attributes.slice_len >= 0 && attributes.slice_off >= 0 && attributes.slice_len <= attributes.slice_cap
   ensures acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap && res0 == f
 {
-  var tmp36: Ref
-  tmp36 := Form_appendInputType(f, strLit_26653529b19c5158(), name, value, attributes)
-  res0 := tmp36
+  var tmp38: Ref
+  tmp38 := Form_appendInputType(f, strLit_26653529b19c5158(), name, value, attributes)
+  res0 := tmp38
 }
 
 method Form_Textarea(f: Ref, name: Seq[Int], attributes: Ref) returns (res0: Ref)
@@ -764,79 +781,84 @@ method Form_Textarea(f: Ref, name: Seq[Int], attributes: Ref) returns (res0: Ref
   ensures acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap && res0 == f
 {
   var name_l: Seq[Int]
-  var tmp37: Seq[Int]
-  var tmp38: Ref
+  var tmp39: Seq[Int]
+  var tmp40: Ref
   var attrs: Ref
   var i: Int
-  var tmp40: Perm
-  var tmp41: Perm
   var tmp42: Perm
   var tmp43: Perm
+  var tmp44: Perm
   var tmp45: Perm
-  var tmp46: Perm
   var tmp47: Perm
   var tmp48: Perm
-  var tmp50: Seq[Int]
-  var tmp51: Seq[Int]
+  var tmp49: Perm
+  var tmp50: Perm
+  var tmp52: Seq[Int]
+  var tmp53: Seq[Int]
   var name_s: Seq[Int]
   var value: Seq[Int]
-  var tmp52: Seq[Int]
-  var tmp53: Ref
   var tmp54: Seq[Int]
   var tmp55: Ref
+  var tmp56: Ref
+  var tmp57: Seq[Int]
+  var tmp58: Ref
   name_l := name
   name_l := strings_TrimSpace(name_l)
   if ((name_l == Seq[Int]())) {
     assume false // panic
   }
   assertEvenAttributes(attributes)
-  tmp37 := formatAttribute(Seq(110, 97, 109, 101), name_l)
-  tmp38 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp38.slice_off := 0
-  tmp38.slice_len := 1
-  tmp38.slice_cap := 1
-  inhale 0 <= tmp38.slice_len && tmp38.slice_len <= tmp38.slice_cap
-  inhale forall q39: Int :: { aloc(tmp38.slice_arr, q39) } 0 <= q39 && q39 < 1 ==> acc(aloc(tmp38.slice_arr, q39).elem_Str)
-  aloc(tmp38.slice_arr, 0).elem_Str := tmp37
-  attrs := tmp38
+  tmp39 := formatAttribute(Seq(110, 97, 109, 101), name_l)
+  tmp40 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp40.slice_off := 0
+  tmp40.slice_len := 1
+  tmp40.slice_cap := 1
+  inhale 0 <= tmp40.slice_len && tmp40.slice_len <= tmp40.slice_cap
+  inhale forall q41: Int :: { aloc(tmp40.slice_arr, q41) } 0 <= q41 && q41 < 1 ==> acc(aloc(tmp40.slice_arr, q41).elem_Str)
+  inhale !isNilSlice(tmp40)
+  aloc(tmp40.slice_arr, 0).elem_Str := tmp39
+  attrs := tmp40
   i := 0
-  tmp40 := perm(attributes.slice_arr)
-  tmp41 := perm(attributes.slice_off)
-  tmp42 := perm(attributes.slice_len)
-  tmp43 := perm(attributes.slice_cap)
-  tmp45 := perm(attrs.slice_arr)
-  tmp46 := perm(attrs.slice_off)
-  tmp47 := perm(attrs.slice_len)
-  tmp48 := perm(attrs.slice_cap)
+  tmp42 := perm(attributes.slice_arr)
+  tmp43 := perm(attributes.slice_off)
+  tmp44 := perm(attributes.slice_len)
+  tmp45 := perm(attributes.slice_cap)
+  tmp47 := perm(attrs.slice_arr)
+  tmp48 := perm(attrs.slice_off)
+  tmp49 := perm(attrs.slice_len)
+  tmp50 := perm(attrs.slice_cap)
   while ((i < attributes.slice_len))
-    invariant tmp40 >= none && acc(attributes.slice_arr, tmp40)
-    invariant tmp41 >= none && acc(attributes.slice_off, tmp41)
-    invariant tmp42 >= none && acc(attributes.slice_len, tmp42)
-    invariant tmp43 >= none && acc(attributes.slice_cap, tmp43)
+    invariant tmp42 >= none && acc(attributes.slice_arr, tmp42)
+    invariant tmp43 >= none && acc(attributes.slice_off, tmp43)
+    invariant tmp44 >= none && acc(attributes.slice_len, tmp44)
+    invariant tmp45 >= none && acc(attributes.slice_cap, tmp45)
     invariant attributes.slice_off >= 0 && 0 <= attributes.slice_len && attributes.slice_len <= attributes.slice_cap
-    invariant forall q44: Int :: { aloc(attributes.slice_arr, q44) } attributes.slice_off <= q44 && q44 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, q44).elem_Str, tmp40)
-    invariant tmp45 >= none && acc(attrs.slice_arr, tmp45)
-    invariant tmp46 >= none && acc(attrs.slice_off, tmp46)
-    invariant tmp47 >= none && acc(attrs.slice_len, tmp47)
-    invariant tmp48 >= none && acc(attrs.slice_cap, tmp48)
+    invariant forall q46: Int :: { aloc(attributes.slice_arr, q46) } attributes.slice_off <= q46 && q46 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, q46).elem_Str, tmp42)
+    invariant tmp47 >= none && acc(attrs.slice_arr, tmp47)
+    invariant tmp48 >= none && acc(attrs.slice_off, tmp48)
+    invariant tmp49 >= none && acc(attrs.slice_len, tmp49)
+    invariant tmp50 >= none && acc(attrs.slice_cap, tmp50)
     invariant attrs.slice_off >= 0 && 0 <= attrs.slice_len && attrs.slice_len <= attrs.slice_cap
-    invariant forall q49: Int :: { aloc(attrs.slice_arr, q49) } attrs.slice_off <= q49 && q49 < attrs.slice_off + attrs.slice_cap ==> acc(aloc(attrs.slice_arr, q49).elem_Str, tmp45)
+    invariant forall q51: Int :: { aloc(attrs.slice_arr, q51) } attrs.slice_off <= q51 && q51 < attrs.slice_off + attrs.slice_cap ==> acc(aloc(attrs.slice_arr, q51).elem_Str, tmp47)
     invariant 0 <= i && i % 2 == 0
   {
     inhale 0 <= attributes.slice_len && attributes.slice_len <= 9223372036854775807
-    tmp50 := aloc(attributes.slice_arr, attributes.slice_off + i).elem_Str
-    tmp51 := aloc(attributes.slice_arr, attributes.slice_off + wrapI64((i + 1))).elem_Str
-    name_s := tmp50
-    value := tmp51
+    tmp52 := aloc(attributes.slice_arr, attributes.slice_off + i).elem_Str
+    tmp53 := aloc(attributes.slice_arr, attributes.slice_off + wrapI64((i + 1))).elem_Str
+    name_s := tmp52
+    value := tmp53
     assertIsValidAttribute(name_s, glob_textareaAttributes())
-    tmp52 := formatAttribute(name_s, value)
-    tmp53 := appendStr(attrs, tmp52)
-    attrs := tmp53
+    tmp54 := formatAttribute(name_s, value)
+    tmp55 := appendStr(attrs, tmp54)
+    inhale !isNilSlice(tmp55)
+    attrs := tmp55
     i := wrapI64(i + (2))
   }
-  tmp54 := strings_Join(attrs, Seq(32))
-  tmp55 := appendStr(f.Form_fields, ((strLit_6fd4cffdc10ec598() ++ tmp54) ++ Seq(32, 47, 62)))
-  f.Form_fields := tmp55
+  tmp56 := f.Form_fields
+  tmp57 := strings_Join(attrs, Seq(32))
+  tmp58 := appendStr(tmp56, ((strLit_6fd4cffdc10ec598() ++ tmp57) ++ Seq(32, 47, 62)))
+  inhale !isNilSlice(tmp58)
+  f.Form_fields := tmp58
   res0 := f
 }
 
@@ -846,95 +868,100 @@ method Form_Select(f: Ref, name: Seq[Int], value: Seq[Int], attributes: Ref) ret
   ensures acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap && res0 == f
 {
   var name_l: Seq[Int]
-  var tmp56: Seq[Int]
-  var tmp57: Seq[Int]
-  var tmp58: Ref
+  var tmp59: Seq[Int]
+  var tmp60: Seq[Int]
+  var tmp61: Ref
   var attrs: Ref
   var i: Int
-  var tmp60: Perm
-  var tmp61: Perm
-  var tmp62: Perm
   var tmp63: Perm
+  var tmp64: Perm
   var tmp65: Perm
   var tmp66: Perm
-  var tmp67: Perm
   var tmp68: Perm
-  var tmp70: Seq[Int]
-  var tmp71: Seq[Int]
+  var tmp69: Perm
+  var tmp70: Perm
+  var tmp71: Perm
+  var tmp73: Seq[Int]
+  var tmp74: Seq[Int]
   var name_s: Seq[Int]
   var value_s: Seq[Int]
-  var tmp72: Seq[Int]
-  var tmp73: Ref
-  var tmp74: Seq[Int]
-  var tmp75: Ref
+  var tmp75: Seq[Int]
+  var tmp76: Ref
+  var tmp77: Ref
+  var tmp78: Seq[Int]
+  var tmp79: Ref
   name_l := name
   name_l := strings_TrimSpace(name_l)
   if ((name_l == Seq[Int]())) {
     assume false // panic
   }
   assertEvenAttributes(attributes)
-  tmp56 := formatAttribute(Seq(110, 97, 109, 101), name_l)
-  tmp57 := formatAttribute(strLit_7ce4fd9430e80cea(), value)
-  tmp58 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp58.slice_off := 0
-  tmp58.slice_len := 2
-  tmp58.slice_cap := 2
-  inhale 0 <= tmp58.slice_len && tmp58.slice_len <= tmp58.slice_cap
-  inhale forall q59: Int :: { aloc(tmp58.slice_arr, q59) } 0 <= q59 && q59 < 2 ==> acc(aloc(tmp58.slice_arr, q59).elem_Str)
-  aloc(tmp58.slice_arr, 0).elem_Str := tmp56
-  aloc(tmp58.slice_arr, 1).elem_Str := tmp57
-  attrs := tmp58
+  tmp59 := formatAttribute(Seq(110, 97, 109, 101), name_l)
+  tmp60 := formatAttribute(strLit_7ce4fd9430e80cea(), value)
+  tmp61 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp61.slice_off := 0
+  tmp61.slice_len := 2
+  tmp61.slice_cap := 2
+  inhale 0 <= tmp61.slice_len && tmp61.slice_len <= tmp61.slice_cap
+  inhale forall q62: Int :: { aloc(tmp61.slice_arr, q62) } 0 <= q62 && q62 < 2 ==> acc(aloc(tmp61.slice_arr, q62).elem_Str)
+  inhale !isNilSlice(tmp61)
+  aloc(tmp61.slice_arr, 0).elem_Str := tmp59
+  aloc(tmp61.slice_arr, 1).elem_Str := tmp60
+  attrs := tmp61
   i := 0
-  tmp60 := perm(attributes.slice_arr)
-  tmp61 := perm(attributes.slice_off)
-  tmp62 := perm(attributes.slice_len)
-  tmp63 := perm(attributes.slice_cap)
-  tmp65 := perm(attrs.slice_arr)
-  tmp66 := perm(attrs.slice_off)
-  tmp67 := perm(attrs.slice_len)
-  tmp68 := perm(attrs.slice_cap)
+  tmp63 := perm(attributes.slice_arr)
+  tmp64 := perm(attributes.slice_off)
+  tmp65 := perm(attributes.slice_len)
+  tmp66 := perm(attributes.slice_cap)
+  tmp68 := perm(attrs.slice_arr)
+  tmp69 := perm(attrs.slice_off)
+  tmp70 := perm(attrs.slice_len)
+  tmp71 := perm(attrs.slice_cap)
   while ((i < attributes.slice_len))
-    invariant tmp60 >= none && acc(attributes.slice_arr, tmp60)
-    invariant tmp61 >= none && acc(attributes.slice_off, tmp61)
-    invariant tmp62 >= none && acc(attributes.slice_len, tmp62)
-    invariant tmp63 >= none && acc(attributes.slice_cap, tmp63)
+    invariant tmp63 >= none && acc(attributes.slice_arr, tmp63)
+    invariant tmp64 >= none && acc(attributes.slice_off, tmp64)
+    invariant tmp65 >= none && acc(attributes.slice_len, tmp65)
+    invariant tmp66 >= none && acc(attributes.slice_cap, tmp66)
     invariant attributes.slice_off >= 0 && 0 <= attributes.slice_len && attributes.slice_len <= attributes.slice_cap
-    invariant forall q64: Int :: { aloc(attributes.slice_arr, q64) } attributes.slice_off <= q64 && q64 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, q64).elem_Str, tmp60)
-    invariant tmp65 >= none && acc(attrs.slice_arr, tmp65)
-    invariant tmp66 >= none && acc(attrs.slice_off, tmp66)
-    invariant tmp67 >= none && acc(attrs.slice_len, tmp67)
-    invariant tmp68 >= none && acc(attrs.slice_cap, tmp68)
+    invariant forall q67: Int :: { aloc(attributes.slice_arr, q67) } attributes.slice_off <= q67 && q67 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, q67).elem_Str, tmp63)
+    invariant tmp68 >= none && acc(attrs.slice_arr, tmp68)
+    invariant tmp69 >= none && acc(attrs.slice_off, tmp69)
+    invariant tmp70 >= none && acc(attrs.slice_len, tmp70)
+    invariant tmp71 >= none && acc(attrs.slice_cap, tmp71)
     invariant attrs.slice_off >= 0 && 0 <= attrs.slice_len && attrs.slice_len <= attrs.slice_cap
-    invariant forall q69: Int :: { aloc(attrs.slice_arr, q69) } attrs.slice_off <= q69 && q69 < attrs.slice_off + attrs.slice_cap ==> acc(aloc(attrs.slice_arr, q69).elem_Str, tmp65)
+    invariant forall q72: Int :: { aloc(attrs.slice_arr, q72) } attrs.slice_off <= q72 && q72 < attrs.slice_off + attrs.slice_cap ==> acc(aloc(attrs.slice_arr, q72).elem_Str, tmp68)
     invariant 0 <= i && i % 2 == 0
   {
     inhale 0 <= attributes.slice_len && attributes.slice_len <= 9223372036854775807
-    tmp70 := aloc(attributes.slice_arr, attributes.slice_off + i).elem_Str
-    tmp71 := aloc(attributes.slice_arr, attributes.slice_off + wrapI64((i + 1))).elem_Str
-    name_s := tmp70
-    value_s := tmp71
+    tmp73 := aloc(attributes.slice_arr, attributes.slice_off + i).elem_Str
+    tmp74 := aloc(attributes.slice_arr, attributes.slice_off + wrapI64((i + 1))).elem_Str
+    name_s := tmp73
+    value_s := tmp74
     assertIsValidAttribute(name_s, glob_selectAttributes())
-    tmp72 := formatAttribute(name_s, value_s)
-    tmp73 := appendStr(attrs, tmp72)
-    attrs := tmp73
+    tmp75 := formatAttribute(name_s, value_s)
+    tmp76 := appendStr(attrs, tmp75)
+    inhale !isNilSlice(tmp76)
+    attrs := tmp76
     i := wrapI64(i + (2))
   }
-  tmp74 := strings_Join(attrs, Seq(32))
-  tmp75 := appendStr(f.Form_fields, ((strLit_b7f43d98920803a6() ++ tmp74) ++ Seq(32, 47, 62)))
-  f.Form_fields := tmp75
+  tmp77 := f.Form_fields
+  tmp78 := strings_Join(attrs, Seq(32))
+  tmp79 := appendStr(tmp77, ((strLit_b7f43d98920803a6() ++ tmp78) ++ Seq(32, 47, 62)))
+  inhale !isNilSlice(tmp79)
+  f.Form_fields := tmp79
   res0 := f
 }
 
 method Form_String(f: Form_v) returns (res0: Seq[Int])
 {
-  var tmp76: Seq[Int]
+  var tmp80: Seq[Int]
   var fields: Seq[Int]
-  var tmp77: Seq[Int]
+  var tmp81: Seq[Int]
   var attrs: Seq[Int]
-  tmp76 := strings_Join(f.Form_v_fields, Seq(10))
-  fields := tmp76
-  tmp77 := strings_Join(f.Form_v_attrs, Seq(32))
-  attrs := tmp77
+  tmp80 := strings_Join(f.Form_v_fields, Seq(10))
+  fields := tmp80
+  tmp81 := strings_Join(f.Form_v_attrs, Seq(32))
+  attrs := tmp81
   inhale |attrs| <= 9223372036854775807
   if ((|attrs| > 0)) {
     attrs := (Seq(32) ++ attrs)
@@ -948,97 +975,102 @@ method Form_appendInputType(f: Ref, typeName: Seq[Int], name: Seq[Int], value: S
   ensures acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap && res0 == f
 {
   var name_l: Seq[Int]
-  var tmp78: Seq[Int]
-  var tmp79: Seq[Int]
-  var tmp80: Seq[Int]
-  var tmp81: Ref
+  var tmp82: Seq[Int]
+  var tmp83: Seq[Int]
+  var tmp84: Seq[Int]
+  var tmp85: Ref
   var attrs: Ref
   var i: Int
-  var tmp83: Perm
-  var tmp84: Perm
-  var tmp85: Perm
-  var tmp86: Perm
+  var tmp87: Perm
   var tmp88: Perm
   var tmp89: Perm
   var tmp90: Perm
-  var tmp91: Perm
-  var tmp93: Seq[Int]
-  var tmp94: Seq[Int]
+  var tmp92: Perm
+  var tmp93: Perm
+  var tmp94: Perm
+  var tmp95: Perm
+  var tmp97: Seq[Int]
+  var tmp98: Seq[Int]
   var name_s: Seq[Int]
   var value_s: Seq[Int]
-  var tmp95: Seq[Int]
-  var tmp96: Ref
-  var tmp97: Seq[Int]
-  var tmp98: Ref
+  var tmp99: Seq[Int]
+  var tmp100: Ref
+  var tmp101: Ref
+  var tmp102: Seq[Int]
+  var tmp103: Ref
   name_l := name
   name_l := strings_TrimSpace(name_l)
   if ((name_l == Seq[Int]())) {
     assume false // panic
   }
   assertEvenAttributes(attributes)
-  tmp78 := formatAttribute(Seq(116, 121, 112, 101), typeName)
-  tmp79 := formatAttribute(Seq(110, 97, 109, 101), name_l)
-  tmp80 := formatAttribute(strLit_7ce4fd9430e80cea(), value)
-  tmp81 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp81.slice_off := 0
-  tmp81.slice_len := 3
-  tmp81.slice_cap := 3
-  inhale 0 <= tmp81.slice_len && tmp81.slice_len <= tmp81.slice_cap
-  inhale forall q82: Int :: { aloc(tmp81.slice_arr, q82) } 0 <= q82 && q82 < 3 ==> acc(aloc(tmp81.slice_arr, q82).elem_Str)
-  aloc(tmp81.slice_arr, 0).elem_Str := tmp78
-  aloc(tmp81.slice_arr, 1).elem_Str := tmp79
-  aloc(tmp81.slice_arr, 2).elem_Str := tmp80
-  attrs := tmp81
+  tmp82 := formatAttribute(Seq(116, 121, 112, 101), typeName)
+  tmp83 := formatAttribute(Seq(110, 97, 109, 101), name_l)
+  tmp84 := formatAttribute(strLit_7ce4fd9430e80cea(), value)
+  tmp85 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp85.slice_off := 0
+  tmp85.slice_len := 3
+  tmp85.slice_cap := 3
+  inhale 0 <= tmp85.slice_len && tmp85.slice_len <= tmp85.slice_cap
+  inhale forall q86: Int :: { aloc(tmp85.slice_arr, q86) } 0 <= q86 && q86 < 3 ==> acc(aloc(tmp85.slice_arr, q86).elem_Str)
+  inhale !isNilSlice(tmp85)
+  aloc(tmp85.slice_arr, 0).elem_Str := tmp82
+  aloc(tmp85.slice_arr, 1).elem_Str := tmp83
+  aloc(tmp85.slice_arr, 2).elem_Str := tmp84
+  attrs := tmp85
   i := 0
-  tmp83 := perm(attributes.slice_arr)
-  tmp84 := perm(attributes.slice_off)
-  tmp85 := perm(attributes.slice_len)
-  tmp86 := perm(attributes.slice_cap)
-  tmp88 := perm(attrs.slice_arr)
-  tmp89 := perm(attrs.slice_off)
-  tmp90 := perm(attrs.slice_len)
-  tmp91 := perm(attrs.slice_cap)
+  tmp87 := perm(attributes.slice_arr)
+  tmp88 := perm(attributes.slice_off)
+  tmp89 := perm(attributes.slice_len)
+  tmp90 := perm(attributes.slice_cap)
+  tmp92 := perm(attrs.slice_arr)
+  tmp93 := perm(attrs.slice_off)
+  tmp94 := perm(attrs.slice_len)
+  tmp95 := perm(attrs.slice_cap)
   while ((i < attributes.slice_len))
-    invariant tmp83 >= none && acc(attributes.slice_arr, tmp83)
-    invariant tmp84 >= none && acc(attributes.slice_off, tmp84)
-    invariant tmp85 >= none && acc(attributes.slice_len, tmp85)
-    invariant tmp86 >= none && acc(attributes.slice_cap, tmp86)
+    invariant tmp87 >= none && acc(attributes.slice_arr, tmp87)
+    invariant tmp88 >= none && acc(attributes.slice_off, tmp88)
+    invariant tmp89 >= none && acc(attributes.slice_len, tmp89)
+    invariant tmp90 >= none && acc(attributes.slice_cap, tmp90)
     invariant attributes.slice_off >= 0 && 0 <= attributes.slice_len && attributes.slice_len <= attributes.slice_cap
-    invariant forall q87: Int :: { aloc(attributes.slice_arr, q87) } attributes.slice_off <= q87 && q87 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, q87).elem_Str, tmp83)
-    invariant tmp88 >= none && acc(attrs.slice_arr, tmp88)
-    invariant tmp89 >= none && acc(attrs.slice_off, tmp89)
-    invariant tmp90 >= none && acc(attrs.slice_len, tmp90)
-    invariant tmp91 >= none && acc(attrs.slice_cap, tmp91)
+    invariant forall q91: Int :: { aloc(attributes.slice_arr, q91) } attributes.slice_off <= q91 && q91 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, q91).elem_Str, tmp87)
+    invariant tmp92 >= none && acc(attrs.slice_arr, tmp92)
+    invariant tmp93 >= none && acc(attrs.slice_off, tmp93)
+    invariant tmp94 >= none && acc(attrs.slice_len, tmp94)
+    invariant tmp95 >= none && acc(attrs.slice_cap, tmp95)
     invariant attrs.slice_off >= 0 && 0 <= attrs.slice_len && attrs.slice_len <= attrs.slice_cap
-    invariant forall q92: Int :: { aloc(attrs.slice_arr, q92) } attrs.slice_off <= q92 && q92 < attrs.slice_off + attrs.slice_cap ==> acc(aloc(attrs.slice_arr, q92).elem_Str, tmp88)
+    invariant forall q96: Int :: { aloc(attrs.slice_arr, q96) } attrs.slice_off <= q96 && q96 < attrs.slice_off + attrs.slice_cap ==> acc(aloc(attrs.slice_arr, q96).elem_Str, tmp92)
     invariant 0 <= i && i % 2 == 0
   {
     inhale 0 <= attributes.slice_len && attributes.slice_len <= 9223372036854775807
-    tmp93 := aloc(attributes.slice_arr, attributes.slice_off + i).elem_Str
-    tmp94 := aloc(attributes.slice_arr, attributes.slice_off + wrapI64((i + 1))).elem_Str
-    name_s := tmp93
-    value_s := tmp94
+    tmp97 := aloc(attributes.slice_arr, attributes.slice_off + i).elem_Str
+    tmp98 := aloc(attributes.slice_arr, attributes.slice_off + wrapI64((i + 1))).elem_Str
+    name_s := tmp97
+    value_s := tmp98
     if (((name_s == Seq(116, 121, 112, 101)) || (name_s == strLit_7ce4fd9430e80cea()))) {
       goto cont7
     }
     assertIsValidAttribute(name_s, glob_inputAttributes())
-    tmp95 := formatAttribute(name_s, value_s)
-    tmp96 := appendStr(attrs, tmp95)
-    attrs := tmp96
+    tmp99 := formatAttribute(name_s, value_s)
+    tmp100 := appendStr(attrs, tmp99)
+    inhale !isNilSlice(tmp100)
+    attrs := tmp100
     label cont7
     i := wrapI64(i + (2))
   }
-  tmp97 := strings_Join(attrs, Seq(32))
-  tmp98 := appendStr(f.Form_fields, ((strLit_ca96e9a1bc278f8a() ++ tmp97) ++ Seq(32, 47, 62)))
-  f.Form_fields := tmp98
+  tmp101 := f.Form_fields
+  tmp102 := strings_Join(attrs, Seq(32))
+  tmp103 := appendStr(tmp101, ((strLit_ca96e9a1bc278f8a() ++ tmp102) ++ Seq(32, 47, 62)))
+  inhale !isNilSlice(tmp103)
+  f.Form_fields := tmp103
   res0 := f
 }
 
 method formatAttribute(name: Seq[Int], value: Seq[Int]) returns (res0: Seq[Int])
 {
-  var tmp99: Seq[Int]
-  tmp99 := (name ++ Seq(61, 34))
-  res0 := ((tmp99 ++ html_EscapeString(value)) ++ Seq(34))
+  var tmp104: Seq[Int]
+  tmp104 := (name ++ Seq(61, 34))
+  res0 := ((tmp104 ++ html_EscapeString(value)) ++ Seq(34))
 }
 
 method assertEvenAttributes(attrs: Ref)
@@ -1052,35 +1084,35 @@ method assertEvenAttributes(attrs: Ref)
 method assertIsValidAttribute(attr: Seq[Int], attrs: Ref)
 {
   var opq_via: Bool
-  var tmp100: Ref
-  var tmp101: Int
+  var tmp105: Ref
+  var tmp106: Int
   var i_range: Int
-  var tmp102: Perm
-  var tmp103: Perm
-  var tmp104: Perm
-  var tmp105: Perm
+  var tmp107: Perm
+  var tmp108: Perm
+  var tmp109: Perm
+  var tmp110: Perm
   var name: Seq[Int]
   opq_via := false
-  tmp100 := attrs
-  tmp101 := tmp100.slice_len
-  inhale 0 <= tmp101 && tmp101 <= 9223372036854775807
+  tmp105 := attrs
+  tmp106 := tmp105.slice_len
+  inhale 0 <= tmp106 && tmp106 <= 9223372036854775807
   i_range := 0
-  tmp102 := perm(tmp100.slice_arr)
-  tmp103 := perm(tmp100.slice_off)
-  tmp104 := perm(tmp100.slice_len)
-  tmp105 := perm(tmp100.slice_cap)
-  while (i_range < tmp101)
-    invariant tmp102 >= none && acc(tmp100.slice_arr, tmp102)
-    invariant tmp103 >= none && acc(tmp100.slice_off, tmp103)
-    invariant tmp104 >= none && acc(tmp100.slice_len, tmp104)
-    invariant tmp105 >= none && acc(tmp100.slice_cap, tmp105)
-    invariant tmp100.slice_off >= 0 && 0 <= tmp100.slice_len && tmp100.slice_len <= tmp100.slice_cap
-    invariant forall q106: Int :: { aloc(tmp100.slice_arr, q106) } tmp100.slice_off <= q106 && q106 < tmp100.slice_off + tmp100.slice_cap ==> acc(aloc(tmp100.slice_arr, q106).elem_Str, tmp102)
-    invariant tmp101 == tmp100.slice_len
+  tmp107 := perm(tmp105.slice_arr)
+  tmp108 := perm(tmp105.slice_off)
+  tmp109 := perm(tmp105.slice_len)
+  tmp110 := perm(tmp105.slice_cap)
+  while (i_range < tmp106)
+    invariant tmp107 >= none && acc(tmp105.slice_arr, tmp107)
+    invariant tmp108 >= none && acc(tmp105.slice_off, tmp108)
+    invariant tmp109 >= none && acc(tmp105.slice_len, tmp109)
+    invariant tmp110 >= none && acc(tmp105.slice_cap, tmp110)
+    invariant tmp105.slice_off >= 0 && 0 <= tmp105.slice_len && tmp105.slice_len <= tmp105.slice_cap
+    invariant forall q111: Int :: { aloc(tmp105.slice_arr, q111) } tmp105.slice_off <= q111 && q111 < tmp105.slice_off + tmp105.slice_cap ==> acc(aloc(tmp105.slice_arr, q111).elem_Str, tmp107)
+    invariant tmp106 == tmp105.slice_len
     invariant 0 <= i_range
   {
-    name := aloc(tmp100.slice_arr, tmp100.slice_off + i_range).elem_Str
-    inhale 0 <= tmp101 && tmp101 <= 9223372036854775807
+    name := aloc(tmp105.slice_arr, tmp105.slice_off + i_range).elem_Str
+    inhale 0 <= tmp106 && tmp106 <= 9223372036854775807
     if ((name == attr)) {
       opq_via := true
       goto ret_end

@@ -276,6 +276,8 @@ domain Arr {
 }
 
 // Sized integers: the VM wraps on overflow, and so does this model.
+function inI32(a: Int): Bool { -2147483648 <= a && a <= 2147483647 }
+function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
 function inU64(a: Int): Bool { 0 <= a && a <= 18446744073709551615 }
 
 // Proposal: heap fields for *Proposal, an ADT for Proposal by value
@@ -419,6 +421,24 @@ function strLit_6580790b036f0c6f(): Seq[Int]
   ensures result[4] == 118
   ensures result[5] == 101
 
+// Interface == on a dynamic type the file may not see (T296): Ref equality
+// is reflexive, the VM's == is not for a float inside, so it is left open.
+domain IfaceEqU {
+  function ifaceEqU(l: Ref, r: Ref): Bool
+  // a pointer or typed-nil tag: == is identity, never a NaN
+  function ptrKind(tag: Int): Bool
+  axiom ifaceEqUType {
+    forall l: Ref, r: Ref :: { ifaceEqU(l, r) } typeOf(l) != typeOf(r) ==> !ifaceEqU(l, r)
+  }
+  axiom ptrTags { ptrKind(1) && ptrKind(2) && ptrKind(4) }
+}
+
+function refEqTag(tag: Int): Bool
+{ (tag <= 0 && tag != -5 && tag != -6) || ptrKind(tag) }
+
+function ifaceRefEq(l: Ref, r: Ref): Bool
+{ refEqTag(typeOf(l)) || refEqTag(typeOf(r)) ? l == r : ifaceEqU(l, r) }
+
 // a 6-byte string constant
 function strLit_0b355fde970b0df9(): Seq[Int]
   ensures |result| == 6
@@ -436,6 +456,7 @@ field addrset_ReadonlySet_set: Ref
 // ErrInvalidCreatorAddress, a package-level error: errors.New never returns nil
 function glob_ErrInvalidCreatorAddress(): Ref
   ensures result != null
+  ensures ptrKind(typeOf(result))
 // *VotingRecord, declared outside this file: its heap fields
 field VotingRecord_ReadonlyVotingRecord: ReadonlyVotingRecord_v
 // *addrset_Set, declared outside this file: its heap fields
@@ -466,6 +487,7 @@ function glob_ErrInvalidVoteChoice(): Ref
 // ErrInvalidVoterAddress, a package-level error: errors.New never returns nil
 function glob_ErrInvalidVoterAddress(): Ref
   ensures result != null
+  ensures ptrKind(typeOf(result))
 // ErrMaxActiveProposals, a package-level variable: any value of its type
 function glob_ErrMaxActiveProposals(): Ref
 // ErrMaxCapExemptProposals, a package-level variable: any value of its type
@@ -477,6 +499,7 @@ function glob_ErrOverflow(): Ref
 // ErrProposalDefinitionRequired, a package-level error: errors.New never returns nil
 function glob_ErrProposalDefinitionRequired(): Ref
   ensures result != null
+  ensures ptrKind(typeOf(result))
 // ErrProposalKindExists, a package-level variable: any value of its type
 function glob_ErrProposalKindExists(): Ref
 // ErrProposalKindNotFound, a package-level variable: any value of its type
@@ -488,6 +511,7 @@ function glob_ErrProposalNotFound(): Ref
 // ErrStatusIsNotActive, a package-level error: errors.New never returns nil
 function glob_ErrStatusIsNotActive(): Ref
   ensures result != null
+  ensures ptrKind(typeOf(result))
 // ErrVotingDeadlineNotMet, a package-level variable: any value of its type
 function glob_ErrVotingDeadlineNotMet(): Ref
 // ErrVotingDeadlinePassed, a package-level variable: any value of its type
@@ -539,10 +563,10 @@ method newProposal(id: Int, creator: Seq[Int], d: Ref) returns (res0: Ref, res1:
   var held19: Perm
   var held20: Perm
   var held21: Perm
-  var tmp22: time_Time_v
-  var tmp23: Ref
+  var held22: Perm
+  var tmp23: time_Time_v
   var tmp24: Ref
-  var held25: Perm
+  var tmp25: Ref
   var held26: Perm
   var held27: Perm
   var held28: Perm
@@ -558,7 +582,9 @@ method newProposal(id: Int, creator: Seq[Int], d: Ref) returns (res0: Ref, res1:
   var held38: Perm
   var held39: Perm
   var held40: Perm
-  var tmp41: Ref
+  var held41: Perm
+  var held42: Perm
+  var tmp43: Ref
   inhale inU64(id)
   if ((!gno0p9_address_IsValid(creator))) {
     res0 := null
@@ -594,123 +620,129 @@ method newProposal(id: Int, creator: Seq[Int], d: Ref) returns (res0: Ref, res1:
   held8 := perm(d.executionDef_fn)
   exhale acc(d.executionDef_fn, held8) // opaque call: only private locals keep their facts
   inhale acc(d.executionDef_fn, held8)
-  held9 := perm(res0.Proposal_id)
-  exhale acc(res0.Proposal_id, held9) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_id, held9)
-  held10 := perm(res0.Proposal_status)
-  exhale acc(res0.Proposal_status, held10) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_status, held10)
-  held11 := perm(res0.Proposal_definition)
-  exhale acc(res0.Proposal_definition, held11) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_definition, held11)
-  held12 := perm(tmp4.executionDef_title)
-  exhale acc(tmp4.executionDef_title, held12) // opaque call: only private locals keep their facts
-  inhale acc(tmp4.executionDef_title, held12)
-  held13 := perm(tmp4.executionDef_body)
-  exhale acc(tmp4.executionDef_body, held13) // opaque call: only private locals keep their facts
-  inhale acc(tmp4.executionDef_body, held13)
-  held14 := perm(tmp4.executionDef_fn)
-  exhale acc(tmp4.executionDef_fn, held14) // opaque call: only private locals keep their facts
-  inhale acc(tmp4.executionDef_fn, held14)
-  held15 := perm(res0.Proposal_creator)
-  exhale acc(res0.Proposal_creator, held15) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_creator, held15)
-  held16 := perm(res0.Proposal_record)
-  exhale acc(res0.Proposal_record, held16) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_record, held16)
-  held17 := perm(tmp5.VotingRecord_ReadonlyVotingRecord)
-  exhale acc(tmp5.VotingRecord_ReadonlyVotingRecord, held17) // opaque call: only private locals keep their facts
-  inhale acc(tmp5.VotingRecord_ReadonlyVotingRecord, held17)
-  held18 := perm(res0.Proposal_electorate)
-  exhale acc(res0.Proposal_electorate, held18) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_electorate, held18)
-  held19 := perm(res0.Proposal_statusReason)
-  exhale acc(res0.Proposal_statusReason, held19) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_statusReason, held19)
-  held20 := perm(res0.Proposal_votingDeadline)
-  exhale acc(res0.Proposal_votingDeadline, held20) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_votingDeadline, held20)
-  held21 := perm(res0.Proposal_createdAt)
-  exhale acc(res0.Proposal_createdAt, held21) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_createdAt, held21)
+  held9 := perm(tmp1.VotingRecord_ReadonlyVotingRecord)
+  exhale acc(tmp1.VotingRecord_ReadonlyVotingRecord, held9) // opaque call: only private locals keep their facts
+  inhale acc(tmp1.VotingRecord_ReadonlyVotingRecord, held9)
+  held10 := perm(res0.Proposal_id)
+  exhale acc(res0.Proposal_id, held10) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_id, held10)
+  held11 := perm(res0.Proposal_status)
+  exhale acc(res0.Proposal_status, held11) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_status, held11)
+  held12 := perm(res0.Proposal_definition)
+  exhale acc(res0.Proposal_definition, held12) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_definition, held12)
+  held13 := perm(tmp4.executionDef_title)
+  exhale acc(tmp4.executionDef_title, held13) // opaque call: only private locals keep their facts
+  inhale acc(tmp4.executionDef_title, held13)
+  held14 := perm(tmp4.executionDef_body)
+  exhale acc(tmp4.executionDef_body, held14) // opaque call: only private locals keep their facts
+  inhale acc(tmp4.executionDef_body, held14)
+  held15 := perm(tmp4.executionDef_fn)
+  exhale acc(tmp4.executionDef_fn, held15) // opaque call: only private locals keep their facts
+  inhale acc(tmp4.executionDef_fn, held15)
+  held16 := perm(res0.Proposal_creator)
+  exhale acc(res0.Proposal_creator, held16) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_creator, held16)
+  held17 := perm(res0.Proposal_record)
+  exhale acc(res0.Proposal_record, held17) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_record, held17)
+  held18 := perm(tmp5.VotingRecord_ReadonlyVotingRecord)
+  exhale acc(tmp5.VotingRecord_ReadonlyVotingRecord, held18) // opaque call: only private locals keep their facts
+  inhale acc(tmp5.VotingRecord_ReadonlyVotingRecord, held18)
+  held19 := perm(res0.Proposal_electorate)
+  exhale acc(res0.Proposal_electorate, held19) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_electorate, held19)
+  held20 := perm(res0.Proposal_statusReason)
+  exhale acc(res0.Proposal_statusReason, held20) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_statusReason, held20)
+  held21 := perm(res0.Proposal_votingDeadline)
+  exhale acc(res0.Proposal_votingDeadline, held21) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_votingDeadline, held21)
+  held22 := perm(res0.Proposal_createdAt)
+  exhale acc(res0.Proposal_createdAt, held22) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_createdAt, held22)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  tmp22 := time_Time_Add(now, tmp3)
+  tmp23 := time_Time_Add(now, tmp3)
   if (perm(res0.Proposal_definition) > none) {
-    tmp23 := res0.Proposal_definition
-  } else {
-    tmp23 := null
-  }
-  if (perm(res0.Proposal_record) > none) {
-    tmp24 := res0.Proposal_record
+    tmp24 := res0.Proposal_definition
   } else {
     tmp24 := null
   }
+  if (perm(res0.Proposal_record) > none) {
+    tmp25 := res0.Proposal_record
+  } else {
+    tmp25 := null
+  }
   slot_reentry()
-  held25 := perm(d.executionDef_title)
-  exhale acc(d.executionDef_title, held25) // opaque call: only private locals keep their facts
-  inhale acc(d.executionDef_title, held25)
-  held26 := perm(d.executionDef_body)
-  exhale acc(d.executionDef_body, held26) // opaque call: only private locals keep their facts
-  inhale acc(d.executionDef_body, held26)
-  held27 := perm(d.executionDef_fn)
-  exhale acc(d.executionDef_fn, held27) // opaque call: only private locals keep their facts
-  inhale acc(d.executionDef_fn, held27)
-  held28 := perm(res0.Proposal_id)
-  exhale acc(res0.Proposal_id, held28) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_id, held28)
-  held29 := perm(res0.Proposal_status)
-  exhale acc(res0.Proposal_status, held29) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_status, held29)
-  held30 := perm(res0.Proposal_definition)
-  exhale acc(res0.Proposal_definition, held30) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_definition, held30)
-  held31 := perm(tmp23.executionDef_title)
-  exhale acc(tmp23.executionDef_title, held31) // opaque call: only private locals keep their facts
-  inhale acc(tmp23.executionDef_title, held31)
-  held32 := perm(tmp23.executionDef_body)
-  exhale acc(tmp23.executionDef_body, held32) // opaque call: only private locals keep their facts
-  inhale acc(tmp23.executionDef_body, held32)
-  held33 := perm(tmp23.executionDef_fn)
-  exhale acc(tmp23.executionDef_fn, held33) // opaque call: only private locals keep their facts
-  inhale acc(tmp23.executionDef_fn, held33)
-  held34 := perm(res0.Proposal_creator)
-  exhale acc(res0.Proposal_creator, held34) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_creator, held34)
-  held35 := perm(res0.Proposal_record)
-  exhale acc(res0.Proposal_record, held35) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_record, held35)
-  held36 := perm(tmp24.VotingRecord_ReadonlyVotingRecord)
-  exhale acc(tmp24.VotingRecord_ReadonlyVotingRecord, held36) // opaque call: only private locals keep their facts
-  inhale acc(tmp24.VotingRecord_ReadonlyVotingRecord, held36)
-  held37 := perm(res0.Proposal_electorate)
-  exhale acc(res0.Proposal_electorate, held37) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_electorate, held37)
-  held38 := perm(res0.Proposal_statusReason)
-  exhale acc(res0.Proposal_statusReason, held38) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_statusReason, held38)
-  held39 := perm(res0.Proposal_votingDeadline)
-  exhale acc(res0.Proposal_votingDeadline, held39) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_votingDeadline, held39)
-  held40 := perm(res0.Proposal_createdAt)
-  exhale acc(res0.Proposal_createdAt, held40) // opaque call: only private locals keep their facts
-  inhale acc(res0.Proposal_createdAt, held40)
+  held26 := perm(d.executionDef_title)
+  exhale acc(d.executionDef_title, held26) // opaque call: only private locals keep their facts
+  inhale acc(d.executionDef_title, held26)
+  held27 := perm(d.executionDef_body)
+  exhale acc(d.executionDef_body, held27) // opaque call: only private locals keep their facts
+  inhale acc(d.executionDef_body, held27)
+  held28 := perm(d.executionDef_fn)
+  exhale acc(d.executionDef_fn, held28) // opaque call: only private locals keep their facts
+  inhale acc(d.executionDef_fn, held28)
+  held29 := perm(tmp1.VotingRecord_ReadonlyVotingRecord)
+  exhale acc(tmp1.VotingRecord_ReadonlyVotingRecord, held29) // opaque call: only private locals keep their facts
+  inhale acc(tmp1.VotingRecord_ReadonlyVotingRecord, held29)
+  held30 := perm(res0.Proposal_id)
+  exhale acc(res0.Proposal_id, held30) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_id, held30)
+  held31 := perm(res0.Proposal_status)
+  exhale acc(res0.Proposal_status, held31) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_status, held31)
+  held32 := perm(res0.Proposal_definition)
+  exhale acc(res0.Proposal_definition, held32) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_definition, held32)
+  held33 := perm(tmp24.executionDef_title)
+  exhale acc(tmp24.executionDef_title, held33) // opaque call: only private locals keep their facts
+  inhale acc(tmp24.executionDef_title, held33)
+  held34 := perm(tmp24.executionDef_body)
+  exhale acc(tmp24.executionDef_body, held34) // opaque call: only private locals keep their facts
+  inhale acc(tmp24.executionDef_body, held34)
+  held35 := perm(tmp24.executionDef_fn)
+  exhale acc(tmp24.executionDef_fn, held35) // opaque call: only private locals keep their facts
+  inhale acc(tmp24.executionDef_fn, held35)
+  held36 := perm(res0.Proposal_creator)
+  exhale acc(res0.Proposal_creator, held36) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_creator, held36)
+  held37 := perm(res0.Proposal_record)
+  exhale acc(res0.Proposal_record, held37) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_record, held37)
+  held38 := perm(tmp25.VotingRecord_ReadonlyVotingRecord)
+  exhale acc(tmp25.VotingRecord_ReadonlyVotingRecord, held38) // opaque call: only private locals keep their facts
+  inhale acc(tmp25.VotingRecord_ReadonlyVotingRecord, held38)
+  held39 := perm(res0.Proposal_electorate)
+  exhale acc(res0.Proposal_electorate, held39) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_electorate, held39)
+  held40 := perm(res0.Proposal_statusReason)
+  exhale acc(res0.Proposal_statusReason, held40) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_statusReason, held40)
+  held41 := perm(res0.Proposal_votingDeadline)
+  exhale acc(res0.Proposal_votingDeadline, held41) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_votingDeadline, held41)
+  held42 := perm(res0.Proposal_createdAt)
+  exhale acc(res0.Proposal_createdAt, held42) // opaque call: only private locals keep their facts
+  inhale acc(res0.Proposal_createdAt, held42)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  tmp41 := new(Proposal_id, Proposal_status, Proposal_definition, Proposal_creator, Proposal_record, Proposal_electorate, Proposal_statusReason, Proposal_votingDeadline, Proposal_createdAt)
-  inhale typeOf(tmp41) == 4
-  tmp41.Proposal_id := id
-  tmp41.Proposal_status := strLit_6580790b036f0c6f()
-  tmp41.Proposal_definition := d
-  tmp41.Proposal_creator := creator
-  tmp41.Proposal_record := tmp1
-  tmp41.Proposal_electorate := tmp2
-  tmp41.Proposal_statusReason := Seq[Int]()
-  tmp41.Proposal_votingDeadline := tmp22
-  tmp41.Proposal_createdAt := now
-  res0 := tmp41
+  tmp43 := new(Proposal_id, Proposal_status, Proposal_definition, Proposal_creator, Proposal_record, Proposal_electorate, Proposal_statusReason, Proposal_votingDeadline, Proposal_createdAt)
+  inhale typeOf(tmp43) == 4
+  tmp43.Proposal_id := id
+  tmp43.Proposal_status := strLit_6580790b036f0c6f()
+  tmp43.Proposal_definition := d
+  tmp43.Proposal_creator := creator
+  tmp43.Proposal_record := tmp1
+  tmp43.Proposal_electorate := tmp2
+  tmp43.Proposal_statusReason := Seq[Int]()
+  tmp43.Proposal_votingDeadline := tmp23
+  tmp43.Proposal_createdAt := now
+  res0 := tmp43
   res1 := null
   label ret_end
 }
@@ -719,14 +751,22 @@ method Proposal_ID(p: Proposal_v) returns (res0: Int)
   ensures res0 == p.Proposal_v_id
 {
   inhale inU64(p.Proposal_v_id)
+  inhale inI64(p.Proposal_v_votingDeadline.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_votingDeadline.time_Time_v_nsec)
+  inhale inI64(p.Proposal_v_createdAt.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_createdAt.time_Time_v_nsec)
   inhale inU64(p.Proposal_v_id)
   res0 := p.Proposal_v_id
 }
 
 method Proposal_Definition(p: Proposal_v) returns (res0: Ref)
-  ensures res0 == p.Proposal_v_definition
+  ensures ifaceRefEq(res0, p.Proposal_v_definition)
 {
   inhale inU64(p.Proposal_v_id)
+  inhale inI64(p.Proposal_v_votingDeadline.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_votingDeadline.time_Time_v_nsec)
+  inhale inI64(p.Proposal_v_createdAt.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_createdAt.time_Time_v_nsec)
   res0 := p.Proposal_v_definition
 }
 
@@ -734,6 +774,10 @@ method Proposal_Status(p: Proposal_v) returns (res0: Seq[Int])
   ensures res0 == p.Proposal_v_status
 {
   inhale inU64(p.Proposal_v_id)
+  inhale inI64(p.Proposal_v_votingDeadline.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_votingDeadline.time_Time_v_nsec)
+  inhale inI64(p.Proposal_v_createdAt.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_createdAt.time_Time_v_nsec)
   res0 := p.Proposal_v_status
 }
 
@@ -741,6 +785,10 @@ method Proposal_Creator(p: Proposal_v) returns (res0: Seq[Int])
   ensures res0 == p.Proposal_v_creator
 {
   inhale inU64(p.Proposal_v_id)
+  inhale inI64(p.Proposal_v_votingDeadline.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_votingDeadline.time_Time_v_nsec)
+  inhale inI64(p.Proposal_v_createdAt.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_createdAt.time_Time_v_nsec)
   res0 := p.Proposal_v_creator
 }
 
@@ -748,6 +796,10 @@ method Proposal_CreatedAt(p: Proposal_v) returns (res0: time_Time_v)
   ensures res0 == p.Proposal_v_createdAt
 {
   inhale inU64(p.Proposal_v_id)
+  inhale inI64(p.Proposal_v_votingDeadline.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_votingDeadline.time_Time_v_nsec)
+  inhale inI64(p.Proposal_v_createdAt.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_createdAt.time_Time_v_nsec)
   res0 := p.Proposal_v_createdAt
 }
 
@@ -755,50 +807,82 @@ method Proposal_VotingRecord(p: Proposal_v) returns (res0: ReadonlyVotingRecord_
   requires acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, wildcard)
   ensures acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, wildcard)
 {
-  var tmp42: ReadonlyVotingRecord_v
-  var held43: Perm
-  var held44: Perm
+  var tmp44: ReadonlyVotingRecord_v
+  var held50: Perm
   var held45: Perm
   var held46: Perm
   var held47: Perm
+  var held48: Perm
+  var held49: Perm
   inhale inU64(p.Proposal_v_id)
-  tmp42 := VotingRecord_Readonly(VotingRecord_v_mk(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord))
+  inhale inI64(p.Proposal_v_votingDeadline.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_votingDeadline.time_Time_v_nsec)
+  inhale inI64(p.Proposal_v_createdAt.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_createdAt.time_Time_v_nsec)
+  tmp44 := VotingRecord_Readonly(VotingRecord_v_mk(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord))
+  held50 := (p.Proposal_v_record != null ? perm(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord) : none)
+  if (p.Proposal_v_record != null) {
+    exhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held50) // an escaped receiver or address left the frame: a re-entry may write it
+  }
+  if (p.Proposal_v_record != null) { inhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held50) }
   slot_reentry()
-  held43 := perm(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord)
-  exhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held43) // a call through an interface can re-enter and change this
-  inhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held43)
-  held44 := perm(p.Proposal_v_definition.executionDef_title)
-  exhale acc(p.Proposal_v_definition.executionDef_title, held44) // opaque call: only private locals keep their facts
-  inhale acc(p.Proposal_v_definition.executionDef_title, held44)
-  held45 := perm(p.Proposal_v_definition.executionDef_body)
-  exhale acc(p.Proposal_v_definition.executionDef_body, held45) // opaque call: only private locals keep their facts
-  inhale acc(p.Proposal_v_definition.executionDef_body, held45)
-  held46 := perm(p.Proposal_v_definition.executionDef_fn)
-  exhale acc(p.Proposal_v_definition.executionDef_fn, held46) // opaque call: only private locals keep their facts
-  inhale acc(p.Proposal_v_definition.executionDef_fn, held46)
-  held47 := perm(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord)
-  exhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held47) // opaque call: only private locals keep their facts
-  inhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held47)
+  held45 := (p.Proposal_v_record != null ? perm(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord) : none)
+  if (p.Proposal_v_record != null) {
+    exhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held45) // a call through an interface can re-enter and change this
+  }
+  if (p.Proposal_v_record != null) { inhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held45) }
+  held46 := perm(p.Proposal_v_definition.executionDef_title)
+  exhale acc(p.Proposal_v_definition.executionDef_title, held46) // opaque call: only private locals keep their facts
+  inhale acc(p.Proposal_v_definition.executionDef_title, held46)
+  held47 := perm(p.Proposal_v_definition.executionDef_body)
+  exhale acc(p.Proposal_v_definition.executionDef_body, held47) // opaque call: only private locals keep their facts
+  inhale acc(p.Proposal_v_definition.executionDef_body, held47)
+  held48 := perm(p.Proposal_v_definition.executionDef_fn)
+  exhale acc(p.Proposal_v_definition.executionDef_fn, held48) // opaque call: only private locals keep their facts
+  inhale acc(p.Proposal_v_definition.executionDef_fn, held48)
+  held49 := perm(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord)
+  exhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held49) // opaque call: only private locals keep their facts
+  inhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held49)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  res0 := tmp42
+  res0 := tmp44
 }
 
 method Proposal_Electorate(p: Proposal_v) returns (res0: Ref)
   ensures res0.addrset_ReadonlySet_set == p.Proposal_v_electorate
 {
-  var tmp48: Ref
+  var tmp51: Ref
+  var held52: Perm
+  var held53: Perm
   inhale inU64(p.Proposal_v_id)
-  tmp48 := addrset_Set_Readonly(p.Proposal_v_electorate)
+  inhale inI64(p.Proposal_v_votingDeadline.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_votingDeadline.time_Time_v_nsec)
+  inhale inI64(p.Proposal_v_createdAt.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_createdAt.time_Time_v_nsec)
+  tmp51 := addrset_Set_Readonly(p.Proposal_v_electorate)
   slot_reentry()
-  res0 := tmp48
+  held52 := (p.Proposal_v_record != null ? perm(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord) : none)
+  held53 := (p.Proposal_v_electorate != null ? perm(p.Proposal_v_electorate.addrset_Set_tree) : none)
+  if (p.Proposal_v_electorate != null) {
+    exhale acc(p.Proposal_v_electorate.addrset_Set_tree, held53) // a call through an interface can re-enter and change this
+  }
+  if (p.Proposal_v_record != null) {
+    exhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held52) // a call through an interface can re-enter and change this
+  }
+  if (p.Proposal_v_record != null) { inhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held52) }
+  if (p.Proposal_v_electorate != null) { inhale acc(p.Proposal_v_electorate.addrset_Set_tree, held53) }
+  res0 := tmp51
 }
 
 method Proposal_StatusReason(p: Proposal_v) returns (res0: Seq[Int])
   ensures res0 == p.Proposal_v_statusReason
 {
   inhale inU64(p.Proposal_v_id)
+  inhale inI64(p.Proposal_v_votingDeadline.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_votingDeadline.time_Time_v_nsec)
+  inhale inI64(p.Proposal_v_createdAt.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_createdAt.time_Time_v_nsec)
   res0 := p.Proposal_v_statusReason
 }
 
@@ -806,17 +890,25 @@ method Proposal_VotingDeadline(p: Proposal_v) returns (res0: time_Time_v)
   ensures res0 == p.Proposal_v_votingDeadline
 {
   inhale inU64(p.Proposal_v_id)
+  inhale inI64(p.Proposal_v_votingDeadline.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_votingDeadline.time_Time_v_nsec)
+  inhale inI64(p.Proposal_v_createdAt.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_createdAt.time_Time_v_nsec)
   res0 := p.Proposal_v_votingDeadline
 }
 
 method Proposal_HasVotingDeadlinePassed(p: Proposal_v) returns (res0: Bool)
 {
-  var tmp49: time_Time_v
-  var tmp50: time_Time_v
+  var tmp54: time_Time_v
+  var tmp55: time_Time_v
   inhale inU64(p.Proposal_v_id)
-  tmp49 := time_Now()
-  tmp50 := Proposal_VotingDeadline(p)
-  res0 := (!time_Time_Before(tmp49, tmp50))
+  inhale inI64(p.Proposal_v_votingDeadline.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_votingDeadline.time_Time_v_nsec)
+  inhale inI64(p.Proposal_v_createdAt.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_createdAt.time_Time_v_nsec)
+  tmp54 := time_Now()
+  tmp55 := Proposal_VotingDeadline(p)
+  res0 := (!time_Time_Before(tmp54, tmp55))
 }
 
 method Proposal_Validate(p: Proposal_v) returns (res0: Ref)
@@ -824,14 +916,9 @@ method Proposal_Validate(p: Proposal_v) returns (res0: Ref)
 {
   var v: Ref
   var ok: Bool
-  var tmp51: Ref
-  var tmp52: Ref
-  var tmp53: Ref
-  var held54: Perm
-  var held55: Perm
-  var held56: Perm
-  var held57: Perm
-  var held58: Perm
+  var tmp56: Ref
+  var tmp57: Ref
+  var tmp58: Ref
   var held59: Perm
   var held60: Perm
   var held61: Perm
@@ -848,93 +935,110 @@ method Proposal_Validate(p: Proposal_v) returns (res0: Ref)
   var held72: Perm
   var held73: Perm
   var held74: Perm
+  var held75: Perm
+  var held76: Perm
+  var held77: Perm
+  var held78: Perm
+  var held79: Perm
   inhale inU64(p.Proposal_v_id)
+  inhale inI64(p.Proposal_v_votingDeadline.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_votingDeadline.time_Time_v_nsec)
+  inhale inI64(p.Proposal_v_createdAt.time_Time_v_sec)
+  inhale inI32(p.Proposal_v_createdAt.time_Time_v_nsec)
   if (((p.Proposal_v_status != strLit_6580790b036f0c6f()) && (p.Proposal_v_status != strLit_0b355fde970b0df9()))) {
     res0 := null
     goto ret_end
   }
   ok := (p.Proposal_v_definition != null && implIface(typeOf(p.Proposal_v_definition), 5))
-  v := p.Proposal_v_definition
+  v := (ok ? p.Proposal_v_definition : null)
   if (ok) {
-    tmp51 := Validable_Validate(v)
+    tmp56 := Validable_Validate(v)
     if (perm(v.Proposal_definition) > none) {
-      tmp52 := v.Proposal_definition
+      tmp57 := v.Proposal_definition
     } else {
-      tmp52 := null
+      tmp57 := null
     }
     if (perm(v.Proposal_record) > none) {
-      tmp53 := v.Proposal_record
+      tmp58 := v.Proposal_record
     } else {
-      tmp53 := null
+      tmp58 := null
     }
     slot_reentry()
-    held54 := perm(p.Proposal_v_definition.executionDef_title)
-    exhale acc(p.Proposal_v_definition.executionDef_title, held54) // opaque call: only private locals keep their facts
-    inhale acc(p.Proposal_v_definition.executionDef_title, held54)
-    held55 := perm(p.Proposal_v_definition.executionDef_body)
-    exhale acc(p.Proposal_v_definition.executionDef_body, held55) // opaque call: only private locals keep their facts
-    inhale acc(p.Proposal_v_definition.executionDef_body, held55)
-    held56 := perm(p.Proposal_v_definition.executionDef_fn)
-    exhale acc(p.Proposal_v_definition.executionDef_fn, held56) // opaque call: only private locals keep their facts
-    inhale acc(p.Proposal_v_definition.executionDef_fn, held56)
-    held57 := perm(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord)
-    exhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held57) // opaque call: only private locals keep their facts
-    inhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held57)
-    held58 := perm(unbox_Proposal(v).Proposal_v_definition.executionDef_title)
-    exhale acc(unbox_Proposal(v).Proposal_v_definition.executionDef_title, held58) // opaque call: only private locals keep their facts
-    inhale acc(unbox_Proposal(v).Proposal_v_definition.executionDef_title, held58)
-    held59 := perm(unbox_Proposal(v).Proposal_v_definition.executionDef_body)
-    exhale acc(unbox_Proposal(v).Proposal_v_definition.executionDef_body, held59) // opaque call: only private locals keep their facts
-    inhale acc(unbox_Proposal(v).Proposal_v_definition.executionDef_body, held59)
-    held60 := perm(unbox_Proposal(v).Proposal_v_definition.executionDef_fn)
-    exhale acc(unbox_Proposal(v).Proposal_v_definition.executionDef_fn, held60) // opaque call: only private locals keep their facts
-    inhale acc(unbox_Proposal(v).Proposal_v_definition.executionDef_fn, held60)
-    held61 := perm(unbox_Proposal(v).Proposal_v_record.VotingRecord_ReadonlyVotingRecord)
-    exhale acc(unbox_Proposal(v).Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held61) // opaque call: only private locals keep their facts
-    inhale acc(unbox_Proposal(v).Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held61)
-    held62 := perm(v.Proposal_id)
-    exhale acc(v.Proposal_id, held62) // opaque call: only private locals keep their facts
-    inhale acc(v.Proposal_id, held62)
-    held63 := perm(v.Proposal_status)
-    exhale acc(v.Proposal_status, held63) // opaque call: only private locals keep their facts
-    inhale acc(v.Proposal_status, held63)
-    held64 := perm(v.Proposal_definition)
-    exhale acc(v.Proposal_definition, held64) // opaque call: only private locals keep their facts
-    inhale acc(v.Proposal_definition, held64)
-    held65 := perm(tmp52.executionDef_title)
-    exhale acc(tmp52.executionDef_title, held65) // opaque call: only private locals keep their facts
-    inhale acc(tmp52.executionDef_title, held65)
-    held66 := perm(tmp52.executionDef_body)
-    exhale acc(tmp52.executionDef_body, held66) // opaque call: only private locals keep their facts
-    inhale acc(tmp52.executionDef_body, held66)
-    held67 := perm(tmp52.executionDef_fn)
-    exhale acc(tmp52.executionDef_fn, held67) // opaque call: only private locals keep their facts
-    inhale acc(tmp52.executionDef_fn, held67)
-    held68 := perm(v.Proposal_creator)
-    exhale acc(v.Proposal_creator, held68) // opaque call: only private locals keep their facts
-    inhale acc(v.Proposal_creator, held68)
-    held69 := perm(v.Proposal_record)
-    exhale acc(v.Proposal_record, held69) // opaque call: only private locals keep their facts
-    inhale acc(v.Proposal_record, held69)
-    held70 := perm(tmp53.VotingRecord_ReadonlyVotingRecord)
-    exhale acc(tmp53.VotingRecord_ReadonlyVotingRecord, held70) // opaque call: only private locals keep their facts
-    inhale acc(tmp53.VotingRecord_ReadonlyVotingRecord, held70)
-    held71 := perm(v.Proposal_electorate)
-    exhale acc(v.Proposal_electorate, held71) // opaque call: only private locals keep their facts
-    inhale acc(v.Proposal_electorate, held71)
-    held72 := perm(v.Proposal_statusReason)
-    exhale acc(v.Proposal_statusReason, held72) // opaque call: only private locals keep their facts
-    inhale acc(v.Proposal_statusReason, held72)
-    held73 := perm(v.Proposal_votingDeadline)
-    exhale acc(v.Proposal_votingDeadline, held73) // opaque call: only private locals keep their facts
-    inhale acc(v.Proposal_votingDeadline, held73)
-    held74 := perm(v.Proposal_createdAt)
-    exhale acc(v.Proposal_createdAt, held74) // opaque call: only private locals keep their facts
-    inhale acc(v.Proposal_createdAt, held74)
+    held59 := perm(p.Proposal_v_definition.executionDef_title)
+    exhale acc(p.Proposal_v_definition.executionDef_title, held59) // opaque call: only private locals keep their facts
+    inhale acc(p.Proposal_v_definition.executionDef_title, held59)
+    held60 := perm(p.Proposal_v_definition.executionDef_body)
+    exhale acc(p.Proposal_v_definition.executionDef_body, held60) // opaque call: only private locals keep their facts
+    inhale acc(p.Proposal_v_definition.executionDef_body, held60)
+    held61 := perm(p.Proposal_v_definition.executionDef_fn)
+    exhale acc(p.Proposal_v_definition.executionDef_fn, held61) // opaque call: only private locals keep their facts
+    inhale acc(p.Proposal_v_definition.executionDef_fn, held61)
+    held62 := perm(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord)
+    exhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held62) // opaque call: only private locals keep their facts
+    inhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held62)
+    held63 := (unbox_Proposal(v).Proposal_v_definition != null ? perm(unbox_Proposal(v).Proposal_v_definition.executionDef_title) : none)
+    held64 := (unbox_Proposal(v).Proposal_v_definition != null ? perm(unbox_Proposal(v).Proposal_v_definition.executionDef_body) : none)
+    held65 := (unbox_Proposal(v).Proposal_v_definition != null ? perm(unbox_Proposal(v).Proposal_v_definition.executionDef_fn) : none)
+    held66 := (unbox_Proposal(v).Proposal_v_record != null ? perm(unbox_Proposal(v).Proposal_v_record.VotingRecord_ReadonlyVotingRecord) : none)
+    if (unbox_Proposal(v).Proposal_v_record != null) {
+      exhale acc(unbox_Proposal(v).Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held66) // opaque call: only private locals keep their facts
+    }
+    if (unbox_Proposal(v).Proposal_v_definition != null) {
+      exhale acc(unbox_Proposal(v).Proposal_v_definition.executionDef_fn, held65) // opaque call: only private locals keep their facts
+    }
+    if (unbox_Proposal(v).Proposal_v_definition != null) {
+      exhale acc(unbox_Proposal(v).Proposal_v_definition.executionDef_body, held64) // opaque call: only private locals keep their facts
+    }
+    if (unbox_Proposal(v).Proposal_v_definition != null) {
+      exhale acc(unbox_Proposal(v).Proposal_v_definition.executionDef_title, held63) // opaque call: only private locals keep their facts
+    }
+    if (unbox_Proposal(v).Proposal_v_definition != null) { inhale acc(unbox_Proposal(v).Proposal_v_definition.executionDef_title, held63) }
+    if (unbox_Proposal(v).Proposal_v_definition != null) { inhale acc(unbox_Proposal(v).Proposal_v_definition.executionDef_body, held64) }
+    if (unbox_Proposal(v).Proposal_v_definition != null) { inhale acc(unbox_Proposal(v).Proposal_v_definition.executionDef_fn, held65) }
+    if (unbox_Proposal(v).Proposal_v_record != null) { inhale acc(unbox_Proposal(v).Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held66) }
+    held67 := perm(v.Proposal_id)
+    exhale acc(v.Proposal_id, held67) // opaque call: only private locals keep their facts
+    inhale acc(v.Proposal_id, held67)
+    held68 := perm(v.Proposal_status)
+    exhale acc(v.Proposal_status, held68) // opaque call: only private locals keep their facts
+    inhale acc(v.Proposal_status, held68)
+    held69 := perm(v.Proposal_definition)
+    exhale acc(v.Proposal_definition, held69) // opaque call: only private locals keep their facts
+    inhale acc(v.Proposal_definition, held69)
+    held70 := perm(tmp57.executionDef_title)
+    exhale acc(tmp57.executionDef_title, held70) // opaque call: only private locals keep their facts
+    inhale acc(tmp57.executionDef_title, held70)
+    held71 := perm(tmp57.executionDef_body)
+    exhale acc(tmp57.executionDef_body, held71) // opaque call: only private locals keep their facts
+    inhale acc(tmp57.executionDef_body, held71)
+    held72 := perm(tmp57.executionDef_fn)
+    exhale acc(tmp57.executionDef_fn, held72) // opaque call: only private locals keep their facts
+    inhale acc(tmp57.executionDef_fn, held72)
+    held73 := perm(v.Proposal_creator)
+    exhale acc(v.Proposal_creator, held73) // opaque call: only private locals keep their facts
+    inhale acc(v.Proposal_creator, held73)
+    held74 := perm(v.Proposal_record)
+    exhale acc(v.Proposal_record, held74) // opaque call: only private locals keep their facts
+    inhale acc(v.Proposal_record, held74)
+    held75 := perm(tmp58.VotingRecord_ReadonlyVotingRecord)
+    exhale acc(tmp58.VotingRecord_ReadonlyVotingRecord, held75) // opaque call: only private locals keep their facts
+    inhale acc(tmp58.VotingRecord_ReadonlyVotingRecord, held75)
+    held76 := perm(v.Proposal_electorate)
+    exhale acc(v.Proposal_electorate, held76) // opaque call: only private locals keep their facts
+    inhale acc(v.Proposal_electorate, held76)
+    held77 := perm(v.Proposal_statusReason)
+    exhale acc(v.Proposal_statusReason, held77) // opaque call: only private locals keep their facts
+    inhale acc(v.Proposal_statusReason, held77)
+    held78 := perm(v.Proposal_votingDeadline)
+    exhale acc(v.Proposal_votingDeadline, held78) // opaque call: only private locals keep their facts
+    inhale acc(v.Proposal_votingDeadline, held78)
+    held79 := perm(v.Proposal_createdAt)
+    exhale acc(v.Proposal_createdAt, held79) // opaque call: only private locals keep their facts
+    inhale acc(v.Proposal_createdAt, held79)
     label opq_w4
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-    res0 := tmp51
+    res0 := tmp56
     goto ret_end
   }
   res0 := null

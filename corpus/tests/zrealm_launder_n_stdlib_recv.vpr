@@ -299,7 +299,6 @@ domain RealmClass {
   axiom frameIsUserCallPath { forall r: Ref :: frameIsUserCall(r) == (frameRealmPath(r) == Seq[Int]()) }
   axiom frameIsCodePath { forall r: Ref :: frameIsCode(r) == (frameRealmPath(r) != Seq[Int]()) }
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
-  axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
 // rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/laundern.
@@ -379,7 +378,7 @@ method main(cur: Ref)
   inhale forall q3: Int :: { aloc(tmp2.slice_arr, q3) } 0 <= q3 && q3 < |Seq(120, 120)| ==> aloc(tmp2.slice_arr, q3).elem_Int == Seq(120, 120)[q3]
   inhale rlm(tmp2) == 1
   assert rlm(tmp1) == 1 // write check: a /p/ call may write its argument receiver: the VM rejects a write to another realm's object
-  assert perm(buf.slice_arr) > none ==> rlm(buf.slice_arr) == 1 // write check: a /p/ call may write its argument buf: the VM rejects a write to another realm's object
+  assert rlm(buf) == 1 // write check: a /p/ call may write its argument buf: the VM rejects a write to another realm's object
   base64_Encoding_Encode(tmp1, buf, tmp2)
   slot_reentry()
   if (buf != null) {

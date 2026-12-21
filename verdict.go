@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"strings"
@@ -84,15 +85,43 @@ var flagStability = map[string]string{
 	"warm-stop":          "experimental",
 }
 
+var (
+	configMode          bool
+	emitSpecMode        bool
+	reportMDMode        bool
+	reproMode           bool
+	sarifMode           bool
+	typestatsMode       bool
+	recheckExperimental bool
+)
+
 // isExperimentalRun reports whether any experimental verification mode or
 // wrapper (such as -incremental, -isolate-methods, -profile, -lean-manifest,
-// -auto-frame, -no-stamps, or GNOPROVE_EXPERIMENTAL=1 from gnoprove-mcp) is
-// active. Experimental runs cannot print "verified" or "PROVED".
+// -auto-frame, -no-stamps, -config, -warm, -local, -emit-spec, -report-md,
+// -repro/-repro-run, -sarif, -typestats, any CLI flag classified "experimental"
+// in flagStability, or GNOPROVE_EXPERIMENTAL=1 from gnoprove-mcp) is active.
+// Experimental runs cannot print "verified" or "PROVED".
 func isExperimentalRun() bool {
-	return incrementalMode || isolateMode || profileMode ||
+	if incrementalMode || isolateMode || profileMode ||
+		warmMode || localSolver || configMode || emitSpecMode || reportMDMode || reproMode || sarifMode || typestatsMode ||
+		recheckExperimental ||
 		strings.TrimSpace(leanManifestFlag) != "" ||
 		autoFrame || noStamps ||
-		os.Getenv("GNOPROVE_EXPERIMENTAL") == "1"
+		os.Getenv("GNOPROVE_EXPERIMENTAL") == "1" {
+		return true
+	}
+	expFlag := false
+	flag.Visit(func(f *flag.Flag) {
+		if flagStability[f.Name] != "experimental" {
+			return
+		}
+		v := strings.TrimSpace(f.Value.String())
+		if v == "" || v == "false" || v == "0" {
+			return
+		}
+		expFlag = true
+	})
+	return expFlag
 }
 
 // backendStatus records what the verification pipeline did on a target.
@@ -149,6 +178,7 @@ type verdictRecord struct {
 	ReadsCount      int      `json:"reads_count,omitempty"`
 	CallbacksCount  int      `json:"callbacks_count,omitempty"`
 	RefusedCount    int      `json:"refused_count,omitempty"`
+	Measures        []string `json:"measures,omitempty"`
 }
 
 // newVerdictRecord initializes a verdictRecord from a completed translation
@@ -156,13 +186,14 @@ type verdictRecord struct {
 func newVerdictRecord(t *translator, funcFilter string, safety, gate, excerpt bool) verdictRecord {
 	var emitted []string
 	dropped := 0
-	var premises, tested, lean []string
+	var premises, tested, lean, measures []string
 	var assumed, reads, callbacks, refused int
 	if t != nil {
 		emitted = t.emitted
 		dropped = len(t.dropped)
 		premises, tested = splitPremises(t.premises, t.oracleChecked)
 		lean = append([]string{}, t.leanChecked...)
+		measures = append([]string{}, t.vprMeasures...)
 		assumed = len(t.assumed)
 		reads = len(t.reads)
 		callbacks = len(t.bindings)
@@ -193,6 +224,7 @@ func newVerdictRecord(t *translator, funcFilter string, safety, gate, excerpt bo
 		ReadsCount:       reads,
 		CallbacksCount:   callbacks,
 		RefusedCount:     refused,
+		Measures:         measures,
 	}
 }
 
@@ -236,6 +268,7 @@ func verdictRecordFromCert(c *cert, verified bool) verdictRecord {
 		ReadsCount:       len(r.Reads),
 		CallbacksCount:   len(r.Callbacks),
 		RefusedCount:     len(r.Refused),
+		Measures:         append([]string{}, r.Measures...),
 	}
 }
 
@@ -407,6 +440,15 @@ func (v verdictRecord) certVerdict() (string, string) {
 	}
 	if n := v.RefusedCount; n > 0 {
 		costs = append(costs, fmt.Sprintf("%d constructs refused", n))
+	}
+	var unprovedRec int
+	for _, m := range v.Measures {
+		if strings.Contains(m, fnRecursive) || strings.Contains(m, decreasesWild) {
+			unprovedRec++
+		}
+	}
+	if unprovedRec > 0 {
+		costs = append(costs, fmt.Sprintf("%d unproved recursive/wildcard termination %s", unprovedRec, plural(unprovedRec, "claim")))
 	}
 	if len(costs) == 0 && !v.Excerpt && !v.SafetyOnly && !v.Experimental {
 		return verdictProved, count + ", nothing assumed" + tail

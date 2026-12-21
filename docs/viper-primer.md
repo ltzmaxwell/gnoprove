@@ -2,7 +2,7 @@
 
 What a verifier does to your code, told on Gno files you can run. Every
 example below is real: the `// @` lines are gnoprove's specification language,
-each file was run with `gnoprove -verify`, and the verdict quoted under it is
+each file was run with `gnoprove -verify -vacuity`, and the verdict quoted under it is
 what the tool printed. Nothing here needs Viper; the Viper words
 (`inhale`, `exhale`, `havoc`, `acc`, `fold`) appear only where the tool's own
 messages use them, and the table at the end maps each one to the plain word
@@ -13,7 +13,7 @@ Read it in order. Each section uses only words the sections before it defined.
 To run an example yourself: copy the block into `x.gno`, then
 
 ```
-./gnoprove -verify -z3 ~/.gnoprove/z3/bin x.gno
+./gnoprove -verify -vacuity -z3 ~/.gnoprove/z3/bin x.gno
 ```
 
 [guide.md](guide.md) says how to install the tool and Z3.
@@ -38,7 +38,7 @@ func Pick(a [4]int, i int) int {
 ```
 
 ```
-$ ./gnoprove -safety -verify x.gno
+$ ./gnoprove -safety -verify -vacuity x.gno
 in Half: Assert might fail. Assertion b != 0 might not hold.
 in Pick: Assert might fail. Assertion 0 <= i might not hold.
 ```

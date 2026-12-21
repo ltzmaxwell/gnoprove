@@ -373,24 +373,24 @@ method bptree_NewBPTree32() returns (res0: Ref)
 
 function bptree_BPTree_Get(t: Ref, key: Seq[Int]): Ref
   requires acc(BTree(t), wildcard)
-  ensures result == bstored(t, key)
+  ensures (result == bstored(t, key))
 
 method bptree_BPTree_Set_g(t: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires acc(BTree(t))
   requires value != null
   ensures acc(BTree(t))
-  ensures bstored(t, key) == value && bkeyOf(t, value) == key
-  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> bstored(t, k) == old(bstored(t, k))))
-  ensures (forall v: Ref :: {bkeyOf(t, v)} (v != value ==> bkeyOf(t, v) == old(bkeyOf(t, v))))
+  ensures (bstored(t, key) == value) && bkeyOf(t, value) == key
+  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> (bstored(t, k) == old(bstored(t, k)))))
+  ensures (forall v: Ref :: {bkeyOf(t, v)} (!((v == value)) ==> bkeyOf(t, v) == old(bkeyOf(t, v))))
   ensures res0 == (old(bstored(t, key)) != null)
 
 method bptree_BPTree_Remove(t: Ref, key: Seq[Int]) returns (result0: Ref, result1: Bool)
   requires acc(BTree(t))
   ensures acc(BTree(t))
   ensures bstored(t, key) == null
-  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> bstored(t, k) == old(bstored(t, k))))
+  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> (bstored(t, k) == old(bstored(t, k)))))
   ensures (forall v: Ref :: {bkeyOf(t, v)} bkeyOf(t, v) == old(bkeyOf(t, v)))
-  ensures result0 == old(bstored(t, key)) && result1 == (old(bstored(t, key)) != null)
+  ensures (result0 == old(bstored(t, key))) && result1 == (old(bstored(t, key)) != null)
 
 function bptree_BPTree_Has(t: Ref, key: Seq[Int]): Bool
   requires acc(BTree(t), wildcard)
@@ -418,6 +418,11 @@ adt avl_Tree_v {
   avl_Tree_v_mk(avl_Tree_v_node: Ref)
 }
 
+// anonf616b8dac7f5de9a, an anonymous struct, keyed by its fields
+adt anonf616b8dac7f5de9a_v {
+  anonf616b8dac7f5de9a_v_mk(anonf616b8dac7f5de9a_v_name: Seq[Int], anonf616b8dac7f5de9a_v_members: Ref, anonf616b8dac7f5de9a_v_meta: Ref)
+}
+
 // bptree_BPTree, declared in another package
 adt bptree_BPTree_v {
   bptree_BPTree_v_mk(bptree_BPTree_v_root: Ref, bptree_BPTree_v_size: Int, bptree_BPTree_v_fanout: Int)
@@ -433,11 +438,6 @@ adt anone4a0a4ba5c37d3ab_v {
   anone4a0a4ba5c37d3ab_v_mk(anone4a0a4ba5c37d3ab_v_group: Ref)
 }
 
-// anonf616b8dac7f5de9a, an anonymous struct, keyed by its fields
-adt anonf616b8dac7f5de9a_v {
-  anonf616b8dac7f5de9a_v_mk(anonf616b8dac7f5de9a_v_name: Seq[Int], anonf616b8dac7f5de9a_v_members: Ref, anonf616b8dac7f5de9a_v_meta: Ref)
-}
-
 // anon4ae32d2e51ea701f, an anonymous struct, keyed by its fields
 adt anon4ae32d2e51ea701f_v {
   anon4ae32d2e51ea701f_v_mk(anon4ae32d2e51ea701f_v_role: Ref)
@@ -448,6 +448,26 @@ predicate ClosureEnv(fval: Ref) {
   true
 }
 
+// ---- Gno builtins, modelled ----
+
+// Interface == on a dynamic type the file may not see (T296): Ref equality
+// is reflexive, the VM's == is not for a float inside, so it is left open.
+domain IfaceEqU {
+  function ifaceEqU(l: Ref, r: Ref): Bool
+  // a pointer or typed-nil tag: == is identity, never a NaN
+  function ptrKind(tag: Int): Bool
+  axiom ifaceEqUType {
+    forall l: Ref, r: Ref :: { ifaceEqU(l, r) } typeOf(l) != typeOf(r) ==> !ifaceEqU(l, r)
+  }
+  axiom ptrTags { ptrKind(1) && ptrKind(2) && ptrKind(3) && ptrKind(4) && ptrKind(7) && ptrKind(8) }
+}
+
+function refEqTag(tag: Int): Bool
+{ (tag <= 0 && tag != -5 && tag != -6) || ptrKind(tag) }
+
+function ifaceRefEq(l: Ref, r: Ref): Bool
+{ refEqTag(typeOf(l)) || refEqTag(typeOf(r)) ? l == r : ifaceEqU(l, r) }
+
 // ---- declared outside this package ----
 // *bptree_BPTree, declared outside this file: its heap fields
 field bptree_BPTree_root: Ref
@@ -455,16 +475,32 @@ field bptree_BPTree_size: Int
 field bptree_BPTree_fanout: Int
 // *addrset_Set, declared outside this file: its heap fields
 field addrset_Set_tree: avl_Tree_v
-// ErrEmptyName, a package-level error: errors.New never returns nil
-function glob_ErrEmptyName(): Ref
-  ensures result != null
-// ErrRoleExists, a package-level error: errors.New never returns nil
-function glob_ErrRoleExists(): Ref
-  ensures result != null
 // a nil *struct Role held by an interface: not nil, tagged apart from a live one
 domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole {
   function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole(): Ref
   axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole()) == 3 }
+}
+// ErrEmptyName, a package-level error: errors.New never returns nil
+function glob_ErrEmptyName(): Ref
+  ensures result != null
+  ensures ptrKind(typeOf(result))
+// ErrRoleExists, a package-level error: errors.New never returns nil
+function glob_ErrRoleExists(): Ref
+  ensures result != null
+  ensures ptrKind(typeOf(result))
+// anonf616b8dac7f5de9a by value, seen as an interface: an injective bridge
+domain Box_anonf616b8dac7f5de9a {
+  function box_anonf616b8dac7f5de9a(v: anonf616b8dac7f5de9a_v): Ref
+  function unbox_anonf616b8dac7f5de9a(r: Ref): anonf616b8dac7f5de9a_v
+  axiom { forall v: anonf616b8dac7f5de9a_v :: {box_anonf616b8dac7f5de9a(v)} unbox_anonf616b8dac7f5de9a(box_anonf616b8dac7f5de9a(v)) == v }
+  axiom { forall v: anonf616b8dac7f5de9a_v :: {box_anonf616b8dac7f5de9a(v)} typeOf(box_anonf616b8dac7f5de9a(v)) == 5 }
+}
+// Role by value, seen as an interface: an injective bridge
+domain Box_Role {
+  function box_Role(v: Role_v): Ref
+  function unbox_Role(r: Ref): Role_v
+  axiom { forall v: Role_v :: {box_Role(v)} unbox_Role(box_Role(v)) == v }
+  axiom { forall v: Role_v :: {box_Role(v)} typeOf(box_Role(v)) == 6 }
 }
 // addrset_Set_Readonly, declared in package addrset: no contract, so it promises nothing
 method addrset_Set_Readonly(a0: Ref)
@@ -478,56 +514,42 @@ domain Box_bptree_BPTree {
   function box_bptree_BPTree(v: bptree_BPTree_v): Ref
   function unbox_bptree_BPTree(r: Ref): bptree_BPTree_v
   axiom { forall v: bptree_BPTree_v :: {box_bptree_BPTree(v)} unbox_bptree_BPTree(box_bptree_BPTree(v)) == v }
-  axiom { forall v: bptree_BPTree_v :: {box_bptree_BPTree(v)} typeOf(box_bptree_BPTree(v)) == 7 }
+  axiom { forall v: bptree_BPTree_v :: {box_bptree_BPTree(v)} typeOf(box_bptree_BPTree(v)) == 9 }
 }
 // Group by value, seen as an interface: an injective bridge
 domain Box_Group {
   function box_Group(v: Group_v): Ref
   function unbox_Group(r: Ref): Group_v
   axiom { forall v: Group_v :: {box_Group(v)} unbox_Group(box_Group(v)) == v }
-  axiom { forall v: Group_v :: {box_Group(v)} typeOf(box_Group(v)) == 8 }
+  axiom { forall v: Group_v :: {box_Group(v)} typeOf(box_Group(v)) == 10 }
 }
 // ReadonlyGroup by value, seen as an interface: an injective bridge
 domain Box_ReadonlyGroup {
   function box_ReadonlyGroup(v: ReadonlyGroup_v): Ref
   function unbox_ReadonlyGroup(r: Ref): ReadonlyGroup_v
   axiom { forall v: ReadonlyGroup_v :: {box_ReadonlyGroup(v)} unbox_ReadonlyGroup(box_ReadonlyGroup(v)) == v }
-  axiom { forall v: ReadonlyGroup_v :: {box_ReadonlyGroup(v)} typeOf(box_ReadonlyGroup(v)) == 9 }
+  axiom { forall v: ReadonlyGroup_v :: {box_ReadonlyGroup(v)} typeOf(box_ReadonlyGroup(v)) == 11 }
 }
 // ReadonlyRole by value, seen as an interface: an injective bridge
 domain Box_ReadonlyRole {
   function box_ReadonlyRole(v: ReadonlyRole_v): Ref
   function unbox_ReadonlyRole(r: Ref): ReadonlyRole_v
   axiom { forall v: ReadonlyRole_v :: {box_ReadonlyRole(v)} unbox_ReadonlyRole(box_ReadonlyRole(v)) == v }
-  axiom { forall v: ReadonlyRole_v :: {box_ReadonlyRole(v)} typeOf(box_ReadonlyRole(v)) == 10 }
-}
-// Role by value, seen as an interface: an injective bridge
-domain Box_Role {
-  function box_Role(v: Role_v): Ref
-  function unbox_Role(r: Ref): Role_v
-  axiom { forall v: Role_v :: {box_Role(v)} unbox_Role(box_Role(v)) == v }
-  axiom { forall v: Role_v :: {box_Role(v)} typeOf(box_Role(v)) == 11 }
+  axiom { forall v: ReadonlyRole_v :: {box_ReadonlyRole(v)} typeOf(box_ReadonlyRole(v)) == 12 }
 }
 // anondc5148f431015d48 by value, seen as an interface: an injective bridge
 domain Box_anondc5148f431015d48 {
   function box_anondc5148f431015d48(v: anondc5148f431015d48_v): Ref
   function unbox_anondc5148f431015d48(r: Ref): anondc5148f431015d48_v
   axiom { forall v: anondc5148f431015d48_v :: {box_anondc5148f431015d48(v)} unbox_anondc5148f431015d48(box_anondc5148f431015d48(v)) == v }
-  axiom { forall v: anondc5148f431015d48_v :: {box_anondc5148f431015d48(v)} typeOf(box_anondc5148f431015d48(v)) == 12 }
+  axiom { forall v: anondc5148f431015d48_v :: {box_anondc5148f431015d48(v)} typeOf(box_anondc5148f431015d48(v)) == 13 }
 }
 // anone4a0a4ba5c37d3ab by value, seen as an interface: an injective bridge
 domain Box_anone4a0a4ba5c37d3ab {
   function box_anone4a0a4ba5c37d3ab(v: anone4a0a4ba5c37d3ab_v): Ref
   function unbox_anone4a0a4ba5c37d3ab(r: Ref): anone4a0a4ba5c37d3ab_v
   axiom { forall v: anone4a0a4ba5c37d3ab_v :: {box_anone4a0a4ba5c37d3ab(v)} unbox_anone4a0a4ba5c37d3ab(box_anone4a0a4ba5c37d3ab(v)) == v }
-  axiom { forall v: anone4a0a4ba5c37d3ab_v :: {box_anone4a0a4ba5c37d3ab(v)} typeOf(box_anone4a0a4ba5c37d3ab(v)) == 13 }
-}
-// anonf616b8dac7f5de9a by value, seen as an interface: an injective bridge
-domain Box_anonf616b8dac7f5de9a {
-  function box_anonf616b8dac7f5de9a(v: anonf616b8dac7f5de9a_v): Ref
-  function unbox_anonf616b8dac7f5de9a(r: Ref): anonf616b8dac7f5de9a_v
-  axiom { forall v: anonf616b8dac7f5de9a_v :: {box_anonf616b8dac7f5de9a(v)} unbox_anonf616b8dac7f5de9a(box_anonf616b8dac7f5de9a(v)) == v }
-  axiom { forall v: anonf616b8dac7f5de9a_v :: {box_anonf616b8dac7f5de9a(v)} typeOf(box_anonf616b8dac7f5de9a(v)) == 14 }
+  axiom { forall v: anone4a0a4ba5c37d3ab_v :: {box_anone4a0a4ba5c37d3ab(v)} typeOf(box_anone4a0a4ba5c37d3ab(v)) == 14 }
 }
 // anon4ae32d2e51ea701f by value, seen as an interface: an injective bridge
 domain Box_anon4ae32d2e51ea701f {
@@ -598,7 +620,7 @@ method Group_Size(g: Ref) returns (res0: Int)
 method Group_AddRole(g: Ref, name: Seq[Int]) returns (res0: Ref, res1: Ref)
   requires acc(g.Group_roles, 1/2) && acc(BTree(g.Group_roles))
   ensures acc(g.Group_roles, 1/2) && acc(BTree(g.Group_roles))
-  ensures (res1 == null ==> bstored(g.Group_roles, name) == res0 && !(old(bstored(g.Group_roles, name) != null)))
+  ensures (res1 == null ==> bstored(g.Group_roles, name) == (res0 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole() : res0) && !(old(bstored(g.Group_roles, name) != null)))
 {
   var tmp5: Ref
   var r: Ref
@@ -626,7 +648,7 @@ method Group_GetRole(g: Ref, name: Seq[Int]) returns (r: Ref, found: Bool)
   ensures acc(g.Group_roles, 1/2) && acc(BTree(g.Group_roles), 1/2)
 {
   found := (typeOf(bptree_BPTree_Get(g.Group_roles, name)) == 4 || bptree_BPTree_Get(g.Group_roles, name) == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole())
-  r := (bptree_BPTree_Get(g.Group_roles, name) == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole() ? null : bptree_BPTree_Get(g.Group_roles, name))
+  r := (found ? (bptree_BPTree_Get(g.Group_roles, name) == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole() ? null : bptree_BPTree_Get(g.Group_roles, name)) : null)
 }
 
 method Group_HasRole(g: Ref, name: Seq[Int]) returns (res0: Bool)
@@ -685,14 +707,14 @@ method Role_Members(r: Ref) returns (res0: Ref)
 
 method Role_Meta(r: Ref) returns (res0: Ref)
   requires acc(r.Role_meta, 1/2)
-  ensures acc(r.Role_meta, 1/2) && res0 == r.Role_meta
+  ensures acc(r.Role_meta, 1/2) && (typeOf(res0) == -6 && typeOf(r.Role_meta) == -6 ? fEq(unboxFlt(res0), unboxFlt(r.Role_meta)) : (typeOf(res0) == -5 && typeOf(r.Role_meta) == -5 ? fEq(unboxFlt(res0), unboxFlt(r.Role_meta)) : (typeOf(res0) == 6 && typeOf(r.Role_meta) == 6 ? ((unbox_Role(res0).Role_v_name == unbox_Role(r.Role_meta).Role_v_name) && (unbox_Role(res0).Role_v_members == unbox_Role(r.Role_meta).Role_v_members) && (typeOf(unbox_Role(res0).Role_v_meta) == -6 && typeOf(unbox_Role(r.Role_meta).Role_v_meta) == -6 ? fEq(unboxFlt(unbox_Role(res0).Role_v_meta), unboxFlt(unbox_Role(r.Role_meta).Role_v_meta)) : (typeOf(unbox_Role(res0).Role_v_meta) == -5 && typeOf(unbox_Role(r.Role_meta).Role_v_meta) == -5 ? fEq(unboxFlt(unbox_Role(res0).Role_v_meta), unboxFlt(unbox_Role(r.Role_meta).Role_v_meta)) : (typeOf(unbox_Role(res0).Role_v_meta) == 5 && typeOf(unbox_Role(r.Role_meta).Role_v_meta) == 5 ? ((unbox_anonf616b8dac7f5de9a(unbox_Role(res0).Role_v_meta).anonf616b8dac7f5de9a_v_name == unbox_anonf616b8dac7f5de9a(unbox_Role(r.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_name) && (unbox_anonf616b8dac7f5de9a(unbox_Role(res0).Role_v_meta).anonf616b8dac7f5de9a_v_members == unbox_anonf616b8dac7f5de9a(unbox_Role(r.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_members) && (typeOf(unbox_anonf616b8dac7f5de9a(unbox_Role(res0).Role_v_meta).anonf616b8dac7f5de9a_v_meta) == -6 && typeOf(unbox_anonf616b8dac7f5de9a(unbox_Role(r.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta) == -6 ? fEq(unboxFlt(unbox_anonf616b8dac7f5de9a(unbox_Role(res0).Role_v_meta).anonf616b8dac7f5de9a_v_meta), unboxFlt(unbox_anonf616b8dac7f5de9a(unbox_Role(r.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta)) : (typeOf(unbox_anonf616b8dac7f5de9a(unbox_Role(res0).Role_v_meta).anonf616b8dac7f5de9a_v_meta) == -5 && typeOf(unbox_anonf616b8dac7f5de9a(unbox_Role(r.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta) == -5 ? fEq(unboxFlt(unbox_anonf616b8dac7f5de9a(unbox_Role(res0).Role_v_meta).anonf616b8dac7f5de9a_v_meta), unboxFlt(unbox_anonf616b8dac7f5de9a(unbox_Role(r.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta)) : ifaceRefEq(unbox_anonf616b8dac7f5de9a(unbox_Role(res0).Role_v_meta).anonf616b8dac7f5de9a_v_meta, unbox_anonf616b8dac7f5de9a(unbox_Role(r.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta)))) : ifaceRefEq(unbox_Role(res0).Role_v_meta, unbox_Role(r.Role_meta).Role_v_meta))))) : (typeOf(res0) == 5 && typeOf(r.Role_meta) == 5 ? ((unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_name == unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_name) && (unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_members == unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_members) && (typeOf(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta) == -6 && typeOf(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta) == -6 ? fEq(unboxFlt(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta), unboxFlt(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta)) : (typeOf(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta) == -5 && typeOf(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta) == -5 ? fEq(unboxFlt(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta), unboxFlt(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta)) : (typeOf(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta) == 6 && typeOf(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta) == 6 ? ((unbox_Role(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta).Role_v_name == unbox_Role(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_name) && (unbox_Role(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta).Role_v_members == unbox_Role(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_members) && (typeOf(unbox_Role(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta).Role_v_meta) == -6 && typeOf(unbox_Role(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta) == -6 ? fEq(unboxFlt(unbox_Role(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta).Role_v_meta), unboxFlt(unbox_Role(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta)) : (typeOf(unbox_Role(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta).Role_v_meta) == -5 && typeOf(unbox_Role(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta) == -5 ? fEq(unboxFlt(unbox_Role(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta).Role_v_meta), unboxFlt(unbox_Role(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta)) : ifaceRefEq(unbox_Role(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta).Role_v_meta, unbox_Role(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta)))) : ifaceRefEq(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta, unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta))))) : ifaceRefEq(res0, r.Role_meta)))))
 {
   res0 := r.Role_meta
 }
 
 method Role_SetMeta(r: Ref, meta: Ref)
   requires acc(r.Role_meta)
-  ensures acc(r.Role_meta) && r.Role_meta == meta
+  ensures acc(r.Role_meta) && (typeOf(r.Role_meta) == -6 && typeOf(meta) == -6 ? fEq(unboxFlt(r.Role_meta), unboxFlt(meta)) : (typeOf(r.Role_meta) == -5 && typeOf(meta) == -5 ? fEq(unboxFlt(r.Role_meta), unboxFlt(meta)) : (typeOf(r.Role_meta) == 6 && typeOf(meta) == 6 ? ((unbox_Role(r.Role_meta).Role_v_name == unbox_Role(meta).Role_v_name) && (unbox_Role(r.Role_meta).Role_v_members == unbox_Role(meta).Role_v_members) && (typeOf(unbox_Role(r.Role_meta).Role_v_meta) == -6 && typeOf(unbox_Role(meta).Role_v_meta) == -6 ? fEq(unboxFlt(unbox_Role(r.Role_meta).Role_v_meta), unboxFlt(unbox_Role(meta).Role_v_meta)) : (typeOf(unbox_Role(r.Role_meta).Role_v_meta) == -5 && typeOf(unbox_Role(meta).Role_v_meta) == -5 ? fEq(unboxFlt(unbox_Role(r.Role_meta).Role_v_meta), unboxFlt(unbox_Role(meta).Role_v_meta)) : (typeOf(unbox_Role(r.Role_meta).Role_v_meta) == 5 && typeOf(unbox_Role(meta).Role_v_meta) == 5 ? ((unbox_anonf616b8dac7f5de9a(unbox_Role(r.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_name == unbox_anonf616b8dac7f5de9a(unbox_Role(meta).Role_v_meta).anonf616b8dac7f5de9a_v_name) && (unbox_anonf616b8dac7f5de9a(unbox_Role(r.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_members == unbox_anonf616b8dac7f5de9a(unbox_Role(meta).Role_v_meta).anonf616b8dac7f5de9a_v_members) && (typeOf(unbox_anonf616b8dac7f5de9a(unbox_Role(r.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta) == -6 && typeOf(unbox_anonf616b8dac7f5de9a(unbox_Role(meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta) == -6 ? fEq(unboxFlt(unbox_anonf616b8dac7f5de9a(unbox_Role(r.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta), unboxFlt(unbox_anonf616b8dac7f5de9a(unbox_Role(meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta)) : (typeOf(unbox_anonf616b8dac7f5de9a(unbox_Role(r.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta) == -5 && typeOf(unbox_anonf616b8dac7f5de9a(unbox_Role(meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta) == -5 ? fEq(unboxFlt(unbox_anonf616b8dac7f5de9a(unbox_Role(r.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta), unboxFlt(unbox_anonf616b8dac7f5de9a(unbox_Role(meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta)) : ifaceRefEq(unbox_anonf616b8dac7f5de9a(unbox_Role(r.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta, unbox_anonf616b8dac7f5de9a(unbox_Role(meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta)))) : ifaceRefEq(unbox_Role(r.Role_meta).Role_v_meta, unbox_Role(meta).Role_v_meta))))) : (typeOf(r.Role_meta) == 5 && typeOf(meta) == 5 ? ((unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_name == unbox_anonf616b8dac7f5de9a(meta).anonf616b8dac7f5de9a_v_name) && (unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_members == unbox_anonf616b8dac7f5de9a(meta).anonf616b8dac7f5de9a_v_members) && (typeOf(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta) == -6 && typeOf(unbox_anonf616b8dac7f5de9a(meta).anonf616b8dac7f5de9a_v_meta) == -6 ? fEq(unboxFlt(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta), unboxFlt(unbox_anonf616b8dac7f5de9a(meta).anonf616b8dac7f5de9a_v_meta)) : (typeOf(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta) == -5 && typeOf(unbox_anonf616b8dac7f5de9a(meta).anonf616b8dac7f5de9a_v_meta) == -5 ? fEq(unboxFlt(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta), unboxFlt(unbox_anonf616b8dac7f5de9a(meta).anonf616b8dac7f5de9a_v_meta)) : (typeOf(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta) == 6 && typeOf(unbox_anonf616b8dac7f5de9a(meta).anonf616b8dac7f5de9a_v_meta) == 6 ? ((unbox_Role(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_name == unbox_Role(unbox_anonf616b8dac7f5de9a(meta).anonf616b8dac7f5de9a_v_meta).Role_v_name) && (unbox_Role(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_members == unbox_Role(unbox_anonf616b8dac7f5de9a(meta).anonf616b8dac7f5de9a_v_meta).Role_v_members) && (typeOf(unbox_Role(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta) == -6 && typeOf(unbox_Role(unbox_anonf616b8dac7f5de9a(meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta) == -6 ? fEq(unboxFlt(unbox_Role(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta), unboxFlt(unbox_Role(unbox_anonf616b8dac7f5de9a(meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta)) : (typeOf(unbox_Role(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta) == -5 && typeOf(unbox_Role(unbox_anonf616b8dac7f5de9a(meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta) == -5 ? fEq(unboxFlt(unbox_Role(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta), unboxFlt(unbox_Role(unbox_anonf616b8dac7f5de9a(meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta)) : ifaceRefEq(unbox_Role(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta, unbox_Role(unbox_anonf616b8dac7f5de9a(meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta)))) : ifaceRefEq(unbox_anonf616b8dac7f5de9a(r.Role_meta).anonf616b8dac7f5de9a_v_meta, unbox_anonf616b8dac7f5de9a(meta).anonf616b8dac7f5de9a_v_meta))))) : ifaceRefEq(r.Role_meta, meta)))))
 {
   r.Role_meta := meta
 }
@@ -702,7 +724,7 @@ method Group_Readonly(g: Ref) returns (res0: Ref)
 {
   var tmp10: Ref
   tmp10 := new(ReadonlyGroup_group)
-  inhale typeOf(tmp10) == 5
+  inhale typeOf(tmp10) == 7
   tmp10.ReadonlyGroup_group := g
   res0 := tmp10
 }
@@ -712,7 +734,7 @@ method Role_Readonly(r: Ref) returns (res0: Ref)
 {
   var tmp11: Ref
   tmp11 := new(ReadonlyRole_role)
-  inhale typeOf(tmp11) == 6
+  inhale typeOf(tmp11) == 8
   tmp11.ReadonlyRole_role := r
   res0 := tmp11
 }
@@ -826,9 +848,11 @@ method ReadonlyRole_Members(rr: ReadonlyRole_v) returns (res0: Ref)
     tmp19 := null
   }
   slot_reentry()
-  held20 := perm(rr.ReadonlyRole_v_role.Role_members)
-  exhale acc(rr.ReadonlyRole_v_role.Role_members, held20) // a call through an interface can re-enter and change this
-  inhale acc(rr.ReadonlyRole_v_role.Role_members, held20)
+  held20 := (rr.ReadonlyRole_v_role != null ? perm(rr.ReadonlyRole_v_role.Role_members) : none)
+  if (rr.ReadonlyRole_v_role != null) {
+    exhale acc(rr.ReadonlyRole_v_role.Role_members, held20) // a call through an interface can re-enter and change this
+  }
+  if (rr.ReadonlyRole_v_role != null) { inhale acc(rr.ReadonlyRole_v_role.Role_members, held20) }
   label opq_f21
   exhale forall hr0: Ref :: { hr0.Group_base } acc(hr0.Group_base, perm(hr0.Group_base)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.Group_base } acc(hr0.Group_base, old[opq_f21](perm(hr0.Group_base)))
@@ -892,66 +916,86 @@ method ReadonlyRole_Members(rr: ReadonlyRole_v) returns (res0: Ref)
   label opq_f41
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f41](perm(hr0.ptr_Str)))
-  held42 := perm(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_root)
-  held43 := perm(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_size)
-  held44 := perm(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_fanout)
-  held45 := perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_base)
-  held46 := perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles)
-  held47 := (held46 > none ? perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_root) : none)
-  held48 := (held46 > none ? perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_size) : none)
-  held49 := (held46 > none ? perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_fanout) : none)
-  held50 := perm(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_root)
-  held51 := perm(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_size)
-  held52 := perm(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_fanout)
-  held53 := perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_base)
-  held54 := perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles)
-  held55 := (held54 > none ? perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles.bptree_BPTree_root) : none)
-  held56 := (held54 > none ? perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles.bptree_BPTree_size) : none)
-  held57 := (held54 > none ? perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles.bptree_BPTree_fanout) : none)
-  if (held54 > none) {
+  held42 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null ? perm(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_root) : none)
+  held43 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null ? perm(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_size) : none)
+  held44 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null ? perm(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_fanout) : none)
+  held45 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null ? perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_base) : none)
+  held46 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null ? perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) : none)
+  held47 := (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null ? perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_root) : none)
+  held48 := (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null ? perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_size) : none)
+  held49 := (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null ? perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_fanout) : none)
+  held50 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles != null ? perm(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_root) : none)
+  held51 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles != null ? perm(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_size) : none)
+  held52 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles != null ? perm(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_fanout) : none)
+  held53 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group != null ? perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_base) : none)
+  held54 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group != null ? perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles) : none)
+  held55 := (held54 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group != null && perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles != null ? perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles.bptree_BPTree_root) : none)
+  held56 := (held54 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group != null && perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles != null ? perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles.bptree_BPTree_size) : none)
+  held57 := (held54 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group != null && perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles != null ? perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles.bptree_BPTree_fanout) : none)
+  if (held54 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group != null && perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles != null) {
     exhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles.bptree_BPTree_fanout, held57) // opaque call: only private locals keep their facts
   }
-  if (held54 > none) {
+  if (held54 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group != null && perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles != null) {
     exhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles.bptree_BPTree_size, held56) // opaque call: only private locals keep their facts
   }
-  if (held54 > none) {
+  if (held54 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group != null && perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles != null) {
     exhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles.bptree_BPTree_root, held55) // opaque call: only private locals keep their facts
   }
-  exhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles, held54) // opaque call: only private locals keep their facts
-  exhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_base, held53) // opaque call: only private locals keep their facts
-  exhale acc(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_fanout, held52) // opaque call: only private locals keep their facts
-  exhale acc(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_size, held51) // opaque call: only private locals keep their facts
-  exhale acc(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_root, held50) // opaque call: only private locals keep their facts
-  if (held46 > none) {
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group != null) {
+    exhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles, held54) // opaque call: only private locals keep their facts
+  }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group != null) {
+    exhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_base, held53) // opaque call: only private locals keep their facts
+  }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles != null) {
+    exhale acc(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_fanout, held52) // opaque call: only private locals keep their facts
+  }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles != null) {
+    exhale acc(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_size, held51) // opaque call: only private locals keep their facts
+  }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles != null) {
+    exhale acc(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_root, held50) // opaque call: only private locals keep their facts
+  }
+  if (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null) {
     exhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_fanout, held49) // opaque call: only private locals keep their facts
   }
-  if (held46 > none) {
+  if (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null) {
     exhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_size, held48) // opaque call: only private locals keep their facts
   }
-  if (held46 > none) {
+  if (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null) {
     exhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_root, held47) // opaque call: only private locals keep their facts
   }
-  exhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles, held46) // opaque call: only private locals keep their facts
-  exhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_base, held45) // opaque call: only private locals keep their facts
-  exhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_fanout, held44) // opaque call: only private locals keep their facts
-  exhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_size, held43) // opaque call: only private locals keep their facts
-  exhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_root, held42) // opaque call: only private locals keep their facts
-  inhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_root, held42)
-  inhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_size, held43)
-  inhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_fanout, held44)
-  inhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_base, held45)
-  inhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles, held46)
-  if (held46 > none) { inhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_root, held47) }
-  if (held46 > none) { inhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_size, held48) }
-  if (held46 > none) { inhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_fanout, held49) }
-  inhale acc(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_root, held50)
-  inhale acc(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_size, held51)
-  inhale acc(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_fanout, held52)
-  inhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_base, held53)
-  inhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles, held54)
-  if (held54 > none) { inhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles.bptree_BPTree_root, held55) }
-  if (held54 > none) { inhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles.bptree_BPTree_size, held56) }
-  if (held54 > none) { inhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles.bptree_BPTree_fanout, held57) }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null) {
+    exhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles, held46) // opaque call: only private locals keep their facts
+  }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null) {
+    exhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_base, held45) // opaque call: only private locals keep their facts
+  }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null) {
+    exhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_fanout, held44) // opaque call: only private locals keep their facts
+  }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null) {
+    exhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_size, held43) // opaque call: only private locals keep their facts
+  }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null) {
+    exhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_root, held42) // opaque call: only private locals keep their facts
+  }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null) { inhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_root, held42) }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null) { inhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_size, held43) }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null) { inhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_fanout, held44) }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null) { inhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_base, held45) }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null) { inhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles, held46) }
+  if (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null) { inhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_root, held47) }
+  if (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null) { inhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_size, held48) }
+  if (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null) { inhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_fanout, held49) }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles != null) { inhale acc(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_root, held50) }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles != null) { inhale acc(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_size, held51) }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles != null) { inhale acc(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_fanout, held52) }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group != null) { inhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_base, held53) }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group != null) { inhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles, held54) }
+  if (held54 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group != null && perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles != null) { inhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles.bptree_BPTree_root, held55) }
+  if (held54 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group != null && perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles != null) { inhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles.bptree_BPTree_size, held56) }
+  if (held54 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group != null && perm(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles != null) { inhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_roles.bptree_BPTree_fanout, held57) }
   held58 := perm(rr.ReadonlyRole_v_role.Role_name)
   exhale acc(rr.ReadonlyRole_v_role.Role_name, held58) // opaque call: only private locals keep their facts
   inhale acc(rr.ReadonlyRole_v_role.Role_name, held58)
@@ -1074,7 +1118,7 @@ method ReadonlyRole_Members(rr: ReadonlyRole_v) returns (res0: Ref)
 
 method ReadonlyRole_Meta(rr: ReadonlyRole_v) returns (res0: Ref)
   requires acc(rr.ReadonlyRole_v_role.Role_meta, 1/2)
-  ensures acc(rr.ReadonlyRole_v_role.Role_meta, 1/2) && res0 == rr.ReadonlyRole_v_role.Role_meta
+  ensures acc(rr.ReadonlyRole_v_role.Role_meta, 1/2) && (typeOf(res0) == -6 && typeOf(rr.ReadonlyRole_v_role.Role_meta) == -6 ? fEq(unboxFlt(res0), unboxFlt(rr.ReadonlyRole_v_role.Role_meta)) : (typeOf(res0) == -5 && typeOf(rr.ReadonlyRole_v_role.Role_meta) == -5 ? fEq(unboxFlt(res0), unboxFlt(rr.ReadonlyRole_v_role.Role_meta)) : (typeOf(res0) == 6 && typeOf(rr.ReadonlyRole_v_role.Role_meta) == 6 ? ((unbox_Role(res0).Role_v_name == unbox_Role(rr.ReadonlyRole_v_role.Role_meta).Role_v_name) && (unbox_Role(res0).Role_v_members == unbox_Role(rr.ReadonlyRole_v_role.Role_meta).Role_v_members) && (typeOf(unbox_Role(res0).Role_v_meta) == -6 && typeOf(unbox_Role(rr.ReadonlyRole_v_role.Role_meta).Role_v_meta) == -6 ? fEq(unboxFlt(unbox_Role(res0).Role_v_meta), unboxFlt(unbox_Role(rr.ReadonlyRole_v_role.Role_meta).Role_v_meta)) : (typeOf(unbox_Role(res0).Role_v_meta) == -5 && typeOf(unbox_Role(rr.ReadonlyRole_v_role.Role_meta).Role_v_meta) == -5 ? fEq(unboxFlt(unbox_Role(res0).Role_v_meta), unboxFlt(unbox_Role(rr.ReadonlyRole_v_role.Role_meta).Role_v_meta)) : (typeOf(unbox_Role(res0).Role_v_meta) == 5 && typeOf(unbox_Role(rr.ReadonlyRole_v_role.Role_meta).Role_v_meta) == 5 ? ((unbox_anonf616b8dac7f5de9a(unbox_Role(res0).Role_v_meta).anonf616b8dac7f5de9a_v_name == unbox_anonf616b8dac7f5de9a(unbox_Role(rr.ReadonlyRole_v_role.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_name) && (unbox_anonf616b8dac7f5de9a(unbox_Role(res0).Role_v_meta).anonf616b8dac7f5de9a_v_members == unbox_anonf616b8dac7f5de9a(unbox_Role(rr.ReadonlyRole_v_role.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_members) && (typeOf(unbox_anonf616b8dac7f5de9a(unbox_Role(res0).Role_v_meta).anonf616b8dac7f5de9a_v_meta) == -6 && typeOf(unbox_anonf616b8dac7f5de9a(unbox_Role(rr.ReadonlyRole_v_role.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta) == -6 ? fEq(unboxFlt(unbox_anonf616b8dac7f5de9a(unbox_Role(res0).Role_v_meta).anonf616b8dac7f5de9a_v_meta), unboxFlt(unbox_anonf616b8dac7f5de9a(unbox_Role(rr.ReadonlyRole_v_role.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta)) : (typeOf(unbox_anonf616b8dac7f5de9a(unbox_Role(res0).Role_v_meta).anonf616b8dac7f5de9a_v_meta) == -5 && typeOf(unbox_anonf616b8dac7f5de9a(unbox_Role(rr.ReadonlyRole_v_role.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta) == -5 ? fEq(unboxFlt(unbox_anonf616b8dac7f5de9a(unbox_Role(res0).Role_v_meta).anonf616b8dac7f5de9a_v_meta), unboxFlt(unbox_anonf616b8dac7f5de9a(unbox_Role(rr.ReadonlyRole_v_role.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta)) : ifaceRefEq(unbox_anonf616b8dac7f5de9a(unbox_Role(res0).Role_v_meta).anonf616b8dac7f5de9a_v_meta, unbox_anonf616b8dac7f5de9a(unbox_Role(rr.ReadonlyRole_v_role.Role_meta).Role_v_meta).anonf616b8dac7f5de9a_v_meta)))) : ifaceRefEq(unbox_Role(res0).Role_v_meta, unbox_Role(rr.ReadonlyRole_v_role.Role_meta).Role_v_meta))))) : (typeOf(res0) == 5 && typeOf(rr.ReadonlyRole_v_role.Role_meta) == 5 ? ((unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_name == unbox_anonf616b8dac7f5de9a(rr.ReadonlyRole_v_role.Role_meta).anonf616b8dac7f5de9a_v_name) && (unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_members == unbox_anonf616b8dac7f5de9a(rr.ReadonlyRole_v_role.Role_meta).anonf616b8dac7f5de9a_v_members) && (typeOf(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta) == -6 && typeOf(unbox_anonf616b8dac7f5de9a(rr.ReadonlyRole_v_role.Role_meta).anonf616b8dac7f5de9a_v_meta) == -6 ? fEq(unboxFlt(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta), unboxFlt(unbox_anonf616b8dac7f5de9a(rr.ReadonlyRole_v_role.Role_meta).anonf616b8dac7f5de9a_v_meta)) : (typeOf(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta) == -5 && typeOf(unbox_anonf616b8dac7f5de9a(rr.ReadonlyRole_v_role.Role_meta).anonf616b8dac7f5de9a_v_meta) == -5 ? fEq(unboxFlt(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta), unboxFlt(unbox_anonf616b8dac7f5de9a(rr.ReadonlyRole_v_role.Role_meta).anonf616b8dac7f5de9a_v_meta)) : (typeOf(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta) == 6 && typeOf(unbox_anonf616b8dac7f5de9a(rr.ReadonlyRole_v_role.Role_meta).anonf616b8dac7f5de9a_v_meta) == 6 ? ((unbox_Role(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta).Role_v_name == unbox_Role(unbox_anonf616b8dac7f5de9a(rr.ReadonlyRole_v_role.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_name) && (unbox_Role(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta).Role_v_members == unbox_Role(unbox_anonf616b8dac7f5de9a(rr.ReadonlyRole_v_role.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_members) && (typeOf(unbox_Role(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta).Role_v_meta) == -6 && typeOf(unbox_Role(unbox_anonf616b8dac7f5de9a(rr.ReadonlyRole_v_role.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta) == -6 ? fEq(unboxFlt(unbox_Role(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta).Role_v_meta), unboxFlt(unbox_Role(unbox_anonf616b8dac7f5de9a(rr.ReadonlyRole_v_role.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta)) : (typeOf(unbox_Role(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta).Role_v_meta) == -5 && typeOf(unbox_Role(unbox_anonf616b8dac7f5de9a(rr.ReadonlyRole_v_role.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta) == -5 ? fEq(unboxFlt(unbox_Role(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta).Role_v_meta), unboxFlt(unbox_Role(unbox_anonf616b8dac7f5de9a(rr.ReadonlyRole_v_role.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta)) : ifaceRefEq(unbox_Role(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta).Role_v_meta, unbox_Role(unbox_anonf616b8dac7f5de9a(rr.ReadonlyRole_v_role.Role_meta).anonf616b8dac7f5de9a_v_meta).Role_v_meta)))) : ifaceRefEq(unbox_anonf616b8dac7f5de9a(res0).anonf616b8dac7f5de9a_v_meta, unbox_anonf616b8dac7f5de9a(rr.ReadonlyRole_v_role.Role_meta).anonf616b8dac7f5de9a_v_meta))))) : ifaceRefEq(res0, rr.ReadonlyRole_v_role.Role_meta)))))
 {
   res0 := rr.ReadonlyRole_v_role.Role_meta
 }

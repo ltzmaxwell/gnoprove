@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -56,6 +57,9 @@ func cacheDir() string {
 // imageDigest is the digest that pins an image, or "" if unknown. A locally
 // built image may have no RepoDigests, so dockerDigest falls back to its Id.
 func imageDigest(ref string) string {
+	if strings.HasPrefix(ref, "local-jar:sha256:") {
+		return ref // -local: the host's jar, named by its content
+	}
 	if hasDigest(ref) {
 		return digestOf(ref)
 	}
@@ -112,23 +116,44 @@ func verdictKeyFor(backend, imageRef string, vpr []byte, z3dir string, extra []s
 // cacheEntry is the small JSON stored under the key. TextDigest catches a
 // file edited after it was written; the key alone would not.
 type cacheEntry struct {
-	Schema     string   `json:"schema"`
-	Key        string   `json:"key"`
-	Backend    string   `json:"backend,omitempty"`
-	Image      string   `json:"image"`
-	Z3         string   `json:"z3"`
-	Args       []string `json:"args"`
-	VprDigest  string   `json:"vprDigest"`
-	TextDigest string   `json:"textDigest"`
-	Text       string   `json:"text"`
-	Code       int      `json:"code"`
-	TimedOut   bool     `json:"timedOut"`
-	StoredAt   string   `json:"storedAt"`
+	Schema      string   `json:"schema"`
+	Key         string   `json:"key"`
+	Backend     string   `json:"backend,omitempty"`
+	Image       string   `json:"image"`
+	Z3          string   `json:"z3"`
+	Args        []string `json:"args"`
+	VprDigest   string   `json:"vprDigest"`
+	TextDigest  string   `json:"textDigest"`
+	EntryDigest string   `json:"entryDigest"`
+	Text        string   `json:"text"`
+	Code        int      `json:"code"`
+	TimedOut    bool     `json:"timedOut"`
+	StoredAt    string   `json:"storedAt"`
 }
 
 func textDigest(text string) string {
 	sum := sha256.Sum256([]byte(text))
 	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// entryDigest covers every verdict-determining and metadata field of cacheEntry
+// so post-write tampering of Code, TimedOut, Image, Z3, Args, VprDigest, or
+// Text is detected and treated as a damaged entry.
+func entryDigest(e cacheEntry) string {
+	h := sha256.New()
+	cacheField(h, e.Schema)
+	cacheField(h, e.Key)
+	cacheField(h, e.Backend)
+	cacheField(h, e.Image)
+	cacheField(h, e.Z3)
+	fmt.Fprintf(h, "%d\n", len(e.Args))
+	for _, a := range e.Args {
+		cacheField(h, a)
+	}
+	cacheField(h, e.VprDigest)
+	fmt.Fprintf(h, "%d\n%t\n", e.Code, e.TimedOut)
+	cacheField(h, e.Text)
+	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }
 
 // loadVerdict returns a hit only from an intact entry for this key.
@@ -150,11 +175,25 @@ func loadVerdict(in verdictInputs) (siliconResult, bool) {
 		fmt.Fprintf(cacheOut, "cache: entry %s damaged (names another key); re-running\n", in.key[:12])
 		return siliconResult{}, false
 	}
+	if e.Schema != cacheSchema || e.Backend != in.backend || e.Image != in.image ||
+		e.Z3 != in.z3 || !slices.Equal(e.Args, in.args) || e.VprDigest != in.vprDigest {
+		fmt.Fprintf(cacheOut, "cache: entry %s damaged (metadata mismatch); re-running\n", in.key[:12])
+		return siliconResult{}, false
+	}
 	if e.Text == "" || e.TextDigest != textDigest(e.Text) {
 		fmt.Fprintf(cacheOut, "cache: entry %s damaged (text digest mismatch); re-running\n", in.key[:12])
 		return siliconResult{}, false
 	}
-	return siliconResult{text: e.Text, code: e.Code, timedOut: e.TimedOut}, true
+	if e.EntryDigest == "" || e.EntryDigest != entryDigest(e) {
+		fmt.Fprintf(cacheOut, "cache: entry %s damaged (entry digest mismatch); re-running\n", in.key[:12])
+		return siliconResult{}, false
+	}
+	res := siliconResult{text: e.Text, code: e.Code, timedOut: e.TimedOut}
+	if !definiteResult(res) {
+		fmt.Fprintf(cacheOut, "cache: entry %s damaged (non-definite verdict); re-running\n", in.key[:12])
+		return siliconResult{}, false
+	}
+	return res, true
 }
 
 // storeVerdict writes atomically: a half-written entry is worse than a miss.
@@ -180,6 +219,7 @@ func storeVerdict(in verdictInputs, r siliconResult) {
 		TimedOut:   r.timedOut,
 		StoredAt:   time.Now().UTC().Format(time.RFC3339),
 	}
+	e.EntryDigest = entryDigest(e)
 	data, err := json.Marshal(e)
 	if err != nil {
 		return

@@ -96,7 +96,7 @@ func TestClausesHoldOnTheMachine(t *testing.T) {
 		for _, tr := range ts {
 			// assume pure func (t *bptree.BPTree) Get(key string) any
 			//   requires acc(BTree(t), wildcard)
-			//   ensures  result == bstored(t, key)
+			//   ensures  same(result, bstored(t, key))
 			if got := tr.Get(key); got != bstored(tr, key) {
 				t.Errorf("Get(%q) = %v", key, got)
 			}
@@ -118,9 +118,9 @@ func TestClausesHoldOnTheMachine(t *testing.T) {
 				//   requires acc(BTree(t))
 				//   requires value != nil
 				//   ensures  acc(BTree(t))
-				//   ensures  bstored(t, key) == value && bkeyOf(t, value) == key
-				//   ensures  forall k string :: {bstored(t, k)} k != key ==> bstored(t, k) == old(bstored(t, k))
-				//   ensures  forall v any :: {bkeyOf(t, v)} v != value ==> bkeyOf(t, v) == old(bkeyOf(t, v))
+				//   ensures  same(bstored(t, key), value) && bkeyOf(t, value) == key
+				//   ensures  forall k string :: {bstored(t, k)} k != key ==> same(bstored(t, k), old(bstored(t, k)))
+				//   ensures  forall v any :: {bkeyOf(t, v)} !same(v, value) ==> bkeyOf(t, v) == old(bkeyOf(t, v))
 				//   ensures  result == (old(bstored(t, key)) != nil)
 				if r := tr.Set(key, v); bstored(tr, key) != v || lastKey[v] != key || !othersKept(lastKey, tr, key, olds, oldk, v) || r != (oldVal != nil) {
 					t.Errorf("Set(%q, %v) on a tree holding %v", key, v, oldVal)
@@ -136,9 +136,9 @@ func TestClausesHoldOnTheMachine(t *testing.T) {
 			//   requires acc(BTree(t))
 			//   ensures  acc(BTree(t))
 			//   ensures  bstored(t, key) == nil
-			//   ensures  forall k string :: {bstored(t, k)} k != key ==> bstored(t, k) == old(bstored(t, k))
+			//   ensures  forall k string :: {bstored(t, k)} k != key ==> same(bstored(t, k), old(bstored(t, k)))
 			//   ensures  forall v any :: {bkeyOf(t, v)} bkeyOf(t, v) == old(bkeyOf(t, v))
-			//   ensures  result0 == old(bstored(t, key)) && result1 == (old(bstored(t, key)) != nil)
+			//   ensures  same(result0, old(bstored(t, key))) && result1 == (old(bstored(t, key)) != nil)
 			if r0, r1 := tr.Remove(key); bstored(tr, key) != nil || !othersKept(lastKey, tr, key, olds, oldk, nil) || r0 != oldVal || r1 != (oldVal != nil) {
 				t.Errorf("Remove(%q) on a tree holding %v", key, oldVal)
 			}

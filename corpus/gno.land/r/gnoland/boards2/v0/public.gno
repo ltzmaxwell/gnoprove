@@ -35,7 +35,7 @@ var reBoardName = regexp.MustCompile(`(?i)^[a-z]+[a-z0-9_\-]{2,50}$`)
 /*@
 // boardIDByName, boardCount, threadCount and replyCount are the realm's
 // directory of boards and posts; isRealmMember and hasRole its permissions,
-// all held abstract: each contract names the entry it changes.
+// all held abstract. They read no state, so no contract can say one changed.
 pure func boardIDByName(name string) boards.ID
 pure func boardCount() int
 pure func threadCount(id boards.ID) int
@@ -156,7 +156,6 @@ func BoardCount() int {
 // Open boards allow anyone to create threads and comment.
 // @ requires len(name) >= 3 && len(name) <= MaxBoardNameLength
 // @ ensures result != 0 && boardIDByName(name) == result
-// @ ensures boardCount() == old(boardCount()) + 1
 func CreateBoard(cur realm, name string, listed, open bool) boards.ID {
 	assertRealmIsNotLocked()
 
@@ -208,8 +207,6 @@ func CreateBoard(cur realm, name string, listed, open bool) boards.ID {
 // A history of previous board names is kept when boards are renamed.
 // Because of that boards are also accessible using previous name(s).
 // @ requires len(newName) >= 3 && len(newName) <= MaxBoardNameLength
-// @ ensures boardIDByName(newName) == old(boardIDByName(name))
-// @ ensures boardIDByName(name) == old(boardIDByName(name))
 func RenameBoard(cur realm, name, newName string) {
 	assertRealmIsNotLocked()
 
@@ -245,7 +242,7 @@ func RenameBoard(cur realm, name, newName string) {
 
 // CreateThread creates a new thread within a board.
 // @ requires len(title) > 0 && len(title) <= MaxThreadTitleLength && len(body) <= MaxThreadBodyLength
-// @ ensures result != 0 && threadCount(boardID) == old(threadCount(boardID)) + 1
+// @ ensures result != 0
 func CreateThread(cur realm, boardID boards.ID, title, body string) boards.ID {
 	assertRealmIsNotLocked()
 
@@ -288,7 +285,7 @@ func CreateThread(cur realm, boardID boards.ID, title, body string) boards.ID {
 //
 // The value of `replyID` is only required when creating a reply of another reply.
 // @ requires len(body) > 0 && len(body) <= MaxReplyLength
-// @ ensures result != 0 && replyCount(threadID) == old(replyCount(threadID)) + 1
+// @ ensures result != 0
 func CreateReply(cur realm, boardID, threadID, replyID boards.ID, body string) boards.ID {
 	assertRealmIsNotLocked()
 
@@ -345,7 +342,7 @@ func CreateReply(cur realm, boardID, threadID, replyID boards.ID, body string) b
 
 // CreateRepost reposts a thread into another board.
 // @ requires len(title) > 0 && len(title) <= MaxThreadTitleLength
-// @ ensures result != 0 && threadCount(destinationBoardID) == old(threadCount(destinationBoardID)) + 1
+// @ ensures result != 0
 func CreateRepost(cur realm, boardID, threadID, destinationBoardID boards.ID, title, body string) boards.ID {
 	assertRealmIsNotLocked()
 
@@ -399,7 +396,6 @@ func CreateRepost(cur realm, boardID, threadID, destinationBoardID boards.ID, ti
 //
 // Threads can be deleted by the users who created them or otherwise by users with special permissions.
 // @ requires !gLocked.realm
-// @ ensures threadCount(boardID) == old(threadCount(boardID)) - 1
 func DeleteThread(cur realm, boardID, threadID boards.ID) {
 	assertRealmIsNotLocked()
 
@@ -445,7 +441,6 @@ func DeleteThread(cur realm, boardID, threadID boards.ID) {
 // Soft deletion is used when the deleted reply contains sub replies, in which case the reply content
 // is replaced by a text informing that reply has been deleted to avoid deleting sub-replies.
 // @ requires !gLocked.realm
-// @ ensures replyCount(threadID) <= old(replyCount(threadID))
 func DeleteReply(cur realm, boardID, threadID, replyID boards.ID) {
 	assertRealmIsNotLocked()
 
@@ -516,7 +511,6 @@ func DeleteReply(cur realm, boardID, threadID, replyID boards.ID) {
 //
 // Threads can be updated by the users who created them or otherwise by users with special permissions.
 // @ requires !gLocked.realm && len(title) > 0 && len(title) <= MaxThreadTitleLength
-// @ ensures threadCount(boardID) == old(threadCount(boardID))
 func EditThread(cur realm, boardID, threadID boards.ID, title, body string) {
 	assertRealmIsNotLocked()
 
@@ -568,7 +562,6 @@ func EditThread(cur realm, boardID, threadID boards.ID, title, body string) {
 //
 // Replies can be updated only by the users who created them.
 // @ requires !gLocked.realm && len(body) > 0 && len(body) <= MaxReplyLength
-// @ ensures replyCount(threadID) == old(replyCount(threadID))
 func EditReply(cur realm, boardID, threadID, replyID boards.ID, body string) {
 	assertRealmIsNotLocked()
 

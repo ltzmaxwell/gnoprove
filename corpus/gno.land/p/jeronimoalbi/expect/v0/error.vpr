@@ -297,6 +297,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -384,8 +385,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -438,8 +439,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -481,6 +482,23 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// Interface == on a dynamic type the file may not see (T296): Ref equality
+// is reflexive, the VM's == is not for a float inside, so it is left open.
+domain IfaceEqU {
+  function ifaceEqU(l: Ref, r: Ref): Bool
+  // a pointer or typed-nil tag: == is identity, never a NaN
+  function ptrKind(tag: Int): Bool
+  axiom ifaceEqUType {
+    forall l: Ref, r: Ref :: { ifaceEqU(l, r) } typeOf(l) != typeOf(r) ==> !ifaceEqU(l, r)
+  }
+}
+
+function refEqTag(tag: Int): Bool
+{ (tag <= 0 && tag != -5 && tag != -6) || ptrKind(tag) }
+
+function ifaceRefEq(l: Ref, r: Ref): Bool
+{ refEqTag(typeOf(l)) || refEqTag(typeOf(r)) ? l == r : ifaceEqU(l, r) }
 
 // a 48-byte string constant
 function strLit_718cd1f52df02bc8(): Seq[Int]
@@ -719,13 +737,13 @@ method Context_CheckExpectation(a0: Context_v, a1: Bool, a2: Ref)
   returns (r0: Bool)
 
 method NewErrorChecker(ctx: Context_v, err: Ref) returns (res0: ErrorChecker_v)
-  ensures res0.ErrorChecker_v_err == err
+  ensures ifaceRefEq(res0.ErrorChecker_v_err, err)
 {
   res0 := ErrorChecker_v_mk(ctx, err)
 }
 
 method ErrorChecker_Not(c: ErrorChecker_v) returns (res0: ErrorChecker_v)
-  ensures res0.ErrorChecker_v_err == c.ErrorChecker_v_err
+  ensures ifaceRefEq(res0.ErrorChecker_v_err, c.ErrorChecker_v_err)
   ensures res0.ErrorChecker_v_ctx.Context_v_negated != c.ErrorChecker_v_ctx.Context_v_negated
 {
   var c_l: ErrorChecker_v
@@ -774,9 +792,11 @@ method ErrorChecker_WithError(c: ErrorChecker_v, err: Ref)
   tmp28 := unbox_testingT(c.ErrorChecker_v_ctx.Context_v_t).testingT_v_buf
   tmp26 := Context_T(c.ErrorChecker_v_ctx)
   slot_reentry()
-  held29 := perm(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held29) // a call with no contract can change this
-  inhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held29)
+  held29 := (c.ErrorChecker_v_ctx.Context_v_t != null ? perm(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf) : none)
+  if (c.ErrorChecker_v_ctx.Context_v_t != null) {
+    exhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held29) // a call with no contract can change this
+  }
+  if (c.ErrorChecker_v_ctx.Context_v_t != null) { inhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held29) }
   held30 := perm(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held30) // opaque call: only private locals keep their facts
   inhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held30)
@@ -815,9 +835,11 @@ method ErrorChecker_WithError(c: ErrorChecker_v, err: Ref)
       tmp39 := unbox_testingT(tmp36.Context_v_t).testingT_v_buf
       Context_Fail_3(tmp36, strLit_9d8fb69820ddf03b(), boxStr(tmp37))
       slot_reentry()
-      held40 := perm(tmp36.Context_v_t.testingT_buf)
-      exhale acc(tmp36.Context_v_t.testingT_buf, held40) // a call with no contract can change this
-      inhale acc(tmp36.Context_v_t.testingT_buf, held40)
+      held40 := (tmp36.Context_v_t != null ? perm(tmp36.Context_v_t.testingT_buf) : none)
+      if (tmp36.Context_v_t != null) {
+        exhale acc(tmp36.Context_v_t.testingT_buf, held40) // a call with no contract can change this
+      }
+      if (tmp36.Context_v_t != null) { inhale acc(tmp36.Context_v_t.testingT_buf, held40) }
       held41 := perm(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf)
       exhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held41) // opaque call: only private locals keep their facts
       inhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held41)
@@ -848,9 +870,11 @@ method ErrorChecker_WithError(c: ErrorChecker_v, err: Ref)
   tmp63 := unbox_testingT(tmp44.Context_v_t).testingT_v_buf
   tmp61 := Context_CheckExpectation(tmp44, tmp46, tmp60)
   slot_reentry()
-  held64 := perm(tmp44.Context_v_t.testingT_buf)
-  exhale acc(tmp44.Context_v_t.testingT_buf, held64) // a call with no contract can change this
-  inhale acc(tmp44.Context_v_t.testingT_buf, held64)
+  held64 := (tmp44.Context_v_t != null ? perm(tmp44.Context_v_t.testingT_buf) : none)
+  if (tmp44.Context_v_t != null) {
+    exhale acc(tmp44.Context_v_t.testingT_buf, held64) // a call with no contract can change this
+  }
+  if (tmp44.Context_v_t != null) { inhale acc(tmp44.Context_v_t.testingT_buf, held64) }
   held65 := perm(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held65) // opaque call: only private locals keep their facts
   inhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held65)
@@ -895,9 +919,11 @@ method lit1(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
   tmp49 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
   tmp47 := Context_IsNegated(ctx)
   slot_reentry()
-  held50 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held50) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.testingT_buf, held50)
+  held50 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
+  if (ctx.Context_v_t != null) {
+    exhale acc(ctx.Context_v_t.testingT_buf, held50) // a call with no contract can change this
+  }
+  if (ctx.Context_v_t != null) { inhale acc(ctx.Context_v_t.testingT_buf, held50) }
   held51 := perm(ctx.Context_v_t.testingT_buf)
   exhale acc(ctx.Context_v_t.testingT_buf, held51) // opaque call: only private locals keep their facts
   inhale acc(ctx.Context_v_t.testingT_buf, held51)

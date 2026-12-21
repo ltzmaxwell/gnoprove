@@ -342,15 +342,20 @@ method PoA_AddValidator(p: Ref, address_XXX: Seq[Int], pubKey: Seq[Int], power: 
   ensures res0.validators_Validator_v_VotingPower == 0 || (res1 == null && res0.validators_Validator_v_Address == address_XXX && res0.validators_Validator_v_PubKey == pubKey && res0.validators_Validator_v_VotingPower == power)
 {
   var tmp0: Bool
+  var tmp7: Perm
   var held1: Perm
   var held2: Perm
   var v: validators_Validator_v
   var tmp3: Ref
   var tmp4: Bool
+  var tmp8: Perm
   var held5: Perm
   var held6: Perm
   inhale inU64(power)
+  tmp7 := perm(p.PoA_validators)
+  exhale acc(p.PoA_validators, tmp7) // p's address left the frame: a re-entry may write it
   tmp0 := PoA_IsValidator(p, address_XXX)
+  inhale acc(p.PoA_validators, tmp7)
   slot_reentry()
   held1 := perm(p.PoA_validators)
   exhale acc(p.PoA_validators, held1) // a call through an interface can re-enter and change this
@@ -373,7 +378,10 @@ method PoA_AddValidator(p: Ref, address_XXX: Seq[Int], pubKey: Seq[Int], power: 
   }
   v := validators_Validator_v_mk(address_XXX, pubKey, power)
   tmp3 := p.PoA_validators
+  tmp8 := perm(p.PoA_validators)
+  exhale acc(p.PoA_validators, tmp8) // p's address left the frame: a re-entry may write it
   tmp4 := bptree_BPTree_Set_g(tmp3, gno0p9_address_String(address_XXX), box_validators_Validator(v))
+  inhale acc(p.PoA_validators, tmp8)
   slot_reentry()
   held5 := perm(p.PoA_validators)
   exhale acc(p.PoA_validators, held5) // a call through an interface can re-enter and change this
@@ -393,21 +401,21 @@ method PoA_IsValidator(p: Ref, address_XXX: Seq[Int]) returns (res0: Bool)
   requires acc(p.PoA_validators, 1/2)
   ensures acc(p.PoA_validators, 1/2)
 {
-  var tmp7: Ref
-  var tmp8: Bool
-  var held9: Perm
-  var held10: Perm
-  tmp7 := p.PoA_validators
-  tmp8 := bptree_BPTree_Has(tmp7, gno0p9_address_String(address_XXX))
+  var tmp9: Ref
+  var tmp10: Bool
+  var held11: Perm
+  var held12: Perm
+  tmp9 := p.PoA_validators
+  tmp10 := bptree_BPTree_Has(tmp9, gno0p9_address_String(address_XXX))
   slot_reentry()
-  held9 := perm(p.PoA_validators)
-  exhale acc(p.PoA_validators, held9) // a call through an interface can re-enter and change this
-  inhale acc(p.PoA_validators, held9)
-  held10 := perm(p.PoA_validators)
-  exhale acc(p.PoA_validators, held10) // opaque call: only private locals keep their facts
-  inhale acc(p.PoA_validators, held10)
+  held11 := perm(p.PoA_validators)
+  exhale acc(p.PoA_validators, held11) // a call through an interface can re-enter and change this
+  inhale acc(p.PoA_validators, held11)
+  held12 := perm(p.PoA_validators)
+  exhale acc(p.PoA_validators, held12) // opaque call: only private locals keep their facts
+  inhale acc(p.PoA_validators, held12)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  res0 := tmp8
+  res0 := tmp10
 }

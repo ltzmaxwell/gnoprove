@@ -321,7 +321,7 @@ domain IfaceEqU {
   axiom ifaceEqUType {
     forall l: Ref, r: Ref :: { ifaceEqU(l, r) } typeOf(l) != typeOf(r) ==> !ifaceEqU(l, r)
   }
-  axiom ptrTags { ptrKind(1) && ptrKind(3) }
+  axiom ptrTags { ptrKind(1) && ptrKind(2) && ptrKind(3) }
 }
 
 function refEqTag(tag: Int): Bool
@@ -429,7 +429,7 @@ method PtrNotValue() returns (res0: Bool)
   var ok: Bool
   x := box_T(T_v_mk(1))
   ok := (typeOf(x) == 3 || x == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboxexact_X2ET())
-  tmp0 := (x == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboxexact_X2ET() ? null : x)
+  tmp0 := (ok ? (x == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboxexact_X2ET() ? null : x) : null)
   res0 := ok
 }
 
@@ -447,7 +447,7 @@ method LivePtrBack() returns (res0: Bool)
   p := tmp1
   x := (p == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboxexact_X2ET() : p)
   ok := (typeOf(x) == 3 || x == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboxexact_X2ET())
-  q := (x == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboxexact_X2ET() ? null : x)
+  q := (ok ? (x == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboxexact_X2ET() ? null : x) : null)
   res0 := (ok && (q == p))
 }
 

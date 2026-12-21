@@ -953,8 +953,9 @@ func ogenLenHints(e ast.Expr, hint map[string]int) {
 	if id, ok := c.Fun.(*ast.Ident); !ok || id.Name != "len" {
 		return
 	}
+	const maxOgenSliceLen = 64
 	n, err := strconv.Atoi(lit.Value)
-	if err != nil {
+	if err != nil || n < 0 || n > maxOgenSliceLen {
 		return
 	}
 	root := c.Args[0]
@@ -1003,7 +1004,7 @@ func (p *ogenPkg) expressible(e ast.Expr, locals map[string]bool, post bool) str
 				switch id.Name {
 				case "old":
 					why = "old over heap"
-				case "acc", "accAll", "owns", "reads", "implies", "perm", "unfolding":
+				case "acc", "accAll", "owns", "reads", "implies", "perm", "unfolding", "same":
 					why = id.Name + " has no Gno form"
 				}
 			}
@@ -1041,6 +1042,10 @@ func (p *ogenPkg) rewriteOld(e ast.Expr, fd *ast.FuncDecl, pre *[]string, base i
 		switch x := e.(type) {
 		case *ast.CallExpr:
 			if id, ok := x.Fun.(*ast.Ident); ok && len(x.Args) == 1 && id.Name == "old" {
+				if fd == nil || fd.Body == nil {
+					why = "old on bodiless declaration"
+					return e
+				}
 				tv, err := types.Eval(p.fset, p.pkg, fd.Body.Lbrace+1, p.print(x.Args[0]))
 				if err != nil || !ogenPlain(tv.Type) {
 					why = "old over heap"
@@ -1117,6 +1122,9 @@ func (p *ogenPkg) typeString(t types.Type) string {
 func (p *ogenPkg) sampler(name string, t types.Type, n int, nonNil bool) (string, string) {
 	if n <= 0 {
 		n = 3
+	}
+	if n > 64 {
+		return "", "length hint too large to sample"
 	}
 	ts := p.typeString(t)
 	var b strings.Builder

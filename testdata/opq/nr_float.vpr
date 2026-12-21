@@ -297,6 +297,7 @@ predicate ClosureEnv(fval: Ref) {
 
 // the float literal 1.0
 function fLit_1_0(): Flt
+  ensures fEq(result, result)
 
 // ---- declared outside this package ----
 // a function value with no contract bound to it: it may be
@@ -311,7 +312,7 @@ field ptr_Flt: Flt
 method F(cb: Ref) returns (res0: Flt)
   requires acc(globals().glob_G, 1/2) && acc(globals().glob_G.ptr_Flt)
   ensures acc(globals().glob_G, 1/2) && acc(globals().glob_G.ptr_Flt)
-  ensures res0 == fLit_1_0()
+  ensures fEq(res0, fLit_1_0())
 {
   var b_c: Ref
   var tmp0: Ref

@@ -312,7 +312,6 @@ domain RealmClass {
   axiom frameIsUserCallPath { forall r: Ref :: frameIsUserCall(r) == (frameRealmPath(r) == Seq[Int]()) }
   axiom frameIsCodePath { forall r: Ref :: frameIsCode(r) == (frameRealmPath(r) != Seq[Int]()) }
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
-  axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
 // rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/crossrealm.
@@ -339,6 +338,7 @@ method init(cur: Ref)
   var s: Ref
   var tmp1: Int
   var tmp2: Ref
+  var held8: Perm
   var tmp3: Ref
   var held4: Perm
   var held5: Perm
@@ -357,6 +357,9 @@ method init(cur: Ref)
   inhale framePrev(tmp1) == cur // cross: tmp2's previous realm is r
   inhale rlm(s.Struct_A) == rlm(s)
   crossrealm_b_SetObject(tmp2, (s.Struct_A == null ? nilBox__pint() : s.Struct_A))
+  held8 := perm(s.Struct_A.ptr_Int)
+  exhale acc(s.Struct_A.ptr_Int, held8) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(s.Struct_A.ptr_Int, held8)
   if (perm(globals().glob_s_g_g) > none) {
     tmp3 := globals().glob_s_g_g
   } else {
@@ -388,7 +391,6 @@ method main(cur: Ref)
   var top1: Int
   inhale frameOf(cur) == top1
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 99, 114, 111, 115, 115, 114, 101, 97, 108, 109) // the crossing entry runs in its own realm
-  inhale rlm(globals().glob_s_g_g) == 1 // an own package var
   assert rlm(globals().glob_s_g_g) == 1 // write check: cannot directly modify readonly tainted object
   globals().glob_s_g_g.Struct_A.ptr_Int := 123
 }

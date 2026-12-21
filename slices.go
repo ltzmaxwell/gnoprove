@@ -68,7 +68,7 @@ func (t *translator) index(x *gnolang.IndexExpr, pre *[]string, indent string) s
 			t.errorf(x.GetSpan(), "a map with this key or value type is unsupported")
 			return "0"
 		}
-		zero := t.zeroFor(t.viperOf(mapType.(*types.Map).Elem()))
+		zero := t.zeroOfType(mapType.(*types.Map).Elem())
 		if k, ok := t.mapKey(mapType, idx, x.GetSpan()); ok {
 			idx = k
 		} else {
@@ -88,6 +88,9 @@ func (t *translator) index(x *gnolang.IndexExpr, pre *[]string, indent string) s
 	if field == "" {
 		t.errorf(x.GetSpan(), "indexing %s is unsupported", describeIndexed(t.ti.at(x.X.GetSpan())))
 		return "0"
+	}
+	if t.safety {
+		*pre = append(*pre, fmt.Sprintf("%sassert 0 <= %s && %s < %s.slice_len // safety: index", indent, idx, idx, base))
 	}
 	return fmt.Sprintf("aloc(%s.slice_arr, %s.slice_off + %s).%s", base, base, idx, field)
 }
@@ -149,7 +152,13 @@ func (t *translator) reslice(x *gnolang.SliceExpr, pre *[]string, indent string)
 	// Viper's own subsequence. Sending it down the header path read the
 	// sequence as if it had an array and an offset.
 	if isStr {
+		if t.safety {
+			*pre = append(*pre, fmt.Sprintf("%sassert 0 <= %s && %s <= %s && %s <= |%s| // safety: index", indent, low, low, high, high, base))
+		}
 		return fmt.Sprintf("%s[%s..%s]", base, low, high)
+	}
+	if t.safety {
+		*pre = append(*pre, fmt.Sprintf("%sassert 0 <= %s && %s <= %s && %s <= %s.slice_cap // safety: index", indent, low, low, high, high, base))
 	}
 	tmp := t.fresh("Ref")
 	*pre = append(*pre,
@@ -164,6 +173,14 @@ func (t *translator) reslice(x *gnolang.SliceExpr, pre *[]string, indent string)
 	if t.stampMode() != "" && !noStamps && t.subValueRealm() {
 		t.declareRlm()
 		*pre = append(*pre, fmt.Sprintf("%sinhale rlm(%s) == rlm(%s)", indent, tmp, base))
+	}
+	if t.needsNilSlice {
+		t.nilSliceHelper()
+		if _, _, isArr := t.arrBox(x.X); isArr {
+			*pre = append(*pre, fmt.Sprintf("%sinhale !isNilSlice(%s)", indent, tmp))
+		} else {
+			*pre = append(*pre, fmt.Sprintf("%sinhale isNilSlice(%s) == isNilSlice(%s)", indent, tmp, base))
+		}
 	}
 	return tmp
 }
@@ -196,6 +213,9 @@ func (t *translator) makeSlice(call *gnolang.CallExpr, pre *[]string, indent str
 	if field == "" {
 		t.errorf(call.GetSpan(), "make of a non-slice is unsupported")
 		return "0"
+	}
+	if len(call.Args) > 2 {
+		defer t.snapOperands(call.Args[1:], pre, indent)()
 	}
 	length := t.expr(call.Args[1], pre, indent)
 	// make([]T, n, c) reserves c, and the memory is fresh all the way to it:
@@ -251,6 +271,10 @@ func (t *translator) makeMap(typ types.Type, call *gnolang.CallExpr, pre *[]stri
 			return "0"
 		}
 	}
+	if len(call.Args) >= 2 {
+		// Evaluate the capacity hint for side effects and nopanic checks (e.g. 1/n).
+		t.expr(call.Args[1], pre, indent)
+	}
 	field := t.mapField(typ)
 	if field == "" {
 		t.errorf(call.GetSpan(), "a map with this key or value type is unsupported")
@@ -294,6 +318,7 @@ func (t *translator) deleteMap(call *gnolang.CallExpr, pre *[]string, indent str
 		return ""
 	}
 	t.noteGlobalWriteTo(call.Args[0])
+	defer t.snapOperands(call.Args, pre, indent)()
 	m := t.expr(call.Args[0], pre, indent)
 	k := t.expr(call.Args[1], pre, indent)
 	k, ok := t.mapKey(mt, k, call.Args[1].GetSpan())
@@ -332,6 +357,25 @@ method %s(m: Ref, k: %s)
 	return name
 }
 
+// nilSliceHelper declares the pure NilSlice domain tracking whether a slice
+// header Ref represents a Go nil slice (`var s []T`, `[]T(nil)`, zero struct
+// slice field, or `nil`) versus an allocated non-nil slice (`[]T{}`, `make`).
+func (t *translator) nilSliceHelper() {
+	const name = "isNilSlice"
+	if t.helpers[name] != "" {
+		return
+	}
+	t.helpers[name] = `
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+`
+	t.helperOrder = append(t.helperOrder, name)
+}
+
 // allocSlice emits a fresh header over fresh backing memory, and the
 // permission to every cell up to the capacity. The permissions are inhaled
 // because the memory is new: nobody else can be holding them.
@@ -352,6 +396,32 @@ func (t *translator) allocSlice(length, capacity, field string, pre *[]string, i
 		fmt.Sprintf("%sinhale forall %s: Int :: { aloc(%s.slice_arr, %s) } 0 <= %s && %s < %s ==> acc(aloc(%s.slice_arr, %s).%s)",
 			indent, q, tmp, q, q, q, capacity, tmp, q, field))
 	*pre = append(*pre, t.stamp(tmp, indent)...)
+	if t.needsNilSlice {
+		t.nilSliceHelper()
+		*pre = append(*pre, fmt.Sprintf("%sinhale !isNilSlice(%s)", indent, tmp))
+	}
+	return tmp
+}
+
+// allocNilSlice emits a zero-length, zero-capacity header representing a Go
+// nil slice (such as `[]T(nil)`), marking isNilSlice(tmp) when tracked.
+func (t *translator) allocNilSlice(field string, pre *[]string, indent string) string {
+	tmp := t.fresh("Ref")
+	q := t.bound()
+	*pre = append(*pre,
+		fmt.Sprintf("%svar %s: Ref", indent, tmp),
+		fmt.Sprintf("%s%s := new(slice_arr, slice_off, slice_len, slice_cap)", indent, tmp),
+		fmt.Sprintf("%s%s.slice_off := 0", indent, tmp),
+		fmt.Sprintf("%s%s.slice_len := 0", indent, tmp),
+		fmt.Sprintf("%s%s.slice_cap := 0", indent, tmp),
+		fmt.Sprintf("%sinhale 0 <= %s.slice_len && %s.slice_len <= %s.slice_cap", indent, tmp, tmp, tmp),
+		fmt.Sprintf("%sinhale forall %s: Int :: { aloc(%s.slice_arr, %s) } 0 <= %s && %s < 0 ==> acc(aloc(%s.slice_arr, %s).%s)",
+			indent, q, tmp, q, q, q, tmp, q, field))
+	*pre = append(*pre, t.stamp(tmp, indent)...)
+	if t.needsNilSlice {
+		t.nilSliceHelper()
+		*pre = append(*pre, fmt.Sprintf("%sinhale isNilSlice(%s)", indent, tmp))
+	}
 	return tmp
 }
 
@@ -385,9 +455,8 @@ func (t *translator) allocStruct(target, name string, values []string, indent st
 			src, hdr := "", ""
 			if i < len(values) && strings.HasPrefix(t.types[values[i]], "Seq[") {
 				src = values[i] // a literal's array value, snapshotted by literalValues
-			} else if i < len(values) && (strings.HasSuffix(values[i], "."+owner+"_"+f.name) ||
-				strings.HasSuffix(values[i], "."+destructor(name, f.name))) {
-				hdr = values[i] // a copy of another struct: Go copies its elements
+			} else if i < len(values) && values[i] != "" && values[i] != "null" && values[i] != f.viper+"()" {
+				hdr = values[i] // a copy from another heapArray header (same or different field/struct)
 			}
 			field, zero := t.arrayFieldElem(bare + "_" + f.name)
 			out = append(out, t.allocArrayField(slot, n, src, hdr, field, zero, indent)...)
@@ -410,6 +479,19 @@ func (t *translator) allocStruct(target, name string, values []string, indent st
 				out = append(out, fmt.Sprintf("%s%s := %s", indent, slot, obj))
 				continue
 			}
+			if f.goTyp != nil {
+				if _, isPtr := f.goTyp.(*types.Pointer); !isPtr && isAvlTree(f.goTyp) && t.assumedLib["avl_NewTree"] {
+					obj := t.fresh("Ref")
+					out = append(out,
+						fmt.Sprintf("%svar %s: Ref", indent, obj),
+						fmt.Sprintf("%s%s := avl_NewTree()", indent, obj),
+						fmt.Sprintf("%sinhale typeOf(%s) == %d", indent, obj, t.tagOf("*avl.Tree")),
+					)
+					out = append(out, t.stamp(obj, indent)...)
+					out = append(out, fmt.Sprintf("%s%s := %s", indent, slot, obj))
+					continue
+				}
+			}
 			// A zero slice field has length and capacity zero (like stmt.go's
 			// `var s []T`), so `len(x.s)` and `append(x.s, v)` have a header.
 			if f.goTyp != nil && isSliceType(f.goTyp) && f.cell == "" {
@@ -421,6 +503,10 @@ func (t *translator) allocStruct(target, name string, values []string, indent st
 					fmt.Sprintf("%s%s.slice_len := 0", indent, obj),
 					fmt.Sprintf("%s%s.slice_cap := 0", indent, obj))
 				out = append(out, t.stamp(obj, indent)...)
+				if t.needsNilSlice {
+					t.nilSliceHelper()
+					out = append(out, fmt.Sprintf("%sinhale isNilSlice(%s)", indent, obj))
+				}
 				out = append(out, fmt.Sprintf("%s%s := %s", indent, slot, obj))
 				continue
 			}
@@ -529,15 +615,18 @@ func (t *translator) mapLit(x *gnolang.CompositeLitExpr, pre *[]string, indent s
 // arrayLit builds [N]T{...}. An array is a value here, so the literal is a
 // sequence; Go fills what the literal leaves out with the zero value, and
 // a keyed element sets the index it names.
+// maxLitArrayLen bounds constant array/slice literal expansion so adversarial
+// sizes like `[1<<62]int{}` or `[]int{1<<62: 1}` fail cleanly instead of
+// triggering a makeslice panic or OOM.
+const maxLitArrayLen = 65536
+
 func (t *translator) arrayLit(x *gnolang.CompositeLitExpr, typ *types.Array, pre *[]string, indent string) string {
-	n := int(typ.Len())
-	elemSeq := t.viperOf(typ.Elem())
-	zero := t.zeroFor(elemSeq)
-	// A nested array element's zero is N zeroes of its own element, not the
-	// empty sequence its sort alone gives ([2][2]*T{} is [Seq(nil,nil), …]).
-	if arr, ok := typ.Elem().Underlying().(*types.Array); ok && strings.HasPrefix(elemSeq, "Seq[") {
-		zero = t.arrayZero(arr, elemSeq)
+	if typ.Len() < 0 || typ.Len() > maxLitArrayLen {
+		t.errorf(x.GetSpan(), "array literal of length %d is unsupported (max %d)", typ.Len(), maxLitArrayLen)
+		return "Seq()"
 	}
+	n := int(typ.Len())
+	zero := t.zeroOfType(typ.Elem())
 	if zero == "" {
 		t.errorf(x.GetSpan(), "no zero value for the elements of %s", describeLit(x))
 		return "Seq()"
@@ -619,11 +708,15 @@ func (t *translator) sliceLit(x *gnolang.CompositeLitExpr, typ *types.Slice, pre
 	// the number of elements written: []int{5: 1} has six.
 	n := 0
 	for _, i := range at {
+		if i < 0 || i >= maxLitArrayLen {
+			t.errorf(x.GetSpan(), "slice literal index %d is unsupported (max %d)", i, maxLitArrayLen-1)
+			return "null"
+		}
 		if i+1 > n {
 			n = i + 1
 		}
 	}
-	zero := t.zeroFor(t.viperOf(typ.Elem()))
+	zero := t.zeroOfType(typ.Elem())
 	if zero == "" {
 		t.errorf(x.GetSpan(), "no zero value for the elements of %s", describeLit(x))
 		return "null"
@@ -638,7 +731,11 @@ func (t *translator) sliceLit(x *gnolang.CompositeLitExpr, typ *types.Slice, pre
 
 	size := strconv.Itoa(n)
 	tmp := t.allocSlice(size, size, field, pre, indent)
-	t.inhaleSliceTag(tmp, typ, pre, indent)
+	litType := t.ti.at(x.GetSpan())
+	if litType == nil {
+		litType = typ
+	}
+	t.inhaleSliceTag(tmp, litType, pre, indent)
 	structVal := isStructValue(elemTypeOf(typ))
 	for i, v := range values {
 		if structVal {
@@ -650,23 +747,66 @@ func (t *translator) sliceLit(x *gnolang.CompositeLitExpr, typ *types.Slice, pre
 		*pre = append(*pre, fmt.Sprintf("%saloc(%s.slice_arr, %d).%s := %s", indent, tmp, i, field, v))
 	}
 	if gnoTypeString(x.Type) == "chain.Coins" {
-		t.coinDenomFacts(x, typ, tmp, pre, indent)
-		if fact := t.coinAmountFact(tmp, x, typ, pre, indent); fact != "" {
+		eltAt := make([]gnolang.Expr, n)
+		for i, kv := range x.Elts {
+			eltAt[at[i]] = kv.Value
+		}
+		t.coinDenomFacts(x, typ, tmp, eltAt, values, pre, indent)
+		if fact := t.coinAmountFact(tmp, x, typ, eltAt, values); fact != "" {
 			*pre = append(*pre, fmt.Sprintf("%sinhale %s", indent, fact))
 		}
 	}
 	return tmp
 }
 
-// coinAmountFact pins chain_Coins_AmountOf for a chain.Coins literal to the
-// exact sum per denom, so a proof can read what the literal carries. A denom
-// must be a constant string; an amount may be any expression.
-func (t *translator) coinAmountFact(tmp string, x *gnolang.CompositeLitExpr, typ *types.Slice, pre *[]string, indent string) string {
-	if gnoTypeString(x.Type) != "chain.Coins" {
+// fieldTermFromADT extracts the Viper expression for field idx of an already
+// evaluated struct ADT value without re-evaluating any Gno AST expression.
+func (t *translator) fieldTermFromADT(val, key string, idx int, fieldName string) string {
+	ctor := ctorName(key)
+	if rest, ok := strings.CutPrefix(val, ctor+"("); ok && strings.HasSuffix(rest, ")") {
+		inner := rest[:len(rest)-1]
+		args := splitTopLevelCommas(inner)
+		if idx >= 0 && idx < len(args) {
+			return strings.TrimSpace(args[idx])
+		}
+	}
+	return fmt.Sprintf("(%s).%s", val, destructor(key, fieldName))
+}
+
+func splitTopLevelCommas(s string) []string {
+	var out []string
+	depth, start := 0, 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		case ',':
+			if depth == 0 {
+				out = append(out, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+	out = append(out, s[start:])
+	return out
+}
+
+// coinAmountFact pins chain_Coins_AmountOf for a chain.Coins literal whose
+// elements occupy contiguous runtime slots with distinct constant denoms.
+// Duplicate denoms panic in GnoVM Coins.AmountOf, and sparse zero slots are
+// invalid, so both cases emit no AmountOf fact.
+func (t *translator) coinAmountFact(tmp string, x *gnolang.CompositeLitExpr, typ *types.Slice, eltAt []gnolang.Expr, values []string) string {
+	if gnoTypeString(x.Type) != "chain.Coins" || !t.pure["chain_Coins_AmountOf"] {
 		return ""
 	}
 	st, ok := nonNil(typ.Elem()).Underlying().(*types.Struct)
 	if !ok {
+		return ""
+	}
+	coinKey := t.structKeyOf(typ.Elem())
+	if coinKey == "" {
 		return ""
 	}
 	denomIdx, amountIdx := -1, -1
@@ -683,23 +823,23 @@ func (t *translator) coinAmountFact(tmp string, x *gnolang.CompositeLitExpr, typ
 	}
 	type coinGroup struct{ d, sum string }
 	var groups []coinGroup
-	for _, kv := range x.Elts {
-		d, a, ok := t.coinAmountEntry(kv.Value, denomIdx, amountIdx, pre, indent)
+	seen := map[string]bool{}
+	for idx, el := range eltAt {
+		if el == nil {
+			// Sparse zero Coin{"", 0} in a keyed literal: do not pin AmountOf.
+			return ""
+		}
+		d, ok := coinAmountDenom(el, denomIdx, amountIdx)
 		if !ok {
 			return ""
 		}
-		at := -1
-		for i := range groups {
-			if groups[i].d == d {
-				at = i
-				break
-			}
+		if seen[d] {
+			// GnoVM Coins.AmountOf panics on duplicate denoms; never sum them.
+			return ""
 		}
-		if at >= 0 {
-			groups[at].sum = groups[at].sum + " + " + a
-		} else {
-			groups = append(groups, coinGroup{d, a})
-		}
+		seen[d] = true
+		a := t.fieldTermFromADT(values[idx], coinKey, amountIdx, "Amount")
+		groups = append(groups, coinGroup{d, a})
 	}
 	if len(groups) == 0 {
 		return ""
@@ -711,14 +851,15 @@ func (t *translator) coinAmountFact(tmp string, x *gnolang.CompositeLitExpr, typ
 	return fmt.Sprintf("forall d: Seq[Int] :: {chain_Coins_AmountOf(%s, d)} chain_Coins_AmountOf(%s, d) == %s", tmp, tmp, sum)
 }
 
-// coinAmountEntry reads one chain.Coin literal's denom and amount term: the
-// denom is a constant string, the amount any expression.
-func (t *translator) coinAmountEntry(e gnolang.Expr, denomIdx, amountIdx int, pre *[]string, indent string) (string, string, bool) {
+// coinAmountDenom checks that e is a chain.Coin literal with a constant string
+// denom and returns its Viper string literal encoding without re-evaluating any
+// side-effecting subexpression.
+func coinAmountDenom(e gnolang.Expr, denomIdx, amountIdx int) (string, bool) {
 	cv, ok := e.(*gnolang.CompositeLitExpr)
 	if !ok {
-		return "", "", false
+		return "", false
 	}
-	denom, amount := "", ""
+	denom := ""
 	haveDenom, haveAmount := false, false
 	next := 0
 	for _, kv := range cv.Elts {
@@ -726,7 +867,7 @@ func (t *translator) coinAmountEntry(e gnolang.Expr, denomIdx, amountIdx int, pr
 		if kv.Key != nil {
 			name, ok := kv.Key.(*gnolang.NameExpr)
 			if !ok {
-				return "", "", false
+				return "", false
 			}
 			switch string(name.Name) {
 			case "Denom":
@@ -734,40 +875,28 @@ func (t *translator) coinAmountEntry(e gnolang.Expr, denomIdx, amountIdx int, pr
 			case "Amount":
 				idx = amountIdx
 			default:
-				return "", "", false
+				return "", false
 			}
 		}
 		switch {
 		case idx == denomIdx && !haveDenom:
 			lit, ok := kv.Value.(*gnolang.BasicLitExpr)
 			if !ok {
-				return "", "", false
+				return "", false
 			}
 			denom = stringLiteral(lit.Value)
 			haveDenom = true
 		case idx == amountIdx && !haveAmount:
-			amount = t.coinAmountTerm(kv.Value, pre, indent)
 			haveAmount = true
 		default:
-			return "", "", false
+			return "", false
 		}
 		next++
 	}
 	if !haveDenom || !haveAmount {
-		return "", "", false
+		return "", false
 	}
-	return denom, amount, true
-}
-
-// coinAmountTerm renders a chain.Coin literal amount: a constant int verbatim,
-// any other expression translated.
-func (t *translator) coinAmountTerm(e gnolang.Expr, pre *[]string, indent string) string {
-	if lit, ok := e.(*gnolang.BasicLitExpr); ok {
-		if n, err := strconv.ParseInt(strings.TrimSpace(lit.Value), 0, 64); err == nil {
-			return strconv.FormatInt(n, 10)
-		}
-	}
-	return t.expr(e, pre, indent)
+	return denom, true
 }
 
 // elemValue translates one element of a slice or array literal. An
@@ -949,9 +1078,14 @@ func (t *translator) newObject(call *gnolang.CallExpr, pre *[]string, indent str
 		t.errorf(call.GetSpan(), "new of this type is unsupported")
 		return "0"
 	}
+	zero := t.zeroOfType(ptr.Elem())
+	if zero == "" {
+		t.errorf(call.GetSpan(), "new of this type is unsupported: no zero value")
+		return "0"
+	}
 	*pre = append(*pre,
 		fmt.Sprintf("%s%s := new(%s)", indent, tmp, field),
-		fmt.Sprintf("%s%s.%s := %s", indent, tmp, field, zeroValue(t.viperOf(ptr.Elem()))))
+		fmt.Sprintf("%s%s.%s := %s", indent, tmp, field, zero))
 	*pre = append(*pre, t.stamp(tmp, indent)...)
 	return tmp
 }
@@ -964,11 +1098,25 @@ func (t *translator) copySlice(call *gnolang.CallExpr, pre *[]string, indent str
 		t.errorf(call.GetSpan(), "copy needs a destination and a source")
 		return "0"
 	}
+	if v := t.realmValueIn(call.Args[1]); v != nil {
+		if root := t.localRootName(call.Args[0]); root != "" {
+			t.markRealmTainted(root)
+		}
+		if t.persists(call.Args[0]) || t.persistsRef(call.Args[0]) {
+			t.errorf(call.GetSpan(), "unsupported: copying the realm value %s into %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(call.Args[0]))
+			return "0"
+		}
+	}
+	if t.chainCoinsPureActive() && t.ti != nil && isChainCoinsOrCoinSlice(t.ti.at(call.Args[0].GetSpan())) {
+		t.errorf(call.GetSpan(), "mutating an element of chain.Coins via copy is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
+		return "0"
+	}
 	field := t.sliceElem(t.ti.at(call.Args[0].GetSpan()))
 	if field == "" {
 		t.errorf(call.GetSpan(), "copying into this value is unsupported")
 		return "0"
 	}
+	defer t.snapOperands(call.Args, pre, indent)()
 	srcTyp := t.ti.at(call.Args[1].GetSpan())
 	if t.sliceElem(srcTyp) != field {
 		if field == "elem_Int" && isStringy(srcTyp) {
@@ -1068,10 +1216,86 @@ method copyFromStr(d: Ref, s: Seq[Int]) returns (n: Int)
 // reads them. appendInt's precondition asks for the bounds, and the global's
 // entry permissions grant the fields but not the facts (T123 round 2).
 func (t *translator) globalSliceWF(dstExpr gnolang.Expr, dst, indent string) []string {
-	if w := t.refTarget(dstExpr, nil); !w.global {
+	n, ok := dstExpr.(*gnolang.NameExpr)
+	if !ok || t.locals[string(n.Name)] || t.ti == nil || !t.ti.isGlobal(dstExpr.GetSpan()) {
 		return nil
 	}
 	return []string{fmt.Sprintf("%sinhale %s.slice_off >= 0 && 0 <= %s.slice_len && %s.slice_len <= %s.slice_cap", indent, dst, dst, dst, dst)}
+}
+
+// isUnaliasedAppendCoinsLocal reports whether arg is a local chain.Coins
+// variable declared inside t.curFD that is only initialized from nil/make(..., 0, ...),
+// self-updated via `x = append(x, ...)`, or returned — never aliased, resliced,
+// or passed to pure AmountOf/validCoins before append.
+func (t *translator) isUnaliasedAppendCoinsLocal(arg gnolang.Expr) bool {
+	nm, ok := arg.(*gnolang.NameExpr)
+	if !ok || t.curFD == nil || t.curFD.Body == nil || t.ti == nil {
+		return false
+	}
+	name := string(nm.Name)
+	if !t.locals[name] || t.ti.isGlobal(nm.GetSpan()) {
+		return false
+	}
+	if t.curFD.IsMethod && string(t.curFD.Recv.Name) == name {
+		return false
+	}
+	for _, p := range t.curFD.Type.Params {
+		if string(p.Name) == name {
+			return false
+		}
+	}
+	safe := true
+	gnolang.Transcribe(&gnolang.BlockStmt{Body: t.curFD.Body}, func(ns []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if !safe || stage != gnolang.TRANS_ENTER {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		id, ok := n.(*gnolang.NameExpr)
+		if !ok || string(id.Name) != name {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		if len(ns) == 0 {
+			safe = false
+			return n, gnolang.TRANS_CONTINUE
+		}
+		parent := ns[len(ns)-1]
+		switch p := parent.(type) {
+		case *gnolang.ValueDecl:
+			if len(p.Values) == 0 {
+				return n, gnolang.TRANS_CONTINUE
+			}
+		case *gnolang.ReturnStmt:
+			return n, gnolang.TRANS_CONTINUE
+		case *gnolang.AssignStmt:
+			if len(p.Lhs) == 1 && len(p.Rhs) == 1 && p.Lhs[0] == id {
+				switch r := p.Rhs[0].(type) {
+				case *gnolang.NameExpr:
+					if r.Name == "nil" {
+						return n, gnolang.TRANS_CONTINUE
+					}
+				case *gnolang.CallExpr:
+					if fn, ok := r.Func.(*gnolang.NameExpr); ok && (fn.Name == "make" || fn.Name == "append") {
+						return n, gnolang.TRANS_CONTINUE
+					}
+				}
+			}
+		case *gnolang.CallExpr:
+			if fn, ok := p.Func.(*gnolang.NameExpr); ok && fn.Name == "append" && len(p.Args) >= 1 && p.Args[0] == id {
+				if len(ns) >= 2 {
+					if as, ok := ns[len(ns)-2].(*gnolang.AssignStmt); ok && len(as.Lhs) == 1 && len(as.Rhs) == 1 && as.Rhs[0] == p {
+						if lhs, ok := as.Lhs[0].(*gnolang.NameExpr); ok && string(lhs.Name) == name {
+							return n, gnolang.TRANS_CONTINUE
+						}
+					}
+				}
+			}
+			if fn, ok := p.Func.(*gnolang.NameExpr); ok && (fn.Name == "len" || fn.Name == "cap") {
+				return n, gnolang.TRANS_CONTINUE
+			}
+		}
+		safe = false
+		return n, gnolang.TRANS_CONTINUE
+	})
+	return safe
 }
 
 // appendSlice translates append(s, x). Gno's append either writes into the
@@ -1083,6 +1307,19 @@ func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent s
 	if t.refuseLateReads(call.Args) {
 		return "0"
 	}
+	if len(call.Args) >= 2 && (t.persists(call.Args[0]) || t.persistsRef(call.Args[0])) {
+		for _, elem := range call.Args[1:] {
+			if v := t.realmValueIn(elem); v != nil {
+				t.errorf(call.GetSpan(), "unsupported: appending the realm value %s into %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(call.Args[0]))
+				return "0"
+			}
+		}
+	}
+	if t.chainCoinsPureActive() && t.ti != nil && len(call.Args) >= 1 && isChainCoinsOrCoinSlice(t.ti.at(call.Args[0].GetSpan())) && !t.isUnaliasedAppendCoinsLocal(call.Args[0]) {
+		t.errorf(call.GetSpan(), "appending to an aliased or existing chain.Coins slice is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
+		return "0"
+	}
+	defer t.snapOperands(call.Args, pre, indent)()
 	if call.Varg {
 		if len(call.Args) != 2 {
 			t.errorf(call.GetSpan(), "append with ... takes one slice")
@@ -1103,7 +1340,11 @@ func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent s
 		*pre = append(*pre,
 			fmt.Sprintf("%svar %s: Ref", indent, tmp),
 			fmt.Sprintf("%s%s := %s(%s, %s)", indent, tmp, name, dst, src))
-		*pre = append(*pre, t.appendStamp(tmp, indent)...)
+		*pre = append(*pre, t.appendAllStamp(tmp, dst, src, indent)...)
+		if t.needsNilSlice {
+			t.nilSliceHelper()
+			*pre = append(*pre, fmt.Sprintf("%sinhale isNilSlice(%s) == (isNilSlice(%s) && %s.slice_len == 0)", indent, tmp, dst, src))
+		}
 		return tmp
 	}
 	if len(call.Args) < 2 {
@@ -1117,9 +1358,13 @@ func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent s
 	}
 	name := t.appendHelper(field)
 	cur := t.expr(call.Args[0], pre, indent)
+	slElem := elemTypeOf(t.ti.at(call.Args[0].GetSpan()))
 	// append(s, a, b) is append(append(s, a), b).
 	for i, a := range call.Args[1:] {
 		arg := t.expr(a, pre, indent)
+		if slElem != nil {
+			arg = t.boxTo(slElem, a, arg)
+		}
 		tmp := t.fresh("Ref")
 		if i == 0 {
 			*pre = append(*pre, t.sliceWriteCheck(call.Args[0], cur,
@@ -1130,6 +1375,10 @@ func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent s
 			fmt.Sprintf("%svar %s: Ref", indent, tmp),
 			fmt.Sprintf("%s%s := %s(%s, %s)", indent, tmp, name, cur, arg))
 		*pre = append(*pre, t.appendStamp(tmp, indent)...)
+		if t.needsNilSlice {
+			t.nilSliceHelper()
+			*pre = append(*pre, fmt.Sprintf("%sinhale !isNilSlice(%s)", indent, tmp))
+		}
 		cur = tmp
 	}
 	return cur
@@ -1263,7 +1512,7 @@ func (t *translator) allocArrayField(slot string, n int64, src, hdr, field, zero
 func (t *translator) arrayFieldElem(key string) (field, zero string) {
 	if elem := t.heapArrayElem[key]; elem != nil {
 		if field = t.sliceElem(types.NewSlice(elem)); field != "" {
-			return field, t.zeroFor(t.viperOf(elem))
+			return field, t.zeroOfType(elem)
 		}
 	}
 	return "elem_Int", "0"
@@ -1311,7 +1560,7 @@ func (t *translator) boxArrShape(typ types.Type) (boxArr, bool) {
 	if field == "" {
 		return boxArr{}, false
 	}
-	return boxArr{n: arr.Len(), field: field, zero: t.zeroFor(t.viperOf(arr.Elem()))}, true
+	return boxArr{n: arr.Len(), field: field, zero: t.zeroOfType(arr.Elem())}, true
 }
 
 // defineBoxedArr gives a boxed array its value: a fresh buffer at its

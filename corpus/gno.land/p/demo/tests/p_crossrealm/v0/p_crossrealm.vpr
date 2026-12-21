@@ -440,14 +440,6 @@ method Container_Print(c: Ref)
   }
 }
 
-method CurrentRealm() returns (res0: runtime_Realm_v)
-  ensures gno0p9_realm_IsCurrent(res0)
-{
-  var tmp5: runtime_Realm_v
-  tmp5 := unsafe_CurrentRealm()
-  slot_reentry()
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := tmp5
-}
+// CurrentRealm: not translated, so it promises nothing
+method CurrentRealm()
+  returns (res0: runtime_Realm_v)

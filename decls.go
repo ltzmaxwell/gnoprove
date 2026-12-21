@@ -312,7 +312,7 @@ func analysePasses(mk func() *translator, files []*gnolang.FileNode, names []str
 	need map[string][]string, writes map[string]map[string]bool, guardErrs []string, escapes, invReq, reContract, invKeep map[string]bool, contractNeed map[string][]string, invFree map[string]bool, reach map[string]bool, paths, calleePaths map[string]map[string][]pathTerm, litTagCon map[int]string, litShape map[int]string, litEmitted map[int]bool,
 	opaque map[string]string, ownBodies map[string]bool, pkgRefused bool) {
 
-	initGenesis(files, srcs, tis)
+	initGenesis(files, srcs, tis, mk().dropInvs)
 	discover := mk()
 	discover.fieldSel = fieldSelectedTypes(tis)
 	discover.Package(files, names, srcs, tis)
@@ -378,6 +378,9 @@ func analysePasses(mk func() *translator, files []*gnolang.FileNode, names []str
 	// An objects tree is havocked by its own stub (see objectsHavoc), and
 	// its global, which nothing reassigns, keeps its location.
 	for m, locs := range havoc {
+		if strings.HasPrefix(m, "\x00latch ") {
+			continue
+		}
 		kept := locs[:0]
 		for _, loc := range locs {
 			if !second.objectsLoc(loc) && !second.ownObjectLoc(m, loc) {
@@ -449,6 +452,7 @@ func (t *translator) File(fn *gnolang.FileNode, name string) string {
 func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][]string, tis []*typeIndex) string {
 	t.retagClass = retagClasses(tis)
 	t.pkgHasValueMap = packageUsesValueMap(srcs)
+	t.needsNilSlice = t.scanNeedsNilSlice(files, srcs, tis)
 	t.noteWandSource(srcs)
 	for _, lines := range srcs {
 		t.errs = append(t.errs, detachedSpecs(strings.Join(lines, "\n"))...)
@@ -462,7 +466,8 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	var allMods []string
 	seenUse := map[string]bool{}
 	for i := range files {
-		mods := append(append(ghostUseNames([]byte(strings.Join(srcs[i], "\n"))), impliedModules(files[i])...), t.pkgImplied...)
+		uses := ghostUseNames([]byte(strings.Join(srcs[i], "\n")))
+		mods := append(uses, dropImpliedForSpec(uses, append(impliedModules(files[i]), t.pkgImplied...))...)
 		for _, m := range mods {
 			if !seenUse[m] {
 				seenUse[m] = true
@@ -482,6 +487,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 
 	// Go allows any number of init functions; Viper one name each.
 	t.initNames = map[*gnolang.FuncDecl]string{}
+	t.initMethodSet = map[string]bool{}
 	for _, fn := range files {
 		for _, d := range fn.Decls {
 			if fd, ok := d.(*gnolang.FuncDecl); ok && !fd.IsMethod && fd.Name == "init" {
@@ -490,6 +496,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 				} else {
 					t.initNames[fd] = "init"
 				}
+				t.initMethodSet[t.initNames[fd]] = true
 			}
 		}
 	}
@@ -578,6 +585,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 		t.guards = append(t.guards, t.reentryGuards()...)
 	}
 	t.attachSidecarSpecs(files, srcs)
+	t.invariants = slices.DeleteFunc(t.invariants, func(inv string) bool { return t.dropInvs[inv] })
 	t.findInitEscapes(files, srcs, tis)
 	t.noteElsewhere(tis)
 	t.findObjectTrees(files, srcs, tis)
@@ -651,6 +659,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 				blocks = append(blocks, d)
 				blockLines = append(blockLines, gb.line)
 				blockRaw = append(blockRaw, gb.raw)
+				t.pkgGhostBlocks = append(t.pkgGhostBlocks, d)
 			}
 		}
 		// Registered before any contract is translated, so a clause that
@@ -705,6 +714,14 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 			t.noteGhostExempt(out)
 			t.tinv.treePred = t.tinv.treePred || strings.Contains("\n"+out, "\npredicate Tree(")
 			t.notePreds(out)
+			if t.specModule != "" && shippedModule(t.specModule) {
+				for _, pm := range rePredSig.FindAllStringSubmatch(out, -1) {
+					if t.shippedPreds == nil {
+						t.shippedPreds = map[string]bool{}
+					}
+					t.shippedPreds[pm[1]] = true
+				}
+			}
 			if strings.TrimSpace(out) != "" {
 				t.out.WriteString("\n" + out + "\n")
 			}
@@ -744,9 +761,11 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	t.findCallbackParams(files, srcs, tis)
 	t.checkSlots(files, srcs, tis)
 	t.findOutsideWriters(tis)
+	t.globalMut = t.computeGlobalMutations(files, tis)
 	t.findTreeWrites(files, srcs, tis)
 	t.outsideCallWrites()
 	t.refuseOutsideInvariants()
+	t.refuseExportedGlobalInvariants()
 	// The nopanic set is package-wide and read before any body: a call is
 	// only allowed to a function that carries the clause itself.
 	for _, fn := range files {
@@ -766,20 +785,30 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 			}
 		}
 	}
-	// Pure functions are known before any body is translated, so a call to
-	// one does not get the frame id its declaration never takes. The frame
-	// model exists only in realm files; elsewhere this would change the
-	// order in which pure names are known for no reason.
-	if t.frameMode() {
-		for i, fn := range files {
-			t.lines, t.ti = srcs[i], tis[i]
-			for _, d := range fn.Decls {
-				fd, ok := d.(*gnolang.FuncDecl)
-				if !ok {
-					continue
+	// Record every `// @ pure` declaration package-wide before bodies run so
+	// forward spec references (e.g. `allowanceKey` defined below `Allowance`)
+	// are recognized as pure without perturbing non-frame body translation order.
+	for i, fn := range files {
+		t.lines, t.ti = srcs[i], tis[i]
+		for _, d := range fn.Decls {
+			fd, ok := d.(*gnolang.FuncDecl)
+			if !ok {
+				continue
+			}
+			if _, pure := splitPure(t.annotationsAbove(fd.GetSpan().Pos.Line)); pure {
+				name := t.declName(fd)
+				t.pureDecls[name] = true
+				if t.ghostParams == nil {
+					t.ghostParams = map[string][]types.Type{}
 				}
-				if _, pure := splitPure(t.annotationsAbove(fd.GetSpan().Pos.Line)); pure {
-					name := t.declName(fd)
+				if !fd.IsMethod && fd.Type.Params != nil && t.ti != nil {
+					var ptypes []types.Type
+					for _, p := range fd.Type.Params {
+						ptypes = append(ptypes, t.ti.at(p.Type.GetSpan()))
+					}
+					t.ghostParams[string(fd.Name)] = ptypes
+				}
+				if t.frameMode() {
 					t.pure[name] = true
 					delete(t.topParam, name) // a pure function never takes the ghost top
 				}
@@ -831,6 +860,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 				continue
 			}
 			before := len(t.errs)
+			t.refuseBadLen(fd, tis)
 			liftedBefore, emittedBefore := len(t.lifted), len(t.emitted)
 			body := &strings.Builder{}
 			outer := t.out
@@ -875,6 +905,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	for _, f := range t.fits {
 		methods += t.fitDecl(f)
 	}
+	methods += t.emitExportedTypeInvZeroChecks(files)
 	marks := 0
 	for _, cl := range t.contractClauses {
 		marks += strings.Count(strings.Join(cl, "\n"), selfMark)
@@ -952,6 +983,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	}
 	all := declarations + generated.String() + methods
 	all = t.unifyShapeFields(splitPredicateDecls(t.fillPredForgers(all)))
+	t.refuseTransitiveExportedInvReads(all)
 	return strings.Replace(all, intPreludeMark, intPrelude(all), 1)
 }
 
@@ -1032,6 +1064,7 @@ func (t *translator) typeDecl(td *gnolang.TypeDecl) {
 	fmt.Fprintf(t.out, "\n// %s: heap fields for *%s, an ADT for %s by value\n", name, name, name)
 
 	var adt, decls []string
+	blankCount := 0
 	for _, f := range st.Fields {
 		fname := string(f.Name)
 		if fname == "" {
@@ -1040,6 +1073,7 @@ func (t *translator) typeDecl(td *gnolang.TypeDecl) {
 			// sets it is refused for a field nobody declared.
 			fname = embeddedName(f.Type)
 		}
+		fname = structFieldName(fname, &blankCount)
 		key := name + "_" + fname
 		var vt string
 		// A field held as a heap object is never copied as a value, so a
@@ -1342,8 +1376,23 @@ func (t *translator) renameParamShadows(fd *gnolang.FuncDecl) {
 			}
 			switch x := n.(type) {
 			case *gnolang.NameExpr:
-				if r, ok := e[x.Name]; ok && ftype != gnolang.TRANS_COMPOSITE_KEY {
-					x.Name = r
+				if r, ok := e[x.Name]; ok {
+					skipKey := false
+					if ftype == gnolang.TRANS_COMPOSITE_KEY {
+						// Only skip struct literal field names (`S{x: 1}`), never
+						// map/slice/array keys (`map[int]int{x: 99}`) which evaluate x.
+						for i := len(ns) - 1; i >= 0; i-- {
+							if lit, isLit := ns[i].(*gnolang.CompositeLitExpr); isLit {
+								if t.ti != nil && isStructValue(t.ti.at(lit.GetSpan())) {
+									skipKey = true
+								}
+								break
+							}
+						}
+					}
+					if !skipKey {
+						x.Name = r
+					}
 				}
 			case *gnolang.FuncLitExpr:
 				// The literal's own parameters hide the outer names again.
@@ -1360,8 +1409,16 @@ func (t *translator) renameParamShadows(fd *gnolang.FuncDecl) {
 			return n, gnolang.TRANS_CONTINUE
 		})
 	}
-	// define gives a name a new variable when it redeclares a parameter in a
-	// scope that has not declared it yet; otherwise it is an ordinary use.
+	// escaped records local names that can outlive their lexical block (used
+	// inside a defer or closure, addressed via &, sliced via a[:], or passed
+	// as a method receiver that may take &x). Claimed tracks them across
+	// sibling blocks so e.g. `if { x := 1; defer func(){...x...}() }; if { x := 99 }`
+	// never share one flat Viper variable.
+	escaped := escapedBlockNames(fd)
+	claimed := map[gnolang.Name]bool{}
+	// define gives a name a new variable when it redeclares a parameter,
+	// outer-block local, or an escaped local already claimed by a sibling block;
+	// otherwise it is an ordinary use.
 	define := func(x gnolang.Expr, e env, declared map[gnolang.Name]bool) {
 		ne, ok := x.(*gnolang.NameExpr)
 		if !ok || ne == nil {
@@ -1373,14 +1430,16 @@ func (t *translator) renameParamShadows(fd *gnolang.FuncDecl) {
 		case ne.Name == "_":
 		case declared[ne.Name]:
 			expr(ne, e)
-		case visible || params[ne.Name] || pkgVars[ne.Name]:
+		case visible || params[ne.Name] || pkgVars[ne.Name] || (escaped[ne.Name] && claimed[ne.Name]):
 			declared[ne.Name] = true
+			claimed[ne.Name] = true
 			r := fresh(ne.Name)
 			shadowGo[string(r)] = [2]int{ne.GetSpan().Pos.Line, ne.GetSpan().Pos.Column} // its declaration, for A9
 			e[ne.Name] = r
 			ne.Name = r
 		default:
 			declared[ne.Name] = true
+			claimed[ne.Name] = true
 			e[ne.Name] = ne.Name // visible from here on, so an inner block renames
 		}
 	}
@@ -1445,12 +1504,16 @@ func (t *translator) renameParamShadows(fd *gnolang.FuncDecl) {
 			inner, decl := clone(e), map[gnolang.Name]bool{}
 			stmt(x.Init, inner, decl)
 			expr(x.X, inner)
-			if _, visible := inner[x.VarName]; visible || params[x.VarName] || pkgVars[x.VarName] {
-				r := fresh(x.VarName)
-				inner[x.VarName] = r
-				x.VarName = r
-			} else if x.VarName != "" {
-				inner[x.VarName] = x.VarName
+			if x.VarName != "" {
+				if _, visible := inner[x.VarName]; visible || params[x.VarName] || pkgVars[x.VarName] || (escaped[x.VarName] && claimed[x.VarName]) {
+					claimed[x.VarName] = true
+					r := fresh(x.VarName)
+					inner[x.VarName] = r
+					x.VarName = r
+				} else {
+					claimed[x.VarName] = true
+					inner[x.VarName] = x.VarName
+				}
 			}
 			for i := range x.Clauses {
 				for _, c := range x.Clauses[i].Cases {
@@ -1475,6 +1538,65 @@ func (t *translator) renameParamShadows(fd *gnolang.FuncDecl) {
 		top[n] = true
 	}
 	stmts(fd.Body, env{}, top)
+}
+
+// escapedBlockNames returns local names in fd that may outlive their declaring
+// lexical block (referenced inside a defer or closure literal, addressed with
+// &, sliced with a[:], or used as a method receiver).
+func escapedBlockNames(fd *gnolang.FuncDecl) map[gnolang.Name]bool {
+	out := map[gnolang.Name]bool{}
+	markRoot := func(e gnolang.Expr) {
+		for e != nil {
+			switch x := e.(type) {
+			case *gnolang.NameExpr:
+				if x.Name != "" && x.Name != "_" {
+					out[x.Name] = true
+				}
+				return
+			case *gnolang.SelectorExpr:
+				e = x.X
+			case *gnolang.IndexExpr:
+				e = x.X
+			default:
+				return
+			}
+		}
+	}
+	markAllNames := func(root gnolang.Node) {
+		gnolang.Transcribe(root, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+			n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage == gnolang.TRANS_ENTER {
+				if ne, ok := n.(*gnolang.NameExpr); ok && ne.Name != "" && ne.Name != "_" && ftype != gnolang.TRANS_COMPOSITE_KEY {
+					out[ne.Name] = true
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
+	for _, st := range fd.Body {
+		gnolang.Transcribe(st, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+			n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			switch x := n.(type) {
+			case *gnolang.DeferStmt:
+				markAllNames(x)
+			case *gnolang.FuncLitExpr:
+				markAllNames(x)
+			case *gnolang.RefExpr:
+				markRoot(x.X)
+			case *gnolang.SliceExpr:
+				markRoot(x.X)
+			case *gnolang.CallExpr:
+				if sel, ok := x.Func.(*gnolang.SelectorExpr); ok {
+					markRoot(sel.X)
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
+	return out
 }
 
 // scopeBeforeAttr and scopeAfterAttr hold the renames in force just before
@@ -1636,15 +1758,7 @@ func (t *translator) abstractDecl(fd *gnolang.FuncDecl) {
 	before := len(t.errs)
 	for _, clause := range author {
 		if out := t.specClause(clause, scope, fd); out != "" {
-			if strings.HasPrefix(clause, "preserves ") {
-				for _, part := range strings.Split(out, "\n") {
-					if p := strings.TrimSpace(part); p != "" {
-						contract = append(contract, p)
-					}
-				}
-			} else {
-				contract = append(contract, out)
-			}
+			contract = appendSpecClause(contract, clause, out)
 		}
 	}
 	// The body's translation already refused a bad clause; say it once.
@@ -1654,6 +1768,14 @@ func (t *translator) abstractDecl(fd *gnolang.FuncDecl) {
 		if !slices.Contains(t.errs, e) {
 			t.errs = append(t.errs, e)
 		}
+	}
+	if len(fresh) > 0 {
+		contract = nil // a clause failed: kept without it, the rest would be a weaker, false premise
+	}
+	if len(contract) > 0 {
+		// As a translated body's contract gets them, but only where a ticket is
+		// granted: an unreadable fact would make the trusted stub ill-formed.
+		contract = placeSliceFacts(contract, t.sliceParamFacts(fd), false)
 	}
 	contract, drift := t.addAssumedTreeFieldReads(contract)
 	if len(drift) > 0 {
@@ -1718,6 +1840,14 @@ func (t *translator) pureFunc(fd *gnolang.FuncDecl, params, results, contract []
 		t.errorf(fd.GetSpan(), "a pure function returns exactly one value")
 		return
 	}
+	if t.ti != nil {
+		if w := intWidth(t.ti.at(fd.Type.Results[0].Type.GetSpan())); w != "" {
+			if t.pureRetWidth == nil {
+				t.pureRetWidth = map[string]string{}
+			}
+			t.pureRetWidth[name] = w
+		}
+	}
 	if len(fd.Body) != 1 {
 		t.errorf(fd.GetSpan(), "a pure function is a single return statement")
 		return
@@ -1728,17 +1858,67 @@ func (t *translator) pureFunc(fd *gnolang.FuncDecl, params, results, contract []
 		return
 	}
 	var pre []string
+	t.pureOverflow = nil
 	body := t.expr(ret.Results[0], &pre, "")
+	if t.viperType(fd.Type.Results[0].Type) == "Ref" {
+		if rt := t.ti.at(ret.Results[0].GetSpan()); rt != nil && t.viperOf(rt) != "Ref" {
+			body = t.box(body, rt)
+		} else if lt := t.ti.at(fd.Type.Results[0].Type.GetSpan()); t.isNilRef(rt) && lt != nil && types.IsInterface(nonNil(lt)) {
+			body = t.boxPtr(body, rt)
+		}
+	}
+	pureOv := t.pureOverflow
+	t.pureOverflow = nil
 	if len(pre) > 0 {
 		t.errorf(fd.GetSpan(), "a pure function may not call anything that is not itself pure")
 		return
 	}
+	ordered := orderContract(t.addTreeFieldReads(contract))
+	var reqLines []string
+	for _, c := range ordered {
+		if strings.HasPrefix(c, "requires ") {
+			reqLines = append(reqLines, c)
+		}
+		if strings.HasPrefix(c, "ensures ") && hasImpureAcc(c) {
+			t.errorf(fd.GetSpan(), "pure function %s: ensures clause cannot contain permission/acc(...) (Viper functions must have pure postconditions)", name)
+			return
+		}
+	}
+	if !strings.Contains(body, "unfolding ") {
+		reqJoined := strings.Join(reqLines, "\n")
+		reGlob := regexp.MustCompile(`globals\(\)\.(glob_[A-Za-z0-9_$]+)`)
+		for _, gm := range reGlob.FindAllStringSubmatch(body, -1) {
+			gf := gm[1]
+			if !strings.Contains(reqJoined, "acc(globals()."+gf) {
+				gname := strings.TrimPrefix(gf, "glob_")
+				t.errorf(fd.GetSpan(), "pure function %s reads mutable package variable %s without permission (add `requires reads(%s, 1/2)`)", name, gname, gname)
+				return
+			}
+		}
+	}
 	fmt.Fprintf(t.out, "\nfunction %s(%s): %s\n", name, strings.Join(params, ", "),
 		t.viperType(fd.Type.Results[0].Type))
-	for _, c := range orderContract(t.addTreeFieldReads(contract)) {
+	for _, c := range ordered {
 		fmt.Fprintf(t.out, "  %s\n", c)
 	}
 	fmt.Fprintf(t.out, "{ %s }\n", body)
+	t.recordVacTypeFacts(name, fd)
+	if len(pureOv) > 0 {
+		fmt.Fprintf(t.out, "\nmethod pureOverflow_%s(%s)\n", name, strings.Join(params, ", "))
+		for _, c := range ordered {
+			if strings.HasPrefix(c, "requires ") {
+				fmt.Fprintf(t.out, "  %s\n", c)
+			}
+		}
+		fmt.Fprintf(t.out, "{\n")
+		for _, fact := range t.sizedParams(fd) {
+			fmt.Fprintf(t.out, "  inhale %s\n", fact)
+		}
+		for _, cond := range pureOv {
+			fmt.Fprintf(t.out, "  assert %s // overflow\n", cond)
+		}
+		fmt.Fprintf(t.out, "}\n")
+	}
 }
 
 // noteNameCollisions refuses two Go declarations emitted under one Viper
@@ -1810,6 +1990,10 @@ func (t *translator) noteNameCollisions(files []*gnolang.FileNode, tis []*typeIn
 				}
 				note(t.declName(d), what, d.GetSpan())
 			case *gnolang.TypeDecl:
+				if _, isStruct := d.Type.(*gnolang.StructTypeExpr); isStruct {
+					note(ctorName(string(d.Name)), "ADT constructor of struct "+string(d.Name), d.GetSpan())
+					continue
+				}
 				it, ok := d.Type.(*gnolang.InterfaceTypeExpr)
 				if !ok {
 					continue
@@ -1820,16 +2004,20 @@ func (t *translator) noteNameCollisions(files []*gnolang.FileNode, tis []*typeIn
 				}
 			case *gnolang.ValueDecl:
 				// Only a function value is called by its own name; any
-				// other variable lives in a global field under another name.
+				// other variable lives under glob_<name>.
 				for _, n := range d.NameExprs {
-					obj := t.ti.pkgVars[string(n.Name)]
+					vname := string(n.Name)
+					if !d.Const && vname != "" && vname != "_" {
+						note("glob_"+ident(vname), "package variable "+vname, n.GetSpan())
+					}
+					obj := t.ti.pkgVars[vname]
 					if obj == nil {
 						continue
 					}
 					if _, isFunc := obj.Type().Underlying().(*types.Signature); !isFunc {
 						continue
 					}
-					note(ident(string(n.Name)), "variable "+string(n.Name), d.GetSpan())
+					note(ident(vname), "variable "+vname, d.GetSpan())
 				}
 			}
 		}
@@ -1910,19 +2098,7 @@ func funcHasBraces(fd *gnolang.FuncDecl, lines []string) bool {
 // message's coins to the target realm. Only a package loading chain/banker
 // names the ledger, so it is emitted only there.
 func (t *translator) originCreditFacts(cur string, holdsBank bool) string {
-	if !holdsBank {
-		return ""
-	}
-	loads := slices.Contains(t.pkgImplied, "chain/banker")
-	if !loads {
-		for _, m := range t.specImports() {
-			if mod, _ := splitUse(m); mod == "chain/banker" {
-				loads = true
-				break
-			}
-		}
-	}
-	if !loads {
+	if !holdsBank || !t.declared["coinbal"] {
 		return ""
 	}
 	t.declareFrameOf()
@@ -1989,6 +2165,9 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	t.rename = map[string]string{}
 	t.locals = map[string]bool{}
 	t.refAlias = map[string]string{}
+	t.refAliasGlobal = map[string]map[string]bool{}
+	t.globalAlias = map[string]bool{}
+	t.persistRefAlias = map[string]bool{}
 	// A callback contract is bound to one function's parameter, not to the
 	// package: another function's cb is a different cb.
 	t.callbackOf = map[string]string{}
@@ -2006,6 +2185,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// A closure made for a call that never happened must not have its
 	// reopening land in the next function.
 	t.closeAfter = nil
+	t.realmTainted = map[string]bool{}
 	t.applyLocalRenames(fd)
 	t.escapeScan(fd)
 	t.private = t.privateLocals(fd)
@@ -2049,13 +2229,36 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// declared, which costs the whole file; it did so in six files of
 	// r/nt/commondao.
 	namedResult := map[string]bool{}
+	namedResultTyp := map[string]types.Type{}
 	for _, r := range fd.Type.Results {
 		if n := string(r.Name); n != "" && n != "_" {
 			isParam[n] = true
 			namedResult[n] = true
+			if r.Type != nil {
+				namedResultTyp[n] = t.ti.at(r.Type.GetSpan())
+			}
 		}
 	}
 	boxedParams, boxedStructParams := t.boxLocals(fd, isParam, nil)
+	// Collect every identifier referenced or declared in the body so synthetic
+	// parameter names (`a0`, ...) for blank `_` parameters never collide with
+	// user locals (e.g. `func F(_ int) int { a0 := 1; return a0 }`).
+	usedParamNames := map[string]bool{}
+	for n := range isParam {
+		if n != "" && n != "_" {
+			usedParamNames[ident(n)] = true
+		}
+	}
+	if fd.Body != nil {
+		gnolang.Transcribe(&gnolang.BlockStmt{Body: fd.Body}, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage == gnolang.TRANS_ENTER {
+				if ne, ok := n.(*gnolang.NameExpr); ok && ne.Name != "" && ne.Name != "_" {
+					usedParamNames[ident(string(ne.Name))] = true
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
 	for i, p := range fd.Type.Params {
 		typ := t.viperType(p.Type)
 		name := string(p.Name)
@@ -2065,7 +2268,12 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		// The abstract-declaration path already did this; the one
 		// that emits a body did not.
 		if name == "" || name == "_" {
-			name = fmt.Sprintf("a%d", i)
+			cand := fmt.Sprintf("a%d", i)
+			for k := 2; usedParamNames[cand]; k++ {
+				cand = fmt.Sprintf("a%d_p%d", i, k)
+			}
+			usedParamNames[cand] = true
+			name = cand
 		}
 		t.types[name] = typ
 		t.gnoType[name] = gnoTypeString(p.Type)
@@ -2130,6 +2338,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		}
 		delete(t.topParam, t.declName(fd))
 		scope := t.scopeFor(fd)
+		scope.inPure = true
 		if len(fd.Type.Results) == 1 {
 			// Named or not, a pure function's result is `result` in the
 			// emitted Viper. An unnamed one is `res0` everywhere else in
@@ -2145,18 +2354,22 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 				gnoResultName(scope)
 			} else {
 				scope.names["result"] = t.resultGoType(fd)
+				scope.markResultVar("result")
 			}
 			scope.names[scope.resultName] = t.resultGoType(fd)
+			scope.markResultVar(scope.resultName)
 		}
 		contract := make([]string, 0, len(rawAuthor))
 		for _, clause := range rawAuthor {
 			// A pure function hands back no permission, so an ensures that
 			// mentions acc has nowhere to put it.
-			if strings.HasPrefix(clause, "ensures") && strings.Contains(clause, "acc(") {
+			if _, isEns := cutSpecKW(clause, "ensures"); isEns && strings.Contains(clause, "acc(") {
 				t.errorf(fd.GetSpan(), "a pure function cannot return permission: drop `%s`", clause)
 				continue
 			}
-			contract = append(contract, t.specClause(clause, scope, fd))
+			if out := t.specClause(clause, scope, fd); out != "" {
+				contract = appendSpecClause(contract, clause, out)
+			}
 		}
 		t.pureFunc(fd, params, nil, contract)
 		return
@@ -2181,13 +2394,9 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 				fmt.Sprintf("ensures  |%s| == %d", rn, n))
 		}
 	}
+	sliceFacts = t.sliceParamFacts(fd)
 	for _, p := range fd.Type.Params {
 		pn := ident(string(p.Name))
-		if isSliceType(t.ti.at(p.Type.GetSpan())) {
-			sliceFacts = append(sliceFacts,
-				fmt.Sprintf("requires %s.slice_len >= 0 && %s.slice_off >= 0 && %s.slice_len <= %s.slice_cap",
-					pn, pn, pn, pn))
-		}
 		if n := t.arrayLenOfExpr(p.Type); n >= 0 {
 			arrayFacts = append(arrayFacts,
 				fmt.Sprintf("requires |%s| == %d", pn, n),
@@ -2256,7 +2465,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 			out = t.nopanicGuardClause(out, fd)
 		}
 		if strings.TrimSpace(out) != "" {
-			if strings.HasPrefix(clause, "preserves ") {
+			if _, isPres := cutSpecKW(clause, "preserves"); isPres {
 				for _, part := range strings.Split(out, "\n") {
 					if p := strings.TrimSpace(part); p != "" {
 						kept = append(kept, p)
@@ -2274,6 +2483,15 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		}
 	}
 	author = kept
+	prevMethodDecreases := t.methodDecreases
+	t.methodDecreases = false
+	for _, c := range author {
+		if _, ok := cutSpecKW(strings.TrimSpace(c), "decreases"); ok {
+			t.methodDecreases = true
+			break
+		}
+	}
+	defer func() { t.methodDecreases = prevMethodDecreases }()
 	formals := map[string]bool{}
 	for _, f := range append(append([]gnolang.FieldTypeExpr(nil), fd.Recv), fd.Type.Params...) {
 		if f.Name != "" && f.Name != "_" {
@@ -2287,7 +2505,6 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	if len(author) == 0 {
 		autoGrants = pointerFacts // the grants the body gets below
 	}
-	t.refuseAliasedGlobalGrants(fd, append(append([]string(nil), author...), t.globalClauses(t.declName(fd))...), autoGrants, formals)
 	if t.nopanicOn() {
 		for _, c := range ownAuthor {
 			t.nopanicNoteLine(c, false, fd)
@@ -2315,6 +2532,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// A clause that does not translate is refused by name, never dropped.
 	var typeClauses, genesis, genesisHead []string
 	if t.isEntryDecl(fd) {
+		var entryInvReqs []string
 		invs := t.invariants
 		if !t.entryNeedsInv(fd) {
 			invs = nil
@@ -2331,22 +2549,52 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 				continue
 			}
 			t.tinv.pkgPlaced[inv] = true
+			entryInvReqs = append(entryInvReqs, out)
 			contract = append(contract, out, t.specClause("ensures "+inv, scope, fd))
 		}
 		grants, clauses := t.typeInvClauses(fd, scope)
 		contract = append(contract, grants...)
 		typeClauses = clauses
+		entryInvReqs = append(entryInvReqs, grants...)
+		entryInvReqs = append(entryInvReqs, clauses...)
+		aliasClauses := append(append([]string(nil), author...), t.globalClauses(t.declName(fd))...)
+		aliasClauses = append(aliasClauses, entryInvReqs...)
+		t.refuseAliasedGlobalGrants(fd, aliasClauses, autoGrants, formals)
 		// Parametric entry rules (`// @ rule <name>: <expr>`): checked as
 		// postconditions on every exported entry point. If a rule names `cur`
 		// and a non-crossing entry has no `cur` parameter, refuse if that entry
-		// writes any global the rule mentions (no silent bypass).
+		// writes or mutates any global the rule mentions (no silent bypass).
 		mname := t.declName(fd)
-		_, hasCur := scope.names["cur"]
+		curTyp, hasCur := scope.names["cur"]
+		hasCur = hasCur && isRealmType(curTyp)
+		ruleScope := scope
+		if crossing && !hasCur && firstParamViper != "" {
+			cp := *scope
+			cp.names = maps.Clone(scope.names)
+			if cp.names == nil {
+				cp.names = map[string]types.Type{}
+			}
+			cp.renamed = maps.Clone(scope.renamed)
+			if cp.renamed == nil {
+				cp.renamed = map[string]string{}
+			}
+			cp.names["cur"] = t.ti.at(fd.Type.Params[0].Type.GetSpan())
+			cp.renamed["cur"] = firstParamViper
+			ruleScope = &cp
+			hasCur = true
+		}
+		var pkgVars []string
+		for gv := range t.pkgVarNames {
+			pkgVars = append(pkgVars, string(gv))
+		}
+		sort.Strings(pkgVars)
 		for _, r := range t.entryRules {
 			if reWord("cur").MatchString(r.expr) && !hasCur {
+				mentioned := t.ruleMentionedGlobals(r.expr)
 				var written []string
-				for _, g := range t.globalOrder {
-					if reWord(g).MatchString(r.expr) && t.globalWrit[mname][g] {
+				for _, g := range pkgVars {
+					if mentioned[g] &&
+						(t.globalWrit[mname][g] || t.globalWrite[mname][g] || t.globalWrit[mname][treeKey(g)] || t.globalMut[mname][g]) {
 						written = append(written, g)
 					}
 				}
@@ -2357,7 +2605,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 				continue
 			}
 			expr := renameBoundK(r.expr, fd)
-			out := t.specClause("ensures "+expr, scope, fd)
+			out := t.specClause("ensures "+expr, ruleScope, fd)
 			if strings.TrimSpace(out) == "" {
 				t.errorf(fd.GetSpan(), "unsupported in %s: rule %s (`%s`), because it does not translate there",
 					gnoDisplayName(fd), r.name, r.expr)
@@ -2400,7 +2648,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// A slice header's bounds can only be stated once something grants the
 	// permission to read them, so an unannotated function gets no such facts.
 	if len(author) > 0 {
-		contract = placeSliceFacts(contract, sliceFacts)
+		contract = placeSliceFacts(contract, sliceFacts, true)
 	}
 	// -safety asks what holds with NO annotation, so the author's contract
 	// is dropped rather than assumed. A function needing permission then
@@ -2453,12 +2701,17 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 					firstParamViper, stringLiteral(fmt.Sprintf("%q", p)))
 			}
 		}
+		if t.pure["bpkgaddr"] {
+			t.declareFrameHelp("frameIsSub")
+			body += fmt.Sprintf("  inhale !frameIsSub(%s) // a crossing entry runs on its realm, not a synthesized sub-realm\n", firstParamViper)
+		}
 		body += t.originCreditFacts(firstParamViper, holdsBank)
 	}
 	// Every value the VM passes in fits its type; the model has to be told.
 	for _, p := range t.sizedParams(fd) {
 		body += fmt.Sprintf("  inhale %s\n", p)
 	}
+	t.recordVacTypeFacts(t.declName(fd), fd)
 	for _, name := range boxedParams {
 		cell := t.cellName(name)
 		t.locals[cell] = true
@@ -2467,7 +2720,11 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		// uninitialised Viper local holds.
 		seed := ident(name)
 		if namedResult[name] {
-			seed = zeroValue(t.types[name])
+			if z := t.zeroOfType(namedResultTyp[name]); z != "" {
+				seed = z
+			} else {
+				seed = zeroValue(t.types[name])
+			}
 		}
 		body += fmt.Sprintf("  var %s: Ref\n  %s := new(%s)\n  %s.%s := %s\n",
 			cell, cell, t.boxed[name], cell, t.boxed[name], seed)
@@ -2480,7 +2737,15 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		body += fmt.Sprintf("  var %s: Ref\n", cell)
 		values := make([]string, 0, len(t.fields[key]))
 		for _, f := range t.fields[key] {
-			values = append(values, fmt.Sprintf("%s.%s", ident(name), destructor(key, f.name)))
+			if namedResult[name] {
+				z := t.fieldZero(f)
+				if z == "" {
+					z = zeroValue(f.viper)
+				}
+				values = append(values, z)
+			} else {
+				values = append(values, fmt.Sprintf("%s.%s", ident(name), destructor(key, f.name)))
+			}
 		}
 		for _, line := range t.allocStruct(cell, key, values, "  ") {
 			body += line + "\n"
@@ -2665,19 +2930,8 @@ func (t *translator) fitDecl(f fitReq) string {
 		pnames = append(pnames, topName)
 		ptypes = append(ptypes, "Int")
 	}
-	clauses = append(clauses, t.globalClauses(g)...)
-	if len(t.invariants) > 0 && t.methodCarriesInvariant(g) {
-		var pkg *types.Package
-		if t.ti != nil {
-			pkg = t.ti.pkg
-		}
-		sc := &specScope{names: map[string]types.Type{}, pkg: pkg}
-		for _, inv := range t.invariants {
-			if req := t.specClause("requires "+inv, sc, nil); strings.TrimSpace(req) != "" {
-				clauses = append(clauses, req, t.specClause("ensures "+inv, sc, nil))
-			}
-		}
-	}
+	// g is checked under C's clauses alone: C_call carries every global a
+	// fitted body needs, so a body needing more fails here, not the frame.
 	for i := range pnames {
 		params = append(params, pnames[i]+": "+ptypes[i])
 	}
@@ -2690,8 +2944,11 @@ func (t *translator) fitDecl(f fitReq) string {
 	if len(results) > 0 {
 		fmt.Fprintf(&b, " returns (%s)", strings.Join(results, ", "))
 	}
-	for _, cl := range orderContract(t.addTreeFieldReads(append(clauses, t.contractClauses[c]...))) {
-		if strings.TrimSpace(cl) != "" && !strings.Contains(cl, selfMark) {
+	// g's globals and C's re-entry globals name one location: ask for it once.
+	seen := map[string]bool{}
+	for _, cl := range dedupAccLocations(orderContract(t.addTreeFieldReads(append(clauses, t.contractClauses[c]...)))) {
+		if k := strings.Join(strings.Fields(cl), " "); !seen[k] && strings.TrimSpace(cl) != "" && !strings.Contains(cl, selfMark) {
+			seen[k] = true
 			fmt.Fprintf(&b, "\n  %s", cl)
 		}
 	}
@@ -2786,6 +3043,8 @@ func (t *translator) aliasResult(fd *gnolang.FuncDecl, sc *specScope) {
 	}
 	sc.names["result"] = t.resultGoType(fd)
 	sc.resultAlias = t.resultName(fd, 0)
+	sc.markResultVar("result")
+	sc.markResultVar(sc.resultAlias)
 }
 
 var viewArgRe = regexp.MustCompile(`\bview(?:Int|Bool|Str|Ref)\(([A-Za-z_]\w*)\)`)
@@ -2793,7 +3052,22 @@ var viewArgRe = regexp.MustCompile(`\bview(?:Int|Bool|Str|Ref)\(([A-Za-z_]\w*)\)
 // placeSliceFacts adds each slice parameter's bounds to the contract: last, or
 // straight after the clause that grants its header when a later clause reads
 // the contents, which is not well-formed until len <= cap is known.
-func placeSliceFacts(contract, facts []string) []string {
+// sliceParamFacts: a slice parameter's header bounds, true of every Gno slice.
+func (t *translator) sliceParamFacts(fd *gnolang.FuncDecl) []string {
+	var facts []string
+	for _, p := range fd.Type.Params {
+		if p.Name == "" || p.Name == "_" {
+			continue
+		}
+		if pn := ident(string(p.Name)); isSliceType(t.ti.at(p.Type.GetSpan())) {
+			facts = append(facts, fmt.Sprintf("requires %s.slice_len >= 0 && %s.slice_off >= 0 && %s.slice_len <= %s.slice_cap",
+				pn, pn, pn, pn))
+		}
+	}
+	return facts
+}
+
+func placeSliceFacts(contract, facts []string, appendUnplaced bool) []string {
 	for _, fact := range facts {
 		name, _, _ := strings.Cut(strings.TrimPrefix(fact, "requires "), ".")
 		placed := false
@@ -2817,7 +3091,7 @@ func placeSliceFacts(contract, facts []string) []string {
 				break
 			}
 		}
-		if !placed {
+		if !placed && appendUnplaced {
 			contract = append(contract, fact)
 		}
 	}
@@ -3398,13 +3672,19 @@ func (t *translator) inferCallee(call *gnolang.CallExpr) string {
 		if t.ti.isPackage(fn.X.GetSpan()) {
 			return ""
 		}
-		n := namedOf(t.ti.at(fn.X.GetSpan()))
-		if n == nil || n.Obj().Pkg() != t.ti.pkg {
+		recvTyp := t.ti.at(fn.X.GetSpan())
+		if recvTyp == nil {
 			return ""
 		}
-		for i := 0; i < n.NumMethods(); i++ {
-			if n.Method(i).Name() == string(fn.Sel) {
-				return inferKey(n.Obj().Name(), string(fn.Sel))
+		// LookupFieldOrMethod resolves both directly declared methods and
+		// methods promoted from embedded structs at any depth.
+		if obj, _, _ := types.LookupFieldOrMethod(recvTyp, true, t.ti.pkg, string(fn.Sel)); obj != nil {
+			if mf, ok := obj.(*types.Func); ok && mf.Pkg() == t.ti.pkg {
+				if sig, ok := mf.Type().(*types.Signature); ok && sig.Recv() != nil {
+					if rn := namedOf(sig.Recv().Type()); rn != nil && rn.Obj().Pkg() == t.ti.pkg {
+						return inferKey(rn.Obj().Name(), mf.Name())
+					}
+				}
 			}
 		}
 	}
@@ -3607,8 +3887,10 @@ var accTermRe = regexp.MustCompile(`\bacc\(\s*(Tree\(\s*)?\*?([A-Za-z_]\w*)(?:\.
 func authorNeed(author []string, name string, elem types.Type) *inferPtr {
 	q := &inferPtr{fields: map[string]bool{}, trees: map[string]bool{}}
 	for _, c := range author {
-		if !strings.HasPrefix(c, "requires ") && !strings.HasPrefix(c, "preserves ") {
-			continue
+		if _, isReq := cutSpecKW(c, "requires"); !isReq {
+			if _, isPres := cutSpecKW(c, "preserves"); !isPres {
+				continue
+			}
 		}
 		for _, m := range accTermRe.FindAllStringSubmatch(c, -1) {
 			if m[2] != name {
@@ -3797,9 +4079,9 @@ func (t *translator) permissionPremises(fd *gnolang.FuncDecl, contract []string,
 	}
 	var terms []term
 	for _, c := range norm[len(inferred):] {
-		rest, ok := strings.CutPrefix(c, "requires ")
+		rest, ok := cutSpecKW(c, "requires")
 		if !ok {
-			rest, ok = strings.CutPrefix(c, "preserves ")
+			rest, ok = cutSpecKW(c, "preserves")
 		}
 		if !ok {
 			continue
@@ -3860,10 +4142,227 @@ func (t *translator) applyLocalRenames(fd *gnolang.FuncDecl) {
 			if ne, ok := n.(*gnolang.NameExpr); ok {
 				sp := ne.GetSpan()
 				if renamed, hit := t.ti.localRename[[2]int{sp.Pos.Line, sp.Pos.Column}]; hit {
-					ne.Name = gnolang.Name(renamed)
+					if strings.HasPrefix(renamed, string(ne.Name)+"_") {
+						ne.Name = gnolang.Name(renamed)
+					}
 				}
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
 	}
+}
+
+// scanNeedsNilSlice reports whether the package compares any slice with nil
+// (in code or contracts) or boxes any slice into an interface value, in which
+// case zero slice headers carry isNilSlice so nil slices compare == nil and
+// box as typed nilBoxes rather than untyped null.
+func (t *translator) scanNeedsNilSlice(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) bool {
+	hasSlice := false
+	needs := false
+	isIfaceType := func(ty types.Type) bool {
+		return ty != nil && types.IsInterface(nonNil(ty))
+	}
+	for i, fn := range files {
+		ti := tis[i]
+		if ti == nil {
+			continue
+		}
+		var funcResIface []bool
+		var scanNode func(gnolang.Node)
+		scanNode = func(root gnolang.Node) {
+			if root == nil || needs {
+				return
+			}
+			gnolang.Transcribe(root, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+				n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+				if needs {
+					return n, gnolang.TRANS_SKIP
+				}
+				if stage != gnolang.TRANS_ENTER {
+					if _, ok := n.(*gnolang.FuncDecl); ok && len(funcResIface) > 0 {
+						funcResIface = funcResIface[:len(funcResIface)-1]
+					}
+					if _, ok := n.(*gnolang.FuncLitExpr); ok && len(funcResIface) > 0 {
+						funcResIface = funcResIface[:len(funcResIface)-1]
+					}
+					return n, gnolang.TRANS_CONTINUE
+				}
+				if e, ok := n.(gnolang.Expr); ok {
+					if isSliceType(ti.at(e.GetSpan())) {
+						hasSlice = true
+					}
+				}
+				switch x := n.(type) {
+				case *gnolang.SliceTypeExpr:
+					hasSlice = true
+				case *gnolang.FuncDecl:
+					hasIface := false
+					for _, r := range x.Type.Results {
+						if isIfaceType(ti.at(r.Type.GetSpan())) {
+							hasIface = true
+						}
+						if isSliceType(ti.at(r.Type.GetSpan())) {
+							hasSlice = true
+						}
+					}
+					for _, p := range x.Type.Params {
+						if isSliceType(ti.at(p.Type.GetSpan())) {
+							hasSlice = true
+						}
+					}
+					funcResIface = append(funcResIface, hasIface)
+				case *gnolang.FuncLitExpr:
+					hasIface := false
+					for _, r := range x.Type.Results {
+						if isIfaceType(ti.at(r.Type.GetSpan())) {
+							hasIface = true
+						}
+						if isSliceType(ti.at(r.Type.GetSpan())) {
+							hasSlice = true
+						}
+					}
+					funcResIface = append(funcResIface, hasIface)
+				case *gnolang.BinaryExpr:
+					if x.Op == gnolang.EQL || x.Op == gnolang.NEQ {
+						lt, rt := ti.at(x.Left.GetSpan()), ti.at(x.Right.GetSpan())
+						if (isSliceType(lt) && isUntypedNil(rt)) || (isUntypedNil(lt) && isSliceType(rt)) {
+							needs = true
+						}
+					}
+				case *gnolang.SwitchStmt:
+					if !x.IsTypeSwitch && x.X != nil && isSliceType(ti.at(x.X.GetSpan())) {
+						for _, cl := range x.Clauses {
+							for _, ce := range cl.Cases {
+								if isUntypedNil(ti.at(ce.GetSpan())) {
+									needs = true
+								}
+							}
+						}
+					}
+				case *gnolang.AssignStmt:
+					if len(x.Rhs) == 1 && len(x.Lhs) > 1 {
+						if tup, ok := ti.at(x.Rhs[0].GetSpan()).(*types.Tuple); ok {
+							for k, l := range x.Lhs {
+								if k < tup.Len() && isIfaceType(ti.at(l.GetSpan())) && isSliceType(tup.At(k).Type()) {
+									needs = true
+								}
+							}
+						}
+					} else {
+						for k := 0; k < len(x.Lhs) && k < len(x.Rhs); k++ {
+							if isIfaceType(ti.at(x.Lhs[k].GetSpan())) && isSliceType(ti.at(x.Rhs[k].GetSpan())) {
+								needs = true
+							}
+						}
+					}
+				case *gnolang.ValueDecl:
+					if x.Type != nil && isIfaceType(ti.at(x.Type.GetSpan())) {
+						for _, v := range x.Values {
+							if isSliceType(ti.at(v.GetSpan())) {
+								needs = true
+							}
+						}
+					}
+				case *gnolang.ReturnStmt:
+					if len(funcResIface) > 0 && funcResIface[len(funcResIface)-1] {
+						for _, r := range x.Results {
+							rt := ti.at(r.GetSpan())
+							if isSliceType(rt) {
+								needs = true
+							}
+							if tup, ok := rt.(*types.Tuple); ok {
+								for k := 0; k < tup.Len(); k++ {
+									if isSliceType(tup.At(k).Type()) {
+										needs = true
+									}
+								}
+							}
+						}
+					}
+				case *gnolang.CallExpr:
+					// Interface conversion `any(s)` or call passing slice to interface param.
+					if len(x.Args) == 1 && isIfaceType(ti.at(x.GetSpan())) && isSliceType(ti.at(x.Args[0].GetSpan())) {
+						needs = true
+					}
+					if sig, ok := nonNil(ti.at(x.Func.GetSpan())).(*types.Signature); ok {
+						params := sig.Params()
+						for k, a := range x.Args {
+							if !isSliceType(ti.at(a.GetSpan())) {
+								continue
+							}
+							if sig.Variadic() && k >= params.Len()-1 {
+								if sl, ok := params.At(params.Len() - 1).Type().(*types.Slice); ok && isIfaceType(sl.Elem()) {
+									needs = true
+								}
+							} else if k < params.Len() && isIfaceType(params.At(k).Type()) {
+								needs = true
+							}
+						}
+					}
+					// append([]any, s)
+					if fn, ok := x.Func.(*gnolang.NameExpr); ok && fn.Name == "append" && ti.isBuiltin(fn.GetSpan()) && len(x.Args) >= 2 {
+						if sl, ok := nonNil(ti.at(x.Args[0].GetSpan())).(*types.Slice); ok && isIfaceType(sl.Elem()) {
+							for _, a := range x.Args[1:] {
+								if isSliceType(ti.at(a.GetSpan())) {
+									needs = true
+								}
+							}
+						}
+					}
+				case *gnolang.CompositeLitExpr:
+					ct := nonNil(ti.at(x.GetSpan()))
+					hasIfaceSlot := false
+					switch u := ct.(type) {
+					case *types.Slice:
+						hasIfaceSlot = isIfaceType(u.Elem())
+					case *types.Array:
+						hasIfaceSlot = isIfaceType(u.Elem())
+					case *types.Map:
+						hasIfaceSlot = isIfaceType(u.Key()) || isIfaceType(u.Elem())
+					case *types.Struct:
+						for k := 0; k < u.NumFields(); k++ {
+							if isIfaceType(u.Field(k).Type()) {
+								hasIfaceSlot = true
+							}
+						}
+					}
+					if hasIfaceSlot {
+						for _, kv := range x.Elts {
+							if kv.Value != nil && isSliceType(ti.at(kv.Value.GetSpan())) {
+								needs = true
+							}
+							if kv.Key != nil && isSliceType(ti.at(kv.Key.GetSpan())) {
+								needs = true
+							}
+						}
+					}
+				}
+				return n, gnolang.TRANS_CONTINUE
+			})
+		}
+		scanNode(fn)
+		if needs {
+			return true
+		}
+	}
+	if !hasSlice {
+		return false
+	}
+	for _, lines := range srcs {
+		inBlock := false
+		for _, line := range lines {
+			trim := strings.TrimSpace(line)
+			if strings.Contains(trim, "/*@") {
+				inBlock = true
+			}
+			isSpec := inBlock || strings.HasPrefix(trim, "// @") || strings.HasPrefix(trim, "//@")
+			if isSpec && (strings.Contains(trim, "nil") || strings.Contains(trim, "any(") || strings.Contains(trim, "interface{")) {
+				return true
+			}
+			if strings.Contains(trim, "@*/") {
+				inBlock = false
+			}
+		}
+	}
+	return false
 }

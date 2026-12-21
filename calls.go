@@ -17,9 +17,6 @@ import (
 // ---------- calls ----------
 
 func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent string) string {
-	t.checkCurCall(call)
-	t.checkFrozen(call)
-	t.checkPunCut(call)
 	if fn, ok := call.Func.(*gnolang.NameExpr); ok && !t.declared[string(fn.Name)] {
 		switch string(fn.Name) {
 		case "println", "print":
@@ -151,6 +148,11 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 				return fmt.Sprintf("(frameOf(%s) == %s)", recv, t.top)
 			case "Sub":
 				if len(call.Args) == 1 {
+					if t.nopanicOn() {
+						// Sub panics if receiver is already synthesized/invalid or subpath is invalid.
+						t.nopanicRefuse(call.GetSpan(), "realm.Sub()")
+						return "null"
+					}
 					recv := t.expr(fn.X, pre, indent)
 					t.expr(call.Args[0], pre, indent) // the subpath is a pure value; its name is not modelled
 					t.declareFrameOf()
@@ -160,12 +162,21 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 					*pre = append(*pre,
 						fmt.Sprintf("%svar %s: Ref", indent, s),
 						fmt.Sprintf("%sinhale frameOf(%s) == frameOf(%s)", indent, s, recv))
+					if t.pure["bpkgaddr"] {
+						t.declareFrameHelp("frameIsSub")
+						*pre = append(*pre, fmt.Sprintf("%sinhale frameIsSub(%s)", indent, s))
+					}
 					return s
 				}
 			case "Previous":
 				recv := t.expr(fn.X, pre, indent)
 				t.declareFrameOf()
 				t.declareFrameHelp("framePrev")
+				if t.nopanicOn() {
+					// Previous() panics on a user/origin frame ("cannot seek beyond origin").
+					t.declareFrameHelp("frameIsCode")
+					t.nopanicAssert(fmt.Sprintf("frameIsCode(%s)", recv), "realm.Previous() on user frame", pre, indent)
+				}
 				return fmt.Sprintf("framePrev(frameOf(%s))", recv)
 			case "PkgPath":
 				recv := t.expr(fn.X, pre, indent)
@@ -206,6 +217,17 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 				t.typeNameOf(t.ti.at(call.GetSpan())), what)
 			return "0"
 		}
+		// Converting between chain.Coins and another slice type (e.g. []chain.Coin)
+		// creates a shared-backing-array alias whose element mutations bypass
+		// refuseChainCoinsMutation while AmountOf/validCoins remain pure over Ref.
+		if t.pure["chain_Coins_AmountOf"] || t.declared["validCoins"] || t.pure["validCoins"] {
+			fromT, toT := t.ti.at(call.Args[0].GetSpan()), t.ti.at(call.GetSpan())
+			if fromT != nil && toT != nil && !types.IsInterface(nonNil(fromT)) && !types.IsInterface(nonNil(toT)) &&
+				(isChainCoins(fromT) != isChainCoins(toT)) {
+				t.errorf(call.GetSpan(), "converting between chain.Coins and another slice type is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
+				return "0"
+			}
+		}
 		// (*[N]T)(s) panics when |s| < N, and the slice-to-pointer form is
 		// the only conversion here with the same encoding and no check.
 		if t.nopanicOn() {
@@ -222,8 +244,8 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 	if len(call.Args) == 1 && t.ti.denotesType(call.Func.GetSpan()) {
 		from := t.viperOf(t.ti.at(call.Args[0].GetSpan()))
 		to := t.viperOf(t.ti.at(call.GetSpan()))
-		// any(p) of a nil pointer is not nil: it goes through the box below.
-		toIface := types.IsInterface(nonNil(t.ti.at(call.GetSpan()))) && isPointer(t.ti.at(call.Args[0].GetSpan()))
+		// any(p) of a nil pointer, map, or slice is not nil: it goes through boxPtr below.
+		toIface := types.IsInterface(nonNil(t.ti.at(call.GetSpan()))) && t.isNilRef(t.ti.at(call.Args[0].GetSpan()))
 		if from != "" && from == to && !toIface {
 			// A conversion the VM rejects when the value may be another
 			// realm's object: refused, not cut, in a nopanic body (row 12).
@@ -263,6 +285,10 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 		t.noteOwnCall(name)
 		t.noteCalleeGlobalFields(call, name)
 	}
+	if (name == "coinsort_SortByBalance" || name == "coinsort_SortBy") && (t.declared["validCoins"] || t.pure["validCoins"]) {
+		t.errorf(call.GetSpan(), "in-place sorting of chain.Coins via coinsort is unsupported while chain/banker models validCoins as pure over the slice")
+		return "0"
+	}
 	t.bankerCallAssert(name, args, call, pre, indent)
 	// A pure function is a Viper function: it is an expression, so it needs
 	// no temporary, and a pure caller stays pure. A clause-declared foreign
@@ -285,7 +311,12 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 		t.reopenClosures(pre, indent)
 		return ""
 	}
-	return t.emitCall(call, name, args, pre, indent)[0]
+	res := t.emitCall(call, name, args, pre, indent)[0]
+	if name == "gno0p9_realm_Sub" && t.pure["bpkgaddr"] {
+		t.declareFrameHelp("frameIsSub")
+		*pre = append(*pre, fmt.Sprintf("%sinhale frameIsSub(%s)", indent, res))
+	}
+	return res
 }
 
 // frameInferred: a NON-crossing function or method that crosses with a realm
@@ -450,9 +481,13 @@ func (t *translator) bankerCallAssert(name string, args []string, call *gnolang.
 	}
 	switch name {
 	case "banker_NewBanker":
-		if len(args) == 2 && t.frameMode() {
-			t.declareFrameOf()
-			*pre = append(*pre, fmt.Sprintf("%sassert frameOf(%s) == %s // banker: rlm must be the current realm", indent, args[1], t.top))
+		if len(args) == 2 {
+			if t.frameMode() {
+				t.declareFrameOf()
+				*pre = append(*pre, fmt.Sprintf("%sassert frameOf(%s) == %s // banker: rlm must be the current realm", indent, args[1], t.top))
+			}
+			t.declareFrameHelp("frameIsSub")
+			*pre = append(*pre, fmt.Sprintf("%sassert %s == 2 || !frameIsSub(%s) // banker: sub-realm only supports BankerTypeRealmSend", indent, args[0], args[1]))
 		}
 	case "banker_Banker_SendCoins":
 		if len(args) == 4 {
@@ -463,17 +498,23 @@ func (t *translator) bankerCallAssert(name string, args []string, call *gnolang.
 		}
 	case "banker_Banker_IssueCoin", "banker_Banker_RemoveCoin":
 		if len(args) == 4 {
-			t.issueDenomFact(call.Args[1], args, pre, indent)
+			if len(call.Args) >= 2 {
+				t.issueDenomFact(call.Args[1], args, pre, indent)
+			}
 			*pre = append(*pre, fmt.Sprintf("%sassert validIssueDenom(bpkgpath(%s), %s) // banker: invalid denom", indent, args[0], args[2]))
 		}
 	case "banker_Banker_GetCoin":
 		if len(args) == 3 {
-			t.literalDenomFact(call.Args[1], args[2], pre, indent)
+			if len(call.Args) >= 2 {
+				t.literalDenomFact(call.Args[1], args[2], pre, indent)
+			}
 			*pre = append(*pre, fmt.Sprintf("%sassert validDenom(%s) // banker: invalid denom", indent, args[2]))
 		}
 	case "banker_Banker_TotalCoin":
 		if len(args) == 2 {
-			t.literalDenomFact(call.Args[0], args[1], pre, indent)
+			if len(call.Args) >= 1 {
+				t.literalDenomFact(call.Args[0], args[1], pre, indent)
+			}
 			*pre = append(*pre, fmt.Sprintf("%sassert validDenom(%s) // banker: invalid denom", indent, args[1]))
 		}
 	}
@@ -491,27 +532,45 @@ func (t *translator) literalDenomFact(e gnolang.Expr, arg string, pre *[]string,
 }
 
 // emitDenomFact inhales validDenom (or its negation) for one literal denom,
-// decided at translation time with the chain's own rule.
+// decided at translation time with the chain's own rule. Only emitted when
+// validDenom is declared (chain/banker module loaded), and never inhales
+// !validDenom for realm-issued `/...:...` denoms whose validity depends on the
+// realm path format.
 func (t *translator) emitDenomFact(text, arg string, pre *[]string, indent string) {
-	why := "valid by the chain's rule"
-	fact := "validDenom"
-	if !validBaseDenom(text) {
-		why = "invalid by the chain's rule"
-		fact = "!validDenom"
+	if !t.declared["validDenom"] {
+		return
 	}
-	*pre = append(*pre, fmt.Sprintf("%sinhale %s(%s) // %q: %s", indent, fact, arg, text, why))
+	if validBaseDenom(text) {
+		*pre = append(*pre, fmt.Sprintf("%sinhale validDenom(%s) // %q: valid by the chain's rule", indent, arg, text))
+		return
+	}
+	if looksLikeRealmDenom(text) {
+		return
+	}
+	*pre = append(*pre, fmt.Sprintf("%sinhale !validDenom(%s) // %q: invalid by the chain's rule", indent, arg, text))
+}
+
+func looksLikeRealmDenom(s string) bool {
+	return strings.HasPrefix(s, "/") && strings.Contains(s, ":")
 }
 
 // coinDenomFacts inhales validDenom for every literal denom of a chain.Coins
 // literal, and strLt for each sorted pair, so SendCoins' validity clauses
 // are decidable at the literal. It also inhales validCoins(tmp) or its
 // negation, decided at translation time from the literal's denoms and amounts.
-func (t *translator) coinDenomFacts(x *gnolang.CompositeLitExpr, typ *types.Slice, tmp string, pre *[]string, indent string) {
+func (t *translator) coinDenomFacts(x *gnolang.CompositeLitExpr, typ *types.Slice, tmp string, eltAt []gnolang.Expr, values []string, pre *[]string, indent string) {
 	if gnoTypeString(x.Type) != "chain.Coins" {
+		return
+	}
+	if !t.declared["validCoins"] && !t.declared["validDenom"] {
 		return
 	}
 	st, ok := nonNil(typ.Elem()).Underlying().(*types.Struct)
 	if !ok {
+		return
+	}
+	coinKey := t.structKeyOf(typ.Elem())
+	if coinKey == "" {
 		return
 	}
 	denomIdx, amountIdx := -1, -1
@@ -535,9 +594,15 @@ func (t *translator) coinDenomFacts(x *gnolang.CompositeLitExpr, typ *types.Slic
 	var denoms []denomFact
 	var amounts []amountFact
 	denomsOK := true
+	hasRealmDenom := false
 	hasNonConst := false
-	for i, kv := range x.Elts {
-		de, ok := coinLiteralDenom(kv.Value, denomIdx)
+	for idx, el := range eltAt {
+		if el == nil {
+			// Sparse keyed literal left a zero Coin{"", 0}, which is always invalid.
+			denomsOK = false
+			continue
+		}
+		de, ok := coinLiteralDenom(el, denomIdx)
 		if !ok {
 			return
 		}
@@ -545,21 +610,26 @@ func (t *translator) coinDenomFacts(x *gnolang.CompositeLitExpr, typ *types.Slic
 		if !ok {
 			return
 		}
-		ae, ok := coinLiteralAmountExpr(kv.Value, amountIdx)
-		if !ok {
+		if _, ok := coinLiteralAmountExpr(el, amountIdx); !ok {
 			return
 		}
-		if !validBaseDenom(text) || (i > 0 && denoms[i-1].text >= text) {
+		if looksLikeRealmDenom(text) {
+			hasRealmDenom = true
+			if len(denoms) > 0 && denoms[len(denoms)-1].text >= text {
+				denomsOK = false
+			}
+		} else if !validBaseDenom(text) || (len(denoms) > 0 && denoms[len(denoms)-1].text >= text) {
 			denomsOK = false
 		}
-		af := amountFact{term: t.expr(ae, pre, indent)}
-		if n, ok := coinLiteralAmount(kv.Value, amountIdx); ok {
+		af := amountFact{term: t.fieldTermFromADT(values[idx], coinKey, amountIdx, "Amount")}
+		if n, ok := coinLiteralAmount(el, amountIdx); ok {
 			af.constant = true
 			af.val = n
 		} else {
 			hasNonConst = true
 		}
-		denoms = append(denoms, denomFact{text, t.expr(de, pre, indent)})
+		dTerm := t.fieldTermFromADT(values[idx], coinKey, denomIdx, "Denom")
+		denoms = append(denoms, denomFact{text, dTerm})
 		amounts = append(amounts, af)
 	}
 	for _, d := range denoms {
@@ -572,8 +642,16 @@ func (t *translator) coinDenomFacts(x *gnolang.CompositeLitExpr, typ *types.Slic
 			}
 		}
 	}
+	if !t.declared["validCoins"] {
+		return
+	}
 	if !denomsOK {
 		*pre = append(*pre, fmt.Sprintf("%sinhale !validCoins(%s) // invalid by the literal's denoms or amounts", indent, tmp))
+		return
+	}
+	if hasRealmDenom {
+		// Realm-issued denom validity is not decided syntactically here:
+		// avoid inhaling either validCoins or !validCoins unconditionally.
 		return
 	}
 	if !hasNonConst {
@@ -805,6 +883,9 @@ func (t *translator) ledgerCall(call *gnolang.CallExpr) string {
 // ledgerUse reports whether fd's contract or body touches the bank ledger,
 // and whether it writes it (full permission) rather than only reads it.
 func (t *translator) ledgerUse(fd *gnolang.FuncDecl, author []string) (use, full bool) {
+	if !t.declared["Bank"] {
+		return false, false
+	}
 	writes := map[string]bool{"SendCoins": true, "IssueCoin": true, "RemoveCoin": true}
 	if fd.Body != nil {
 		gnolang.Transcribe(fd, func(ns []gnolang.Node, ft gnolang.TransField, idx int,
@@ -1065,8 +1146,8 @@ func (t *translator) lendEnv(call *gnolang.CallExpr, name string, args []string,
 	// reach after it. The reach's captures read the pre-lend value of a cell
 	// the frame-exhale below re-aims, so walk it (and take the captures) here,
 	// before the lend, and let havocAfter use the pre-walked locations.
-	if (t.noContract[name] || t.sibling[name] || t.assumedSib[name]) && !t.isPrimitiveUfmtCall(name, call) {
-		if locs, caps := t.foreignArgLocs(call, t.noContract[name]); len(locs) > 0 {
+	if (t.noContract[name] || t.sibling[name] || t.assumedSib[name] || t.mutatesArgs[name]) && !t.isPrimitiveUfmtCall(name, call) {
+		if locs, caps := t.foreignArgLocs(call, t.noContract[name] || t.mutatesArgs[name]); len(locs) > 0 {
 			if t.argLocs == nil {
 				t.argLocs = map[*gnolang.CallExpr][]string{}
 			}
@@ -1086,8 +1167,10 @@ func (t *translator) lendEnv(call *gnolang.CallExpr, name string, args []string,
 		n, ok = t.lends, true
 		t.envCall[call] = n
 		skip := map[string]bool{}
-		for _, a := range args {
-			skip[a] = true
+		for i, a := range args {
+			if t.calleeConsumesClosureEnv(name, call, i) {
+				skip[a] = true
+			}
 		}
 		if t.lendSkip == nil {
 			t.lendSkip = map[int]map[string]bool{}
@@ -1157,6 +1240,46 @@ func (t *translator) takeEnvBack(call *gnolang.CallExpr, pre *[]string, indent s
 	}
 }
 
+// calleeConsumesClosureEnv reports whether callee `name` requires
+// `ClosureEnv(param_i)` for its i-th rendered Viper argument, so the caller
+// must keep that closure folded (not exhale it in lendEnv) to satisfy the
+// callee's precondition. Any other argument (such as an uncontracted `func()`
+// parameter of `contract Runner(fn func())` or a stub) is NOT consumed by the
+// callee, so lendEnv must exhale and re-inhale its ClosureEnv across the call.
+func (t *translator) calleeConsumesClosureEnv(name string, call *gnolang.CallExpr, i int) bool {
+	if i == 0 && strings.HasSuffix(name, "_call") {
+		return true
+	}
+	if pm := t.paramContract[name]; len(pm) > 0 {
+		argIdx := i
+		if call != nil {
+			if sel, ok := call.Func.(*gnolang.SelectorExpr); ok && !t.ti.isPackage(sel.X.GetSpan()) && t.ti.methodOf(sel.GetSpan(), string(sel.Sel)) != nil {
+				argIdx = i - 1
+			}
+		}
+		if argIdx >= 0 && pm[argIdx] != "" {
+			return true
+		}
+	}
+	if decl := t.extern[name]; decl != "" && strings.Contains(decl, "ClosureEnv(") {
+		head := strings.SplitN(decl, "\n", 2)[0]
+		if open := strings.IndexByte(head, '('); open >= 0 {
+			if cl := closeParen(head, open+1); cl > open {
+				ps := splitViperList(head[open+1 : cl-1])
+				if i >= 0 && i < len(ps) {
+					if pname, _, ok := strings.Cut(ps[i], ":"); ok {
+						pname = strings.TrimSpace(pname)
+						if pname != "" && strings.Contains(decl, "ClosureEnv("+pname+")") {
+							return true
+						}
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
 // expandLends gives every closure the body made to each stub call and takes
 // it back unknown. Per closure and path: folded first if open (it holds the
 // capture but not the predicate), skipped if not held at all.
@@ -1215,6 +1338,10 @@ func (t *translator) expandLends(body string) string {
 			}
 			var cs []string
 			for _, c := range lend.cells {
+				if strings.HasPrefix(c.loc, quantPrefix) || strings.Count(c.loc, ".") > 1 {
+					cs = append(cs, "")
+					continue
+				}
 				h := t.fresh("Perm")
 				cs = append(cs, h)
 				out = append(out, fmt.Sprintf("%svar %s: Perm", indent, h), fmt.Sprintf("%s%s := perm(%s)", indent, h, c.loc),
@@ -1226,11 +1353,22 @@ func (t *translator) expandLends(body string) string {
 		case strings.HasPrefix(trimmed, "@@back "):
 			n := atoiOr(strings.TrimPrefix(trimmed, "@@back "))
 			lend := t.lentAt(n)
+			var complexCells []string
 			for i, c := range lend.cells {
-				out = append(out, fmt.Sprintf("%sinhale acc(%s, %s)", indent, c.loc, cellHeld[strings.TrimPrefix(trimmed, "@@back ")][i]))
+				h := cellHeld[strings.TrimPrefix(trimmed, "@@back ")][i]
+				if h == "" {
+					complexCells = append(complexCells, c.loc)
+					continue
+				}
+				out = append(out, fmt.Sprintf("%sinhale acc(%s, %s)", indent, c.loc, h))
 				for _, f := range t.arrayLenFacts(c.loc, c.typ) {
 					out = append(out, fmt.Sprintf("%sif (perm(%s) > none) { inhale %s }", indent, c.loc, f))
 				}
+			}
+			if len(complexCells) > 0 {
+				var cpre []string
+				t.havocLocList(complexCells, nil, &cpre, indent, "an escaped receiver or address left the frame: a re-entry may write it")
+				out = append(out, cpre...)
 			}
 			for i, h := range held[strings.TrimPrefix(trimmed, "@@back ")] {
 				sh := lend.shared(shared)
@@ -1512,7 +1650,7 @@ func (t *translator) conversion(call *gnolang.CallExpr, pre *[]string, indent st
 	// header `var x []T` gets.
 	if n, isNil := call.Args[0].(*gnolang.NameExpr); isNil && n.Name == "nil" && isSliceType(nonNil(to)) {
 		if field := t.sliceElem(to); field != "" {
-			return t.allocSlice("0", "0", field, pre, indent), true
+			return t.allocNilSlice(field, pre, indent), true
 		}
 	}
 	// error(v): a value converted to an interface is boxed, as when assigned.

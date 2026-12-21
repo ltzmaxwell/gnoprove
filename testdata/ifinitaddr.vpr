@@ -307,6 +307,7 @@ method tryParse(formats: Ref) returns (res0: Ref)
   var f: Seq[Int]
   var tmp7: stamp_v
   var err: Ref
+  var tmp8: Ref
   var t_c: Ref
   opq_via := false
   tmp0 := formats
@@ -329,11 +330,12 @@ method tryParse(formats: Ref) returns (res0: Ref)
   {
     f := aloc(tmp0.slice_arr, tmp0.slice_off + i_range).elem_Str
     inhale 0 <= tmp1 && tmp1 <= 9223372036854775807
-    tmp7, err := parse(f)
+    tmp7, tmp8 := parse(f)
     t_c := new(stamp_sec, stamp_nsec)
     inhale typeOf(t_c) == 1
     t_c.stamp_sec := tmp7.stamp_v_sec
     t_c.stamp_nsec := tmp7.stamp_v_nsec
+    err := tmp8
     if ((err == null)) {
       opq_via := true
       res0 := t_c

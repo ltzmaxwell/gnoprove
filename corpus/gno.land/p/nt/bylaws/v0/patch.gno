@@ -352,8 +352,8 @@ func writeMarked(sb *strings.Builder, marker, text string) {
 // per op — "K<n>;" and "D<n>;" carry rune counts, "I<len>:<bytes>;"
 // carries the inserted literal length-prefixed by its byte length (no
 // escaping needed). DecodePatch is the exact inverse.
-// @ (nothing is claimed of the payload: it is built through a string builder,
-// @ which the model leaves uninterpreted, and DecodePatch is its inverse)
+// (nothing is claimed of the payload: it is built through a string builder,
+// which the model leaves uninterpreted, and DecodePatch is its inverse)
 func (p Patch) Encode() string {
 	var sb strings.Builder
 	sb.WriteString("v0:")

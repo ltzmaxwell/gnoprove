@@ -12,17 +12,21 @@ func (p Pausable) IsPaused() bool
 
 // @ requires p != nil && acc(p.o, 1/2) && acc(p.paused)
 // @ requires p.o != nil ==> acc(Owned(p.o), 1/2)
+// @ requires ownable.ErrUnauthorized != nil
 // @ ensures  acc(p.o, 1/2) && acc(p.paused)
 // @ ensures  p.o != nil ==> acc(Owned(p.o), 1/2)
-// @ ensures  p.paused != old(p.paused) ==> p.o != nil && callerOf(rlm) == ownerOf(p.o) && p.paused
+// @ ensures  result == nil ==> p.o != nil && callerOf(rlm) == ownerOf(p.o) && p.paused
+// @ ensures  p.paused != old(p.paused) ==> result == nil && p.o != nil && callerOf(rlm) == ownerOf(p.o) && p.paused
 // @ ensures  result != nil ==> p.paused == old(p.paused)
 func (p *Pausable) Pause(_ int, rlm realm) error
 
 // @ requires p != nil && acc(p.o, 1/2) && acc(p.paused)
 // @ requires p.o != nil ==> acc(Owned(p.o), 1/2)
+// @ requires ownable.ErrUnauthorized != nil
 // @ ensures  acc(p.o, 1/2) && acc(p.paused)
 // @ ensures  p.o != nil ==> acc(Owned(p.o), 1/2)
-// @ ensures  p.paused != old(p.paused) ==> p.o != nil && callerOf(rlm) == ownerOf(p.o) && !p.paused
+// @ ensures  result == nil ==> p.o != nil && callerOf(rlm) == ownerOf(p.o) && !p.paused
+// @ ensures  p.paused != old(p.paused) ==> result == nil && p.o != nil && callerOf(rlm) == ownerOf(p.o) && !p.paused
 // @ ensures  result != nil ==> p.paused == old(p.paused)
 func (p *Pausable) Unpause(_ int, rlm realm) error
 

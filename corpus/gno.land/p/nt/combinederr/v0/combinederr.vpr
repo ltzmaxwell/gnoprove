@@ -306,6 +306,13 @@ method appendRef(s: Ref, x: Ref) returns (r: Ref)
              acc(aloc(r.slice_arr, k).elem_Ref)
   ensures  viewRef(r) == old(viewRef(s)) ++ Seq(x)
 
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 method CombinedError_Add(e: Ref, err: Ref)
   requires acc(e.CombinedError_errors) && acc(e.CombinedError_errors.slice_arr) && acc(e.CombinedError_errors.slice_off) && acc(e.CombinedError_errors.slice_len) && acc(e.CombinedError_errors.slice_cap) && e.CombinedError_errors.slice_off >= 0 && 0 <= e.CombinedError_errors.slice_len && e.CombinedError_errors.slice_len <= e.CombinedError_errors.slice_cap && (forall q0: Int :: { aloc(e.CombinedError_errors.slice_arr, q0) } e.CombinedError_errors.slice_off <= q0 && q0 < e.CombinedError_errors.slice_off + e.CombinedError_errors.slice_cap ==> acc(aloc(e.CombinedError_errors.slice_arr, q0).elem_Ref))
   ensures acc(e.CombinedError_errors) && acc(e.CombinedError_errors.slice_arr) && acc(e.CombinedError_errors.slice_off) && acc(e.CombinedError_errors.slice_len) && acc(e.CombinedError_errors.slice_cap) && e.CombinedError_errors.slice_off >= 0 && 0 <= e.CombinedError_errors.slice_len && e.CombinedError_errors.slice_len <= e.CombinedError_errors.slice_cap && (forall q1: Int :: { aloc(e.CombinedError_errors.slice_arr, q1) } e.CombinedError_errors.slice_off <= q1 && q1 < e.CombinedError_errors.slice_off + e.CombinedError_errors.slice_cap ==> acc(aloc(e.CombinedError_errors.slice_arr, q1).elem_Ref))
@@ -317,6 +324,7 @@ method CombinedError_Add(e: Ref, err: Ref)
     goto ret_end
   }
   tmp2 := appendRef(e.CombinedError_errors, err)
+  inhale !isNilSlice(tmp2)
   e.CombinedError_errors := tmp2
   label ret_end
 }

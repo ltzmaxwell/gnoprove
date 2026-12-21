@@ -1,3 +1,8 @@
 package escsibcall
 
-func bump() { a = a + 1 }
+func bump() {
+	h, ok := hs["x"]
+	if ok {
+		h()
+	}
+}

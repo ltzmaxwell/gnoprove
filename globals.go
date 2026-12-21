@@ -328,6 +328,7 @@ func (t *translator) globalClosure() (need map[string][]string, writes map[strin
 		for c, callees := range t.litCallees {
 			for callee := range callees {
 				seed(c, callee)
+				seedWrt(c, wrt[callee]) // a helper's write is the literal's
 			}
 		}
 		for c, gs := range t.litUse {
@@ -1095,7 +1096,9 @@ func (t *translator) findWrittenGlobals(files []*gnolang.FileNode, srcs [][]stri
 	for i, fn := range files {
 		t.lines, t.ti = srcs[i], tis[i]
 		for _, ln := range t.ti.badLenLines() {
-			t.errs = append(t.errs, fmt.Sprintf("%d: array length: %s", ln, inexactConstMsg))
+			if declAtLine(fn, ln) == nil {
+				t.errs = append(t.errs, fmt.Sprintf("%d: array length: %s", ln, inexactConstMsg))
+			}
 		}
 		mark := func(e gnolang.Expr) {
 			// a[i] = v on an array value rewrites the whole sequence, so
@@ -1304,6 +1307,15 @@ func (t *translator) untranslatedWrites(tis []*typeIndex) {
 			t.globalShare[v.Name()] = true
 			if isMapType(v.Type()) {
 				t.globalMap[v.Name()] = false // its object may be replaced there
+			}
+		}
+		if !t.library {
+			takes := takenTypes(ti, pkgName)
+			for _, name := range ti.pkg.Scope().Names() { // sorted: globals are numbered as met
+				v, ok := ti.pkg.Scope().Lookup(name).(*types.Var)
+				if ok && named[v] && v.Exported() && addressTaken(v, takes, ti.pointed) {
+					t.noteGlobal(v.Name(), t.viperOf(v.Type()))
+				}
 			}
 		}
 		sibDecl := map[types.Object]bool{}
@@ -1527,8 +1539,10 @@ func (t *translator) noteGlobalWriteTo(l gnolang.Expr) {
 		case *gnolang.NameExpr:
 			if _, written := t.globals[string(e.Name)]; written && !t.locals[string(e.Name)] {
 				t.touchGlobal(string(e.Name), true)
-			} else if g, aliased := t.refAliasGlobal[string(e.Name)]; aliased {
-				t.touchGlobal(g, true)
+			} else if gs, aliased := t.refAliasGlobal[string(e.Name)]; aliased {
+				for g := range gs {
+					t.touchGlobal(g, true)
+				}
 			}
 			return
 		case *gnolang.SelectorExpr:

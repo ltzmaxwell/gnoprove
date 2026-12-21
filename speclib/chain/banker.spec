@@ -95,35 +95,41 @@ pure func originSend() chain.Coins
   ensures validCoins(result)
 
 // The coins an origin-send banker has already moved in this transaction,
-// per denom. NewBanker(BankerTypeOriginSend, rlm) starts it at zero, and
-// SendCoins advances it.
+// per denom. Crossing entries inhale originSpent(d) == 0 on user calls, and
+// SendCoins advances it under Bank().
 pure func originSpent(d string) int
+  requires acc(Bank(), wildcard)
   ensures  result >= 0
+  decreases
 
 assume pure func unsafe.OriginSend() chain.Coins
   ensures forall d string :: {result.AmountOf(d)} result.AmountOf(d) == originSend().AmountOf(d)
   ensures validCoins(result)
 
-// The banker's own fields, as far as a caller may name them: its type and
-// the realm that minted it (whose address is the only from SendCoins takes).
+// The banker's own fields, as far as a caller may name them: its type,
+// whether it is a canonical VM banker (returned by NewBanker or
+// NewReadonlyBanker, not an arbitrary user type implementing banker.Banker),
+// and the realm that minted it (whose address is the only from SendCoins takes).
+pure func canonicalBanker(b banker.Banker) bool
 assume pure func btype(b *banker.Banker) int
 assume pure func bpkgaddr(b *banker.Banker) address
 assume pure func bpkgpath(b *banker.Banker) string
 
 // NewBanker: Readonly (0) is refused, the type must be in range, an origin
 // send needs a user-call previous realm, and the result carries the type
-// and the realm that minted it. frameOf(rlm) == top is checked by the body
-// translator, not here: it needs the frame model (gnoprove-realms.md §2).
+// and the realm that minted it. frameOf(rlm) == top and sub-realm gating are
+// checked by the body translator, not here: they need the frame model.
 assume func banker.NewBanker(bt banker.BankerType, rlm realm) *banker.Banker
   requires bt != 0
   requires bt < 4
   requires bt == 1 ==> rlm.Previous().IsUserCall()
+  ensures  canonicalBanker(result)
   ensures  btype(result) == bt
   ensures  bpkgaddr(result) == rlm.Address()
   ensures  bpkgpath(result) == rlm.PkgPath()
-  ensures  forall d string :: {originSpent(d)} bt == 1 ==> originSpent(d) == 0
 
 assume func banker.NewReadonlyBanker() *banker.Banker
+  ensures  canonicalBanker(result)
   ensures  btype(result) == 0
 
 // Every denom in `amt` moves at once: from loses amt.AmountOf(d), to gains
@@ -135,6 +141,7 @@ assume func banker.NewReadonlyBanker() *banker.Banker
 // transaction's carried coins, and its spent ghost advances by amt.
 assume func (b banker.Banker) SendCoins(from address, to address, amt chain.Coins)
   requires acc(Bank()) && acc(amt, 1/2)
+  requires canonicalBanker(b)
   requires validCoins(amt)
   requires btype(b) != 0
   requires from == bpkgaddr(b)
@@ -147,9 +154,10 @@ assume func (b banker.Banker) SendCoins(from address, to address, amt chain.Coin
 
 // Minting and burning one denom, only for the realm-issue banker. The
 // keeper's AddCoins/SubtractCoins (keeper.go:261,303) validate the single
-// coin, so amount must be positive.
+// coin, so amount must be positive and RemoveCoin requires sufficient balance.
 assume func (b banker.Banker) IssueCoin(addr address, denom string, amount int64)
   requires acc(Bank())
+  requires canonicalBanker(b)
   requires btype(b) == 3
   requires amount > 0
   ensures  acc(Bank())
@@ -160,23 +168,27 @@ assume func (b banker.Banker) IssueCoin(addr address, denom string, amount int64
 
 assume func (b banker.Banker) RemoveCoin(addr address, denom string, amount int64)
   requires acc(Bank())
+  requires canonicalBanker(b)
   requires btype(b) == 3
   requires amount > 0
+  requires coinbal(addr, denom) >= amount
+  requires coinTotal(denom) >= amount
   ensures  acc(Bank())
   ensures  coinbal(addr, denom) == old(coinbal(addr, denom)) - amount
   ensures  coinTotal(denom) == old(coinTotal(denom)) - amount
   ensures  forall a address :: {coinbal(a, denom)} a != addr ==> coinbal(a, denom) == old(coinbal(a, denom))
   ensures  forall d string :: {coinTotal(d)} d != denom ==> coinTotal(d) == old(coinTotal(d))
 
-// The reads: a balance, every balance, and the total.
+// The reads: a balance, every balance, and the total (guaranteed only for
+// canonical VM bankers, not arbitrary user types implementing banker.Banker).
 assume pure func (b banker.Banker) GetCoin(addr address, denom string) int64
   requires acc(Bank(), wildcard)
-  ensures  result == coinbal(addr, denom)
+  ensures  canonicalBanker(b) ==> result == coinbal(addr, denom)
 
 assume pure func (b banker.Banker) GetCoins(addr address) chain.Coins
   requires acc(Bank(), wildcard)
-  ensures  forall d string :: {result.AmountOf(d)} result.AmountOf(d) == coinbal(addr, d)
+  ensures  canonicalBanker(b) ==> (forall d string :: {result.AmountOf(d)} result.AmountOf(d) == coinbal(addr, d))
 
 assume pure func (b banker.Banker) TotalCoin(denom string) int64
   requires acc(Bank(), wildcard)
-  ensures  result == coinTotal(denom)
+  ensures  canonicalBanker(b) ==> result == coinTotal(denom)
