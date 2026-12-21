@@ -48,4 +48,6 @@ function exists in its referenced `*_test.go` file.
    than proving only framing or `ensures true`.
 5. **Vulnerability & certificate invalidation policy:** See
    [SECURITY.md](../SECURITY.md) for how wrong proofs are reported, disclosed,
-   and which prior certificates become void when a soundness bug is fixed.
+   and which prior certificates become void when a soundness bug is fixed, and
+   [docs/false-proofs.md](false-proofs.md) for the public false-proof ledger by
+   vulnerability class.

@@ -129,3 +129,36 @@ func TestPrewarmBackendCleanupNoLeak(t *testing.T) {
 		t.Fatalf("stale prewarmed verdict leaked past cleanup: got %+v, want code 0", res)
 	}
 }
+
+// If a prewarm goroutine or owner panics before returning a verdict, any waiter
+// must receive a non-zero error result (never the zero-value siliconResult{})
+// and the failed entry must be removed from runMemo.
+func TestMemoRunPanicDoesNotLeakZeroResult(t *testing.T) {
+	oldRunner := runProver
+	oldNoCache := noCache
+	noCache = true
+	t.Cleanup(func() {
+		runProver = oldRunner
+		noCache = oldNoCache
+	})
+
+	runProver = func([]string) siliconResult {
+		panic("simulated prover crash")
+	}
+	vpr := "method PanicMemo() {}\n"
+	cleanup := prewarmBackend("", [2]string{"panic_memo.vpr", vpr})
+	res, hit, _ := backendRunText("panic_memo.vpr", []byte(vpr), "")
+	cleanup()
+	if hit || res.code == 0 || !strings.Contains(res.text, "panicked") {
+		t.Fatalf("panicking prewarm handed waiter a non-error result: res=%+v hit=%v", res, hit)
+	}
+
+	// Subsequent call with a healthy prover must NOT see the crashed memo entry.
+	runProver = func([]string) siliconResult {
+		return siliconResult{text: "Silicon finished verification successfully.\n", code: 0}
+	}
+	res2, _, _ := backendRunText("panic_memo.vpr", []byte(vpr), "")
+	if res2.code != 0 {
+		t.Fatalf("crashed memo entry was not removed from runMemo: got %+v", res2)
+	}
+}

@@ -353,3 +353,50 @@ func TestGradedVerdicts(t *testing.T) {
 		}
 	})
 }
+
+func TestFalseProofsLedgerLinksExist(t *testing.T) {
+	b, err := os.ReadFile("docs/false-proofs.md")
+	if err != nil {
+		t.Fatalf("missing docs/false-proofs.md: %v", err)
+	}
+	content := string(b)
+	// Every [`TestFoo`](../file_test.go) reference must exist in its target file.
+	for _, line := range strings.Split(content, "\n") {
+		if !strings.HasPrefix(line, "| **FP-") {
+			continue
+		}
+		rest := line
+		found := 0
+		for {
+			idx := strings.Index(rest, "[`Test")
+			if idx < 0 {
+				break
+			}
+			rest = rest[idx+2:]
+			endName := strings.Index(rest, "`](")
+			if endName < 0 {
+				t.Fatalf("malformed test link in %q", line)
+			}
+			testName := rest[:endName]
+			rest = rest[endName+3:]
+			endPath := strings.Index(rest, ")")
+			if endPath < 0 {
+				t.Fatalf("malformed link path in %q", line)
+			}
+			relPath := strings.TrimPrefix(rest[:endPath], "../")
+			rest = rest[endPath+1:]
+			found++
+			src, err := os.ReadFile(relPath)
+			if err != nil {
+				t.Errorf("docs/false-proofs.md references missing file %s for %s: %v", relPath, testName, err)
+				continue
+			}
+			if !strings.Contains(string(src), "func "+testName+"(") {
+				t.Errorf("docs/false-proofs.md references %s in %s, but func %s( not found", testName, relPath, testName)
+			}
+		}
+		if found == 0 {
+			t.Errorf("ledger row has no pinning Test* links: %s", line)
+		}
+	}
+}
