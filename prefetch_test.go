@@ -101,3 +101,31 @@ func TestRoundTimeoutIsWaitedForOnce(t *testing.T) {
 		t.Fatalf("%d prover calls, want 3: a new limit and no round both run again", *calls)
 	}
 }
+
+// Unclaimed prewarm entries must be removed from runMemo by cleanup so a stale
+// verdict from an earlier run can never leak into a later call (even with noCache).
+func TestPrewarmBackendCleanupNoLeak(t *testing.T) {
+	oldRunner := runProver
+	oldNoCache := noCache
+	noCache = true
+	t.Cleanup(func() {
+		runProver = oldRunner
+		noCache = oldNoCache
+	})
+
+	runProver = func([]string) siliconResult {
+		return siliconResult{text: "Silicon found 1 error:\n  [0] Postcondition might not hold.\n", code: 1}
+	}
+	vpr := "method M() {}\n"
+	cleanup := prewarmBackend("", [2]string{"m.vpr", vpr})
+	// Do NOT claim m.vpr; cleanup must wait and drop it from runMemo.
+	cleanup()
+
+	runProver = func([]string) siliconResult {
+		return siliconResult{text: "Silicon finished verification successfully.\n", code: 0}
+	}
+	res, _, _ := backendRunText("m.vpr", []byte(vpr), "")
+	if res.code != 0 {
+		t.Fatalf("stale prewarmed verdict leaked past cleanup: got %+v, want code 0", res)
+	}
+}

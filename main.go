@@ -797,8 +797,8 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		if opts.verify && !profileMode && funcFilterFlag == "" && !isolateMode && !incrementalMode {
 			pre = append(pre, [2]string{filepath.Base(target), vpr})
 		}
-		prewarmBackend(opts.z3dir, pre...)
-		defer prewarmed.Wait() // no prover outlives this run
+		cleanupPrewarm := prewarmBackend(opts.z3dir, pre...)
+		defer cleanupPrewarm() // no prover or memo entry outlives this run
 		if cRC := reportVacuity(backendOutput(probePath, opts.z3dir), probes, preKind, nil); cRC != 0 {
 			worst = max(worst, cRC)
 			vr.ContractsProbe = probeVacuous
@@ -1140,27 +1140,53 @@ type memoRun struct {
 
 var runMemo sync.Map // verdict key -> *memoRun
 
-var prewarmed sync.WaitGroup
-
 // prewarmBackend starts runs this process will ask for later, so they
-// overlap; each is a file's basename and text. A guess never asked for
-// only costs time: runs are shared by content, not by guess.
-func prewarmBackend(z3dir string, files ...[2]string) {
+// overlap; each is a file's basename and text. Entries are registered in
+// runMemo synchronously before returning so callers never race ahead of the
+// background goroutines, and the returned cleanup function waits for those
+// goroutines and removes any unclaimed entries so nothing leaks across runs.
+func prewarmBackend(z3dir string, files ...[2]string) func() {
+	var wg sync.WaitGroup
+	type entry struct {
+		key string
+		m   *memoRun
+	}
+	var owned []entry
 	for _, f := range files {
-		prewarmed.Add(1)
-		go func() { defer prewarmed.Done(); backendRunShared(true, f[0], []byte(f[1]), z3dir) }()
+		base, vpr := f[0], []byte(f[1])
+		var extra []string
+		if backend == "silicon" {
+			extra = []string{"--exhaleMode", "1"}
+		}
+		in, cacheable := verdictKeyFor(backend, backendImage(), vpr, z3dir, extra)
+		if !cacheable {
+			continue
+		}
+		k := in.key + "\x00" + base
+		m := &memoRun{done: make(chan struct{})}
+		if _, loaded := runMemo.LoadOrStore(k, m); loaded {
+			continue
+		}
+		owned = append(owned, entry{key: k, m: m})
+		wg.Add(1)
+		go func(in verdictInputs, base string, vpr []byte, extra []string, m *memoRun) {
+			defer wg.Done()
+			defer close(m.done)
+			m.r, m.hit = backendRunKeyed(in, true, base, vpr, z3dir, extra...)
+		}(in, base, vpr, extra, m)
+	}
+	return func() {
+		wg.Wait()
+		for _, e := range owned {
+			runMemo.CompareAndDelete(e.key, e.m)
+		}
 	}
 }
 
 // backendRunText runs the backend over vpr, named base, and says whether the
-// verdict was replayed from the cache and under which key.
+// verdict was replayed from the cache and under which key. If a prewarmed or
+// in-flight run for the same key is in runMemo, this waits for and claims it.
 func backendRunText(base string, vpr []byte, z3dir string, extra ...string) (siliconResult, bool, string) {
-	return backendRunShared(false, base, vpr, z3dir, extra...)
-}
-
-// backendRunShared is backendRunText; a prewarm run's result is kept until
-// one request claims it, any other run's only while it is in flight.
-func backendRunShared(prewarm bool, base string, vpr []byte, z3dir string, extra ...string) (siliconResult, bool, string) {
 	// Silicon needs the more complete exhale to split a share held over
 	// possibly-equal cells; Carbon has no such option. cxArgs already has it.
 	if backend == "silicon" && !hasArg(extra, "--exhaleMode") {
@@ -1173,16 +1199,12 @@ func backendRunShared(prewarm bool, base string, vpr []byte, z3dir string, extra
 		if prev, loaded := runMemo.LoadOrStore(k, m); loaded {
 			p := prev.(*memoRun)
 			<-p.done
-			if !prewarm {
-				runMemo.CompareAndDelete(k, p)
-			}
+			runMemo.CompareAndDelete(k, p)
 			return p.r, p.hit, in.key
 		}
+		defer close(m.done)
 		m.r, m.hit = backendRunKeyed(in, cacheable, base, vpr, z3dir, extra...)
-		if !prewarm {
-			runMemo.CompareAndDelete(k, m)
-		}
-		close(m.done)
+		runMemo.CompareAndDelete(k, m)
 		return m.r, m.hit, in.key
 	}
 	r, hit := backendRunKeyed(in, cacheable, base, vpr, z3dir, extra...)
