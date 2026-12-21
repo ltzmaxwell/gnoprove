@@ -1082,6 +1082,43 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 		if len(t.stmtsMutateGlobals(body, nil, nil)) > 0 {
 			return false
 		}
+		// Reject any mutation (even through receiver/parameters) or local
+		// shadowing of `panic` inside the abort branch.
+		unsafeAbort := false
+		gnolang.Transcribe(&gnolang.BlockStmt{Body: body}, func(_ []gnolang.Node, _ gnolang.TransField, _ int,
+			n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER || unsafeAbort {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			switch x := n.(type) {
+			case *gnolang.AssignStmt:
+				if x.Op == gnolang.DEFINE {
+					for _, l := range x.Lhs {
+						if nm, ok := l.(*gnolang.NameExpr); ok && string(nm.Name) == "panic" {
+							unsafeAbort = true
+						}
+					}
+				} else {
+					unsafeAbort = true
+				}
+			case *gnolang.ValueDecl:
+				for _, ne := range x.NameExprs {
+					if string(ne.Name) == "panic" {
+						unsafeAbort = true
+					}
+				}
+			case *gnolang.IncDecStmt:
+				unsafeAbort = true
+			case *gnolang.CallExpr:
+				if nm, ok := x.Func.(*gnolang.NameExpr); !ok || string(nm.Name) != "panic" {
+					unsafeAbort = true
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+		if unsafeAbort {
+			return false
+		}
 		last := body[len(body)-1]
 		switch s := last.(type) {
 		case *gnolang.ReturnStmt:

@@ -335,7 +335,7 @@ method ViaGetter(cur: Ref)
   inhale frameOf(cur) == top1
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 103, 110, 111, 112, 114, 111, 118, 101, 47, 114, 101, 97, 108, 109, 115, 47, 99, 104, 97, 108, 103, 101, 116, 118) // the crossing entry runs in its own realm
   tmp0 := get(top1)
-  inhale rlm(tmp0) == 1 // inferred: ensures owned(result) of get, by the points-to result
+  inhale tmp0 != null ==> rlm(tmp0) == 1 // inferred: ensures owned(result) of get, by the points-to result
   b := tmp0
   assert rlm(b) == 1 // write check: cannot directly modify readonly tainted object
   b.royalty_RoyaltyInfo_Bps := 2
@@ -381,7 +381,7 @@ method InLoop(cur: Ref)
   r := tmp2
   i := 0
   while ((i < 3))
-    invariant rlm(r) == 1 // inferred: owned(r), by the points-to result
+    invariant r != null ==> rlm(r) == 1 // inferred: owned(r), by the points-to result
   {
     assert rlm(r) == 1 // write check: cannot directly modify readonly tainted object
     r.royalty_RoyaltyInfo_Bps := i

@@ -2704,6 +2704,13 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 				t.declareFrameHelp("frameRealmPath")
 				body += fmt.Sprintf("  inhale frameRealmPath(%s) == %s // the crossing entry runs in its own realm\n",
 					firstParamViper, stringLiteral(fmt.Sprintf("%q", p)))
+				if t.nopanicOn() {
+					body += fmt.Sprintf("  inhale %s != null // the VM passes a non-nil realm on cross\n", firstParamViper)
+					if isRealmPath(p) {
+						t.declareFrameHelp("frameIsUser")
+						body += fmt.Sprintf("  inhale !frameIsUser(%s) // a realm crossing entry is not a user/origin frame\n", firstParamViper)
+					}
+				}
 			}
 		}
 		if t.pure["bpkgaddr"] {

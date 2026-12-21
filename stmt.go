@@ -345,6 +345,19 @@ func (t *translator) addressOperands(e gnolang.Expr) []gnolang.Expr {
 		if t.inPlaceTarget(e) {
 			return t.addressOperands(x.X)
 		}
+		// A heap-held struct value or fixed-size array field (e.g. `p.Sub` in
+		// `p.Sub.X += 1` or `p.Arr` in `p.Arr[0] += 1`) is NOT a heap pointer:
+		// snapshotting `p.Sub` or `p.Arr` into a temp would cause storeInPlace /
+		// setArrayElement to overwrite the dead temp instead of the heap field.
+		// Snapshot the owner's address (`x.X`) instead, unless the field itself
+		// is a heap-backed refStruct (which IS a Ref).
+		if t.refStructOf(x) == "" {
+			if typ := t.ti.at(e.GetSpan()); typ != nil {
+				if _, isArr := nonNil(typ).(*types.Array); isArr || isStructValue(typ) {
+					return t.addressOperands(x.X)
+				}
+			}
+		}
 		return []gnolang.Expr{e}
 	case *gnolang.StarExpr:
 		return []gnolang.Expr{x.X}

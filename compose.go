@@ -824,6 +824,21 @@ func composeBodyAccess[T interface {
 	}
 	ast.Inspect(body, func(n ast.Node) bool {
 		switch x := n.(type) {
+		case *ast.FuncLit:
+			if x.Type != nil {
+				for _, fl := range []*ast.FieldList{x.Type.Params, x.Type.Results} {
+					if fl == nil {
+						continue
+					}
+					for _, f := range fl.List {
+						for _, id := range f.Names {
+							if id != nil && id.Name != "_" {
+								shadowed[id.Name] = true
+							}
+						}
+					}
+				}
+			}
 		case *ast.AssignStmt:
 			if x.Tok == token.DEFINE {
 				for _, l := range x.Lhs {

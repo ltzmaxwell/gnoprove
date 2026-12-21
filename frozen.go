@@ -324,6 +324,29 @@ func funcReturnsPStateSlotAST(impAST map[string][]*ast.File, fn *types.Func, slo
 	}
 	impMap := pkgImportMap(files, fn.Pkg())
 	sh := fieldListNames(root.Recv, root.Type.Params, root.Type.Results)
+	localShadow := map[string]bool{}
+	for k := range sh {
+		localShadow[k] = true
+	}
+	ast.Inspect(root.Body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			if x.Tok == token.DEFINE {
+				for _, l := range x.Lhs {
+					if id, ok := l.(*ast.Ident); ok && id.Name != "_" {
+						localShadow[id.Name] = true
+					}
+				}
+			}
+		case *ast.ValueSpec:
+			for _, id := range x.Names {
+				if id != nil && id.Name != "_" {
+					localShadow[id.Name] = true
+				}
+			}
+		}
+		return true
+	})
 	activeVars := subtractMap(vars, sh)
 	aliases := map[string]bool{}
 	var exprReachesPStateSlot func(e ast.Expr, callSlot int) bool
@@ -382,7 +405,7 @@ func funcReturnsPStateSlotAST(impAST map[string][]*ast.File, fn *types.Func, slo
 							hit = true
 							return false
 						}
-					} else {
+					} else if !localShadow[id.Name] {
 						switch id.Name {
 						case "make", "new", "len", "cap", "append", "copy", "min", "max", "panic":
 							return true
@@ -704,9 +727,31 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 	// initializers so indirect invocations (local or package-var closure,
 	// struct-held closure, etc.) passing a tracked arg are checked.
 	var bodyLits []*ast.FuncLit
+	localShadow := map[string]bool{}
+	for k := range directVars {
+		localShadow[k] = true
+	}
+	for k := range aliases {
+		localShadow[k] = true
+	}
 	ast.Inspect(body, func(n ast.Node) bool {
-		if fl, ok := n.(*ast.FuncLit); ok {
-			bodyLits = append(bodyLits, fl)
+		switch x := n.(type) {
+		case *ast.FuncLit:
+			bodyLits = append(bodyLits, x)
+		case *ast.AssignStmt:
+			if x.Tok == token.DEFINE {
+				for _, l := range x.Lhs {
+					if id, ok := l.(*ast.Ident); ok && id.Name != "_" {
+						localShadow[id.Name] = true
+					}
+				}
+			}
+		case *ast.ValueSpec:
+			for _, id := range x.Names {
+				if id != nil && id.Name != "_" {
+					localShadow[id.Name] = true
+				}
+			}
 		}
 		return true
 	})
@@ -774,15 +819,18 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 					}
 					return true
 				}
-				switch id.Name {
-				case "len", "cap":
-					return true
-				case "delete", "copy", "clear", "append":
-					if len(x.Args) > 0 && reaches(x.Args[0]) {
-						found = true
-						return false
+				pkgShadow := pkg != nil && pkg.Scope().Lookup(id.Name) != nil
+				if !localShadow[id.Name] && !pkgShadow {
+					switch id.Name {
+					case "len", "cap":
+						return true
+					case "delete", "copy", "clear", "append":
+						if len(x.Args) > 0 && reaches(x.Args[0]) {
+							found = true
+							return false
+						}
+						return true
 					}
-					return true
 				}
 				// Indirect call through local closure variable (`fn(b)`).
 				for i, a := range x.Args {

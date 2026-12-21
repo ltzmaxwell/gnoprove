@@ -134,15 +134,21 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 	if t.frameMode() {
 		if fn, ok := call.Func.(*gnolang.SelectorExpr); ok &&
 			(isRealmType(t.ti.at(fn.X.GetSpan())) || isRuntimeRealmType(t.ti.at(fn.X.GetSpan())) || t.unsafeRealmCall(fn.X)) {
+			nilGuardRealm := func(recv string) {
+				if t.nopanicOn() {
+					t.nopanicAssert(fmt.Sprintf("%s != null", recv), "nil realm receiver", pre, indent)
+				}
+			}
 			switch string(fn.Sel) {
 			case "IsCurrent":
 				recv := t.expr(fn.X, pre, indent)
+				nilGuardRealm(recv)
 				t.declareFrameOf()
 				return fmt.Sprintf("(frameOf(%s) == %s)", recv, t.top)
 			case "Sub":
 				if len(call.Args) == 1 {
 					if t.nopanicOn() {
-						// Sub panics if receiver is already synthesized/invalid or subpath is invalid.
+						// Sub panics if receiver is nil, already synthesized/invalid, or subpath is invalid.
 						t.nopanicRefuse(call.GetSpan(), "realm.Sub()")
 						return "null"
 					}
@@ -163,36 +169,46 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 				}
 			case "Previous":
 				recv := t.expr(fn.X, pre, indent)
+				nilGuardRealm(recv)
 				t.declareFrameOf()
 				t.declareFrameHelp("framePrev")
 				if t.nopanicOn() {
-					// Previous() panics on a user/origin frame ("cannot seek beyond origin").
-					t.declareFrameHelp("frameIsCode")
-					t.nopanicAssert(fmt.Sprintf("frameIsCode(%s)", recv), "realm.Previous() on user frame", pre, indent)
+					// Previous() panics on ANY user/origin frame (both UserCall AND
+					// MsgRun UserRun scripts, which have IsCode() == true yet no
+					// previous frame: "cannot seek beyond origin").
+					t.declareFrameHelp("frameIsUser")
+					t.nopanicAssert(fmt.Sprintf("!frameIsUser(%s)", recv), "realm.Previous() on user/origin frame", pre, indent)
+					*pre = append(*pre, fmt.Sprintf("%sinhale framePrev(frameOf(%s)) != null", indent, recv))
 				}
 				return fmt.Sprintf("framePrev(frameOf(%s))", recv)
 			case "PkgPath":
 				recv := t.expr(fn.X, pre, indent)
+				nilGuardRealm(recv)
 				t.declareFrameHelp("frameRealmPath")
 				return fmt.Sprintf("frameRealmPath(%s)", recv)
 			case "Address":
 				recv := t.expr(fn.X, pre, indent)
+				nilGuardRealm(recv)
 				t.declareFrameHelp("frameRealmAddr")
 				return fmt.Sprintf("frameRealmAddr(%s)", recv)
 			case "IsUser":
 				recv := t.expr(fn.X, pre, indent)
+				nilGuardRealm(recv)
 				t.declareFrameHelp("frameIsUser")
 				return fmt.Sprintf("frameIsUser(%s)", recv)
 			case "IsUserCall":
 				recv := t.expr(fn.X, pre, indent)
+				nilGuardRealm(recv)
 				t.declareFrameHelp("frameIsUserCall")
 				return fmt.Sprintf("frameIsUserCall(%s)", recv)
 			case "IsUserRun":
 				recv := t.expr(fn.X, pre, indent)
+				nilGuardRealm(recv)
 				t.declareFrameHelp("frameIsUserRun")
 				return fmt.Sprintf("frameIsUserRun(%s)", recv)
 			case "IsCode":
 				recv := t.expr(fn.X, pre, indent)
+				nilGuardRealm(recv)
 				t.declareFrameHelp("frameIsCode")
 				return fmt.Sprintf("frameIsCode(%s)", recv)
 			}
