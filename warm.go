@@ -45,7 +45,10 @@ public class WarmSilicon {
     private static final String TOKEN = System.getenv("GNOPROVE_WARM_TOKEN") != null ? System.getenv("GNOPROVE_WARM_TOKEN") : "";
 
     private static boolean authOK(HttpExchange ex) throws IOException {
-        if (TOKEN.isEmpty()) return true;
+        if (TOKEN.isEmpty()) {
+            ex.sendResponseHeaders(403, -1);
+            return false;
+        }
         String got = ex.getRequestHeaders().getFirst("X-Gnoprove-Token");
         if (got == null || !java.security.MessageDigest.isEqual(
                 TOKEN.getBytes(StandardCharsets.UTF_8),

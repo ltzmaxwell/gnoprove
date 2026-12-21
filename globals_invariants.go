@@ -451,21 +451,22 @@ var (
 
 // extractDecreasesClauses finds every `decreases ...` clause anywhere in
 // comment-stripped Viper text (including mid-line clauses such as
-// `invariant true decreases *`), returning the trimmed expression/body of each.
+// `invariant true decreases *` and multi-line `decreases\n *`), returning the
+// trimmed expression/body of each.
 func extractDecreasesClauses(text string) []string {
 	var out []string
-	for _, line := range strings.Split(text, "\n") {
-		locs := reDecreasesKW.FindAllStringIndex(line, -1)
-		for _, loc := range locs {
-			rest := line[loc[1]:]
-			if stop := reNextClauseKW.FindStringIndex(rest); stop != nil {
-				rest = rest[:stop[0]]
-			}
-			if idx := strings.IndexAny(rest, "{}"); idx >= 0 {
-				rest = rest[:idx]
-			}
-			out = append(out, strings.TrimSpace(rest))
+	locs := reDecreasesKW.FindAllStringIndex(text, -1)
+	for _, loc := range locs {
+		rest := text[loc[1]:]
+		if stop := reNextClauseKW.FindStringIndex(rest); stop != nil {
+			rest = rest[:stop[0]]
 		}
+		if idx := strings.IndexAny(rest, "{}"); idx >= 0 {
+			rest = rest[:idx]
+		}
+		// Collapse internal newlines/tabs so multi-line `decreases\n  *`
+		// normalizes to `*` while still preserving words like `0 if false`.
+		out = append(out, strings.Join(strings.Fields(rest), " "))
 	}
 	return out
 }
@@ -2638,14 +2639,13 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 					scope = map[string]types.Type{inv.binder: types.NewPointer(tn.Type())}
 				}
 			}
-			// Exported entries that do NOT owe inv.typ.
-			exportedNoInv := map[string]string{}
-			invSet := map[string]bool{inv.typ: true}
+			// Check EVERY exported entry (including entries that receive or return
+			// *inv.typ): mutating a package global in Bump(b1) can preserve
+			// inv(b1) while breaking inv(b2) on every other live *inv.typ instance.
+			exportedAll := map[string]string{}
 			for _, fd := range t.tinv.fdOf {
 				if fd != nil && t.isEntry(t.declName(fd)) {
-					if len(t.invSlots(fd, invSet)) == 0 {
-						exportedNoInv[t.declName(fd)] = gnoDisplayName(fd)
-					}
+					exportedAll[t.declName(fd)] = gnoDisplayName(fd)
 				}
 			}
 			callees := reachable(clauseCallees(inv.clause, scope))
@@ -2672,10 +2672,10 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 						reported = true
 						break
 					}
-					for _, m := range slices.Sorted(maps.Keys(exportedNoInv)) {
+					for _, m := range slices.Sorted(maps.Keys(exportedAll)) {
 						if t.globalWrit[m][g] || t.globalWrite[m][g] || t.globalMut[m][g] || t.globalWrit[m][treeKey(g)] {
-							t.refuseInv(inv.key(), fmt.Sprintf("%d: unsupported: the type invariant `%s(%s): %s`, because it transitively reads %s (via %s), which %s writes while owing nothing on a %s",
-								inv.line, inv.typ, inv.binder, inv.clause, g, callee, exportedNoInv[m], inv.typ))
+							t.refuseInv(inv.key(), fmt.Sprintf("%d: unsupported: the type invariant `%s(%s): %s`, because it transitively reads %s (via %s), which %s writes (mutating a global can break other %s instances)",
+								inv.line, inv.typ, inv.binder, inv.clause, g, callee, exportedAll[m], inv.typ))
 							reported = true
 							break
 						}
@@ -2770,8 +2770,15 @@ func (t *translator) refuseExportedGlobalInvariants() {
 	for _, inv := range t.invariants {
 		names, _ := bareNames(inv)
 		for _, n := range slices.Sorted(maps.Keys(names)) {
-			if _, isVar := t.ti.pkg.Scope().Lookup(n).(*types.Var); isVar && token.IsExported(n) {
+			if _, isVar := t.ti.pkg.Scope().Lookup(n).(*types.Var); !isVar {
+				continue
+			}
+			if token.IsExported(n) {
 				t.refuseInv(inv, fmt.Sprintf("0: unsupported: the invariant `%s`, because it reads the exported package variable %s, which code outside the package may write at any time", inv, n))
+				break
+			}
+			if t.globalCell[n] != "" {
+				t.refuseInv(inv, fmt.Sprintf("0: unsupported: the invariant `%s`, because it reads the addressed package variable %s, whose pointer may escape or be written indirectly", inv, n))
 				break
 			}
 		}

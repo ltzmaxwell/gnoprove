@@ -971,6 +971,9 @@ func (t *translator) structLit(x *gnolang.CompositeLitExpr, pre *[]string, inden
 // literalValues resolves a composite literal's fields, keyed or positional,
 // filling in Go's zero value for whatever is omitted.
 func (t *translator) literalValues(x *gnolang.CompositeLitExpr, owner string, fields []structField, pre *[]string, indent string) []string {
+	// Ensure every struct literal path (including addressed local structs via
+	// defineBoxedStruct) binds any `// @ slot C` field values to their fit checks.
+	t.markSlotLit(x)
 	values := make([]string, len(fields))
 	for i, f := range fields {
 		values[i] = t.fieldZero(f)

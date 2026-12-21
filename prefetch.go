@@ -40,8 +40,6 @@ var runSettings = map[string]bool{
 // GNOPROVE_SILICON_JAR, GNOPROVE_HOST_Z3, Z3, GNOPROVE_Z3) and dynamic linker
 // overrides are never taken from a recorded file.
 var prefetchAllowedEnv = map[string]bool{
-	"GNOROOT":                    true,
-	"GNOPATH":                    true,
 	"GNOPROVE_TIMEOUT":           true,
 	"GNOPROVE_TRANSLATE_TIMEOUT": true,
 	"GNOPROVE_TYPEBOUND":         true,

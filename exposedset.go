@@ -583,24 +583,21 @@ func (t *translator) ewObj(o string) (string, bool) {
 	return types.TypeString(typ, qual), true
 }
 
-// refuseEwInvariants refuses each realm invariant of the file whose terms
-// reach an exposed object of a /p/ or unnamed type, and each own-type
-// invariant some exposed object of that type makes do so.
+// refuseEwInvariants refuses each realm invariant, type invariant, or rule
+// (whether written inline, indented, in `/*@ ... @*/`, or in a sidecar `-spec`
+// file) whose terms reach an exposed object of a /p/ or unnamed type.
 func (t *translator) refuseEwInvariants() {
 	if t.pt == nil {
 		return
 	}
 	premised := map[string]bool{} // the fresh-argument premise, once per variable
-	for i, line := range t.lines {
-		rest, ok := strings.CutPrefix(line, "// @")
-		if !ok {
-			continue
-		}
-		clause, ok := strings.CutPrefix(strings.TrimSpace(rest), "invariant ")
-		if !ok {
-			continue
-		}
+	seenClause := map[string]bool{}
+	checkClause := func(lineNo int, clause string) {
 		clause = strings.TrimSpace(clause)
+		if clause == "" || seenClause[clause] {
+			return
+		}
+		seenClause[clause] = true
 		bounds := []map[string]string{nil}
 		body := clause
 		if m := typeInvRe.FindStringSubmatch(clause); m != nil {
@@ -617,15 +614,14 @@ func (t *translator) refuseEwInvariants() {
 				}
 			}
 		}
-	next:
 		for _, b := range bounds {
 			for _, c := range t.clauseObjects(body, b) {
 				for _, o := range t.pt.objectsAt(c[0]) {
 					if o == extObj {
-						t.errorf(gnolang.Span{Pos: gnolang.Pos{Line: i + 1}},
+						t.errorf(gnolang.Span{Pos: gnolang.Pos{Line: lineNo}},
 							"unsupported: invariant %s names %s, which may hold an object from another realm (a library result, a realm call's result or a holder's write) that changes between transactions; drop it or restate it over what this realm allocates",
 							clause, c[1])
-						break next
+						return
 					}
 					if o == extFresh {
 						if !premised[c[1]] {
@@ -650,12 +646,35 @@ func (t *translator) refuseEwInvariants() {
 					if e[1] != "" && e[1] != c[1] && !strings.HasPrefix(e[0], "stored into") {
 						how += " (as " + e[1] + ")"
 					}
-					t.errorf(gnolang.Span{Pos: gnolang.Pos{Line: i + 1}}, "unsupported: invariant %s names %s, which left the realm by %s and may change between transactions (borrow rule #2); state it as a type invariant of %s (T105+) or drop it",
+					t.errorf(gnolang.Span{Pos: gnolang.Pos{Line: lineNo}}, "unsupported: invariant %s names %s, which left the realm by %s and may change between transactions (borrow rule #2); state it as a type invariant of %s (T105+) or drop it",
 						clause, c[1], how, typ)
-					break next
+					return
 				}
 			}
 		}
+	}
+	for i, line := range t.lines {
+		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "// @")
+		if !ok {
+			continue
+		}
+		trimmed := strings.TrimSpace(rest)
+		if clause, ok := strings.CutPrefix(trimmed, "invariant "); ok {
+			checkClause(i+1, clause)
+		} else if r, ok := parseEntryRule(trimmed, 0); ok {
+			checkClause(i+1, r.expr)
+		}
+	}
+	// Also inspect all parsed invariants, type invariants, and rules so
+	// `/*@ ... @*/` blocks and sidecar `-spec` files can never bypass this check.
+	for _, inv := range t.invariants {
+		checkClause(0, inv)
+	}
+	for _, rule := range t.entryRules {
+		checkClause(0, rule.expr)
+	}
+	for _, ti := range t.tinv.invs {
+		checkClause(ti.line, fmt.Sprintf("%s(%s): %s", ti.typ, ti.binder, ti.clause))
 	}
 }
 
