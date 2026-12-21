@@ -378,7 +378,7 @@ func analysePasses(mk func() *translator, files []*gnolang.FileNode, names []str
 	// An objects tree is havocked by its own stub (see objectsHavoc), and
 	// its global, which nothing reassigns, keeps its location.
 	for m, locs := range havoc {
-		if strings.HasPrefix(m, "\x00latch ") {
+		if strings.HasPrefix(m, "\x00latch ") || m == latchPremiseKey {
 			continue
 		}
 		kept := locs[:0]
@@ -443,6 +443,11 @@ func (t *translator) File(fn *gnolang.FileNode, name string) string {
 	t.litEmitted = litEmitted
 	out := t.Package(files, names, srcs, tis)
 	t.errs = append(t.errs, guardErrs...)
+	for _, p := range havoc[latchPremiseKey] {
+		if !slices.Contains(t.premises, p) {
+			t.premises = append(t.premises, p)
+		}
+	}
 	return out
 }
 

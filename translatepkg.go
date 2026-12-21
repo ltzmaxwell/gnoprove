@@ -176,6 +176,11 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 	t.nopanicCheckSpec()
 	t.vprMeasures = measuresOf(vpr)
 	t.errs = append(t.errs, guardErrs...)
+	for _, p := range havoc[latchPremiseKey] {
+		if !slices.Contains(t.premises, p) {
+			t.premises = append(t.premises, p)
+		}
+	}
 	return vpr, t, nil
 }
 

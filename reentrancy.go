@@ -509,6 +509,7 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 	// claim would otherwise be the one thing standing between a
 	// reader and a false proof.
 	var guardErrs []string
+	var latchPremises []string
 	kept := map[string]map[string]bool{} // method -> locations its latch protects
 	latchedGuards := map[string][]string{}
 	for _, l := range t.latchChecks(methods, outside, preds) {
@@ -516,6 +517,13 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 			guardErrs = append(guardErrs, fmt.Sprintf(
 				"0: `noreentry %s` is not upheld: %s", l.guard, l.why()))
 			continue
+		}
+		for _, gno := range l.unverified {
+			p := fmt.Sprintf("noreentry %s: exported entry %s relies on `requires !%s` without a runtime guard (`if %s { panic(...) }`); an adversarial re-entering callee is not bound by comments",
+				l.guard, gno, l.guard, l.guard)
+			if !slices.Contains(latchPremises, p) {
+				latchPremises = append(latchPremises, p)
+			}
 		}
 		for name := range l.latched {
 			if kept[name] == nil {
@@ -605,10 +613,15 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 	for name, gs := range latchedGuards {
 		out[latchKey(name)] = gs
 	}
+	if len(latchPremises) > 0 {
+		sort.Strings(latchPremises)
+		out[latchPremiseKey] = latchPremises
+	}
 	return out, guardErrs
 }
 
 const reentryKeysKey = "\x00rkeys"
+const latchPremiseKey = "\x00lprem"
 
 func latchKey(method string) string { return "\x00latch " + method }
 

@@ -2619,12 +2619,16 @@ func bodyProbe(vpr string) (string, []probe) {
 						})
 						continue
 					}
-					// Probe reachability right after explicit `unfold` statements
+					// Probe reachability right after explicit author `unfold` statements
 					// (or `assert unfolding ...`) so a branch that unfolds a
 					// contradictory quantified or deep recursive predicate cannot
-					// hide behind a sibling benign branch.
+					// hide behind a sibling benign branch. Skip compiler-emitted
+					// `unfold ClosureEnv(...)` statements, which are emitted inside
+					// conditional `if (perm(ClosureEnv(f)) > none)` reopen guards
+					// that are legitimately false when the closure was already open.
 					blt := strings.TrimSpace(stripViperComment(bl))
-					if (strings.HasPrefix(blt, "unfold ") || (strings.HasPrefix(blt, "assert ") && strings.Contains(blt, "unfolding "))) && !addedIdx[idx] {
+					if ((strings.HasPrefix(blt, "unfold ") && !strings.Contains(blt, "ClosureEnv(")) ||
+						(strings.HasPrefix(blt, "assert ") && strings.Contains(blt, "unfolding "))) && !addedIdx[idx] {
 						addedIdx[idx] = true
 						recAdded++
 						cbProbes = append(cbProbes, cbProbeSpec{

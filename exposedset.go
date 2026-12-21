@@ -158,15 +158,78 @@ func (t *translator) clauseObjects(clause string, bound map[string]string) [][2]
 		pre := strings.TrimRight(clause[:m[0]], " ")
 		// the chain itself is read only as an argument (sum(tree)), not in a
 		// comparison of the pointer (obj(t, k) != nil); len and cap read the header
+		// for slices, EXCEPT len(m) on a map reads the mutable backing entry count.
 		// owns(x.f) and the like name the field's location, which is x's
 		loc := regexp.MustCompile(`\b(owns|reads|acc)\($`).MatchString(pre)
-		if arg := strings.HasSuffix(pre, "(") || strings.HasSuffix(pre, ","); arg && !loc && !strings.HasSuffix(pre, "len(") && !strings.HasSuffix(pre, "cap(") {
+		isLen := strings.HasSuffix(pre, "len(")
+		isCap := strings.HasSuffix(pre, "cap(")
+		if arg := strings.HasSuffix(pre, "(") || strings.HasSuffix(pre, ","); arg && !loc && !isCap && (!isLen || t.pathMayBeMap(path, base, parts)) {
 			reads = append(reads, [2]string{path, spell})
 		}
 		_ = whole
 		out = append(out, reads...)
 	}
 	return out
+}
+
+// pathMayBeMap reports whether the expression path (root `base` followed by
+// selector/index segments `parts`) may denote a Go map, whose `len(m)` reads
+// the mutable backing map cardinality rather than an owned slice header.
+func (t *translator) pathMayBeMap(path, base string, parts []string) bool {
+	if t.pt != nil {
+		for _, o := range t.pt.objectsAt(path) {
+			if typ := t.pt.objs[o].typ; typ != nil {
+				if _, isMap := nonNil(typ).(*types.Map); isMap {
+					return true
+				}
+			}
+		}
+	}
+	if t.ti != nil && t.ti.pkg != nil {
+		if obj := t.ti.pkg.Scope().Lookup(base); obj != nil {
+			cur := obj.Type()
+			for _, p := range parts {
+				if cur == nil {
+					break
+				}
+				cur = nonNil(cur)
+				if ptr, ok := cur.(*types.Pointer); ok {
+					cur = nonNil(ptr.Elem())
+				}
+				if strings.HasPrefix(p, "[") {
+					switch u := cur.(type) {
+					case *types.Slice:
+						cur = u.Elem()
+					case *types.Array:
+						cur = u.Elem()
+					case *types.Map:
+						cur = u.Elem()
+					default:
+						cur = nil
+					}
+				} else if fld, ok := strings.CutPrefix(p, "."); ok {
+					if st, ok := cur.(*types.Struct); ok {
+						var found types.Type
+						for i := 0; i < st.NumFields(); i++ {
+							if st.Field(i).Name() == fld {
+								found = st.Field(i).Type()
+								break
+							}
+						}
+						cur = found
+					} else {
+						cur = nil
+					}
+				}
+			}
+			if cur != nil {
+				if _, isMap := nonNil(cur).(*types.Map); isMap {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 var reGlobLoc = regexp.MustCompile(`^(?:globals\(\)\.glob_(\w+)|glob_(\w+)\(\))$`)
