@@ -237,6 +237,14 @@ More: [docs/ai-workflow.md](docs/ai-workflow.md) (end-to-end AI realm coding + o
 [docs/details.md](docs/details.md) (status, contents, limits, where it stands),
 and [docs/guide.md](docs/guide.md) (install and use).
 
+## Acknowledgments
+
+`gnoprove` builds directly on foundational formal-verification research and open-source infrastructure:
+
+- **Viper & Gobra:** Peter Müller, Malte Schwerhoff, Alexander J. Summers, Felix Wolf, Linard Arquint, Martin Clochard, Wytse Oortwijn, João C. Pereira, and the Programming Methodology Group at ETH Zurich ([Viper](https://viper.ethz.ch) — Silicon & Carbon/Boogie — and [Gobra](https://github.com/viperproject/gobra), whose Go-to-Viper verification work and solver image inform and power `gnoprove`).
+- **SMT & Theorem Proving:** [Z3](https://github.com/Z3Prover/z3) (Leonardo de Moura & Nikolaj Bjørner, Microsoft Research) and [Lean 4](https://lean-lang.org) (Leonardo de Moura, Sebastian Ullrich, et al.).
+- **Gno Ecosystem:** [`gnolang/gno`](https://github.com/gnolang/gno) and [`gno.land`](https://gno.land) contributors.
+
 ## License
 
 Licensed under the **GNO Network General Public License (GNGL), Version 6 (or later)**, including the **gno.land Strong Attribution** clause — see [`LICENSE.md`](LICENSE.md) and [`NOTICE`](NOTICE). Built on [gno.land](https://gno.land).
