@@ -97,7 +97,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/demo/gnorkle/gnorkle/v0/instance.gno":                9,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/demo/gnorkle/gnorkle/v0/whitelist.gno":               0,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/demo/tests/launderpkg/v0/launderpkg.gno":             1,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/gnoland/blog/v0/blog.gno":                            3,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/gnoland/blog/v0/blog.gno":                            4,    // a contract-less call may write through an interface/any argument; Blog_Render value receiver (FP-21)
 		"corpus/gno.land/p/gnoland/boards/exts/hub/v0/comment.gno":              5,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/gnoland/boards/exts/hub/v0/thread.gno":               6,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/gnoland/boards/exts/permissions/v0/permissions.gno":  46,   // opaque + non-pure method calls + R11 closure/escape checks
@@ -134,7 +134,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/nt/commondao/v0/commondao_options.gno":               2,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/commondao/v0/proposal_storage.gno":                2,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/commondao/v0/readonly.gno":                        3,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/nt/commondao/v0/record.gno":                          11,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/commondao/v0/record.gno":                          13,   // a contract-less call may write through an interface/any argument; ReadonlyVotingRecord value receivers (FP-21)
 		"corpus/gno.land/p/nt/eip712/v0/eip191.gno":                             1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/groups/v0/groups.gno":                             0,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/mdalert/v0/mdalert.gno":                           6,    // T247: six nested reaches are forgotten type-wide now
@@ -174,7 +174,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gnoland/boards2/v0/uris_post.gno":                    30,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/gnoland/ghverify/task.gno":                           1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/gnoland/wugnot/excerpt/wugnot_ledger.gno":            1,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/r/gov/dao/excerpt/proxy.gno":                           8,    // opaque args + param-global aliasing guard (R2-1)
+		"corpus/gno.land/r/gov/dao/excerpt/proxy.gno":                           9,    // opaque args + param-global aliasing guard (R2-1) + exposed-object rule check (FP-20)
 		"corpus/gno.land/r/gov/dao/memberstore/v0/memberstore.gno":              4,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/sys/namereg/v0/namereg.gno":                          2,   // opaque calls inside loop with quantified invariant
 		"corpus/gno.land/r/sys/params/run_submitters.gno":                       3,    // a contract-less call may write through an interface/any argument
@@ -198,9 +198,9 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_borrow2a.gno":                                      2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_crosspanic0.gno":                                   3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_crossrealm10.gno":                                  2,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_crossrealm11.gno":                                  39,   // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm11.gno":                                  45,   // a contract-less call may write through an interface/any argument; literal slot checks (FP-19)
 		"corpus/tests/zrealm_cross1_removed.gno":                                1,    // R13-7: undefined identifier cross1 refused
-		"corpus/tests/zrealm_crossrealm12.gno":                                  7,    // opaque iface arg + R13-7 undefined identifier unsafe refused
+		"corpus/tests/zrealm_crossrealm12.gno":                                  8,    // opaque iface arg + R13-7 undefined identifier unsafe + literal slot check (FP-19)
 		"corpus/tests/zrealm_crossrealm13.gno":                                  3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_crossrealm13a.gno":                                 3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_crossrealm13a_cur.gno":                             3,    // a contract-less call may write through an interface/any argument

@@ -74,6 +74,7 @@ func imageDigest(ref string) string {
 type verdictInputs struct {
 	key, image, z3, vprDigest, backend string
 	args                               []string
+	warm                               bool
 }
 
 func cacheField(h io.Writer, s string) {
@@ -81,8 +82,9 @@ func cacheField(h io.Writer, s string) {
 }
 
 // verdictKeyFor hashes everything that determines a verdict: the backend, the
-// image digest, the Z3 version, the extra backend arguments and the exact
-// Viper text. It says why when any of them cannot be pinned.
+// image digest, the Z3 version, the extra backend arguments, the warm-mode
+// isolation bit, and the exact Viper text. It says why when any of them cannot
+// be pinned.
 func verdictKeyFor(backend, imageRef string, vpr []byte, z3dir string, extra []string) (verdictInputs, bool) {
 	img := imageDigest(imageRef)
 	if img == "" {
@@ -92,11 +94,15 @@ func verdictKeyFor(backend, imageRef string, vpr []byte, z3dir string, extra []s
 	if !ok {
 		return verdictInputs{}, false
 	}
+	warm := warmMode && backend == "silicon"
 	h := sha256.New()
 	cacheField(h, cacheSchema)
 	cacheField(h, backend)
 	cacheField(h, img)
 	cacheField(h, z3)
+	if warm {
+		cacheField(h, "warm")
+	}
 	fmt.Fprintf(h, "%d\n", len(extra))
 	for _, a := range extra {
 		cacheField(h, a)
@@ -110,6 +116,7 @@ func verdictKeyFor(backend, imageRef string, vpr []byte, z3dir string, extra []s
 		vprDigest: "sha256:" + hex.EncodeToString(sum[:]),
 		args:      append([]string{}, extra...),
 		backend:   backend,
+		warm:      warm,
 	}, true
 }
 
@@ -119,6 +126,7 @@ type cacheEntry struct {
 	Schema      string   `json:"schema"`
 	Key         string   `json:"key"`
 	Backend     string   `json:"backend,omitempty"`
+	Warm        bool     `json:"warm,omitempty"`
 	Image       string   `json:"image"`
 	Z3          string   `json:"z3"`
 	Args        []string `json:"args"`
@@ -137,13 +145,16 @@ func textDigest(text string) string {
 }
 
 // entryDigest covers every verdict-determining and metadata field of cacheEntry
-// so post-write tampering of Code, TimedOut, Image, Z3, Args, VprDigest, or
-// Text is detected and treated as a damaged entry.
+// so post-write tampering of Code, TimedOut, Image, Z3, Args, VprDigest, Warm,
+// or Text is detected and treated as a damaged entry.
 func entryDigest(e cacheEntry) string {
 	h := sha256.New()
 	cacheField(h, e.Schema)
 	cacheField(h, e.Key)
 	cacheField(h, e.Backend)
+	if e.Warm {
+		cacheField(h, "warm")
+	}
 	cacheField(h, e.Image)
 	cacheField(h, e.Z3)
 	fmt.Fprintf(h, "%d\n", len(e.Args))
@@ -175,7 +186,7 @@ func loadVerdict(in verdictInputs) (siliconResult, bool) {
 		fmt.Fprintf(cacheOut, "cache: entry %s damaged (names another key); re-running\n", in.key[:12])
 		return siliconResult{}, false
 	}
-	if e.Schema != cacheSchema || e.Backend != in.backend || e.Image != in.image ||
+	if e.Schema != cacheSchema || e.Backend != in.backend || e.Warm != in.warm || e.Image != in.image ||
 		e.Z3 != in.z3 || !slices.Equal(e.Args, in.args) || e.VprDigest != in.vprDigest {
 		fmt.Fprintf(cacheOut, "cache: entry %s damaged (metadata mismatch); re-running\n", in.key[:12])
 		return siliconResult{}, false
@@ -209,6 +220,7 @@ func storeVerdict(in verdictInputs, r siliconResult) {
 		Schema:     cacheSchema,
 		Key:        in.key,
 		Backend:    in.backend,
+		Warm:       in.warm,
 		Image:      in.image,
 		Z3:         in.z3,
 		Args:       in.args,

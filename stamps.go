@@ -478,7 +478,7 @@ func (t *translator) persistsRef(e gnolang.Expr) bool {
 		if t.ti != nil && t.ti.denotesType(x.Func.GetSpan()) && len(x.Args) == 1 {
 			return t.persistsRef(x.Args[0])
 		}
-		if nm, ok := x.Func.(*gnolang.NameExpr); ok {
+		if nm, ok := x.Func.(*gnolang.NameExpr); ok && t.ti != nil && t.ti.isBuiltin(nm.GetSpan()) {
 			switch nm.Name {
 			case "new", "make":
 				return false
@@ -1650,9 +1650,11 @@ func (t *translator) refusePersistCallArgs(call *gnolang.CallExpr) bool {
 		return false
 	}
 	if nm, ok := call.Func.(*gnolang.NameExpr); ok {
-		switch nm.Name {
-		case "cross", "append", "copy", "len", "cap", "delete", "print", "println", "panic", "istypednil", "revive", "new", "make":
-			return false
+		if !t.declared[string(nm.Name)] && !t.ti.isGlobal(nm.GetSpan()) && !t.ti.isLocalVar(nm.GetSpan()) {
+			switch nm.Name {
+			case "cross", "append", "copy", "len", "cap", "delete", "print", "println", "panic", "istypednil", "revive", "new", "make":
+				return false
+			}
 		}
 	}
 	sig, ok := nonNilRaw(t.ti.at(call.Func.GetSpan())).Underlying().(*types.Signature)
@@ -1961,30 +1963,33 @@ func (t *translator) fnMayPersist(fd *gnolang.FuncDecl, writeThroughRef bool, se
 			}
 		case *gnolang.CallExpr:
 			if nm, ok := x.Func.(*gnolang.NameExpr); ok {
-				switch nm.Name {
-				case "len", "cap", "new", "make", "print", "println", "panic":
-					return
-				case "append", "copy", "delete", "clear":
-					if writeThroughRef || (len(x.Args) > 0 && (hitsGlobal(x.Args[0]) || exprReachesGlobal(x.Args[0]))) {
-						may = true
-					}
-					return
-				default:
-					if sub := t.ptFuncs[ident(string(nm.Name))]; sub != nil && (ti == nil || !ti.isLocalVar(nm.GetSpan()) && !ti.isGlobal(nm.GetSpan())) {
-						subWriteRef := writeThroughRef
-						if !subWriteRef {
-							for _, a := range x.Args {
-								if exprReachesGlobal(a) {
-									subWriteRef = true
-									break
-								}
-							}
-						}
-						if t.fnMayPersist(sub, subWriteRef, seen) {
+				isShadowed := t.ptFuncs[ident(string(nm.Name))] != nil || t.declared[string(nm.Name)] ||
+					(ti != nil && (ti.isLocalVar(nm.GetSpan()) || ti.isGlobal(nm.GetSpan())))
+				if !isShadowed {
+					switch nm.Name {
+					case "len", "cap", "new", "make", "print", "println", "panic":
+						return
+					case "append", "copy", "delete", "clear":
+						if writeThroughRef || (len(x.Args) > 0 && (hitsGlobal(x.Args[0]) || exprReachesGlobal(x.Args[0]))) {
 							may = true
 						}
 						return
 					}
+				}
+				if sub := t.ptFuncs[ident(string(nm.Name))]; sub != nil && (ti == nil || !ti.isLocalVar(nm.GetSpan()) && !ti.isGlobal(nm.GetSpan())) {
+					subWriteRef := writeThroughRef
+					if !subWriteRef {
+						for _, a := range x.Args {
+							if exprReachesGlobal(a) {
+								subWriteRef = true
+								break
+							}
+						}
+					}
+					if t.fnMayPersist(sub, subWriteRef, seen) {
+						may = true
+					}
+					return
 				}
 			}
 			if t.isStatelessLibCall(ti, x) {

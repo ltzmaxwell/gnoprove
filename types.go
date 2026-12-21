@@ -310,6 +310,19 @@ func (ti *typeIndex) isBuiltin(span gnolang.Span) bool {
 	return ti.universeAt[start]
 }
 
+// isUniverse reports whether name e resolves to the predeclared universe object
+// want (nil, true, false, make, new, ...). Synthetic nodes (Line == 0)
+// constructed by the translator itself always denote the universe object.
+func (ti *typeIndex) isUniverse(e *gnolang.NameExpr, want string) bool {
+	if e == nil || string(e.Name) != want {
+		return false
+	}
+	if e.GetSpan().Pos.Line == 0 {
+		return true
+	}
+	return ti.isBuiltin(e.GetSpan())
+}
+
 // redefines reports whether the name at span, on the left of a :=, names a
 // variable already in scope rather than declaring one (unknown: false).
 func (ti *typeIndex) redefines(span gnolang.Span) bool {

@@ -509,6 +509,7 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 	// claim would otherwise be the one thing standing between a
 	// reader and a false proof.
 	var guardErrs []string
+	var latchPremises []string
 	kept := map[string]map[string]bool{} // method -> locations its latch protects
 	latchedGuards := map[string][]string{}
 	for _, l := range t.latchChecks(methods, outside, preds) {
@@ -516,6 +517,13 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 			guardErrs = append(guardErrs, fmt.Sprintf(
 				"0: `noreentry %s` is not upheld: %s", l.guard, l.why()))
 			continue
+		}
+		for _, gno := range l.unverified {
+			p := fmt.Sprintf("noreentry %s: exported entry %s relies on `requires !%s` without a runtime guard (`if %s { panic(...) }`); an adversarial re-entering callee is not bound by comments",
+				l.guard, gno, l.guard, l.guard)
+			if !slices.Contains(latchPremises, p) {
+				latchPremises = append(latchPremises, p)
+			}
 		}
 		for name := range l.latched {
 			if kept[name] == nil {
@@ -605,10 +613,23 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 	for name, gs := range latchedGuards {
 		out[latchKey(name)] = gs
 	}
+	if len(latchPremises) > 0 {
+		sort.Strings(latchPremises)
+		out[latchPremiseKey] = latchPremises
+	}
 	return out, guardErrs
 }
 
 const reentryKeysKey = "\x00rkeys"
+const latchPremiseKey = "\x00lprem"
+
+func isPreludePtrField(f string) bool {
+	return f == "ptr_Int" || f == "ptr_Bool" || f == "ptr_Str" || f == "ptr_Ref"
+}
+
+func isPreludeElemField(f string) bool {
+	return f == "elem_Int" || f == "elem_Bool" || f == "elem_Str" || f == "elem_Ref"
+}
 
 func latchKey(method string) string { return "\x00latch " + method }
 
@@ -923,10 +944,33 @@ func (t *translator) externallyAddressableStruct(name string) bool {
 	return false
 }
 
+// sameShapeStructNames returns all named struct types in this package that have
+// the same underlying Go struct shape as st (so a pointer conversion (*B)(pa)
+// can alias their heap fields).
+func (t *translator) sameShapeStructNames(st *types.Struct) []string {
+	if st == nil || t.ti == nil || t.ti.pkg == nil {
+		return nil
+	}
+	want := identityTypeString(st)
+	var out []string
+	sc := t.ti.pkg.Scope()
+	for _, name := range sc.Names() {
+		tn, ok := sc.Lookup(name).(*types.TypeName)
+		if !ok {
+			continue
+		}
+		if ost, ok := tn.Type().Underlying().(*types.Struct); ok && identityTypeString(ost) == want {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 // externallyWritableStructField reports whether external code can mutate
 // fieldName on a heap object of struct type elemTyp without calling an
 // exported method of this package (either because the field is exported, the
-// struct is anonymous/imported, or the struct can be whole-overwritten externally).
+// struct is anonymous/imported, or the struct — or any same-shape sibling —
+// can be whole-overwritten externally).
 func (t *translator) externallyWritableStructField(elemTyp types.Type, fieldName string) bool {
 	if token.IsExported(fieldName) || elemTyp == nil {
 		return true
@@ -939,7 +983,17 @@ func (t *translator) externallyWritableStructField(elemTyp types.Type, fieldName
 	if n.Obj() == nil || !t.isLocalPkg(n.Obj().Pkg()) {
 		return true // imported struct: external package can write its fields
 	}
-	return t.externallyAddressableStruct(n.Obj().Name())
+	if t.externallyAddressableStruct(n.Obj().Name()) {
+		return true
+	}
+	if st, ok := n.Underlying().(*types.Struct); ok {
+		for _, sib := range t.sameShapeStructNames(st) {
+			if t.externallyAddressableStruct(sib) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // externallyWritableStructLoc reports whether a Viper field location `x.Owner_f`
@@ -968,7 +1022,17 @@ func (t *translator) externallyWritableStructLoc(loc string) bool {
 			}
 			if t.ti != nil && t.ti.pkg != nil {
 				if obj, ok := t.ti.pkg.Scope().Lookup(k).(*types.TypeName); ok {
-					return t.externallyAddressableStruct(obj.Name())
+					if t.externallyAddressableStruct(obj.Name()) {
+						return true
+					}
+					if st, ok := obj.Type().Underlying().(*types.Struct); ok {
+						for _, sib := range t.sameShapeStructNames(st) {
+							if t.externallyAddressableStruct(sib) {
+								return true
+							}
+						}
+					}
+					return false
 				}
 			}
 			return true
@@ -1013,12 +1077,21 @@ func (t *translator) immutableStructField(loc string) bool {
 			continue
 		}
 		shape := identityTypeString(st)
+		sibs := t.sameShapeStructNames(st)
 		for _, f := range fs {
 			if k+"_"+f.name != seg {
 				continue
 			}
 			if t.externallyAddressableStruct(k) {
 				return false
+			}
+			for _, sib := range sibs {
+				if t.externallyAddressableStruct(sib) {
+					return false
+				}
+				if t.outsidersHold(sib) && !t.initOnlyObject(loc[:dot]) {
+					return false
+				}
 			}
 			if t.writtenShapes[shape+"\x00"+f.name] {
 				return false
@@ -1215,7 +1288,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					return
 				}
 				if vt := t.viperOf(uu.Elem()); vt != "" {
-					if pf := ptrField(vt); pf != "" && t.cellFields[pf] != "" {
+					if pf := ptrField(vt); pf != "" && (isPreludePtrField(pf) || t.cellFields[pf] != "") {
 						addWide(pf)
 					}
 				}
@@ -1231,7 +1304,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					markWideType(uu.Elem(), wseen)
 				}
 			case *types.Slice:
-				if ef := t.sliceElem(u); ef != "" && t.elemFields[ef] != "" {
+				if ef := t.sliceElem(u); ef != "" && (isPreludeElemField(ef) || t.elemFields[ef] != "") {
 					addWide(ef)
 				}
 				if isRefCarrying(uu.Elem()) {
@@ -1269,18 +1342,25 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 						markWideType(types.NewPointer(stTyp), wseen)
 					}
 				}
-				if uu.Empty() {
-					for _, mf := range t.mapOrder {
-						addWide(mf)
+				// Both empty interfaces (`any`) and non-empty interfaces may hold
+				// named slice/map/pointer implementers; include all prelude cell/elem
+				// fields alongside declared custom map/cell/elem fields.
+				for _, mf := range t.mapOrder {
+					addWide(mf)
+				}
+				for _, cf := range []string{"ptr_Int", "ptr_Bool", "ptr_Str", "ptr_Ref"} {
+					addWide(cf)
+				}
+				for _, cf := range t.cellOrder {
+					if strings.HasPrefix(cf, "ptr_") {
+						addWide(cf)
 					}
-					for _, cf := range t.cellOrder {
-						if strings.HasPrefix(cf, "ptr_") {
-							addWide(cf)
-						}
-					}
-					for _, ef := range t.elemOrder {
-						addWide(ef)
-					}
+				}
+				for _, ef := range []string{"elem_Int", "elem_Bool", "elem_Str", "elem_Ref"} {
+					addWide(ef)
+				}
+				for _, ef := range t.elemOrder {
+					addWide(ef)
 				}
 			}
 		}
@@ -1313,13 +1393,24 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					for idx, f := range t.fields[owner] {
 						fk := owner + "_" + f.name
 						loc := expr + "." + fk
-						if rkSet["field "+fk] || shapeKeyReachable(st, f.name) || t.externallyWritableStructField(uu.Elem(), f.name) {
-							t.heapFieldsFor(owner, st, noSpan)
-							addLoc(loc)
-						}
 						ftyp := f.goTyp
 						if idx < st.NumFields() && st.Field(idx).Type() != nil {
 							ftyp = st.Field(idx).Type()
+						}
+						if f.cell != "" {
+							// Field whose address is taken lives in its heap cell
+							// (`loc.<cell>`), not in the immutable cell-pointer field `loc`.
+							t.heapFieldsFor(owner, st, noSpan)
+							cellLoc := loc + "." + f.cell
+							addLoc(cellLoc)
+							if ftyp != nil {
+								walkLocalHeap(cellLoc, ftyp, depth+1, seen)
+							}
+							continue
+						}
+						if rkSet["field "+fk] || shapeKeyReachable(st, f.name) || t.externallyWritableStructField(uu.Elem(), f.name) {
+							t.heapFieldsFor(owner, st, noSpan)
+							addLoc(loc)
 						}
 						if ftyp != nil {
 							walkLocalHeap(loc, ftyp, depth+1, seen)
@@ -1450,6 +1541,20 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					addLoc(cellLoc)
 					for _, typ := range t.localGo[n] {
 						walkLocalHeap(cellLoc, typ, 0, map[string]bool{})
+					}
+				}
+				continue
+			}
+			if _, ok := t.boxedArr[n]; ok {
+				hdr := t.cellName(n)
+				if loc, captured := t.arrCell[n]; captured {
+					hdr = loc
+				}
+				if t.locals[hdr] || strings.Contains(hdr, ".") {
+					for _, typ := range t.localGo[n] {
+						if arr, ok := nonNil(typ).Underlying().(*types.Array); ok {
+							walkLocalHeap(hdr, types.NewSlice(arr.Elem()), 0, map[string]bool{})
+						}
 					}
 				}
 				continue

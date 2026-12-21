@@ -197,6 +197,14 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 		}
 	}
 
+	pkgFuncs := map[string]bool{}
+	for _, pf := range parsed {
+		for _, decl := range pf.file.Decls {
+			if fd, ok := decl.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name != nil {
+				pkgFuncs[fd.Name.Name] = true
+			}
+		}
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "// Composed specification exported from verified package %s (%s).\n", pkgName, filepath.Base(targetPath))
 	fmt.Fprintf(&b, "// COMPOSE-IMPORT: %s\n", pkgPath)
@@ -405,7 +413,7 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 			}
 
 			// Analyze body reads/writes/nil-checks/nested accesses over all mutable params.
-			accInfo := composeBodyAccess(fd.Body, mutRefParams)
+			accInfo := composeBodyAccess(fd.Body, mutRefParams, pkgVars, pkgFuncs)
 			for i := 0; i < len(ptrParams); i++ {
 				pi := ptrParams[i]
 				if !pi.hasTypeInv && (accInfo.reads[pi.rawName] || accInfo.writes[pi.rawName]) && !accInfo.nilChecked[pi.rawName] {
@@ -784,7 +792,7 @@ func composeBodyAccess[T interface {
 		name, rawName, kind, elemType string
 		hasTypeInv                    bool
 	}
-}](body *ast.BlockStmt, params []T) composeAccessInfo {
+}](body *ast.BlockStmt, params []T, pkgVars, pkgFuncs map[string]bool) composeAccessInfo {
 	info := composeAccessInfo{
 		reads:         map[string]bool{},
 		writes:        map[string]bool{},
@@ -796,33 +804,241 @@ func composeBodyAccess[T interface {
 	if body == nil || len(params) == 0 {
 		return info
 	}
+	shadowed := map[string]bool{}
+	for k := range pkgVars {
+		shadowed[k] = true
+	}
+	for k := range pkgFuncs {
+		shadowed[k] = true
+	}
 	tracked := map[string]bool{}
+	aliases := map[string]map[string]bool{}
 	for _, p := range params {
-		tracked[struct {
+		rn := struct {
 			name, rawName, kind, elemType string
 			hasTypeInv                    bool
-		}(p).rawName] = true
+		}(p).rawName
+		tracked[rn] = true
+		shadowed[rn] = true
+		aliases[rn] = map[string]bool{rn: true}
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.FuncLit:
+			if x.Type != nil {
+				for _, fl := range []*ast.FieldList{x.Type.Params, x.Type.Results} {
+					if fl == nil {
+						continue
+					}
+					for _, f := range fl.List {
+						for _, id := range f.Names {
+							if id != nil && id.Name != "_" {
+								shadowed[id.Name] = true
+							}
+						}
+					}
+				}
+			}
+		case *ast.AssignStmt:
+			if x.Tok == token.DEFINE {
+				for _, l := range x.Lhs {
+					if id, ok := l.(*ast.Ident); ok && id.Name != "_" {
+						shadowed[id.Name] = true
+					}
+				}
+			}
+		case *ast.ValueSpec:
+			for _, id := range x.Names {
+				if id != nil && id.Name != "_" {
+					shadowed[id.Name] = true
+				}
+			}
+		case *ast.RangeStmt:
+			if x.Tok == token.DEFINE {
+				for _, l := range []ast.Expr{x.Key, x.Value} {
+					if id, ok := l.(*ast.Ident); ok && id.Name != "_" {
+						shadowed[id.Name] = true
+					}
+				}
+			}
+		}
+		return true
+	})
+	addAliases := func(target string, ps []string) bool {
+		if target == "" || target == "_" || len(ps) == 0 {
+			return false
+		}
+		if aliases[target] == nil {
+			aliases[target] = map[string]bool{}
+		}
+		added := false
+		for _, p := range ps {
+			if !aliases[target][p] {
+				aliases[target][p] = true
+				added = true
+			}
+		}
+		return added
+	}
+	var exprParams func(e ast.Expr) []string
+	exprParams = func(e ast.Expr) []string {
+		if e == nil {
+			return nil
+		}
+		found := map[string]bool{}
+		var walk func(cur ast.Expr)
+		walk = func(cur ast.Expr) {
+			if cur == nil {
+				return
+			}
+			switch x := cur.(type) {
+			case *ast.Ident:
+				for p := range aliases[x.Name] {
+					found[p] = true
+				}
+			case *ast.ParenExpr:
+				walk(x.X)
+			case *ast.StarExpr:
+				walk(x.X)
+			case *ast.UnaryExpr:
+				walk(x.X)
+			case *ast.SelectorExpr:
+				walk(x.X)
+			case *ast.IndexExpr:
+				walk(x.X)
+			case *ast.IndexListExpr:
+				walk(x.X)
+			case *ast.SliceExpr:
+				walk(x.X)
+			case *ast.TypeAssertExpr:
+				walk(x.X)
+			case *ast.KeyValueExpr:
+				walk(x.Value)
+			case *ast.CompositeLit:
+				for _, elt := range x.Elts {
+					walk(elt)
+				}
+			case *ast.CallExpr:
+				if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+					walk(sel.X)
+				}
+				for _, a := range x.Args {
+					walk(a)
+				}
+			}
+		}
+		walk(e)
+		if len(found) == 0 {
+			return nil
+		}
+		out := make([]string, 0, len(found))
+		for p := range found {
+			out = append(out, p)
+		}
+		return out
+	}
+	// Phase 1: fixed-point local alias propagation (`p := a`, `var p = a`,
+	// `p = a.Sub`, `for _, p := range s`, loop-carried re-aliasing, etc.).
+	for changed := true; changed; {
+		changed = false
+		ast.Inspect(body, func(n ast.Node) bool {
+			if n == nil {
+				return false
+			}
+			switch x := n.(type) {
+			case *ast.AssignStmt:
+				for i, l := range x.Lhs {
+					target := rootIdent(l)
+					if target == "" || target == "_" || len(x.Rhs) == 0 {
+						continue
+					}
+					if len(x.Rhs) == len(x.Lhs) {
+						if addAliases(target, exprParams(x.Rhs[i])) {
+							changed = true
+						}
+					} else {
+						for _, rhs := range x.Rhs {
+							if addAliases(target, exprParams(rhs)) {
+								changed = true
+							}
+						}
+					}
+				}
+			case *ast.ValueSpec:
+				for i, name := range x.Names {
+					if name == nil || name.Name == "_" || len(x.Values) == 0 {
+						continue
+					}
+					if len(x.Values) == len(x.Names) {
+						if addAliases(name.Name, exprParams(x.Values[i])) {
+							changed = true
+						}
+					} else {
+						for _, v := range x.Values {
+							if addAliases(name.Name, exprParams(v)) {
+								changed = true
+							}
+						}
+					}
+				}
+			case *ast.RangeStmt:
+				ps := exprParams(x.X)
+				for _, l := range []ast.Expr{x.Key, x.Value} {
+					if l != nil {
+						if addAliases(rootIdent(l), ps) {
+							changed = true
+						}
+					}
+				}
+			}
+			return true
+		})
 	}
 	recordWriteLHS := func(l ast.Expr) {
 		if _, bare := l.(*ast.Ident); bare {
 			return
 		}
 		r := rootIdent(l)
-		if !tracked[r] {
+		ps := aliases[r]
+		if len(ps) == 0 {
 			return
 		}
-		info.writes[r] = true
-		if sel, ok := l.(*ast.SelectorExpr); ok {
-			if id, ok := sel.X.(*ast.Ident); ok && id.Name == r {
-				if info.writtenFields[r] == nil {
-					info.writtenFields[r] = map[string]bool{}
+		for param := range ps {
+			info.writes[param] = true
+			info.reads[param] = true
+			if r == param {
+				if sel, ok := l.(*ast.SelectorExpr); ok {
+					if id, ok := sel.X.(*ast.Ident); ok && id.Name == param {
+						if info.writtenFields[param] == nil {
+							info.writtenFields[param] = map[string]bool{}
+						}
+						info.writtenFields[param][sel.Sel.Name] = true
+						continue
+					}
+					info.nested[param] = true
 				}
-				info.writtenFields[r][sel.Sel.Name] = true
-				return
+				info.opaqueWrite[param] = true
+			} else {
+				info.nested[param] = true
+				info.opaqueWrite[param] = true
 			}
-			info.nested[r] = true
 		}
-		info.opaqueWrite[r] = true
+	}
+	markRead := func(e ast.Expr, nested bool) {
+		r := rootIdent(e)
+		for param := range aliases[r] {
+			info.reads[param] = true
+			if nested || r != param {
+				info.nested[param] = true
+			}
+		}
+	}
+	markOpaqueWrite := func(e ast.Expr) {
+		for _, param := range exprParams(e) {
+			info.reads[param] = true
+			info.writes[param] = true
+			info.opaqueWrite[param] = true
+		}
 	}
 	ast.Inspect(body, func(n ast.Node) bool {
 		if n == nil {
@@ -851,88 +1067,56 @@ func composeBodyAccess[T interface {
 		case *ast.UnaryExpr:
 			if x.Op == token.AND {
 				if _, bare := x.X.(*ast.Ident); !bare {
-					if r := rootIdent(x.X); tracked[r] {
-						info.writes[r] = true
-						info.opaqueWrite[r] = true
+					for param := range aliases[rootIdent(x.X)] {
+						info.writes[param] = true
+						info.opaqueWrite[param] = true
 					}
 				}
 			}
 		case *ast.SelectorExpr:
-			if r := rootIdent(x.X); tracked[r] {
-				info.reads[r] = true
-				if _, bare := x.X.(*ast.Ident); !bare {
-					info.nested[r] = true
-				}
-			}
+			_, bare := x.X.(*ast.Ident)
+			markRead(x.X, !bare)
 		case *ast.IndexExpr:
-			if r := rootIdent(x.X); tracked[r] {
-				info.reads[r] = true
-				if _, bare := x.X.(*ast.Ident); !bare {
-					info.nested[r] = true
-				}
-			}
+			_, bare := x.X.(*ast.Ident)
+			markRead(x.X, !bare)
 		case *ast.SliceExpr:
-			if r := rootIdent(x.X); tracked[r] {
-				info.reads[r] = true
-				if _, bare := x.X.(*ast.Ident); !bare {
-					info.nested[r] = true
-				}
-			}
+			_, bare := x.X.(*ast.Ident)
+			markRead(x.X, !bare)
 		case *ast.StarExpr:
-			if r := rootIdent(x.X); tracked[r] {
-				info.reads[r] = true
-				if _, bare := x.X.(*ast.Ident); !bare {
-					info.nested[r] = true
-				}
-			}
+			_, bare := x.X.(*ast.Ident)
+			markRead(x.X, !bare)
 		case *ast.CallExpr:
-			if id, ok := x.Fun.(*ast.Ident); ok {
+			if id, ok := x.Fun.(*ast.Ident); ok && !shadowed[id.Name] {
 				switch id.Name {
 				case "len", "cap":
 					for _, a := range x.Args {
-						if r := rootIdent(a); tracked[r] {
-							info.reads[r] = true
+						for _, param := range exprParams(a) {
+							info.reads[param] = true
 						}
 					}
 					return true
 				case "copy":
 					if len(x.Args) > 0 {
-						if r := rootIdent(x.Args[0]); tracked[r] {
-							info.reads[r] = true
-							info.writes[r] = true
-							info.opaqueWrite[r] = true
-						}
+						markOpaqueWrite(x.Args[0])
 					}
 					if len(x.Args) > 1 {
-						if r := rootIdent(x.Args[1]); tracked[r] {
-							info.reads[r] = true
+						for _, param := range exprParams(x.Args[1]) {
+							info.reads[param] = true
 						}
 					}
 					return true
 				case "delete", "clear":
 					if len(x.Args) > 0 {
-						if r := rootIdent(x.Args[0]); tracked[r] {
-							info.reads[r] = true
-							info.writes[r] = true
-							info.opaqueWrite[r] = true
-						}
+						markOpaqueWrite(x.Args[0])
 					}
 					return true
 				}
 			}
 			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
-				if r := rootIdent(sel.X); tracked[r] {
-					info.reads[r] = true
-					info.writes[r] = true
-					info.opaqueWrite[r] = true
-				}
+				markOpaqueWrite(sel.X)
 			}
 			for _, a := range x.Args {
-				if r := rootIdent(a); tracked[r] {
-					info.reads[r] = true
-					info.writes[r] = true
-					info.opaqueWrite[r] = true
-				}
+				markOpaqueWrite(a)
 			}
 		}
 		return true

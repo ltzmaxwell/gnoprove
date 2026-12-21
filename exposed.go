@@ -289,8 +289,38 @@ func (t *translator) ownCalleeMayEscapePtr(call *gnolang.CallExpr) bool {
 						}
 					}
 				}
+			case *gnolang.RangeStmt:
+				for _, l := range []gnolang.Expr{x.Key, x.Value} {
+					switch lh := l.(type) {
+					case *gnolang.NameExpr:
+						if t.pkgVarNames[lh.Name] {
+							escapes = true
+						}
+					case *gnolang.SelectorExpr, *gnolang.IndexExpr, *gnolang.StarExpr:
+						if lt := t.ti.at(lh.GetSpan()); lt == nil || isRefCarrying(lt) {
+							escapes = true
+						}
+					}
+				}
+			case *gnolang.ReturnStmt:
+				for _, r := range x.Results {
+					if rt := t.ti.at(r.GetSpan()); rt == nil || isRefCarrying(rt) {
+						escapes = true
+						return n, gnolang.TRANS_CONTINUE
+					}
+				}
+				if len(x.Results) == 0 && fd.Type.Results != nil {
+					for _, res := range fd.Type.Results {
+						if rt := t.ti.at(res.GetSpan()); rt == nil || isRefCarrying(rt) {
+							escapes = true
+							return n, gnolang.TRANS_CONTINUE
+						}
+					}
+				}
 			case *gnolang.CallExpr:
-				if nm, ok := x.Func.(*gnolang.NameExpr); ok && (nm.Name == "len" || nm.Name == "cap" || nm.Name == "panic" || nm.Name == "min" || nm.Name == "max") {
+				if nm, ok := x.Func.(*gnolang.NameExpr); ok &&
+					!t.declared[string(nm.Name)] && !t.ti.isGlobal(nm.GetSpan()) && !t.ti.isLocalVar(nm.GetSpan()) &&
+					(nm.Name == "len" || nm.Name == "cap" || nm.Name == "panic" || nm.Name == "min" || nm.Name == "max") {
 					return n, gnolang.TRANS_CONTINUE
 				}
 				if sub := findDecl(x); sub != nil {
@@ -339,10 +369,24 @@ func (t *translator) ownCalleeMayEscapeFunc(call *gnolang.CallExpr, argIdx int) 
 		return nil
 	}
 	paramNameAt := func(fd *gnolang.FuncDecl, idx int) string {
-		if fd == nil || idx < 0 || idx >= len(fd.Type.Params) {
+		if fd == nil {
+			return ""
+		}
+		if idx == -1 && fd.IsMethod {
+			return string(fd.Recv.Name)
+		}
+		if idx < 0 || idx >= len(fd.Type.Params) {
 			return ""
 		}
 		return string(fd.Type.Params[idx].Name)
+	}
+	// On a method expression `(*S).store(s, cb)`, Args[0] is the receiver
+	// (param index -1) and formal parameter k sits at Args[k+1].
+	callParamIdx := func(c *gnolang.CallExpr, rawArgIdx int) int {
+		if fn, ok := c.Func.(*gnolang.SelectorExpr); ok && t.ti != nil && t.ti.denotesType(fn.X.GetSpan()) {
+			return rawArgIdx - 1
+		}
+		return rawArgIdx
 	}
 	visited := map[string]bool{}
 	var check func(fd *gnolang.FuncDecl, idx int) bool
@@ -407,7 +451,7 @@ func (t *translator) ownCalleeMayEscapeFunc(call *gnolang.CallExpr, argIdx int) 
 					return n, gnolang.TRANS_CONTINUE // direct call `f(...)` does not escape
 				}
 				if sub := findDecl(p); sub != nil {
-					if check(sub, aidx) {
+					if check(sub, callParamIdx(p, aidx)) {
 						escapes = true
 					}
 				} else {
@@ -444,7 +488,7 @@ func (t *translator) ownCalleeMayEscapeFunc(call *gnolang.CallExpr, argIdx int) 
 		})
 		return escapes
 	}
-	return check(findDecl(call), argIdx)
+	return check(findDecl(call), callParamIdx(call, argIdx))
 }
 
 // ownStaticCallee: call goes to a function or method this package declares,

@@ -121,6 +121,7 @@ type certResult struct {
 	UsesFloats           bool     `json:"usesFloats,omitempty"`
 	UsesBits             bool     `json:"usesBits,omitempty"`
 	ViperScanned         bool     `json:"viperScanned,omitempty"`
+	RawViper             []string `json:"rawViper,omitempty"`
 	Proved               []string `json:"proved"`
 	Assumed              []string `json:"assumed"`
 	NotCovered           []string `json:"notCovered"`
@@ -276,6 +277,8 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt, safety bool
 	r.Reentrancy = t.dynamicHavocs(vpr)
 	r.WritesThrough = append([]string{}, t.launderWrites...)
 	sort.Strings(r.WritesThrough)
+	r.RawViper = append([]string{}, t.userRawViper...)
+	sort.Strings(r.RawViper)
 	r.Measures = measuresOf(vpr)
 	r.Invariants = t.invariantReport()
 	r.Requires = t.entryRequires(paths, vpr)
@@ -293,6 +296,11 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt, safety bool
 	for _, s := range [][]string{r.Proved, r.Assumed, r.NotCovered, r.Premises, r.PremisesTested, r.PremisesLean, r.Callbacks, r.Refused} {
 		sort.Strings(s)
 	}
+
+	// A certificate must never replay an unauthenticated disk verdict cache
+	// (matching recheckCert's fresh-run guarantee).
+	defer func(prevNoCache bool) { noCache = prevNoCache }(noCache)
+	noCache = true
 
 	proofRes := backendRun(target, z3dir)
 	proof := proofRes.text
@@ -733,6 +741,15 @@ func canonicalV1Summary(got *cert) string {
 		return count + ", vacuity could not be read" + tail
 	}
 	var costs []string
+	if v.UsesFloats {
+		costs = append(costs, "uninterpreted floating-point domain (Flt)")
+	}
+	if v.UsesBits {
+		costs = append(costs, "uninterpreted bitwise operations domain (Bits)")
+	}
+	if n := v.RawViperCount; n > 0 {
+		costs = append(costs, fmt.Sprintf("%d raw Viper %s (outside GnoVM core)", n, plural(n, "block")))
+	}
 	if v.SafetyOnly {
 		costs = append(costs, "safety-only mode: author contracts were not checked")
 	}
@@ -748,6 +765,12 @@ func canonicalV1Summary(got *cert) string {
 			word = "place where a dynamic call made the model forget state"
 		}
 		costs = append(costs, fmt.Sprintf("%d %s", n, word))
+	}
+	if n := v.WritesThroughCount; n > 0 {
+		costs = append(costs, fmt.Sprintf("%d inter-realm writes-through %s", n, plural(n, "assertion")))
+	}
+	if n := v.InferredCount; n > 0 {
+		costs = append(costs, fmt.Sprintf("%d inferred ownership %s", n, plural(n, "clause")))
 	}
 	if n := v.ReadsCount; n > 0 {
 		word := "reads assumed to be functions"
@@ -999,7 +1022,9 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 		return 1
 	}
 	if want.Schema != certSchema && (want.Backends != nil || want.Package.Coverage != "" || want.Package.SpeclibHash != "" ||
-		want.Result.PremisesTested != nil || want.Result.NopanicPremises != nil || want.Result.PremisesLean != nil) {
+		want.Result.PremisesTested != nil || want.Result.NopanicPremises != nil || want.Result.PremisesLean != nil ||
+		want.Result.UsesFloats || want.Result.UsesBits ||
+		len(want.Result.WritesThrough) > 0 || len(want.Result.RawViper) > 0) {
 		fmt.Printf("SCHEMA DIFFERS: %s certificate carries v2-only fields (possible v2->v1 downgrade tampering)\n", want.Schema)
 		return 1
 	}
@@ -1068,23 +1093,21 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 				return 1
 			}
 		}
-		if backend == "silicon" {
-			if eb, ok := want.Backends["silicon"]; ok {
-				if want.Backend.Image != eb.Image {
-					fmt.Printf("IMAGE DIFFERS: certificate backend.image (%q) disagrees with backends.silicon.image (%q)\n",
-						want.Backend.Image, eb.Image)
-					return 1
-				}
-				if want.Backend.Z3 != eb.Z3 {
-					fmt.Printf("Z3 DIFFERS: certificate backend.z3 (%q) disagrees with backends.silicon.z3 (%q)\n",
-						want.Backend.Z3, eb.Z3)
-					return 1
-				}
-				if want.Backend.Timeout != eb.Timeout {
-					fmt.Printf("TIMEOUT DIFFERS: certificate backend.timeout (%q) disagrees with backends.silicon.timeout (%q)\n",
-						want.Backend.Timeout, eb.Timeout)
-					return 1
-				}
+		if eb, ok := want.Backends[backend]; ok {
+			if want.Backend.Image != eb.Image {
+				fmt.Printf("IMAGE DIFFERS: certificate backend.image (%q) disagrees with backends.%s.image (%q)\n",
+					want.Backend.Image, backend, eb.Image)
+				return 1
+			}
+			if want.Backend.Z3 != eb.Z3 {
+				fmt.Printf("Z3 DIFFERS: certificate backend.z3 (%q) disagrees with backends.%s.z3 (%q)\n",
+					want.Backend.Z3, backend, eb.Z3)
+				return 1
+			}
+			if want.Backend.Timeout != eb.Timeout {
+				fmt.Printf("TIMEOUT DIFFERS: certificate backend.timeout (%q) disagrees with backends.%s.timeout (%q)\n",
+					want.Backend.Timeout, backend, eb.Timeout)
+				return 1
 			}
 		}
 	}
@@ -1109,6 +1132,12 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 	wantExcerpt := certBoolFlag(want.Prover.Args, "excerpt") || (want.Schema != certSchema && strings.HasPrefix(want.Package.Scope, "excerpt"))
 	vpr, t, err := translatePackage(paths, wantSafety)
 	check(err)
+	if faults := selfCheckWithTranslator(vpr, t); len(faults) > 0 {
+		for _, f := range faults {
+			fmt.Println("SELF-CHECK FAILED:", f)
+		}
+		return 1
+	}
 	if wantStrictAI {
 		if viols := checkStrictAI(paths, t, partial); len(viols) > 0 {
 			for _, v := range viols {
@@ -1342,6 +1371,7 @@ func compareResults(want, got certResult, skip []string) []string {
 		{"reads", want.Reads, got.Reads},
 		{"reentrancy", want.Reentrancy, got.Reentrancy},
 		{"writesThrough", want.WritesThrough, got.WritesThrough},
+		{"rawViper", want.RawViper, got.RawViper},
 		{"measures", want.Measures, got.Measures},
 		{"invariants", want.Invariants, got.Invariants},
 		{"callbacks", want.Callbacks, got.Callbacks},

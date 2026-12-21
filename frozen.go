@@ -324,6 +324,29 @@ func funcReturnsPStateSlotAST(impAST map[string][]*ast.File, fn *types.Func, slo
 	}
 	impMap := pkgImportMap(files, fn.Pkg())
 	sh := fieldListNames(root.Recv, root.Type.Params, root.Type.Results)
+	localShadow := map[string]bool{}
+	for k := range sh {
+		localShadow[k] = true
+	}
+	ast.Inspect(root.Body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			if x.Tok == token.DEFINE {
+				for _, l := range x.Lhs {
+					if id, ok := l.(*ast.Ident); ok && id.Name != "_" {
+						localShadow[id.Name] = true
+					}
+				}
+			}
+		case *ast.ValueSpec:
+			for _, id := range x.Names {
+				if id != nil && id.Name != "_" {
+					localShadow[id.Name] = true
+				}
+			}
+		}
+		return true
+	})
 	activeVars := subtractMap(vars, sh)
 	aliases := map[string]bool{}
 	var exprReachesPStateSlot func(e ast.Expr, callSlot int) bool
@@ -377,14 +400,15 @@ func funcReturnsPStateSlotAST(impAST map[string][]*ast.File, fn *types.Func, slo
 				}
 			case *ast.CallExpr:
 				if id, ok := x.Fun.(*ast.Ident); ok {
-					switch id.Name {
-					case "make", "new", "len", "cap", "append", "copy", "min", "max", "panic":
-						return true
-					}
 					if sub := fn.Pkg().Scope().Lookup(id.Name); sub != nil {
 						if sf, ok := sub.(*types.Func); ok && funcReturnsPStateSlotAST(impAST, sf, 0, seen) {
 							hit = true
 							return false
+						}
+					} else if !localShadow[id.Name] {
+						switch id.Name {
+						case "make", "new", "len", "cap", "append", "copy", "min", "max", "panic":
+							return true
 						}
 					}
 				} else if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
@@ -703,9 +727,31 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 	// initializers so indirect invocations (local or package-var closure,
 	// struct-held closure, etc.) passing a tracked arg are checked.
 	var bodyLits []*ast.FuncLit
+	localShadow := map[string]bool{}
+	for k := range directVars {
+		localShadow[k] = true
+	}
+	for k := range aliases {
+		localShadow[k] = true
+	}
 	ast.Inspect(body, func(n ast.Node) bool {
-		if fl, ok := n.(*ast.FuncLit); ok {
-			bodyLits = append(bodyLits, fl)
+		switch x := n.(type) {
+		case *ast.FuncLit:
+			bodyLits = append(bodyLits, x)
+		case *ast.AssignStmt:
+			if x.Tok == token.DEFINE {
+				for _, l := range x.Lhs {
+					if id, ok := l.(*ast.Ident); ok && id.Name != "_" {
+						localShadow[id.Name] = true
+					}
+				}
+			}
+		case *ast.ValueSpec:
+			for _, id := range x.Names {
+				if id != nil && id.Name != "_" {
+					localShadow[id.Name] = true
+				}
+			}
 		}
 		return true
 	})
@@ -764,16 +810,6 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 				return true
 			}
 			if id, ok := x.Fun.(*ast.Ident); ok {
-				switch id.Name {
-				case "len", "cap":
-					return true
-				case "delete", "copy", "clear", "append":
-					if len(x.Args) > 0 && reaches(x.Args[0]) {
-						found = true
-						return false
-					}
-					return true
-				}
 				if callee := funcs[id.Name]; callee != nil {
 					for i, a := range x.Args {
 						if reaches(a) && t.funcWritesParam(pkg, callee, i, nil, funcs, methods, impMap, seen) {
@@ -782,6 +818,19 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 						}
 					}
 					return true
+				}
+				pkgShadow := pkg != nil && pkg.Scope().Lookup(id.Name) != nil
+				if !localShadow[id.Name] && !pkgShadow {
+					switch id.Name {
+					case "len", "cap":
+						return true
+					case "delete", "copy", "clear", "append":
+						if len(x.Args) > 0 && reaches(x.Args[0]) {
+							found = true
+							return false
+						}
+						return true
+					}
 				}
 				// Indirect call through local closure variable (`fn(b)`).
 				for i, a := range x.Args {
@@ -812,7 +861,34 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 					return true
 				}
 				ms := methods[sel.Sel.Name]
-				if reaches(sel.X) {
+				isMethodExpr := false
+				unwrapped := sel.X
+				for {
+					if pe, ok := unwrapped.(*ast.ParenExpr); ok {
+						unwrapped = pe.X
+						continue
+					}
+					break
+				}
+				switch sx := unwrapped.(type) {
+				case *ast.StarExpr:
+					isMethodExpr = true
+				case *ast.Ident:
+					if pkg != nil {
+						if _, isTN := pkg.Scope().Lookup(sx.Name).(*types.TypeName); isTN {
+							isMethodExpr = true
+						}
+					}
+				case *ast.SelectorExpr:
+					if pid, ok := sx.X.(*ast.Ident); ok {
+						if imp := impMap[pid.Name]; imp != nil {
+							if _, isTN := imp.Scope().Lookup(sx.Sel.Name).(*types.TypeName); isTN {
+								isMethodExpr = true
+							}
+						}
+					}
+				}
+				if !isMethodExpr && reaches(sel.X) {
 					for _, m := range ms {
 						if t.funcWritesParam(pkg, m, -1, nil, funcs, methods, impMap, seen) {
 							found = true
@@ -824,8 +900,12 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 					if !reaches(a) {
 						continue
 					}
+					pidx := i
+					if isMethodExpr {
+						pidx = i - 1 // Args[0] is the receiver (-1), Args[1..] are params 0..
+					}
 					for _, m := range ms {
-						if t.funcWritesParam(pkg, m, i, nil, funcs, methods, impMap, seen) {
+						if t.funcWritesParam(pkg, m, pidx, nil, funcs, methods, impMap, seen) {
 							found = true
 							return false
 						}

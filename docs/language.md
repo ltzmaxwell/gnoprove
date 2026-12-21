@@ -2835,6 +2835,7 @@ reason about.
 | `converting %s to %s is unsupported: %s has no field %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `converting %s to a string is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `converting a function value to an interface is unsupported: a closure carries no type tag, so asserting it back has nothing to test` | keep the dynamic type known where the clause reads it |
+| `converting between *%s and *%s is unsupported when their field models differ` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `converting between chain.Coins and another slice type is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `converting to %s is unsupported: it holds the slot %s, which a converted value would fill with no fit` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `copy from %v into %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2842,8 +2843,9 @@ reason about.
 | `defer in a nopanic function is unsupported` | move the deferred work into the body, or state it only in `// @raw` |
 | `defer of a function literal with result parameters is unsupported: lift it into a named function` | move the deferred work into the body, or state it only in `// @raw` |
 | `equality on a type holding a float or a blank field is unsupported: fEq cannot encode this shape` | keep floats out of the proved code, or state the fact only in `// @raw` |
-| `for loop variable %s with addressed array field %s is unsupported for per-iteration copying` | rewrite the Gno so the construct is expressible; the message names the model's limit |
-| `for loop variable %s with addressed struct field %s is unsupported for per-iteration copying` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `for loop variable %s of array type whose address is taken or captured is unsupported: GnoVM shallow-copies the array across iterations, aliasing pointers captured in earlier turns` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `for loop variable %s of struct type whose address is taken or captured is unsupported: GnoVM shallow-copies the struct across iterations, aliasing pointers captured in earlier turns` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `for loop variable %s of struct/array type whose address is taken or captured is unsupported: GnoVM shallow-copies it across iterations, aliasing pointers captured in earlier turns` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `goto %s inside a function with decreases is unsupported: Viper does not check backward goto cycles for termination` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `has needs a map` | use a map key and value type the ghost language carries |
 | `has takes a map and a key` | use a map key and value type the ghost language carries |

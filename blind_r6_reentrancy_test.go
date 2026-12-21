@@ -145,8 +145,8 @@ func SubCall(cur realm) {
 			t.Errorf("unsound axiom userPrevNil still emitted in RealmClass")
 		}
 		prevBody := extractMethodBody(t, vpr, "method PrevTwice(")
-		if !strings.Contains(prevBody, "frameIsCode(") {
-			t.Errorf("nopanic PrevTwice did not assert frameIsCode on Previous() receiver:\n%s", prevBody)
+		if !strings.Contains(prevBody, "!frameIsUser(") {
+			t.Errorf("nopanic PrevTwice did not assert !frameIsUser on Previous() receiver:\n%s", prevBody)
 		}
 		foundSubRef := false
 		for _, r := range tr.refusals() {

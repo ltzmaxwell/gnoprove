@@ -335,6 +335,17 @@ func (t *translator) targetOperands(l gnolang.Expr) []gnolang.Expr {
 func (t *translator) addressOperands(e gnolang.Expr) []gnolang.Expr {
 	switch x := e.(type) {
 	case *gnolang.NameExpr:
+		// A pointer, slice, or map variable (`p` in `p.Arr[0] = ...` or
+		// `p.Sub.X = ...`) holds a heap address whose binding may be overwritten
+		// by a parallel LHS (`p, p.Arr[0] = b, 99`) or a side-effecting RHS
+		// (`p.Arr[0] = flip()`); snapshot `p` itself. Value structs/arrays
+		// (`s.X += 1`, `a[0] += 1`) have no separate address to snapshot.
+		if typ := t.ti.at(e.GetSpan()); typ != nil {
+			switch nonNil(typ).(type) {
+			case *types.Pointer, *types.Slice, *types.Map:
+				return []gnolang.Expr{e}
+			}
+		}
 		return nil
 	case *gnolang.IndexExpr:
 		if !t.isArrayExpr(x.X) {
@@ -344,6 +355,19 @@ func (t *translator) addressOperands(e gnolang.Expr) []gnolang.Expr {
 	case *gnolang.SelectorExpr:
 		if t.inPlaceTarget(e) {
 			return t.addressOperands(x.X)
+		}
+		// A heap-held struct value or fixed-size array field (e.g. `p.Sub` in
+		// `p.Sub.X += 1` or `p.Arr` in `p.Arr[0] += 1`) is NOT a heap pointer:
+		// snapshotting `p.Sub` or `p.Arr` into a temp would cause storeInPlace /
+		// setArrayElement to overwrite the dead temp instead of the heap field.
+		// Snapshot the owner's address (`x.X`) instead, unless the field itself
+		// is a heap-backed refStruct (which IS a Ref).
+		if t.refStructOf(x) == "" {
+			if typ := t.ti.at(e.GetSpan()); typ != nil {
+				if _, isArr := nonNil(typ).(*types.Array); isArr || isStructValue(typ) {
+					return t.addressOperands(x.X)
+				}
+			}
 		}
 		return []gnolang.Expr{e}
 	case *gnolang.StarExpr:
@@ -496,6 +520,12 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 				if i < len(vd.Values) {
 					t.noteBoxAlias(&name, vd.Values[i])
 					t.noteRefAlias(&name, vd.Values[i])
+				} else {
+					// Zero-initialized `var p *T` is a fresh binding: clear any
+					// stale alias from an earlier sibling block sharing the name.
+					delete(t.refAlias, string(name.Name))
+					delete(t.refAliasGlobal, string(name.Name))
+					delete(t.boxAlias, string(name.Name))
 				}
 				if i < len(vd.Values) {
 					t.noteRealmTaint(string(name.Name), vd.Values[i])
@@ -522,9 +552,14 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 				}
 				// Where the zero value is written: a variable whose address
 				// is taken lives in a cell, and writing the bare name would
-				// assign something that was never declared.
+				// assign something that was never declared. Mark t.writeAt so
+				// a refAlias (`p := &g`) never redirects this declaration write
+				// onto the aliased global location.
 				var slot []string
+				prevWrite := t.writeAt
+				t.writeAt = &name
 				target := t.expr(&name, &slot, indent)
+				t.writeAt = prevWrite
 				writeAll(&b, slot)
 				var vdGo types.Type
 				if vd.Type != nil {
@@ -586,7 +621,7 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 					}
 					writeAll(&b, pre)
 					pre = nil
-					fmt.Fprintf(&b, "%s%s := %s\n", indent, t.expr(&name, &pre, indent), value)
+					fmt.Fprintf(&b, "%s%s := %s\n", indent, target, value)
 				}
 			}
 		}
@@ -650,6 +685,7 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 		writeAll(&b, pre)
 		pending := append([]string(nil), t.closeAfter...)
 		beforeA, beforeG, beforeBox := cloneStrMap(t.refAlias), cloneSetMap(t.refAliasGlobal), cloneStrMap(t.boxAlias)
+		beforeLocals := maps.Clone(t.locals)
 		fmt.Fprintf(&b, "%sif (%s) {\n", indent, cond)
 		b.WriteString(t.block(x.Then.Body, indent+"  ", fd, x.Then.GetSpan().End.Line))
 		thenA, thenG, thenBox := t.refAlias, t.refAliasGlobal, t.boxAlias
@@ -662,6 +698,17 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 		}
 		fmt.Fprintf(&b, "%s}\n", indent)
 		t.refAlias = intersectStrMap(thenA, t.refAlias)
+		// A variable declared inside then/else is out of scope after the if:
+		// never leak its refAlias into subsequent sibling blocks.
+		for k := range t.refAlias {
+			v := ident(k)
+			if r, ok := t.rename[k]; ok {
+				v = r
+			}
+			if !beforeLocals[v] && !beforeLocals[t.cellName(k)] && beforeA[k] == "" {
+				delete(t.refAlias, k)
+			}
+		}
 		t.refAliasGlobal = unionSetMap(thenG, t.refAliasGlobal)
 		t.boxAlias = unionStrMap(thenBox, t.boxAlias)
 		b.WriteString(t.reopenOnEveryPath(pending, indent))
@@ -2172,7 +2219,7 @@ func (t *translator) bindSwitchVar(b *strings.Builder, x *gnolang.SwitchStmt,
 	value, typ := "", "Ref"
 	var goTyp types.Type
 	if len(cases) == 1 {
-		if n, isName := cases[0].(*gnolang.NameExpr); isName && n.Name == "nil" {
+		if n, isName := cases[0].(*gnolang.NameExpr); isName && t.ti.isUniverse(n, "nil") {
 			value = subject
 			goTyp = t.ti.at(x.X.GetSpan())
 		} else {
@@ -2278,6 +2325,7 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 	}
 
 	beforeA, beforeG, beforeBox := cloneStrMap(t.refAlias), cloneSetMap(t.refAliasGlobal), cloneStrMap(t.boxAlias)
+	beforeLocals := maps.Clone(t.locals)
 	var mergedA map[string]string
 	hasMerged := false
 	unionG := cloneSetMap(beforeG)
@@ -2308,7 +2356,7 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 			if x.IsTypeSwitch {
 				// `case nil:` is not a type: it is the absence of one,
 				// which the prelude already says as typeOf(null) == 0.
-				if n, isName := c.(*gnolang.NameExpr); isName && n.Name == "nil" {
+				if n, isName := c.(*gnolang.NameExpr); isName && t.ti.isUniverse(n, "nil") {
 					tests = append(tests, fmt.Sprintf("%s == null", subject))
 					continue
 				}
@@ -2320,26 +2368,59 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 				tests = append(tests, test)
 				continue
 			}
-			if !lazy {
+			if !lazy && k == 0 {
+				var test string
 				if subject == "" {
-					tests = append(tests, t.expr(c, &pre2, indent))
+					test = t.expr(c, &pre2, indent)
 				} else {
-					tests = append(tests, t.switchEq(t.ti.at(x.X.GetSpan()), t.ti.at(c.GetSpan()), subject, t.expr(c, &pre2, indent), c.GetSpan()))
+					test = t.switchEq(t.ti.at(x.X.GetSpan()), t.ti.at(c.GetSpan()), subject, t.expr(c, &pre2, indent), c.GetSpan())
 				}
 				writeAll(&b, pre2)
+				tests = append(tests, test)
+				guards = append(guards, fmt.Sprintf("!(%s)", test))
 				continue
 			}
-			// Case expressions are tested in order and lazily: expression k's
-			// calls run only when 1..k-1 did not match (T241 R2).
+			// Case expressions are tested in order and short-circuit on the
+			// first match: for k > 0, ALL prelude statements (calls, make,
+			// allocations, nil-guards, inhales/assumes) must execute only when
+			// 0..k-1 did not match.
 			guard := ""
-			savedG, savedC := t.guarded, t.guardConds
+			savedG, savedC, savedD := t.guarded, t.guardConds, t.guardDepth
+			evalIndent := indent
 			if k > 0 {
 				guard = strings.Join(guards, " && ")
 				t.guarded++
 				t.guardConds = append(append([]string{}, t.guardConds...), guards...)
+				t.guardDepth = len(t.guardConds)
+				evalIndent = indent + "  "
 			}
-			v := t.expr(c, &pre2, indent)
-			t.guarded, t.guardConds = savedG, savedC
+			v := t.expr(c, &pre2, evalIndent)
+			t.guarded, t.guardConds, t.guardDepth = savedG, savedC, savedD
+			if !lazy && k > 0 && len(pre2) == 0 {
+				test := v
+				if subject != "" {
+					test = t.switchEq(t.ti.at(x.X.GetSpan()), t.ti.at(c.GetSpan()), subject, v, c.GetSpan())
+				}
+				tests = append(tests, test)
+				guards = append(guards, fmt.Sprintf("!(%s)", test))
+				continue
+			}
+			if k > 0 {
+				testExpr := v
+				if subject != "" {
+					testExpr = t.switchEq(t.ti.at(x.X.GetSpan()), t.ti.at(c.GetSpan()), subject, v, c.GetSpan())
+				}
+				tmp := t.fresh("Bool")
+				fmt.Fprintf(&b, "%svar %s: Bool\n", indent, tmp)
+				fmt.Fprintf(&b, "%s%s := false\n", indent, tmp)
+				fmt.Fprintf(&b, "%sif (%s) {\n", indent, guard)
+				writeAll(&b, pre2)
+				fmt.Fprintf(&b, "%s  %s := %s\n", indent, tmp, testExpr)
+				fmt.Fprintf(&b, "%s}\n", indent)
+				tests = append(tests, tmp)
+				guards = append(guards, fmt.Sprintf("!(%s)", tmp))
+				continue
+			}
 			typ := "Bool"
 			if subject != "" {
 				typ = t.viperTypeAt(c)
@@ -2351,11 +2432,7 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 			}
 			tmp := t.fresh(typ)
 			pre2 = append(pre2, fmt.Sprintf("%svar %s: %s", indent, tmp, typ))
-			if k > 0 {
-				pre2 = append(pre2, fmt.Sprintf("%sif (%s) { %s := %s }", indent, guard, tmp, v))
-			} else {
-				pre2 = append(pre2, fmt.Sprintf("%s%s := %s", indent, tmp, v))
-			}
+			pre2 = append(pre2, fmt.Sprintf("%s%s := %s", indent, tmp, v))
 			writeAll(&b, pre2)
 			test := tmp
 			if subject != "" {
@@ -2375,6 +2452,9 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 		b.WriteString(t.block(eff[i], indent+"  ", fd, x.GetSpan().End.Line))
 		if f.brkUsed {
 			fmt.Fprintf(&b, "%s  label %s\n", indent, f.brk)
+			// A break may exit before later reassignments in this clause, so
+			// no must-alias established inside the clause holds at the merge.
+			t.refAlias = map[string]string{}
 		}
 		t.popFrame()
 		if swVar != "" {
@@ -2401,6 +2481,8 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 		b.WriteString(t.block(defaultBody, inner, fd, x.GetSpan().End.Line))
 		if f.brkUsed {
 			fmt.Fprintf(&b, "%slabel %s\n", inner, f.brk)
+			// A break may exit before later reassignments in this clause.
+			t.refAlias = map[string]string{}
 		}
 		t.popFrame()
 		if swVar != "" {
@@ -2424,6 +2506,15 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 	}
 	if mergedA == nil {
 		mergedA = map[string]string{}
+	}
+	for k := range mergedA {
+		v := ident(k)
+		if r, ok := t.rename[k]; ok {
+			v = r
+		}
+		if !beforeLocals[v] && !beforeLocals[t.cellName(k)] && beforeA[k] == "" {
+			delete(mergedA, k)
+		}
 	}
 	t.refAlias, t.refAliasGlobal, t.boxAlias = mergedA, unionG, unionBox
 	for i := depth; i > 0; i-- {
@@ -2692,6 +2783,9 @@ func isConstArg(a string) bool {
 
 // runDefers emits the deferred work at the function's exit, innermost first.
 func (t *translator) runDefers(fd *gnolang.FuncDecl, indent string) string {
+	// Defers run at ret_end, reachable from any early return in fd.Body, so
+	// no must-alias active at the textual end of fd.Body can be assumed here.
+	t.refAlias = map[string]string{}
 	var b strings.Builder
 	resultExtra := t.exitForgetExtra(fd)
 	for i := len(t.defers) - 1; i >= 0; i-- {
@@ -3663,41 +3757,29 @@ func (t *translator) forLoopFreshCells(b *strings.Builder, x *gnolang.ForStmt, i
 			continue
 		}
 		name := string(ne.Name)
-		if key, isStruct := t.boxedStruct[name]; isStruct {
+		if _, isStruct := t.boxedStruct[name]; isStruct {
 			cell := t.cellName(name)
 			if !t.locals[cell] {
 				continue
 			}
-			fields := t.fields[key]
-			bare := t.bareStruct(key)
-			vals := make([]string, len(fields))
-			for i, f := range fields {
-				if _, heap := t.heapArray[bare+"_"+f.name]; heap {
-					t.errorf(x.GetSpan(), "for loop variable %s with addressed array field %s is unsupported for per-iteration copying", name, f.name)
-					return
-				}
-				if t.refStruct[key+"_"+f.name] != "" {
-					t.errorf(x.GetSpan(), "for loop variable %s with addressed struct field %s is unsupported for per-iteration copying", name, f.name)
-					return
-				}
-				slot := fmt.Sprintf("%s.%s_%s", cell, key, f.name)
-				if f.cell != "" {
-					slot += "." + f.cell
-				}
-				vals[i] = slot
-			}
-			tmp := t.fresh("Ref")
-			fmt.Fprintf(b, "%svar %s: Ref\n", indent, tmp)
-			for _, line := range t.allocStruct(tmp, key, vals, indent) {
-				b.WriteString(line + "\n")
-			}
-			fmt.Fprintf(b, "%s%s := %s\n", indent, cell, tmp)
-			continue
+			// GnoVM OpForLoop (gnovm/pkg/gnolang/op_exec.go) shallow-copies
+			// HeapItemValue{Value: hiv.Value} without deep-copying *StructValue,
+			// so post mutations alias pointers captured in earlier iterations.
+			// Refuse rather than emit a Go 1.22 deep copy that contradicts GnoVM.
+			t.errorf(x.GetSpan(), "for loop variable %s of struct type whose address is taken or captured is unsupported: GnoVM shallow-copies the struct across iterations, aliasing pointers captured in earlier turns", name)
+			return
 		}
 		if field, isBoxed := t.boxed[name]; isBoxed {
 			cell := t.cellName(name)
 			if !t.locals[cell] {
 				continue
+			}
+			if typ := t.ti.at(ne.GetSpan()); typ != nil {
+				switch nonNil(typ).(type) {
+				case *types.Struct, *types.Array:
+					t.errorf(x.GetSpan(), "for loop variable %s of struct/array type whose address is taken or captured is unsupported: GnoVM shallow-copies it across iterations, aliasing pointers captured in earlier turns", name)
+					return
+				}
 			}
 			tmp := t.fresh("Ref")
 			fmt.Fprintf(b, "%svar %s: Ref\n", indent, tmp)
@@ -3706,12 +3788,13 @@ func (t *translator) forLoopFreshCells(b *strings.Builder, x *gnolang.ForStmt, i
 			fmt.Fprintf(b, "%s%s := %s\n", indent, cell, tmp)
 			continue
 		}
-		if ba, isArr := t.boxedArr[name]; isArr {
+		if _, isArr := t.boxedArr[name]; isArr {
 			cell := t.cellName(name)
 			if !t.locals[cell] {
 				continue
 			}
-			t.defineBoxedArr(b, indent, name, ba, t.arrView(cell, ba), false)
+			t.errorf(x.GetSpan(), "for loop variable %s of array type whose address is taken or captured is unsupported: GnoVM shallow-copies the array across iterations, aliasing pointers captured in earlier turns", name)
+			return
 		}
 	}
 }

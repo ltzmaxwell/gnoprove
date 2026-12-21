@@ -700,9 +700,11 @@ func (t *translator) fnvalueRequires(decl string, reqs map[int][]string) string 
 	return decl
 }
 
-// checkValueRecv refuses a value-receiver method whose body may write a field
-// the copy shares with the caller's struct. The only use allowed is a call
-// of an assumed method that requires a fractional share of its receiver.
+// checkValueRecv refuses a value-receiver method whose body may write, copy,
+// or escape a field the copy shares with the caller's struct (directly, via a
+// second shared field, via a nested/promoted struct field, or via a local
+// alias of the receiver). The only use of a shared field allowed is a direct
+// call of an assumed method that requires a fractional share of its receiver.
 func (t *translator) checkValueRecv(fd *gnolang.FuncDecl) {
 	recv := string(fd.Recv.Name)
 	typ := t.ti.at(fd.Recv.Type.GetSpan())
@@ -713,27 +715,81 @@ func (t *translator) checkValueRecv(fd *gnolang.FuncDecl) {
 	if field == "" {
 		return
 	}
+	st, isStruct := nonNil(typ).(*types.Struct)
+	bare := structNameOfGo(typ)
 	refused := false
-	gnolang.Transcribe(fd, func(ns []gnolang.Node, ftyp gnolang.TransField, index int,
+	refuse := func(span gnolang.Span, ft string) {
+		if ft == "" {
+			ft = ftype
+		}
+		refused = true
+		t.errorf(span, "%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies, through a value receiver",
+			structNameOfGo(typ), ft, ft)
+	}
+	gnolang.Transcribe(&gnolang.BlockStmt{Body: fd.Body}, func(ns []gnolang.Node, ftyp gnolang.TransField, index int,
 		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
-		x, ok := n.(*gnolang.SelectorExpr)
-		if stage != gnolang.TRANS_ENTER || refused || !ok || string(x.Sel) != field {
+		base, ok := n.(*gnolang.NameExpr)
+		if stage != gnolang.TRANS_ENTER || refused || !ok || string(base.Name) != recv {
 			return n, gnolang.TRANS_CONTINUE
 		}
-		if base, ok := x.X.(*gnolang.NameExpr); !ok || string(base.Name) != recv {
-			return n, gnolang.TRANS_CONTINUE
-		}
-		if len(ns) >= 2 {
-			if sel, ok := ns[len(ns)-1].(*gnolang.SelectorExpr); ok && sel.X == x {
-				if call, ok := ns[len(ns)-2].(*gnolang.CallExpr); ok && call.Func == sel &&
-					t.readShare[t.methodCallee(sel)] {
-					return n, gnolang.TRANS_CONTINUE
+		// Skip struct-literal field keys (`S{b: 1}`) and shadowed locals of another type.
+		if len(ns) >= 1 {
+			if kv, isKV := ns[len(ns)-1].(*gnolang.KeyValueExpr); isKV && kv.Key == base {
+				if len(ns) >= 2 {
+					if cl, isCL := ns[len(ns)-2].(*gnolang.CompositeLitExpr); isCL {
+						if _, isSt := nonNil(deref(t.ti.at(cl.GetSpan()))).(*types.Struct); isSt {
+							return n, gnolang.TRANS_CONTINUE
+						}
+					}
 				}
 			}
 		}
-		refused = true
-		t.errorf(x.GetSpan(), "%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies, through a value receiver",
-			structNameOfGo(typ), ftype, ftype)
+		if bt := t.ti.at(base.GetSpan()); bt != nil && !types.Identical(nonNil(bt), nonNil(typ)) {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		// Only a direct field selection `recv.F` can avoid copying the shared ref.
+		if len(ns) < 1 {
+			refuse(base.GetSpan(), ftype)
+			return n, gnolang.TRANS_CONTINUE
+		}
+		sel, isSel := ns[len(ns)-1].(*gnolang.SelectorExpr)
+		if !isSel || sel.X != base {
+			refuse(base.GetSpan(), ftype)
+			return n, gnolang.TRANS_CONTINUE
+		}
+		if !isStruct {
+			refuse(sel.GetSpan(), ftype)
+			return n, gnolang.TRANS_CONTINUE
+		}
+		var sf *types.Var
+		for i := 0; i < st.NumFields(); i++ {
+			if st.Field(i).Name() == string(sel.Sel) {
+				sf = st.Field(i)
+				break
+			}
+		}
+		if sf == nil {
+			// Promoted field or method call on recv: may touch or alias a shared field.
+			refuse(sel.GetSpan(), ftype)
+			return n, gnolang.TRANS_CONTINUE
+		}
+		if t.refStruct[bare+"_"+sf.Name()] != "" {
+			if len(ns) >= 3 {
+				if sel2, ok := ns[len(ns)-2].(*gnolang.SelectorExpr); ok && sel2.X == sel {
+					if call, ok := ns[len(ns)-3].(*gnolang.CallExpr); ok && call.Func == sel2 &&
+						t.readShare[t.methodCallee(sel2)] {
+						return n, gnolang.TRANS_CONTINUE
+					}
+				}
+			}
+			sfType := types.TypeString(sf.Type(), func(p *types.Package) string { return p.Name() })
+			refuse(sel.GetSpan(), sfType)
+			return n, gnolang.TRANS_CONTINUE
+		}
+		if subF, subType := t.sharedField(sf.Type()); subF != "" {
+			refuse(sel.GetSpan(), subType)
+			return n, gnolang.TRANS_CONTINUE
+		}
 		return n, gnolang.TRANS_CONTINUE
 	})
 }
@@ -846,7 +902,7 @@ func (t *translator) fnPlace(a gnolang.Expr) (string, string, bool) {
 // parameter bound to c accepts is accepted, each owing its fit; a slot or a
 // parameter bound to another contract is refused. The slot keeps the env.
 func (t *translator) slotStore(what, c string, rhs gnolang.Expr, pre *[]string, indent string) string {
-	if n, ok := rhs.(*gnolang.NameExpr); ok && n.Name == "nil" && !t.locals["nil"] {
+	if n, ok := rhs.(*gnolang.NameExpr); ok && t.ti.isUniverse(n, "nil") {
 		return "null"
 	}
 	if n, ok := rhs.(*gnolang.NameExpr); ok {

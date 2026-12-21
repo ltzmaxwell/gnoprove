@@ -14,9 +14,9 @@ import (
 func TestOwnedThroughContracts(t *testing.T) {
 	g := realmText(t, "chal-getter", "v.gno")
 	for _, want := range []string{
-		"inhale rlm(tmp0) == 1 // inferred: ensures owned(result) of get",
+		"inhale tmp0 != null ==> rlm(tmp0) == 1 // inferred: ensures owned(result) of get",
 		"requires rlm(p) == 1 // inferred: owned(p)",
-		"invariant rlm(r) == 1 // inferred: owned(r)",
+		"invariant r != null ==> rlm(r) == 1 // inferred: owned(r)",
 	} {
 		if !strings.Contains(g, want) {
 			t.Errorf("chal-getter: no %q:\n%s", want, g)

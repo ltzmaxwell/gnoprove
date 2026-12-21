@@ -1834,23 +1834,23 @@ func (t *translator) launderCallWrites(files []*ast.File, x *ast.CallExpr, name,
 		return false
 	}
 	if id, ok := x.Fun.(*ast.Ident); ok {
-		switch id.Name {
-		case "len", "cap":
-			return false // reads the header, writes nothing
-		case "delete", "clear":
-			return len(x.Args) > 0 && launderRooted(x.Args[0], name)
-		case "copy":
-			return len(x.Args) > 0 && launderRooted(x.Args[0], name)
-		case "append":
-			for _, a := range x.Args {
-				if launderRooted(a, name) {
-					return true // spare capacity writes the array
-				}
-			}
-			return false
-		}
 		callee := launderOwnFunc(files, id.Name)
 		if callee == nil {
+			switch id.Name {
+			case "len", "cap":
+				return false // reads the header, writes nothing
+			case "delete", "clear":
+				return len(x.Args) > 0 && launderRooted(x.Args[0], name)
+			case "copy":
+				return len(x.Args) > 0 && launderRooted(x.Args[0], name)
+			case "append":
+				for _, a := range x.Args {
+					if launderRooted(a, name) {
+						return true // spare capacity writes the array
+					}
+				}
+				return false
+			}
 			for _, a := range x.Args {
 				if launderRooted(a, name) {
 					return true // an unknown function may write what it is handed

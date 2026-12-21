@@ -359,16 +359,16 @@ method Tree_Iterate(tree: Ref, start: Seq[Int], end: Seq[Int], cb: Ref) returns 
   ensures acc(tree.Tree_node) && acc(tree.Tree_node.Node_key, 1/2) && acc(tree.Tree_node.Node_value, 1/2)
 {
   var tmp0: Ref
-  var tmp5: Ref
-  var tmp6: Bool
+  var tmp11: Ref
+  var tmp12: Bool
   tmp0 := tree.Tree_node
-  tmp5 := new(lit1_env_cb)
-  inhale closureTag(tmp5) == 1
-  tmp5.lit1_env_cb := cb
-  fold ClosureEnv(tmp5)
-  tmp6 := Node_TraverseInRange(tmp0, start, end, true, true, tmp5)
-  unfold ClosureEnv(tmp5)
-  res0 := tmp6
+  tmp11 := new(lit1_env_cb)
+  inhale closureTag(tmp11) == 1
+  tmp11.lit1_env_cb := cb
+  fold ClosureEnv(tmp11)
+  tmp12 := Node_TraverseInRange(tmp0, start, end, true, true, tmp11)
+  unfold ClosureEnv(tmp11)
+  res0 := tmp12
 }
 
 // a function literal, checked against NodeVisitor
@@ -382,13 +382,37 @@ method lit1(fval: Ref, n: Ref) returns (res0: Bool)
   var tmp2: Ref
   var tmp3: Bool
   var tmp4: Ref
+  var tmp5: Perm
+  var tmp6: Perm
+  var tmp7: Perm
+  var tmp8: Perm
+  var tmp9: Perm
+  var tmp10: Perm
   unfold ClosureEnv(fval)
   inhale perm(n.Node_height) > none ==> inI8(n.Node_height)
   inhale perm(n.Node_size) > none ==> inI64(n.Node_size)
   tmp1 := Node_Key(n)
   tmp2 := Node_Value(n)
   tmp4 := fval.lit1_env_cb
+  tmp5 := perm(n.Node_key)
+  exhale acc(n.Node_key, tmp5) // node's address left the frame: a re-entry may write it
+  tmp6 := perm(n.Node_value)
+  exhale acc(n.Node_value, tmp6) // node's address left the frame: a re-entry may write it
+  tmp7 := perm(n.Node_height)
+  exhale acc(n.Node_height, tmp7) // node's address left the frame: a re-entry may write it
+  tmp8 := perm(n.Node_size)
+  exhale acc(n.Node_size, tmp8) // node's address left the frame: a re-entry may write it
+  tmp9 := perm(n.Node_leftNode)
+  exhale acc(n.Node_leftNode, tmp9) // node's address left the frame: a re-entry may write it
+  tmp10 := perm(n.Node_rightNode)
+  exhale acc(n.Node_rightNode, tmp10) // node's address left the frame: a re-entry may write it
   tmp3 := IterCb_call(tmp4, tmp1, tmp2)
+  inhale acc(n.Node_key, tmp5)
+  inhale acc(n.Node_value, tmp6)
+  inhale acc(n.Node_height, tmp7)
+  inhale acc(n.Node_size, tmp8)
+  inhale acc(n.Node_leftNode, tmp9)
+  inhale acc(n.Node_rightNode, tmp10)
   slot_reentry()
   res0 := tmp3
   label ret_end

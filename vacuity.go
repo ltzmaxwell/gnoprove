@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -187,7 +188,7 @@ func vacuityProbeWithFacts(vpr string, pure []string, facts *vacTypeFactSet) (st
 			}
 		case inContract:
 			switch {
-			case line == "{":
+			case strings.TrimSpace(line) == "{":
 				out = append(out, sigLine)
 				start = len(out)
 				out = append(out, reqLines...)
@@ -231,9 +232,9 @@ func vacuityProbeWithFacts(vpr string, pure []string, facts *vacTypeFactSet) (st
 				// file. Its contract is assumed, so a contradiction in either
 				// its requires or its ensures is the most dangerous kind.
 				flushBodiless()
-				if strings.HasPrefix(line, "method ") {
+				if strings.HasPrefix(strings.TrimSpace(line), "method ") {
 					name = probeMethodName(line)
-					sigLine = line
+					sigLine = strings.TrimSpace(line)
 					state = inContract
 					continue
 				}
@@ -241,9 +242,9 @@ func vacuityProbeWithFacts(vpr string, pure []string, facts *vacTypeFactSet) (st
 				state = copying
 			}
 		default:
-			if strings.HasPrefix(line, "method ") {
+			if strings.HasPrefix(strings.TrimSpace(line), "method ") {
 				name = probeMethodName(line)
-				sigLine = line
+				sigLine = strings.TrimSpace(line)
 				reqLines, ensLines, decLines, clauseKind = nil, nil, nil, ""
 				state = inContract
 				continue
@@ -1057,16 +1058,26 @@ func splitTopComparison(c string) (lhs, op, rhs string, ok bool) {
 	return "", "", "", false
 }
 
-// extractQuantWitness extracts a concrete Int witness for binder name from
-// top-level && conjuncts of cond (e.g., k == 0, L <= k, L < k, k <= U, k < U).
-func extractQuantWitness(name, typ, cond string, boundSet map[string]bool) (string, bool) {
+// extractQuantWitnesses extracts up to 2 concrete Int witnesses (e.g., lower
+// and upper bounds from `0 <= k && k <= 1`, or equality `k == 0`) for binder
+// name from top-level && conjuncts of cond.
+func extractQuantWitnesses(name, typ, cond string, boundSet map[string]bool) []string {
 	if typ != "Int" {
-		return "", false
+		return nil
 	}
 	if strings.TrimSpace(cond) == "" {
-		return "0", true
+		return []string{"0"}
 	}
-	var eqW, boundW string
+	var eqW string
+	var bounds []string
+	addBound := func(w string) {
+		if w == "" || slices.Contains(bounds, w) {
+			return
+		}
+		if len(bounds) < 2 {
+			bounds = append(bounds, w)
+		}
+	}
 	for _, conj := range splitClauseAt(cond, "&&") {
 		lhs, op, rhs, ok := splitTopComparison(conj)
 		if !ok {
@@ -1080,51 +1091,91 @@ func extractQuantWitness(name, typ, cond string, boundSet map[string]bool) (stri
 			case "==":
 				eqW = rhs
 			case ">=", "<=":
-				if boundW == "" {
-					boundW = rhs
-				}
+				addBound(rhs)
 			case ">":
-				if boundW == "" {
-					boundW = "((" + rhs + ") + 1)"
-				}
+				addBound("((" + rhs + ") + 1)")
 			case "<":
-				if boundW == "" {
-					boundW = "((" + rhs + ") - 1)"
-				}
+				addBound("((" + rhs + ") - 1)")
 			}
 		case rhs == name && !exprMentionsAny(lhs, boundSet):
 			switch op {
 			case "==":
 				eqW = lhs
 			case "<=", ">=":
-				if boundW == "" {
-					boundW = lhs
-				}
+				addBound(lhs)
 			case "<":
-				if boundW == "" {
-					boundW = "((" + lhs + ") + 1)"
-				}
+				addBound("((" + lhs + ") + 1)")
 			case ">":
-				if boundW == "" {
-					boundW = "((" + lhs + ") - 1)"
-				}
+				addBound("((" + lhs + ") - 1)")
 			}
 		}
 	}
 	if eqW != "" {
-		return eqW, true
+		return []string{eqW}
 	}
-	if boundW != "" {
-		return boundW, true
+	return bounds
+}
+
+// pureQuantPredConstraints extracts heap-free pure boolean constraints implied
+// by bodied predicate applications in rhs (e.g. `BadAtOne(k)` with body
+// `k != 1` yields `(k != 1)`). Returning a pure formula lets the vacuity probe
+// inhale `forall k :: cond ==> pureBody(P(k))`, catching quantified predicates
+// that fail at only one index in a range (such as `0 <= k <= 1` failing at 1).
+func pureQuantPredConstraints(rhs string, preds map[string]bodiedPred) string {
+	var parts []string
+	isPureHeapFree := func(e string) bool {
+		if e == "" || strings.Contains(e, "acc(") || strings.Contains(e, "unfolding ") || strings.Contains(e, ".") {
+			return false
+		}
+		for pn := range preds {
+			if strings.Contains(e, pn+"(") {
+				return false
+			}
+		}
+		return true
 	}
-	return "", false
+	for _, conj := range splitClauseAt(rhs, "&&") {
+		c := stripOuterViperParens(strings.TrimSpace(conj))
+		if strings.HasPrefix(c, "acc(") {
+			if cl := parenClose(c, 3); cl > 4 {
+				inner := strings.TrimSpace(c[4:cl])
+				if args := splitViperList(inner); len(args) >= 1 {
+					c = stripOuterViperParens(strings.TrimSpace(args[0]))
+				}
+			}
+		}
+		open := strings.IndexByte(c, '(')
+		if open <= 0 || !strings.HasSuffix(c, ")") || parenClose(c, open) != len(c)-1 {
+			continue
+		}
+		pName := strings.TrimSpace(c[:open])
+		pd, ok := preds[pName]
+		if !ok {
+			continue
+		}
+		callArgs := splitViperList(c[open+1 : len(c)-1])
+		if len(callArgs) != len(pd.paramNames) {
+			continue
+		}
+		var pureBodyParts []string
+		for _, bc := range splitClauseAt(pd.body, "&&") {
+			bc = strings.TrimSpace(bc)
+			if isPureHeapFree(bc) {
+				pureBodyParts = append(pureBodyParts, "("+substViperVars(bc, pd.paramNames, callArgs)+")")
+			}
+		}
+		if len(pureBodyParts) > 0 {
+			parts = append(parts, "("+strings.Join(pureBodyParts, " && ")+")")
+		}
+	}
+	return strings.Join(parts, " && ")
 }
 
 // unfoldQuantifiedPred instantiates quantified predicate preconditions
-// `forall k: T :: { trig } cond ==> acc(P(k))` (V-02) with a concrete witness
-// (and an existential fallback in the `else` branch so permission is consumed
-// for at most one index per path). Returns nil when rhs contains no bodied
-// predicate calls (e.g., slice/array `accAll` quantifiers).
+// `forall k: T :: { trig } cond ==> acc(P(k))` (V-02) with universal pure
+// constraints (catching single-point contradictions anywhere in the domain),
+// concrete endpoint witnesses, and an existential fallback. Returns nil when
+// rhs contains no bodied predicate calls (e.g., slice/array `accAll`).
 func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[string]int, seenCalls map[string]bool, budget *int, vwCounter *int, branchDepth int, indent, outerPerm string, extraDepth map[string]int, constEnv map[string]string) []string {
 	rest := strings.TrimSpace(strings.TrimPrefix(c, "forall "))
 	sep := strings.Index(rest, "::")
@@ -1186,16 +1237,25 @@ func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[stri
 	if cond != "" && isImpureViperCond(cond) {
 		return nil
 	}
-	// Check whether all binders have concrete witnesses.
-	witnesses := make([]string, len(binderNames))
+	var pureUniversal []string
+	if pureC := pureQuantPredConstraints(rhs, preds); pureC != "" {
+		if cond == "" {
+			pureUniversal = append(pureUniversal, fmt.Sprintf("%sinhale (forall %s :: %s)", indent, bindersRaw, pureC))
+		} else {
+			pureUniversal = append(pureUniversal, fmt.Sprintf("%sinhale (forall %s :: (%s) ==> (%s))", indent, bindersRaw, cond, pureC))
+		}
+	}
+	// Check whether all binders have concrete witnesses (collecting up to 2
+	// endpoint tuples when a single Int binder has both lower and upper bounds).
+	witnessLists := make([][]string, len(binderNames))
 	allConcrete := true
 	for i := range binderNames {
-		w, ok := extractQuantWitness(binderNames[i], binderTypes[i], cond, boundSet)
-		if !ok {
+		ws := extractQuantWitnesses(binderNames[i], binderTypes[i], cond, boundSet)
+		if len(ws) == 0 {
 			allConcrete = false
 			break
 		}
-		witnesses[i] = w
+		witnessLists[i] = ws
 	}
 	makeExistential := func(exIndent string) []string {
 		var wVars []string
@@ -1232,6 +1292,10 @@ func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[stri
 	}
 
 	if allConcrete {
+		witnesses := make([]string, len(binderNames))
+		for i, ws := range witnessLists {
+			witnesses[i] = ws[0]
+		}
 		subRhs := substViperVars(rhs, binderNames, witnesses)
 		innerIndent := indent
 		if cond != "" {
@@ -1239,13 +1303,15 @@ func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[stri
 		}
 		inner := nestedPredUnfolds(subRhs, preds, visits, seenCalls, budget, vwCounter, branchDepth, innerIndent, outerPerm, extraDepth, constEnv)
 		if len(inner) == 0 {
-			return nil
+			return pureUniversal
 		}
+		var out []string
+		out = append(out, pureUniversal...)
 		if cond == "" {
-			return inner
+			out = append(out, inner...)
+			return out
 		}
 		subCond := substViperVars(cond, binderNames, witnesses)
-		var out []string
 		out = append(out, indent+"if ("+subCond+") {")
 		out = append(out, inner...)
 		if exBlock := makeExistential(indent + "  "); len(exBlock) > 0 {
@@ -1253,9 +1319,27 @@ func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[stri
 			out = append(out, exBlock...)
 		}
 		out = append(out, indent+"}")
+		// If a single Int binder has a second distinct endpoint (e.g. upper bound
+		// `1` alongside lower bound `0` in `0 <= k && k <= 1`), unfold it too when
+		// distinct so resource contradictions at the upper endpoint are caught.
+		if len(binderNames) == 1 && len(witnessLists[0]) > 1 {
+			w0, w1 := witnessLists[0][0], witnessLists[0][1]
+			subRhs2 := substViperVars(rhs, binderNames, []string{w1})
+			inner2 := nestedPredUnfolds(subRhs2, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent+"  ", outerPerm, extraDepth, constEnv)
+			if len(inner2) > 0 {
+				subCond2 := substViperVars(cond, binderNames, []string{w1})
+				out = append(out, fmt.Sprintf("%sif ((%s) && !((%s) == (%s))) {", indent, subCond2, w1, w0))
+				out = append(out, inner2...)
+				out = append(out, indent+"}")
+			}
+		}
 		return out
 	}
-	return makeExistential(indent)
+	ex := makeExistential(indent)
+	if len(pureUniversal) == 0 {
+		return ex
+	}
+	return append(pureUniversal, ex...)
 }
 
 // nestedPredUnfolds collects `unfold acc(Q(args), perm)` statements (guarded
@@ -2376,18 +2460,19 @@ func clauseStarts(line, kw string) bool {
 // level, which is how a method with no body is told from a clause that ran
 // onto another line.
 func startsDeclaration(line string) bool {
-	if strings.TrimSpace(line) == "" {
+	tr := strings.TrimSpace(line)
+	if tr == "" {
 		return true
+	}
+	for _, kw := range []string{"method ", "field ", "function ", "predicate ", "domain ", "adt ", "import ", "define "} {
+		if strings.HasPrefix(tr, kw) {
+			return true
+		}
 	}
 	if line != strings.TrimLeft(line, " \t") {
 		return false // indented: part of what came before
 	}
-	for _, kw := range []string{"method ", "field ", "function ", "predicate ", "domain ", "adt ", "import ", "define ", "//"} {
-		if strings.HasPrefix(line, kw) {
-			return true
-		}
-	}
-	return false
+	return strings.HasPrefix(line, "//")
 }
 
 // bodyProbe asks a second question: can the end of each body be reached?
@@ -2445,16 +2530,17 @@ func bodyProbe(vpr string) (string, []probe) {
 	lines := strings.Split(vpr, "\n")
 	for _, line := range lines {
 		if !inBody {
-			if strings.HasPrefix(line, "method ") {
-				name, start = probeMethodName(line), len(out)+1
-				curSig, curReqs, curDecs, curBody, curClause, inContract = line, nil, nil, nil, "", true
+			tr := strings.TrimSpace(line)
+			if strings.HasPrefix(tr, "method ") {
+				name, start = probeMethodName(tr), len(out)+1
+				curSig, curReqs, curDecs, curBody, curClause, inContract = tr, nil, nil, nil, "", true
 			} else if inContract {
 				switch {
-				case line == "{":
+				case tr == "{":
 					inBody, depth = true, 1
 					inContract = false
 				case clauseStarts(line, "returns"):
-					curSig += " " + strings.TrimSpace(line)
+					curSig += " " + tr
 				case clauseStarts(line, "requires"):
 					curReqs = append(curReqs, line)
 					curClause = "requires"
@@ -2473,7 +2559,7 @@ func bodyProbe(vpr string) (string, []probe) {
 				default:
 					name, inContract = "", false
 				}
-			} else if line != "" && !strings.HasPrefix(line, "//") && startsDeclaration(line) {
+			} else if line != "" && !strings.HasPrefix(tr, "//") && startsDeclaration(line) {
 				name = "" // a new declaration: the method before it had no body
 			}
 			out = append(out, line)
@@ -2485,7 +2571,7 @@ func bodyProbe(vpr string) (string, []probe) {
 			out = append(out, "  assert false")
 			probes = append(probes, probe{name: name, start: start, assert: len(out)})
 			out = append(out, line)
-			if len(cbMethods) > 0 || len(recMethods) > 0 || len(recPureFns) > 0 || len(recPreds) > 0 {
+			{
 				addedIdx := map[int]bool{}
 				recAdded := 0
 				for idx, bl := range curBody {
@@ -2529,6 +2615,31 @@ func bodyProbe(vpr string) (string, []probe) {
 							decLines:   append([]string(nil), curDecs...),
 							bodyLines:  append([]string(nil), curBody...),
 							label:      fmt.Sprintf("%s (after call %s)", name, rf),
+							callIdx:    idx,
+						})
+						continue
+					}
+					// Probe reachability right after explicit author `unfold` statements
+					// (or `assert unfolding ...`) so a branch that unfolds a
+					// contradictory quantified or deep recursive predicate cannot
+					// hide behind a sibling benign branch. Skip compiler-emitted
+					// `unfold ClosureEnv(...)` statements, which are emitted inside
+					// conditional `if (perm(ClosureEnv(f)) > none)` reopen guards
+					// that are legitimately false when the closure was already open.
+					blt := strings.TrimSpace(stripViperComment(bl))
+					if ((strings.HasPrefix(blt, "unfold ") &&
+						!strings.HasPrefix(blt, "unfold ClosureEnv(") &&
+						!strings.HasPrefix(blt, "unfold acc(ClosureEnv(")) ||
+						(strings.HasPrefix(blt, "assert ") && strings.Contains(blt, "unfolding "))) && !addedIdx[idx] {
+						addedIdx[idx] = true
+						recAdded++
+						cbProbes = append(cbProbes, cbProbeSpec{
+							methodName: name,
+							sigLine:    curSig,
+							reqLines:   append([]string(nil), curReqs...),
+							decLines:   append([]string(nil), curDecs...),
+							bodyLines:  append([]string(nil), curBody...),
+							label:      fmt.Sprintf("%s (after unfold)", name),
 							callIdx:    idx,
 						})
 					}
@@ -2751,9 +2862,10 @@ func calledPureFnOnStmtLine(line string, fns map[string]bool) string {
 	return ""
 }
 
-// recPredLoopExitIndices returns the closing-brace line index of every
-// non-`while (true)` loop in bodyLines whose invariants mention a recursive
-// predicate and whose loop body contains no `goto`.
+// recPredLoopExitIndices returns the exit line index of every loop in
+// bodyLines whose invariants mention a recursive predicate: the closing `}` for
+// normal loops without `goto`, or the immediately following `label <brk>` when
+// a loop (including `while (true)`) exits via `goto <brk>`.
 func recPredLoopExitIndices(bodyLines []string, recPreds map[string]bool) []int {
 	var out []int
 	for i := 0; i < len(bodyLines); i++ {
@@ -2770,9 +2882,6 @@ func recPredLoopExitIndices(bodyLines []string, recPreds map[string]bool) []int 
 			continue
 		}
 		cond := stripOuterViperParens(t[openP+1 : closeP])
-		if cond == "true" {
-			continue
-		}
 		hasRecInv := false
 		bodyStart := -1
 		for j := i + 1; j < len(bodyLines); j++ {
@@ -2790,19 +2899,40 @@ func recPredLoopExitIndices(bodyLines []string, recPreds map[string]bool) []int 
 		}
 		depth := 1
 		inComment := false
-		hasGoto := false
+		gotoTargets := map[string]bool{}
 		endIdx := -1
 		for j := bodyStart + 1; j < len(bodyLines); j++ {
 			clean := stripComment(bodyLines[j], &inComment)
-			if strings.Contains(clean, "goto ") {
-				hasGoto = true
+			if _, after, ok := strings.Cut(clean, "goto "); ok {
+				if lbl := strings.Fields(after); len(lbl) > 0 {
+					gotoTargets[strings.TrimRight(lbl[0], ";}")] = true
+				}
 			}
 			if scanBraces(clean, &depth) {
 				endIdx = j
 				break
 			}
 		}
-		if endIdx > bodyStart && !hasGoto {
+		if endIdx <= bodyStart {
+			continue
+		}
+		if len(gotoTargets) > 0 {
+			for k := endIdx + 1; k < len(bodyLines); k++ {
+				kt := strings.TrimSpace(bodyLines[k])
+				if kt == "" || strings.HasPrefix(kt, "//") {
+					continue
+				}
+				if rest, ok := strings.CutPrefix(kt, "label "); ok {
+					lbl := strings.TrimSpace(rest)
+					if gotoTargets[lbl] {
+						out = append(out, k)
+					}
+				}
+				break
+			}
+			continue
+		}
+		if cond != "true" {
 			out = append(out, endIdx)
 		}
 	}
@@ -2991,9 +3121,9 @@ func reportBodyVacuity(t *translator, r bodyProbeResult) int {
 
 // probeMethodName reads the name out of a `method f(...)` line.
 func probeMethodName(line string) string {
-	rest := strings.TrimPrefix(line, "method ")
+	rest := strings.TrimPrefix(strings.TrimSpace(line), "method ")
 	if i := strings.IndexByte(rest, '('); i >= 0 {
-		return rest[:i]
+		return strings.TrimSpace(rest[:i])
 	}
 	return strings.TrimSpace(rest)
 }

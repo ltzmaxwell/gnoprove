@@ -158,15 +158,78 @@ func (t *translator) clauseObjects(clause string, bound map[string]string) [][2]
 		pre := strings.TrimRight(clause[:m[0]], " ")
 		// the chain itself is read only as an argument (sum(tree)), not in a
 		// comparison of the pointer (obj(t, k) != nil); len and cap read the header
+		// for slices, EXCEPT len(m) on a map reads the mutable backing entry count.
 		// owns(x.f) and the like name the field's location, which is x's
 		loc := regexp.MustCompile(`\b(owns|reads|acc)\($`).MatchString(pre)
-		if arg := strings.HasSuffix(pre, "(") || strings.HasSuffix(pre, ","); arg && !loc && !strings.HasSuffix(pre, "len(") && !strings.HasSuffix(pre, "cap(") {
+		isLen := strings.HasSuffix(pre, "len(")
+		isCap := strings.HasSuffix(pre, "cap(")
+		if arg := strings.HasSuffix(pre, "(") || strings.HasSuffix(pre, ","); arg && !loc && !isCap && (!isLen || t.pathMayBeMap(path, base, parts)) {
 			reads = append(reads, [2]string{path, spell})
 		}
 		_ = whole
 		out = append(out, reads...)
 	}
 	return out
+}
+
+// pathMayBeMap reports whether the expression path (root `base` followed by
+// selector/index segments `parts`) may denote a Go map, whose `len(m)` reads
+// the mutable backing map cardinality rather than an owned slice header.
+func (t *translator) pathMayBeMap(path, base string, parts []string) bool {
+	if t.pt != nil {
+		for _, o := range t.pt.objectsAt(path) {
+			if typ := t.pt.objs[o].typ; typ != nil {
+				if _, isMap := nonNil(typ).(*types.Map); isMap {
+					return true
+				}
+			}
+		}
+	}
+	if t.ti != nil && t.ti.pkg != nil {
+		if obj := t.ti.pkg.Scope().Lookup(base); obj != nil {
+			cur := obj.Type()
+			for _, p := range parts {
+				if cur == nil {
+					break
+				}
+				cur = nonNil(cur)
+				if ptr, ok := cur.(*types.Pointer); ok {
+					cur = nonNil(ptr.Elem())
+				}
+				if strings.HasPrefix(p, "[") {
+					switch u := cur.(type) {
+					case *types.Slice:
+						cur = u.Elem()
+					case *types.Array:
+						cur = u.Elem()
+					case *types.Map:
+						cur = u.Elem()
+					default:
+						cur = nil
+					}
+				} else if fld, ok := strings.CutPrefix(p, "."); ok {
+					if st, ok := cur.(*types.Struct); ok {
+						var found types.Type
+						for i := 0; i < st.NumFields(); i++ {
+							if st.Field(i).Name() == fld {
+								found = st.Field(i).Type()
+								break
+							}
+						}
+						cur = found
+					} else {
+						cur = nil
+					}
+				}
+			}
+			if cur != nil {
+				if _, isMap := nonNil(cur).(*types.Map); isMap {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 var reGlobLoc = regexp.MustCompile(`^(?:globals\(\)\.glob_(\w+)|glob_(\w+)\(\))$`)
@@ -583,24 +646,21 @@ func (t *translator) ewObj(o string) (string, bool) {
 	return types.TypeString(typ, qual), true
 }
 
-// refuseEwInvariants refuses each realm invariant of the file whose terms
-// reach an exposed object of a /p/ or unnamed type, and each own-type
-// invariant some exposed object of that type makes do so.
+// refuseEwInvariants refuses each realm invariant, type invariant, or rule
+// (whether written inline, indented, in `/*@ ... @*/`, or in a sidecar `-spec`
+// file) whose terms reach an exposed object of a /p/ or unnamed type.
 func (t *translator) refuseEwInvariants() {
 	if t.pt == nil {
 		return
 	}
 	premised := map[string]bool{} // the fresh-argument premise, once per variable
-	for i, line := range t.lines {
-		rest, ok := strings.CutPrefix(line, "// @")
-		if !ok {
-			continue
-		}
-		clause, ok := strings.CutPrefix(strings.TrimSpace(rest), "invariant ")
-		if !ok {
-			continue
-		}
+	seenClause := map[string]bool{}
+	checkClause := func(lineNo int, clause string) {
 		clause = strings.TrimSpace(clause)
+		if clause == "" || seenClause[clause] {
+			return
+		}
+		seenClause[clause] = true
 		bounds := []map[string]string{nil}
 		body := clause
 		if m := typeInvRe.FindStringSubmatch(clause); m != nil {
@@ -617,15 +677,14 @@ func (t *translator) refuseEwInvariants() {
 				}
 			}
 		}
-	next:
 		for _, b := range bounds {
 			for _, c := range t.clauseObjects(body, b) {
 				for _, o := range t.pt.objectsAt(c[0]) {
 					if o == extObj {
-						t.errorf(gnolang.Span{Pos: gnolang.Pos{Line: i + 1}},
+						t.errorf(gnolang.Span{Pos: gnolang.Pos{Line: lineNo}},
 							"unsupported: invariant %s names %s, which may hold an object from another realm (a library result, a realm call's result or a holder's write) that changes between transactions; drop it or restate it over what this realm allocates",
 							clause, c[1])
-						break next
+						return
 					}
 					if o == extFresh {
 						if !premised[c[1]] {
@@ -650,12 +709,35 @@ func (t *translator) refuseEwInvariants() {
 					if e[1] != "" && e[1] != c[1] && !strings.HasPrefix(e[0], "stored into") {
 						how += " (as " + e[1] + ")"
 					}
-					t.errorf(gnolang.Span{Pos: gnolang.Pos{Line: i + 1}}, "unsupported: invariant %s names %s, which left the realm by %s and may change between transactions (borrow rule #2); state it as a type invariant of %s (T105+) or drop it",
+					t.errorf(gnolang.Span{Pos: gnolang.Pos{Line: lineNo}}, "unsupported: invariant %s names %s, which left the realm by %s and may change between transactions (borrow rule #2); state it as a type invariant of %s (T105+) or drop it",
 						clause, c[1], how, typ)
-					break next
+					return
 				}
 			}
 		}
+	}
+	for i, line := range t.lines {
+		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "// @")
+		if !ok {
+			continue
+		}
+		trimmed := strings.TrimSpace(rest)
+		if clause, ok := strings.CutPrefix(trimmed, "invariant "); ok {
+			checkClause(i+1, clause)
+		} else if r, ok := parseEntryRule(trimmed, 0); ok {
+			checkClause(i+1, r.expr)
+		}
+	}
+	// Also inspect all parsed invariants, type invariants, and rules so
+	// `/*@ ... @*/` blocks and sidecar `-spec` files can never bypass this check.
+	for _, inv := range t.invariants {
+		checkClause(0, inv)
+	}
+	for _, rule := range t.entryRules {
+		checkClause(0, rule.expr)
+	}
+	for _, ti := range t.tinv.invs {
+		checkClause(ti.line, fmt.Sprintf("%s(%s): %s", ti.typ, ti.binder, ti.clause))
 	}
 }
 

@@ -34,6 +34,18 @@ var runSettings = map[string]bool{
 	"GNOPROVE_WARM": true, "GNOPROVE_WARM_DIR": true, "GNOPROVE_JVM_HEAP": true, "GNOPROVE_ROUND": true,
 }
 
+// prefetchAllowedEnv lists the only recorded environment variables that
+// recordCall records and prefetchEnv allows a JSONL record to supply.
+// Solver binaries, jars, host routing (PATH, DOCKER_HOST, GNOPROVE_LOCAL,
+// GNOPROVE_SILICON_JAR, GNOPROVE_HOST_Z3, Z3, GNOPROVE_Z3) and dynamic linker
+// overrides are never taken from a recorded file.
+var prefetchAllowedEnv = map[string]bool{
+	"GNOPROVE_TIMEOUT":           true,
+	"GNOPROVE_TRANSLATE_TIMEOUT": true,
+	"GNOPROVE_TYPEBOUND":         true,
+	"GNOPROVE_EXPERIMENTAL":      true,
+}
+
 // A timeout is never a cached verdict: a later run may have the time. Within
 // one round of a script (GNOPROVE_ROUND, a folder the script owns) it is
 // remembered, so the in-order pass does not wait again for what its prefetch
@@ -74,7 +86,7 @@ func recordCall() {
 	c := recordedCall{Dir: dir, Args: os.Args[1:]}
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		if (strings.HasPrefix(k, "GNOPROVE_") && !runSettings[k]) || k == "Z3" || k == "GNOROOT" {
+		if prefetchAllowedEnv[k] && !runSettings[k] {
 			c.Env = append(c.Env, kv)
 		}
 	}
@@ -184,23 +196,31 @@ func skipPrefetch(args []string) bool {
 	return false
 }
 
-// prefetchEnv is this environment with the recorded GNOPROVE_*, Z3 and
-// GNOROOT values in place of ours, but our run settings, and no recording.
+// prefetchEnv is this environment with ONLY allowlisted recorded variables
+// (prefetchAllowedEnv) applied from rec, never recording and never permitting
+// a recorded file to override PATH, DOCKER_HOST, solver binaries, or run settings.
 func prefetchEnv(rec []string) []string {
 	var env []string
+	recKeys := map[string]bool{}
+	var filteredRec []string
+	for _, kv := range rec {
+		k, _, ok := strings.Cut(kv, "=")
+		if !ok || runSettings[k] || !prefetchAllowedEnv[k] {
+			continue
+		}
+		recKeys[k] = true
+		filteredRec = append(filteredRec, kv)
+	}
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
 		if k == "GNOPROVE_RECORD" {
 			continue
 		}
-		if runSettings[k] || (!strings.HasPrefix(k, "GNOPROVE_") && k != "Z3" && k != "GNOROOT") {
-			env = append(env, kv)
+		if recKeys[k] {
+			continue
 		}
+		env = append(env, kv)
 	}
-	for _, kv := range rec {
-		if k, _, _ := strings.Cut(kv, "="); !runSettings[k] {
-			env = append(env, kv) // an old record may still hold one
-		}
-	}
+	env = append(env, filteredRec...)
 	return env
 }

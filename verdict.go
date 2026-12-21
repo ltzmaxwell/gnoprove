@@ -184,6 +184,7 @@ type verdictRecord struct {
 	CallbacksCount       int      `json:"callbacks_count,omitempty"`
 	RefusedCount         int      `json:"refused_count,omitempty"`
 	Measures             []string `json:"measures,omitempty"`
+	RawViperCount        int      `json:"raw_viper_count,omitempty"`
 	UsesFloats           bool     `json:"uses_floats,omitempty"`
 	UsesBits             bool     `json:"uses_bits,omitempty"`
 	ViperScanned         bool     `json:"viper_scanned,omitempty"`
@@ -248,28 +249,30 @@ func verdictRecordFromCert(c *cert, verified bool) verdictRecord {
 			be = backendStatusVerified
 		}
 	}
-	safety := strings.Contains(c.Package.Scope, "safety-only")
-	excerpt := strings.HasPrefix(c.Package.Scope, "excerpt")
-	scope := "full"
-	if safety {
-		scope = "filtered: -safety"
-	}
+	safety := strings.Contains(c.Package.Scope, "safety-only") || certBoolFlag(c.Prover.Args, "safety")
+	excerpt := strings.HasPrefix(c.Package.Scope, "excerpt") || certBoolFlag(c.Prover.Args, "excerpt")
+	gate := certBoolFlag(c.Prover.Args, "gate")
+	funcFilter, _ := certArgValue(c.Prover.Args, "func")
+	experimental := isExperimentalRun() || certArgsHasExperimental(c.Prover.Args)
+	scope := filterScope(funcFilter, safety, gate)
 	return verdictRecord{
-		FunctionsSeen:      total,
-		FunctionsChecked:   len(r.Proved),
-		FunctionsDropped:   len(r.NotCovered),
-		Filter:             scope,
-		SafetyOnly:         safety,
-		Excerpt:            excerpt,
-		Experimental:       isExperimentalRun(),
-		PkgPath:            c.Package.Path,
-		ProbesRun:          true,
-		ContractsProbe:     probeOutcome(r.Vacuity.Contracts),
-		BodiesProbe:        probeOutcome(r.Vacuity.Bodies),
-		VacuousNames:       append([]string{}, r.Vacuity.Vacuous...),
-		Backend:            be,
-		AssumedCount:       len(r.Assumed),
-		Premises:           append([]string{}, r.Premises...),
+		FunctionsSeen:        total,
+		FunctionsChecked:     len(r.Proved),
+		FunctionsDropped:     len(r.NotCovered),
+		Filter:               scope,
+		FuncFilter:           strings.TrimSpace(funcFilter),
+		SafetyOnly:           safety,
+		GateMode:             gate,
+		Excerpt:              excerpt,
+		Experimental:         experimental,
+		PkgPath:              c.Package.Path,
+		ProbesRun:            true,
+		ContractsProbe:       probeOutcome(r.Vacuity.Contracts),
+		BodiesProbe:          probeOutcome(r.Vacuity.Bodies),
+		VacuousNames:         append([]string{}, r.Vacuity.Vacuous...),
+		Backend:              be,
+		AssumedCount:         len(r.Assumed),
+		Premises:             append([]string{}, r.Premises...),
 		PremisesTested:       append([]string{}, r.PremisesTested...),
 		PremisesLean:         append([]string{}, r.PremisesLean...),
 		ReentrancyCount:      len(r.Reentrancy),
@@ -280,6 +283,7 @@ func verdictRecordFromCert(c *cert, verified bool) verdictRecord {
 		CallbacksCount:       len(r.Callbacks),
 		RefusedCount:         len(r.Refused),
 		Measures:             append([]string{}, r.Measures...),
+		RawViperCount:        len(r.RawViper),
 		UsesFloats:           r.UsesFloats,
 		UsesBits:             r.UsesBits,
 		ViperScanned:         r.ViperScanned,
@@ -426,6 +430,9 @@ func (v verdictRecord) certVerdict() (string, string) {
 	if v.UsesBits {
 		costs = append(costs, "uninterpreted bitwise operations domain (Bits)")
 	}
+	if n := v.RawViperCount; n > 0 {
+		costs = append(costs, fmt.Sprintf("%d raw Viper %s (outside GnoVM core)", n, plural(n, "block")))
+	}
 	if v.SafetyOnly {
 		costs = append(costs, "safety-only mode: author contracts were not checked")
 	}
@@ -482,7 +489,7 @@ func (v verdictRecord) certVerdict() (string, string) {
 	if unprovedRec > 0 {
 		costs = append(costs, fmt.Sprintf("%d unproved recursive/wildcard termination %s", unprovedRec, plural(unprovedRec, "claim")))
 	}
-	if len(costs) == 0 && !v.Excerpt && !v.SafetyOnly && !v.Experimental {
+	if len(costs) == 0 && !v.Excerpt && !v.SafetyOnly && !v.Experimental && !v.GateMode {
 		return verdictProved, count + ", nothing assumed" + tail
 	}
 	if len(costs) == 0 {

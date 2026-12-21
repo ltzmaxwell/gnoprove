@@ -269,7 +269,7 @@ func (t *translator) ptrTreeWrites(fn *gnolang.FileNode, ti *typeIndex, structNa
 					r = x.Rhs[j]
 				}
 				if t.ptrTreeField(l, ti, structName, field) {
-					if !freshTreeRhs(r, avlNames) {
+					if !freshTreeRhs(r, avlNames, ti) {
 						bad = fmt.Sprintf("the write on line %d gives it a value that may alias", l.GetSpan().Pos.Line)
 					}
 				} else if t.isStructValue(l, ti, structName) {
@@ -284,11 +284,11 @@ func (t *translator) ptrTreeWrites(fn *gnolang.FileNode, ti *typeIndex, structNa
 			}
 			if x.IsKeyed() {
 				for _, e := range x.Elts {
-					if k, ok := e.Key.(*gnolang.NameExpr); ok && string(k.Name) == field && !freshTreeRhs(e.Value, avlNames) {
+					if k, ok := e.Key.(*gnolang.NameExpr); ok && string(k.Name) == field && !freshTreeRhs(e.Value, avlNames, ti) {
 						bad = fmt.Sprintf("the literal on line %d fills %s with a value that may alias", x.GetSpan().Pos.Line, field)
 					}
 				}
-			} else if idx := fieldIndex(st, field); idx >= 0 && idx < len(x.Elts) && !freshTreeRhs(x.Elts[idx].Value, avlNames) {
+			} else if idx := fieldIndex(st, field); idx >= 0 && idx < len(x.Elts) && !freshTreeRhs(x.Elts[idx].Value, avlNames, ti) {
 				bad = fmt.Sprintf("the literal on line %d fills %s with a value that may alias", x.GetSpan().Pos.Line, field)
 			}
 		}
@@ -348,12 +348,12 @@ func (t *translator) isStructValue(l gnolang.Expr, ti *typeIndex, structName str
 	return isStructTypeNamed(ti.at(l.GetSpan()), structName, pkgOf(ti))
 }
 
-func freshTreeRhs(r gnolang.Expr, avlNames map[string]bool) bool {
+func freshTreeRhs(r gnolang.Expr, avlNames map[string]bool, ti *typeIndex) bool {
 	if r == nil {
 		return false
 	}
 	if n, ok := r.(*gnolang.NameExpr); ok {
-		return string(n.Name) == "nil"
+		return ti.isUniverse(n, "nil")
 	}
 	return isNewTreeRhs(r, avlNames)
 }

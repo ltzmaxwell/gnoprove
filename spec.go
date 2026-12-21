@@ -1167,6 +1167,7 @@ func stripViperComments(s string) string {
 				i++
 			}
 		case i+1 < len(s) && s[i] == '/' && s[i+1] == '*':
+			b.WriteByte(' ')
 			i += 2
 			for i+1 < len(s) && !(s[i] == '*' && s[i+1] == '/') {
 				if s[i] == '\n' {
@@ -1347,6 +1348,11 @@ func (t *translator) noteEmittedViperPremises(who, out string) {
 			summary = "[..., ...]"
 		}
 		t.addPremiseOnce(fmt.Sprintf("%s: %s (raw inhale-exhale)", who, summary))
+	}
+	for _, dec := range extractDecreasesClauses(cleaned) {
+		if isUnprovedDecreases(dec) {
+			t.addPremiseOnce(fmt.Sprintf("%s: decreases %s (raw unchecked termination)", who, dec))
+		}
 	}
 	if who != "raw block" && (rawControlRe.MatchString(cleaned) || hasUnbalancedBraces(cleaned)) {
 		summary := rawPremiseSummary(out, cleaned, func(l string) bool { return rawControlRe.MatchString(l) || hasUnbalancedBraces(l) })
@@ -1804,21 +1810,69 @@ func (t *translator) checkSlots(files []*gnolang.FileNode, srcs [][]string, tis 
 			case *gnolang.ValueDecl:
 				for vi, n := range x.NameExprs {
 					c := t.slotGlobals[string(n.Name)]
-					if c == "" {
-						continue
+					if c != "" {
+						what := "package-level " + string(n.Name)
+						var vt types.Type
+						if obj := t.ti.pkg.Scope().Lookup(string(n.Name)); obj != nil {
+							vt = obj.Type()
+						}
+						ok := check(x.GetSpan(), what, exported(string(n.Name)), vt, c)
+						if ok && vi < len(x.Values) {
+							t.errorf(x.GetSpan(), "an initial value for the slot %s is unsupported: store it in a function, where the store owes its fit", n.Name)
+							ok = false
+						}
+						if !ok {
+							delete(t.slotGlobals, string(n.Name))
+						}
 					}
-					what := "package-level " + string(n.Name)
-					var vt types.Type
-					if obj := t.ti.pkg.Scope().Lookup(string(n.Name)); obj != nil {
-						vt = obj.Type()
-					}
-					ok := check(x.GetSpan(), what, exported(string(n.Name)), vt, c)
-					if ok && vi < len(x.Values) {
-						t.errorf(x.GetSpan(), "an initial value for the slot %s is unsupported: store it in a function, where the store owes its fit", n.Name)
-						ok = false
-					}
-					if !ok {
-						delete(t.slotGlobals, string(n.Name))
+					// Package-level var initializers are not translated as a method
+					// body that runs fit checks, so any composite literal populating
+					// a `// @ slot C` struct field (e.g. `var g = &box{f: bad}`) must
+					// be refused here too.
+					if len(t.slotFields) > 0 && vi < len(x.Values) {
+						varName := string(n.Name)
+						gnolang.Transcribe(x.Values[vi], func(_ []gnolang.Node, _ gnolang.TransField, _ int, nd gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+							if stage != gnolang.TRANS_ENTER {
+								return nd, gnolang.TRANS_CONTINUE
+							}
+							lit, ok := nd.(*gnolang.CompositeLitExpr)
+							if !ok || len(lit.Elts) == 0 {
+								return nd, gnolang.TRANS_CONTINUE
+							}
+							lt := t.ti.at(lit.GetSpan())
+							if lt == nil {
+								return nd, gnolang.TRANS_CONTINUE
+							}
+							if ptr, ok := types.Unalias(lt).Underlying().(*types.Pointer); ok {
+								lt = ptr.Elem()
+							}
+							st, ok := types.Unalias(lt).Underlying().(*types.Struct)
+							if !ok {
+								return nd, gnolang.TRANS_CONTINUE
+							}
+							sname := t.bareStruct(t.structKeyOf(lt))
+							if sname == "" {
+								return nd, gnolang.TRANS_CONTINUE
+							}
+							for ei, kv := range lit.Elts {
+								if nm, isNil := kv.Value.(*gnolang.NameExpr); isNil && nm.Name == "nil" {
+									continue
+								}
+								var fname string
+								if kv.Key != nil {
+									if kn, ok := kv.Key.(*gnolang.NameExpr); ok {
+										fname = string(kn.Name)
+									}
+								} else if ei < st.NumFields() {
+									fname = st.Field(ei).Name()
+								}
+								if fname != "" && t.slotFields[sname+"_"+fname] != "" {
+									t.errorf(lit.GetSpan(), "an initial value for package-level %s populates the slot field %s.%s: store it in a function, where the store owes its fit",
+										varName, sname, fname)
+								}
+							}
+							return nd, gnolang.TRANS_CONTINUE
+						})
 					}
 				}
 			}

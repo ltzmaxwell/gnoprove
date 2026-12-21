@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -41,6 +42,22 @@ import java.util.concurrent.atomic.AtomicLong;
 public class WarmSilicon {
     private static final Object LOCK = new Object();
     private static final AtomicLong SEQ = new AtomicLong(0);
+    private static final String TOKEN = System.getenv("GNOPROVE_WARM_TOKEN") != null ? System.getenv("GNOPROVE_WARM_TOKEN") : "";
+
+    private static boolean authOK(HttpExchange ex) throws IOException {
+        if (TOKEN.isEmpty()) {
+            ex.sendResponseHeaders(403, -1);
+            return false;
+        }
+        String got = ex.getRequestHeaders().getFirst("X-Gnoprove-Token");
+        if (got == null || !java.security.MessageDigest.isEqual(
+                TOKEN.getBytes(StandardCharsets.UTF_8),
+                got.getBytes(StandardCharsets.UTF_8))) {
+            ex.sendResponseHeaders(403, -1);
+            return false;
+        }
+        return true;
+    }
 
     // One stream for the JVM's life, pointed at the current request's buffer:
     // Silicon's worker threads keep the stream they first saw, so a stream
@@ -62,6 +79,7 @@ public class WarmSilicon {
         System.setErr(PERR);
         HttpServer srv = HttpServer.create(new InetSocketAddress(bind, port), 32);
         srv.createContext("/health", ex -> {
+            if (!authOK(ex)) return;
             byte[] ok = "ok\n".getBytes(StandardCharsets.UTF_8);
             ex.sendResponseHeaders(200, ok.length);
             try (OutputStream os = ex.getResponseBody()) { os.write(ok); }
@@ -74,6 +92,7 @@ public class WarmSilicon {
     }
 
     private static void handleVerify(HttpExchange ex) throws IOException {
+        if (!authOK(ex)) return;
         if (!"POST".equalsIgnoreCase(ex.getRequestMethod())) {
             ex.sendResponseHeaders(405, -1);
             return;
@@ -159,9 +178,25 @@ func warmContainerKey(img, z3dir string) (name string, hostPort int) {
 	return "gnoprove-warm-" + tag, warmContainerPort + offset
 }
 
-func warmHealthOK(port int) bool {
+func newWarmToken() string {
+	var b [32]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		sum := sha256.Sum256([]byte(fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())))
+		return hex.EncodeToString(sum[:])
+	}
+	return hex.EncodeToString(b[:])
+}
+
+func warmHealthOK(port int, token string) bool {
 	client := &http.Client{Timeout: 800 * time.Millisecond}
-	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/health", port))
+	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/health", port), nil)
+	if err != nil {
+		return false
+	}
+	if token != "" {
+		req.Header.Set("X-Gnoprove-Token", token)
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return false
 	}
@@ -169,26 +204,39 @@ func warmHealthOK(port int) bool {
 	return resp.StatusCode == 200
 }
 
-func ensureWarmContainer(img, z3dir string) (string, int, error) {
-	name, port := warmContainerKey(img, z3dir)
-	if warmHealthOK(port) {
-		return name, port, nil
-	}
-	// Remove any stopped/stale container with the same name.
-	_ = exec.Command("docker", "rm", "-f", name).Run()
+func warmContainerRunning(name string) bool {
+	out, err := exec.Command("docker", "inspect", "-f", "{{.State.Running}}", name).Output()
+	return err == nil && strings.TrimSpace(string(out)) == "true"
+}
 
-	// Write WarmSilicon.java into user cache dir so Docker can bind-mount it cleanly.
+func ensureWarmContainer(img, z3dir string) (string, int, string, error) {
+	name, port := warmContainerKey(img, z3dir)
 	cacheDir, err := os.UserCacheDir()
 	if err != nil {
 		cacheDir = os.TempDir()
 	}
 	warmDir := filepath.Join(cacheDir, "gnoprove-warm")
-	if err := os.MkdirAll(warmDir, 0o755); err != nil {
-		return "", 0, err
+	tokenPath := filepath.Join(warmDir, name+".token")
+	if b, err := os.ReadFile(tokenPath); err == nil {
+		tok := strings.TrimSpace(string(b))
+		if tok != "" && warmContainerRunning(name) && warmHealthOK(port, tok) {
+			return name, port, tok, nil
+		}
+	}
+	// Remove any stopped/stale container with the same name.
+	_ = exec.Command("docker", "rm", "-f", name).Run()
+
+	// Write WarmSilicon.java into user cache dir so Docker can bind-mount it cleanly.
+	if err := os.MkdirAll(warmDir, 0o700); err != nil {
+		return "", 0, "", err
 	}
 	javaPath := filepath.Join(warmDir, "WarmSilicon.java")
 	if err := os.WriteFile(javaPath, []byte(warmSiliconJava), 0o644); err != nil {
-		return "", 0, err
+		return "", 0, "", err
+	}
+	token := newWarmToken()
+	if err := os.WriteFile(tokenPath, []byte(token+"\n"), 0o600); err != nil {
+		return "", 0, "", err
 	}
 
 	// Clear any stale/exited container with the same name and wait for
@@ -206,13 +254,14 @@ func ensureWarmContainer(img, z3dir string) (string, int, error) {
 		"run", "-d", "--rm",
 		"--name", name,
 		"--platform", "linux/amd64",
+		"-e", "GNOPROVE_WARM_TOKEN=" + token,
 		"-p", fmt.Sprintf("127.0.0.1:%d:%d", port, warmContainerPort),
 		"-v", warmDir + ":/warm:ro",
 	}
 	if z3dir != "" {
 		abs, err := filepath.Abs(z3dir)
 		if err != nil {
-			return "", 0, err
+			return "", 0, "", err
 		}
 		args = append(args, "-v", abs+":/z3new:ro")
 	}
@@ -223,18 +272,18 @@ func ensureWarmContainer(img, z3dir string) (string, int, error) {
 		"/warm/WarmSilicon.java", strconv.Itoa(warmContainerPort),
 	)
 	if out, err := exec.Command("docker", args...).CombinedOutput(); err != nil {
-		return "", 0, fmt.Errorf("start warm silicon container: %v (%s)", err, strings.TrimSpace(string(out)))
+		return "", 0, "", fmt.Errorf("start warm silicon container: %v (%s)", err, strings.TrimSpace(string(out)))
 	}
 
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
-		if warmHealthOK(port) {
-			return name, port, nil
+		if warmHealthOK(port, token) {
+			return name, port, token, nil
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
 	_ = exec.Command("docker", "rm", "-f", name).Run()
-	return "", 0, errors.New("warm silicon container did not become healthy within 30s")
+	return "", 0, "", errors.New("warm silicon container did not become healthy within 30s")
 }
 
 // parseWarmResponse decodes WarmSilicon's `<code>\n<outLen>\n<stdout><stderr>` payload.
@@ -285,7 +334,7 @@ func runWarmSilicon(vprPath string, vpr []byte, z3dir string, extra ...string) s
 	payload := buildWarmPayload(z3dir, extra, vpr)
 	var lastErr error
 	for attempt := 0; attempt < 2; attempt++ {
-		name, port, err := ensureWarmContainer(image, z3dir)
+		name, port, token, err := ensureWarmContainer(image, z3dir)
 		if err != nil {
 			return siliconResult{code: -1, stderr: err.Error(), text: err.Error(), z3: z3dir}
 		}
@@ -296,6 +345,7 @@ func runWarmSilicon(vprPath string, vpr []byte, z3dir string, extra ...string) s
 			return siliconResult{code: -1, stderr: err.Error(), text: err.Error(), z3: z3dir}
 		}
 		req.Header.Set("Content-Type", "text/plain; charset=utf-8")
+		req.Header.Set("X-Gnoprove-Token", token)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			cancel()

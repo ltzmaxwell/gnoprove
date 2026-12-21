@@ -134,15 +134,21 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 	if t.frameMode() {
 		if fn, ok := call.Func.(*gnolang.SelectorExpr); ok &&
 			(isRealmType(t.ti.at(fn.X.GetSpan())) || isRuntimeRealmType(t.ti.at(fn.X.GetSpan())) || t.unsafeRealmCall(fn.X)) {
+			nilGuardRealm := func(recv string) {
+				if t.nopanicOn() {
+					t.nopanicAssert(fmt.Sprintf("%s != null", recv), "nil realm receiver", pre, indent)
+				}
+			}
 			switch string(fn.Sel) {
 			case "IsCurrent":
 				recv := t.expr(fn.X, pre, indent)
+				nilGuardRealm(recv)
 				t.declareFrameOf()
 				return fmt.Sprintf("(frameOf(%s) == %s)", recv, t.top)
 			case "Sub":
 				if len(call.Args) == 1 {
 					if t.nopanicOn() {
-						// Sub panics if receiver is already synthesized/invalid or subpath is invalid.
+						// Sub panics if receiver is nil, already synthesized/invalid, or subpath is invalid.
 						t.nopanicRefuse(call.GetSpan(), "realm.Sub()")
 						return "null"
 					}
@@ -163,36 +169,46 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 				}
 			case "Previous":
 				recv := t.expr(fn.X, pre, indent)
+				nilGuardRealm(recv)
 				t.declareFrameOf()
 				t.declareFrameHelp("framePrev")
 				if t.nopanicOn() {
-					// Previous() panics on a user/origin frame ("cannot seek beyond origin").
-					t.declareFrameHelp("frameIsCode")
-					t.nopanicAssert(fmt.Sprintf("frameIsCode(%s)", recv), "realm.Previous() on user frame", pre, indent)
+					// Previous() panics on ANY user/origin frame (both UserCall AND
+					// MsgRun UserRun scripts, which have IsCode() == true yet no
+					// previous frame: "cannot seek beyond origin").
+					t.declareFrameHelp("frameIsUser")
+					t.nopanicAssert(fmt.Sprintf("!frameIsUser(%s)", recv), "realm.Previous() on user/origin frame", pre, indent)
+					*pre = append(*pre, fmt.Sprintf("%sinhale framePrev(frameOf(%s)) != null", indent, recv))
 				}
 				return fmt.Sprintf("framePrev(frameOf(%s))", recv)
 			case "PkgPath":
 				recv := t.expr(fn.X, pre, indent)
+				nilGuardRealm(recv)
 				t.declareFrameHelp("frameRealmPath")
 				return fmt.Sprintf("frameRealmPath(%s)", recv)
 			case "Address":
 				recv := t.expr(fn.X, pre, indent)
+				nilGuardRealm(recv)
 				t.declareFrameHelp("frameRealmAddr")
 				return fmt.Sprintf("frameRealmAddr(%s)", recv)
 			case "IsUser":
 				recv := t.expr(fn.X, pre, indent)
+				nilGuardRealm(recv)
 				t.declareFrameHelp("frameIsUser")
 				return fmt.Sprintf("frameIsUser(%s)", recv)
 			case "IsUserCall":
 				recv := t.expr(fn.X, pre, indent)
+				nilGuardRealm(recv)
 				t.declareFrameHelp("frameIsUserCall")
 				return fmt.Sprintf("frameIsUserCall(%s)", recv)
 			case "IsUserRun":
 				recv := t.expr(fn.X, pre, indent)
+				nilGuardRealm(recv)
 				t.declareFrameHelp("frameIsUserRun")
 				return fmt.Sprintf("frameIsUserRun(%s)", recv)
 			case "IsCode":
 				recv := t.expr(fn.X, pre, indent)
+				nilGuardRealm(recv)
 				t.declareFrameHelp("frameIsCode")
 				return fmt.Sprintf("frameIsCode(%s)", recv)
 			}
@@ -235,22 +251,41 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 	// T(x) is a conversion. Between types with the same Viper encoding --
 	// a named string, a named int -- it is the identity.
 	if len(call.Args) == 1 && t.ti.denotesType(call.Func.GetSpan()) {
-		from := t.viperOf(t.ti.at(call.Args[0].GetSpan()))
-		to := t.viperOf(t.ti.at(call.GetSpan()))
+		fromT := t.ti.at(call.Args[0].GetSpan())
+		toT := t.ti.at(call.GetSpan())
+		from := t.viperOf(fromT)
+		to := t.viperOf(toT)
 		// any(p) of a nil pointer, map, or slice is not nil: it goes through boxPtr below.
-		toIface := types.IsInterface(nonNil(t.ti.at(call.GetSpan()))) && t.isNilRef(t.ti.at(call.Args[0].GetSpan()))
+		toIface := types.IsInterface(nonNil(toT)) && t.isNilRef(fromT)
 		if from != "" && from == to && !toIface {
+			// Converting between pointers to two distinct named structs (*A -> *B)
+			// is only sound as Ref identity when unifyShapeFields merges their
+			// heap fields; divergent field boxing/slot/heapArray metadata would
+			// leave A_f and B_f as disjoint Viper fields on the same Ref.
+			if fp, fok := nonNil(fromT).(*types.Pointer); fok {
+				if tp, tok := nonNil(toT).(*types.Pointer); tok {
+					if fst, ok1 := fp.Elem().Underlying().(*types.Struct); ok1 && fst.NumFields() > 0 {
+						if tst, ok2 := tp.Elem().Underlying().(*types.Struct); ok2 && tst.NumFields() > 0 {
+							fromOwner, toOwner := t.typeNameOf(fp.Elem()), t.typeNameOf(tp.Elem())
+							if fromOwner != "" && toOwner != "" && fromOwner != toOwner && !t.sameStructFieldModel(fromOwner, toOwner, fst, tst) {
+								t.errorf(call.GetSpan(), "converting between *%s and *%s is unsupported when their field models differ", fromOwner, toOwner)
+								return "0"
+							}
+						}
+					}
+				}
+			}
 			// A conversion the VM rejects when the value may be another
 			// realm's object: refused, not cut, in a nopanic body (row 12).
-			if t.nopanicOn() && t.ownPath() != "" && t.foreignObject(t.ti.at(call.Args[0].GetSpan())) {
+			if t.nopanicOn() && t.ownPath() != "" && t.foreignObject(fromT) {
 				t.nopanicRefuse(call.GetSpan(), "conversion")
 			}
 			t.conversionCut(call)
-			if from == "Int" && isIntegral(t.ti.at(call.GetSpan())) {
+			if from == "Int" && isIntegral(toT) {
 				return t.convertInt(call, call.Args[0], pre, indent)
 			}
 			v := t.expr(call.Args[0], pre, indent)
-			if to == "Flt" && isFloat32Type(t.ti.at(call.GetSpan())) {
+			if to == "Flt" && isFloat32Type(toT) {
 				return "fRound32(" + v + ")"
 			}
 			return v
@@ -1646,7 +1681,7 @@ func (t *translator) conversion(call *gnolang.CallExpr, pre *[]string, indent st
 	// `[]int(nil)` is Gno's way of writing a fresh empty slice to append
 	// into. A nil slice has length and capacity zero, which is the same
 	// header `var x []T` gets.
-	if n, isNil := call.Args[0].(*gnolang.NameExpr); isNil && n.Name == "nil" && isSliceType(nonNil(to)) {
+	if n, isNil := call.Args[0].(*gnolang.NameExpr); isNil && t.ti.isUniverse(n, "nil") && isSliceType(nonNil(to)) {
 		if field := t.sliceElem(to); field != "" {
 			return t.allocNilSlice(field, pre, indent), true
 		}

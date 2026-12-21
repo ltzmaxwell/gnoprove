@@ -81,7 +81,7 @@ func (t *translator) nopanicAssert(cond, what string, pre *[]string, indent stri
 // nopanicNilGuard asserts a pointer base is not null before a dereference.
 // A pointer-receiver CALL is exempt: Go lets it run with a nil receiver.
 func (t *translator) nopanicNilGuard(x gnolang.Expr, base string, pre *[]string, indent string) {
-	if pre == nil || x == nil || !t.nopanicOn() || t.pure[t.inMethod] {
+	if pre == nil || x == nil || !t.nopanicOn() {
 		return
 	}
 	typ := t.ti.at(x.GetSpan())
@@ -90,6 +90,18 @@ func (t *translator) nopanicNilGuard(x gnolang.Expr, base string, pre *[]string,
 		if !ok || tup.Len() == 0 || !isPointer(tup.At(0).Type()) {
 			return
 		}
+	}
+	if t.pure[t.inMethod] {
+		// In a Viper function, dereferencing a non-empty pointer emits a heap
+		// field read whose acc(...) precondition already enforces base != null.
+		// Only untyped nil or pointers to zero-field structs (`struct{}`) lower
+		// to an ADT constructor with zero heap reads, so refuse those here.
+		if isUntypedNil(typ) {
+			t.nopanicRefuse(x.GetSpan(), "pointer dereference in pure function")
+		} else if p, ok := nonNil(typ).(*types.Pointer); ok && isEmptyStruct(p.Elem()) {
+			t.nopanicRefuse(x.GetSpan(), "pointer dereference in pure function")
+		}
+		return
 	}
 	t.nopanicAssert(base+" != null", "nil", pre, indent)
 }

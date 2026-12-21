@@ -13,10 +13,11 @@ import (
 // no function literal. effectFree also checks e, which may call no package
 // function, so nothing recursive is inlined.
 type inlineFn struct {
-	params []gnolang.Name
-	ret    gnolang.Expr
-	ti     *typeIndex // of the callee's file, which may not be the caller's
-	file   int
+	params    []gnolang.Name
+	paramUses map[gnolang.Name]int
+	ret       gnolang.Expr
+	ti        *typeIndex // of the callee's file, which may not be the caller's
+	file      int
 }
 
 // inlineSet is the package's inlineable functions.
@@ -67,8 +68,48 @@ func inlineFile(set inlineSet, file int, fn *gnolang.FileNode, ti *typeIndex) {
 		for _, p := range fd.Type.Params {
 			f.params = append(f.params, p.Name)
 		}
+		f.paramUses = map[gnolang.Name]int{}
+		gnolang.Transcribe(cloneExpr(ret.Results[0]), func(_ []gnolang.Node, ft gnolang.TransField, _ int, m gnolang.Node, st gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if x, ok := m.(*gnolang.NameExpr); ok && st == gnolang.TRANS_ENTER && ft != gnolang.TRANS_COMPOSITE_KEY {
+				f.paramUses[x.Name]++
+			}
+			return m, gnolang.TRANS_CONTINUE
+		})
 		set.fns[fd.Name] = f
 	}
+}
+
+// exprMayAllocate reports whether syntactically duplicating e (call-by-name)
+// could allocate distinct heap objects or re-run a call.
+func exprMayAllocate(e gnolang.Expr) bool {
+	if e == nil {
+		return false
+	}
+	alloc := false
+	gnolang.Transcribe(cloneExpr(e), func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if stage != gnolang.TRANS_ENTER || alloc {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		switch n.(type) {
+		case *gnolang.RefExpr, *gnolang.CompositeLitExpr, *gnolang.FuncLitExpr, *gnolang.CallExpr:
+			alloc = true
+			return n, gnolang.TRANS_SKIP
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	return alloc
+}
+
+func (fn *inlineFn) safeForArgs(args []gnolang.Expr) bool {
+	if fn == nil || len(args) != len(fn.params) {
+		return false
+	}
+	for i, p := range fn.params {
+		if fn.paramUses[p] > 1 && exprMayAllocate(args[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 func hasFuncLit(e gnolang.Expr) bool {
@@ -96,7 +137,7 @@ func inlineCalls(e gnolang.Expr, set inlineSet, file int) gnolang.Expr {
 			return n, gnolang.TRANS_CONTINUE
 		}
 		fn := set.fns[name.Name]
-		if fn == nil || fn.file != file || len(call.Args) != len(fn.params) {
+		if fn == nil || fn.file != file || !fn.safeForArgs(call.Args) {
 			return n, gnolang.TRANS_CONTINUE
 		}
 		args := map[gnolang.Name]gnolang.Expr{}

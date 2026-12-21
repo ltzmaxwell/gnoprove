@@ -189,7 +189,33 @@ func Run(h *Holder, s2 []int) []int {
 	})
 
 	t.Run("C15_for_loop_init_var_gets_fresh_cell_per_iteration", func(t *testing.T) {
-		src := `package p
+		// Scalar for-init variables get a fresh cell per iteration (matching GnoVM).
+		scalarSrc := `package p
+func LoopAddrScalar() int {
+	var p0 *int
+	for i := 0; i < 1; i++ {
+		p0 = &i
+	}
+	return *p0
+}
+`
+		vpr, tr := translateR3P2(t, scalarSrc)
+		if len(tr.refusals()) > 0 {
+			t.Fatalf("unexpected refusals on scalar for-init var: %v", tr.refusals())
+		}
+		body := extractMethodBody(t, vpr, "method LoopAddrScalar(")
+		whileIdx := strings.Index(body, "while (")
+		if whileIdx < 0 {
+			t.Fatalf("no while loop in LoopAddrScalar:\n%s", body)
+		}
+		loopBody := body[whileIdx:]
+		if !strings.Contains(loopBody, "new(ptr_Int)") {
+			t.Errorf("for loop with addressed scalar init var did not allocate fresh cell per iteration:\n%s", loopBody)
+		}
+
+		// Addressed struct for-init variables must be refused: GnoVM OpForLoop
+		// shallow-copies HeapItemValue without copying *StructValue (FP-27).
+		structSrc := `package p
 type S struct{ n int }
 func LoopAddr() int {
 	var p0 *S
@@ -199,19 +225,9 @@ func LoopAddr() int {
 	return p0.n
 }
 `
-		vpr, tr := translateR3P2(t, src)
-		if len(tr.refusals()) > 0 {
-			t.Fatalf("unexpected refusals: %v", tr.refusals())
-		}
-		body := extractMethodBody(t, vpr, "method LoopAddr(")
-		// Inside the while loop, i_c must be rebound to a fresh new(S_n) cell before i.n++ runs.
-		whileIdx := strings.Index(body, "while (")
-		if whileIdx < 0 {
-			t.Fatalf("no while loop in LoopAddr:\n%s", body)
-		}
-		loopBody := body[whileIdx:]
-		if !strings.Contains(loopBody, "new(S_n)") {
-			t.Errorf("for loop with addressed init var did not allocate fresh cell per iteration:\n%s", loopBody)
+		_, tr2 := translateR3P2(t, structSrc)
+		if !strings.Contains(strings.Join(tr2.refusals(), "\n"), "GnoVM shallow-copies") {
+			t.Fatalf("expected GnoVM shallow-copy refusal for addressed struct for-init var, got: %v", tr2.refusals())
 		}
 	})
 

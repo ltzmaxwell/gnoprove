@@ -1087,6 +1087,7 @@ func (t *translator) globalStructFields(name, share string) []string {
 // leaves every contract that does not touch it exactly as written.
 func (t *translator) findWrittenGlobals(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
 	t.pkgFiles = files
+	t.pkgTIs = tis
 	addressed := map[string]bool{}
 	defer func() {
 		t.globalAddressed = addressed
@@ -1132,10 +1133,10 @@ func (t *translator) findWrittenGlobals(files []*gnolang.FileNode, srcs [][]stri
 		// object with another name, so its contents get no permission here.
 		shared := func(l, r gnolang.Expr) {
 			if n, ok := l.(*gnolang.NameExpr); ok && t.ti.isGlobal(n.GetSpan()) &&
-				isMapType(t.ti.at(n.GetSpan())) && !freshMap(r) {
+				isMapType(t.ti.at(n.GetSpan())) && !t.freshMap(r) {
 				t.globalMap[string(n.Name)] = false
 			}
-			if n, ok := l.(*gnolang.NameExpr); ok && t.ti.isGlobal(n.GetSpan()) && !t.freshPtr(r) && !freshMap(r) {
+			if n, ok := l.(*gnolang.NameExpr); ok && t.ti.isGlobal(n.GetSpan()) && !t.freshPtr(r) && !t.freshMap(r) {
 				t.globalShare[string(n.Name)] = true
 			}
 		}
@@ -1150,10 +1151,10 @@ func (t *translator) findWrittenGlobals(files []*gnolang.FileNode, srcs [][]stri
 					r = vd.Values[i]
 				}
 				v, ok := t.ti.pkg.Scope().Lookup(string(n.Name)).(*types.Var)
-				if ok && isMapType(v.Type()) && !freshMap(r) {
+				if ok && isMapType(v.Type()) && !t.freshMap(r) {
 					t.globalMap[string(n.Name)] = false
 				}
-				if ok && !t.freshPtr(r) && !freshMap(r) {
+				if ok && !t.freshPtr(r) && !t.freshMap(r) {
 					t.globalShare[string(n.Name)] = true
 				}
 			}
@@ -1471,7 +1472,7 @@ func (t *translator) freshPtr(r gnolang.Expr) bool {
 		_, ok := r.X.(*gnolang.CompositeLitExpr)
 		return ok
 	case *gnolang.CallExpr:
-		if n, ok := r.Func.(*gnolang.NameExpr); ok && n.Name == "new" {
+		if n, ok := r.Func.(*gnolang.NameExpr); ok && t.ti.isUniverse(n, "new") {
 			return true
 		}
 		if sel, ok := r.Func.(*gnolang.SelectorExpr); ok && len(r.Args) == 0 && t.ti != nil {
@@ -1484,21 +1485,22 @@ func (t *translator) freshPtr(r gnolang.Expr) bool {
 		}
 		return false
 	case *gnolang.NameExpr:
-		return r.Name == "nil"
+		return t.ti.isUniverse(r, "nil")
 	}
 	return false
 }
 
-// freshMap says r makes a map no other name holds: a literal, make, nil.
-func freshMap(r gnolang.Expr) bool {
+// freshMap says r makes a map no other name holds: a literal, builtin make, or
+// universe nil. Shadowed user functions named make/nil are never treated as fresh.
+func (t *translator) freshMap(r gnolang.Expr) bool {
 	switch r := r.(type) {
 	case *gnolang.CompositeLitExpr:
 		return true
 	case *gnolang.CallExpr:
 		n, ok := r.Func.(*gnolang.NameExpr)
-		return ok && n.Name == "make"
+		return ok && t.ti.isUniverse(n, "make")
 	case *gnolang.NameExpr:
-		return r.Name == "nil"
+		return t.ti.isUniverse(r, "nil")
 	}
 	return false
 }

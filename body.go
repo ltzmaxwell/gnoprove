@@ -1369,9 +1369,9 @@ func (t *translator) litCaptures(x *gnolang.FuncLitExpr, nested bool) (reads, as
 func (t *translator) unscoped(e *gnolang.NameExpr) bool {
 	nm := string(e.Name)
 	span := e.GetSpan()
-	// A builtin name a local or the package declares is that declaration,
-	// not the builtin, and it needs the same scope any local does (H1).
-	if t.ti.isBuiltin(span) || nm == "nil" || nm == "true" || nm == "false" {
+	// A builtin or predeclared name a local or the package declares is that
+	// declaration, not universe, and it needs the same scope any local does (H1).
+	if t.ti.isBuiltin(span) || (span.Pos.Line == 0 && (nm == "nil" || nm == "true" || nm == "false")) {
 		return false
 	}
 	if t.declared[nm] || t.structs[nm] || t.ti.isGlobal(span) || t.ti.isPackage(span) {

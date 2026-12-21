@@ -458,8 +458,8 @@ func (t *translator) ownedAfterCall(name string, targets []string, indent string
 	var out []string
 	for _, j := range t.owned.results[name] {
 		if j < len(targets) && t.types[targets[j]] == "Ref" {
-			out = append(out, fmt.Sprintf("%sinhale rlm(%s) == 1 // inferred: ensures owned(result) of %s, by the points-to result",
-				indent, targets[j], t.owned.gno[name]))
+			out = append(out, fmt.Sprintf("%sinhale %s != null ==> rlm(%s) == 1 // inferred: ensures owned(result) of %s, by the points-to result",
+				indent, targets[j], targets[j], t.owned.gno[name]))
 		}
 	}
 	return out
@@ -551,7 +551,7 @@ func (t *translator) ownedLoopInvariants(body gnolang.Body, fd *gnolang.FuncDecl
 		}
 		dn := t.declName(fd)
 		if t.allOwn("fn:"+dn+":"+name, "fx:"+dn+":"+name) {
-			out = append(out, fmt.Sprintf("invariant rlm(%s) == 1 // inferred: owned(%s), by the points-to result", v, name))
+			out = append(out, fmt.Sprintf("invariant %s != null ==> rlm(%s) == 1 // inferred: owned(%s), by the points-to result", v, v, name))
 		}
 	}
 	return out

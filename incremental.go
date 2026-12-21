@@ -52,9 +52,11 @@ type methodBodySpan struct {
 // Bodiless methods (abstract/external stubs) are omitted.
 func parseMethodBodies(vpr string) []methodBodySpan {
 	lines := strings.Split(vpr, "\n")
+	cleanedLines := strings.Split(stripViperComments(vpr), "\n")
 	var out []methodBodySpan
 	for i := 0; i < len(lines); i++ {
-		rest, ok := strings.CutPrefix(lines[i], "method ")
+		trimmed := strings.TrimSpace(cleanedLines[i])
+		rest, ok := strings.CutPrefix(trimmed, "method ")
 		if !ok {
 			continue
 		}
@@ -68,11 +70,11 @@ func parseMethodBodies(vpr string) []methodBodySpan {
 		// Scan forward through requires/ensures/decreases until `{` or next top-level decl.
 		bodyStart := -1
 		for j := i; j < len(lines); j++ {
-			trimmed := strings.TrimSpace(lines[j])
-			if j > i && isTopLevelViperDecl(lines[j]) {
+			cTrim := strings.TrimSpace(cleanedLines[j])
+			if j > i && isSoundTopLevelDecl(cTrim) {
 				break
 			}
-			if trimmed == "{" || (j == i && strings.HasSuffix(trimmed, "{")) {
+			if lineOpensMethodBody(cTrim) {
 				bodyStart = j
 				break
 			}
@@ -80,37 +82,20 @@ func parseMethodBodies(vpr string) []methodBodySpan {
 		if bodyStart < 0 {
 			continue // bodiless method
 		}
-		// Match closing `}` tracking brace depth outside line comments and strings.
+		// Match closing `}` tracking brace depth on comment- and string-stripped text.
 		depth := 0
 		bodyEnd := -1
 		for j := bodyStart; j < len(lines); j++ {
-			line := stripViperLineComment(lines[j])
-			inStr := false
-			escaped := false
+			line := cleanedLines[j]
 			for k := 0; k < len(line); k++ {
-				c := line[k]
-				if escaped {
-					escaped = false
-					continue
-				}
-				if inStr {
-					if c == '\\' {
-						escaped = true
-					} else if c == '"' {
-						inStr = false
-					}
-					continue
-				}
-				switch c {
-				case '"':
-					inStr = true
+				switch line[k] {
 				case '{':
 					depth++
 				case '}':
 					depth--
 				}
 			}
-			if depth == 0 {
+			if depth <= 0 {
 				bodyEnd = j
 				break
 			}
@@ -341,10 +326,23 @@ func interfaceSkeleton(vpr string, spans []methodBodySpan) string {
 }
 
 type methodCacheEntry struct {
-	Schema   string `json:"schema"`
-	Key      string `json:"key"`
-	Method   string `json:"method"`
-	StoredAt string `json:"storedAt"`
+	Schema      string `json:"schema"`
+	Key         string `json:"key"`
+	Method      string `json:"method"`
+	Warm        bool   `json:"warm,omitempty"`
+	EntryDigest string `json:"entryDigest"`
+	StoredAt    string `json:"storedAt"`
+}
+
+func methodEntryDigest(e methodCacheEntry) string {
+	h := sha256.New()
+	cacheField(h, e.Schema)
+	cacheField(h, e.Key)
+	cacheField(h, e.Method)
+	if e.Warm {
+		cacheField(h, "warm")
+	}
+	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }
 
 func methodCacheDir() string {
@@ -364,11 +362,15 @@ func methodVerdictKey(backendName, imageRef, z3dir string, extra []string, skele
 	if !ok {
 		return "", false
 	}
+	warm := warmMode && backendName == "silicon"
 	h := sha256.New()
 	cacheField(h, methodCacheSchema)
 	cacheField(h, backendName)
 	cacheField(h, img)
 	cacheField(h, z3)
+	if warm {
+		cacheField(h, "warm")
+	}
 	fmt.Fprintf(h, "%d\n", len(extra))
 	for _, a := range extra {
 		cacheField(h, a)
@@ -379,8 +381,8 @@ func methodVerdictKey(backendName, imageRef, z3dir string, extra []string, skele
 	return hex.EncodeToString(h.Sum(nil)), true
 }
 
-func hasMethodCacheHit(key string) bool {
-	if noCache || key == "" {
+func hasMethodCacheHit(key, methodName string) bool {
+	if noCache || key == "" || methodName == "" {
 		return false
 	}
 	dir := methodCacheDir()
@@ -395,7 +397,13 @@ func hasMethodCacheHit(key string) bool {
 	if err := json.Unmarshal(data, &e); err != nil {
 		return false
 	}
-	return e.Schema == methodCacheSchema && e.Key == key
+	wantWarm := warmMode && backend == "silicon"
+	return e.Schema == methodCacheSchema &&
+		e.Key == key &&
+		e.Method == methodName &&
+		e.Warm == wantWarm &&
+		e.EntryDigest != "" &&
+		e.EntryDigest == methodEntryDigest(e)
 }
 
 func storeMethodCacheHit(key, methodName string) {
@@ -413,8 +421,10 @@ func storeMethodCacheHit(key, methodName string) {
 		Schema:   methodCacheSchema,
 		Key:      key,
 		Method:   methodName,
+		Warm:     warmMode && backend == "silicon",
 		StoredAt: time.Now().UTC().Format(time.RFC3339),
 	}
+	e.EntryDigest = methodEntryDigest(e)
 	data, err := json.Marshal(e)
 	if err != nil {
 		return
@@ -465,7 +475,7 @@ func runBackendIncremental(vprPath, vpr, z3dir string, extra ...string) siliconR
 			return backendRun(vprPath, z3dir, extra...)
 		}
 		keys[sp.Name] = k
-		if hasMethodCacheHit(k) {
+		if hasMethodCacheHit(k, sp.Name) {
 			cached[sp.Name] = true
 		} else {
 			uncached = append(uncached, sp.Name)
@@ -566,7 +576,7 @@ func runBackendIsolated(vprPath, vpr, z3dir string, extra ...string) siliconResu
 
 	for _, sp := range spans {
 		key, keyOK := methodVerdictKey(backend, imgRef, z3dir, extra, skelDigest, sp.Name, groupBodyText(sp, spans, groups))
-		if keyOK && hasMethodCacheHit(key) {
+		if keyOK && hasMethodCacheHit(key, sp.Name) {
 			cachedCount++
 			stats = append(stats, methodIsolationStat{Name: sp.Name, Status: "cached"})
 			continue
