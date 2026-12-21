@@ -1167,6 +1167,7 @@ func stripViperComments(s string) string {
 				i++
 			}
 		case i+1 < len(s) && s[i] == '/' && s[i+1] == '*':
+			b.WriteByte(' ')
 			i += 2
 			for i+1 < len(s) && !(s[i] == '*' && s[i+1] == '/') {
 				if s[i] == '\n' {
@@ -1347,6 +1348,11 @@ func (t *translator) noteEmittedViperPremises(who, out string) {
 			summary = "[..., ...]"
 		}
 		t.addPremiseOnce(fmt.Sprintf("%s: %s (raw inhale-exhale)", who, summary))
+	}
+	for _, dec := range extractDecreasesClauses(cleaned) {
+		if isUnprovedDecreases(dec) {
+			t.addPremiseOnce(fmt.Sprintf("%s: decreases %s (raw unchecked termination)", who, dec))
+		}
 	}
 	if who != "raw block" && (rawControlRe.MatchString(cleaned) || hasUnbalancedBraces(cleaned)) {
 		summary := rawPremiseSummary(out, cleaned, func(l string) bool { return rawControlRe.MatchString(l) || hasUnbalancedBraces(l) })

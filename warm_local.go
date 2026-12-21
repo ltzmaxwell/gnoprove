@@ -27,9 +27,10 @@ const warmLocalBasePort = 18900
 
 // warmLocalState is what slot-<n>.json records about the slot's JVM.
 type warmLocalState struct {
-	Pid  int    `json:"pid"`
-	Port int    `json:"port"`
-	Sig  string `json:"sig"` // jar, z3, heap and server source: any change restarts it
+	Pid   int    `json:"pid"`
+	Port  int    `json:"port"`
+	Token string `json:"token,omitempty"`
+	Sig   string `json:"sig"` // jar, z3, heap and server source: any change restarts it
 }
 
 func warmLocalDir() string {
@@ -80,52 +81,54 @@ func stopWarmLocal(statePath string) {
 	_ = os.Remove(statePath)
 }
 
-// ensureWarmLocal returns the port of slot's healthy JVM, starting one if needed.
-func ensureWarmLocal(slot int, jar, z3Exe string) (int, error) {
+// ensureWarmLocal returns the port and auth token of slot's healthy JVM, starting one if needed.
+func ensureWarmLocal(slot int, jar, z3Exe string) (int, string, error) {
 	dir := warmLocalDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return 0, err
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return 0, "", err
 	}
 	statePath := filepath.Join(dir, "slot-"+strconv.Itoa(slot)+".json")
 	sig := warmLocalSig(jar, z3Exe)
 	if st, ok := readWarmLocalState(statePath); ok {
-		if st.Sig == sig && pidAlive(st.Pid) && warmLocalHealthy(st.Port) {
-			return st.Port, nil
+		if st.Sig == sig && st.Token != "" && pidAlive(st.Pid) && warmLocalHealthy(st.Port, st.Token) {
+			return st.Port, st.Token, nil
 		}
 		stopWarmLocal(statePath)
 	}
 	javaPath := filepath.Join(dir, "WarmSilicon.java")
 	if err := os.WriteFile(javaPath, []byte(warmSiliconJava), 0o644); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	javaBin, err := exec.LookPath("java")
 	if err != nil {
-		return 0, errors.New("`java` not found on PATH (install JDK 17+)")
+		return 0, "", errors.New("`java` not found on PATH (install JDK 17+)")
 	}
 	port := warmLocalBasePort + slot
+	token := newWarmToken()
 	logf, err := os.Create(filepath.Join(dir, "slot-"+strconv.Itoa(slot)+".log"))
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	defer logf.Close()
 	cmd := exec.Command(javaBin, "-Xss128m", "-Xmx"+warmLocalHeap(), "-cp", jar, javaPath, strconv.Itoa(port), "127.0.0.1")
 	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GNOPROVE_WARM_TOKEN="+token)
 	cmd.Stdout, cmd.Stderr = logf, logf
 	ownGroup(cmd)
 	cmd.Cancel = nil // a server with no deadline; stopWarmLocal kills its group
 	if err := cmd.Start(); err != nil {
-		return 0, fmt.Errorf("start warm JVM: %v", err)
+		return 0, "", fmt.Errorf("start warm JVM: %v", err)
 	}
-	st := warmLocalState{Pid: cmd.Process.Pid, Port: port, Sig: sig}
+	st := warmLocalState{Pid: cmd.Process.Pid, Port: port, Token: token, Sig: sig}
 	b, _ := json.Marshal(st)
-	if err := os.WriteFile(statePath, b, 0o644); err != nil {
+	if err := os.WriteFile(statePath, b, 0o600); err != nil {
 		killPidGroup(st.Pid)
-		return 0, err
+		return 0, "", err
 	}
 	go func() { _ = cmd.Wait() }() // reap it if it dies while this process runs
 	for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); {
-		if warmHealthOK(port) {
-			return port, nil
+		if warmHealthOK(port, token) {
+			return port, token, nil
 		}
 		if !pidAlive(st.Pid) {
 			break
@@ -133,7 +136,7 @@ func ensureWarmLocal(slot int, jar, z3Exe string) (int, error) {
 		time.Sleep(200 * time.Millisecond)
 	}
 	stopWarmLocal(statePath)
-	return 0, errors.New("warm JVM did not become healthy (see " + logf.Name() + ")")
+	return 0, "", errors.New("warm JVM did not become healthy (see " + logf.Name() + ")")
 }
 
 // runLocalWarm verifies one file in slot's warm JVM. A run past the deadline
@@ -153,7 +156,7 @@ func runLocalWarm(slot int, vprPath string, vpr []byte, z3dir string, extra ...s
 	payload.Write(vpr)
 	var lastErr error
 	for attempt := 0; attempt < 2; attempt++ {
-		port, err := ensureWarmLocal(slot, jar, z3Exe)
+		port, token, err := ensureWarmLocal(slot, jar, z3Exe)
 		if err != nil {
 			return siliconResult{code: -1, stderr: err.Error(), text: err.Error()}
 		}
@@ -163,6 +166,7 @@ func runLocalWarm(slot int, vprPath string, vpr []byte, z3dir string, extra ...s
 			cancel()
 			return siliconResult{code: -1, stderr: err.Error(), text: err.Error()}
 		}
+		req.Header.Set("X-Gnoprove-Token", token)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			cancel()
@@ -215,9 +219,9 @@ func stopAllWarmLocal() int {
 
 // warmLocalHealthy gives a live JVM a few seconds: one stalled by a GC or a
 // swapping machine is worth more than a cold start.
-func warmLocalHealthy(port int) bool {
+func warmLocalHealthy(port int, token string) bool {
 	for i := 0; i < 5; i++ {
-		if warmHealthOK(port) {
+		if warmHealthOK(port, token) {
 			return true
 		}
 		time.Sleep(time.Second)

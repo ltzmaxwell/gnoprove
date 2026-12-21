@@ -364,27 +364,27 @@ func measuresOf(vpr string) []string {
 			// as non-recursive.
 			bodies[name] = clauseArea + "\n" + bodyText
 		}
-		for _, line := range strings.Split(clauseArea, "\n") {
-			r, ok := cutSpecKW(strings.TrimSpace(line), "decreases")
-			if !ok {
-				continue
+		for _, dec := range extractDecreasesClauses(clauseArea) {
+			if isUnprovedDecreases(dec) {
+				verdict = "*"
+				break
 			}
-			verdict = strings.TrimSpace(r)
 			if verdict == "" {
-				verdict = oneStep
+				if dec == "" {
+					verdict = oneStep
+				} else {
+					verdict = dec
+				}
 			}
-			break
 		}
-		// Loop-level `decreases *` / `decreases _` inside a method body also
-		// disables termination checking and must surface in TERMINATES and -strict-ai.
+		// Loop-level `decreases *` / `decreases _` / conditional `decreases ... if ...`
+		// inside a method body also disables termination checking and must surface
+		// in TERMINATES, graded verdicts, and -strict-ai.
 		if !isFunc && verdict != "_" && verdict != "*" {
-			for _, line := range strings.Split(bodyText, "\n") {
-				if r, ok := cutSpecKW(strings.TrimSpace(line), "decreases"); ok {
-					w := strings.TrimSpace(r)
-					if w == "_" || w == "*" {
-						verdict = w
-						break
-					}
+			for _, dec := range extractDecreasesClauses(bodyText) {
+				if isUnprovedDecreases(dec) {
+					verdict = "*"
+					break
 				}
 			}
 		}
@@ -441,6 +441,40 @@ func measuresOf(vpr string) []string {
 		out = append(out, fmt.Sprintf("%d bodiless %s (uninterpreted, nothing runs)", bodiless, plural(bodiless, "function")))
 	}
 	return out
+}
+
+var (
+	reDecreasesKW   = regexp.MustCompile(`\bdecreases\b`)
+	reCondDecreases = regexp.MustCompile(`\bif\b`)
+	reNextClauseKW  = regexp.MustCompile(`\b(?:requires|ensures|invariant|decreases)\b`)
+)
+
+// extractDecreasesClauses finds every `decreases ...` clause anywhere in
+// comment-stripped Viper text (including mid-line clauses such as
+// `invariant true decreases *`), returning the trimmed expression/body of each.
+func extractDecreasesClauses(text string) []string {
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		locs := reDecreasesKW.FindAllStringIndex(line, -1)
+		for _, loc := range locs {
+			rest := line[loc[1]:]
+			if stop := reNextClauseKW.FindStringIndex(rest); stop != nil {
+				rest = rest[:stop[0]]
+			}
+			if idx := strings.IndexAny(rest, "{}"); idx >= 0 {
+				rest = rest[:idx]
+			}
+			out = append(out, strings.TrimSpace(rest))
+		}
+	}
+	return out
+}
+
+// isUnprovedDecreases reports whether a Viper `decreases` clause disables
+// termination checking (wildcard `*`/`_` or conditional `... if <cond>`).
+func isUnprovedDecreases(clause string) bool {
+	c := strings.TrimSpace(clause)
+	return c == "*" || c == "_" || reCondDecreases.MatchString(c)
 }
 
 // splitViperDeclBody splits a top-level Viper `method` or `function` chunk
@@ -2867,11 +2901,19 @@ func markExternallyConstructible(typ types.Type, pkg *types.Package, out map[str
 	case *types.Struct:
 		for i := 0; i < uu.NumFields(); i++ {
 			f := uu.Field(i)
-			if f.Exported() {
+			// Any value field (exported, embedded/promoted, or unexported value)
+			// of an externally constructible struct is zero-constructed when an
+			// importer allocates `var x Outer`. Only pointer fields start nil.
+			if _, isPtr := f.Type().Underlying().(*types.Pointer); !isPtr {
 				markExternallyConstructible(f.Type(), pkg, out, seen)
 			}
 		}
 	case *types.Array:
+		markExternallyConstructible(uu.Elem(), pkg, out, seen)
+	case *types.Slice:
+		markExternallyConstructible(uu.Elem(), pkg, out, seen)
+	case *types.Map:
+		markExternallyConstructible(uu.Key(), pkg, out, seen)
 		markExternallyConstructible(uu.Elem(), pkg, out, seen)
 	}
 }

@@ -39,7 +39,7 @@ var (
 // produced them three ways: a keyword-named local, a boxed parameter's lost
 // rename, and a method on an anonymous interface type.
 func undeclaredCalls(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	declared := map[string]bool{}
 	for _, m := range reDecl.FindAllStringSubmatch(src, -1) {
 		declared[m[1]] = true
@@ -81,7 +81,7 @@ var (
 // The scan sees every link of a chain, so `x.f.g` names g and not just f;
 // `..` ranges and decimal points are not selectors.
 func undeclaredFields(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	declared := map[string]bool{}
 	for _, m := range reField.FindAllStringSubmatch(src, -1) {
 		declared[m[1]] = true
@@ -167,7 +167,7 @@ func topLevelArgs(s string) int {
 // A variadic function translated from this file takes one slice, and calls
 // to it passed their arguments flat -- four of them in p/moul/authz.
 func arityMismatches(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	want := map[string]int{}
 	for _, m := range reSigStart.FindAllStringSubmatchIndex(src, -1) {
 		end, ok := closeParenOK(src, m[1])
@@ -300,7 +300,7 @@ func selfCheck(vpr string) []string {
 // unbalancedParens reports any method/function/predicate header whose '(' is
 // never closed (or only closes after the next declaration starts).
 func unbalancedParens(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	sigs := reSigStart.FindAllStringSubmatchIndex(src, -1)
 	seen := map[string]bool{}
 	var out []string
@@ -333,7 +333,7 @@ var (
 // contracts (`requires`/`ensures`/`invariant`) or inside `function`/`predicate`
 // bodies, where Viper only allows `function` or `predicate` calls.
 func methodCallsInExpr(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	methods := map[string]bool{}
 	for _, m := range reMethodOnly.FindAllStringSubmatch(src, -1) {
 		methods[m[1]] = true
@@ -387,7 +387,7 @@ func methodCallsInExpr(vpr string) []string {
 // method rather than a predicate (ignoring field reads like
 // `acc(aloc(a, k).elem_Int)` or `acc(globals().glob_x)` where a `.` follows).
 func nonPredicateAcc(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	nonPred := map[string]bool{}
 	for _, m := range reMethodOnly.FindAllStringSubmatch(src, -1) {
 		nonPred[m[1]] = true
@@ -424,7 +424,7 @@ func nonPredicateAcc(vpr string) []string {
 // badLabelledOld catches `old[L]` used in a contract (`requires`/`ensures`)
 // or referencing a label `L` not declared inside the same method.
 func badLabelledOld(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	heads := reBodyHead.FindAllStringSubmatchIndex(src, -1)
 	seen := map[string]bool{}
 	var out []string
@@ -477,7 +477,7 @@ func badLabelledOld(vpr string) []string {
 // oldInRequires catches `old(...)` in any `method` `requires` clause or
 // anywhere inside a Viper `function` or `predicate` declaration.
 func oldInRequires(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	heads := reBodyHead.FindAllStringSubmatchIndex(src, -1)
 	seen := map[string]bool{}
 	var out []string
@@ -522,7 +522,7 @@ func oldInRequires(vpr string) []string {
 // resultInRequires catches `result` in a Viper `function`'s `requires` clauses
 // and return parameter names in a Viper `method`'s `requires` clauses.
 func resultInRequires(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	heads := reBodyHead.FindAllStringSubmatchIndex(src, -1)
 	seen := map[string]bool{}
 	var out []string
@@ -598,7 +598,7 @@ func resultInRequires(vpr string) []string {
 // badFoldUnfold catches `fold <x>` or `unfold <x>` statements in method bodies
 // whose target is not a declared predicate application (`P(...)` or `acc(P(...)[, p])`).
 func badFoldUnfold(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	preds := map[string]bool{}
 	for _, m := range rePredOnly.FindAllStringSubmatch(src, -1) {
 		preds[m[1]] = true
@@ -656,7 +656,7 @@ func badFoldUnfold(vpr string) []string {
 // clauseOrderErrors catches Viper contracts where a `requires` clause appears
 // after an `ensures` clause (which Viper's parser rejects).
 func clauseOrderErrors(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	heads := reBodyHead.FindAllStringSubmatchIndex(src, -1)
 	seen := map[string]bool{}
 	var out []string
@@ -690,7 +690,7 @@ func clauseOrderErrors(vpr string) []string {
 // (directly or mutually) through their own `requires` precondition, which
 // Silicon always rejects with a consistency error.
 func pureFuncPrecondCycle(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	heads := reBodyHead.FindAllStringSubmatchIndex(src, -1)
 	funcs := map[string]bool{}
 	reqCalls := map[string][]string{}
@@ -770,7 +770,7 @@ var (
 // domain, field, axiom, label, parameter, result or local -- that is a Viper
 // keyword: ident mangles each, so one that is not skipped it.
 func keywordDecls(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	seen := map[string]bool{}
 	var out []string
 	add := func(name string) {
@@ -811,7 +811,7 @@ var reNamedParam = regexp.MustCompile(`^\s*[A-Za-z_$][\w$]*\s*:`)
 // unnamedParams names every method, function or predicate with a parameter
 // that has no name: a lifted `func(address) bool` emitted `lit4(f: Ref, : Ref)`.
 func unnamedParams(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	seen := map[string]bool{}
 	var out []string
 	for _, m := range reSigStart.FindAllStringSubmatchIndex(src, -1) {
@@ -843,7 +843,7 @@ var reBind = regexp.MustCompile(`(?m)^\s*([A-Za-z_$][\w$, ]*?)\s*:=\s*([A-Za-z_$
 // calls in p/moul/authz; the result side is the same question asked of the
 // other end.
 func resultArity(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	want := map[string]int{}
 	for _, m := range reSigStart.FindAllStringSubmatchIndex(src, -1) {
 		end, ok := closeParenOK(src, m[1])
@@ -897,7 +897,7 @@ var (
 // of the tool teaches, while Viper calls a function's result `result`, and
 // the backend threw away every file that held one.
 func undeclaredResults(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	heads := reHead.FindAllStringSubmatchIndex(src, -1)
 	var out []string
 	for i, m := range heads {
@@ -969,7 +969,7 @@ var (
 // Two methods may each have a local of one name; a local only clashes
 // with a top-level declaration.
 func duplicateIdentifiers(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	top := map[string]int{}
 	for _, m := range reTopLevel.FindAllStringSubmatch(src, -1) {
 		top[m[1]]++
@@ -1078,7 +1078,7 @@ var reTmp = regexp.MustCompile(`\btmp\d+(?:\$|\b)`)
 // ClosureEnv(tmp15)` inside a lifted literal, undeclared there, and the
 // backend threw the file away.
 func strayTemporaries(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	heads := reHead.FindAllStringSubmatchIndex(src, -1)
 	var out []string
 	for i, m := range heads {
@@ -1113,7 +1113,7 @@ var reBareName = regexp.MustCompile(`^[A-Za-z_$][\w$]*$`)
 // p/jeronimoalbi/pager. The result is caught in a local and the field
 // written after.
 func nonLocalBindings(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	var out []string
 	for _, m := range reMultiBind.FindAllStringSubmatch(src, -1) {
 		// Only a comma at depth zero separates targets: `aloc(a, i).f` is
@@ -1286,7 +1286,7 @@ func isScopedBoundAt(scopes []viperBoundScope, name string, pos int) bool {
 // declares: an addressed local's cell written before anything allocated it,
 // or a quantifier variable leaked outside its quantifier body.
 func undeclaredLocals(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	heads := reBodyHead.FindAllStringSubmatchIndex(src, -1)
 	global := map[string]bool{}
 	for _, m := range reAnyDecl.FindAllStringSubmatch(src, -1) {
@@ -1581,7 +1581,7 @@ func invalidViperTriggerTerm(term string) bool {
 }
 
 func badTriggerTernary(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	var out []string
 	seen := map[string]bool{}
 	for i := 0; i+1 < len(src); i++ {
@@ -1623,7 +1623,7 @@ func badTriggerTernary(vpr string) []string {
 }
 
 func badQuantifierTriggers(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	var out []string
 	seen := map[string]bool{}
 	for i := 0; i+1 < len(src); i++ {
@@ -1675,7 +1675,7 @@ func badQuantifierTriggers(vpr string) []string {
 // invocation or acc(...) appears directly inside a boolean `||` disjunction
 // (outside unfolding/perm), which Viper rejects with incompatible type `<predicate>`.
 func badResourceInOr(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	preds := map[string]bool{}
 	for _, m := range rePredOnly.FindAllStringSubmatch(src, -1) {
 		preds[m[1]] = true
@@ -1820,7 +1820,7 @@ func untypedDecls(vpr string) []string {
 // indexing (`a[0] := ...`) or ADT destructor fields (`s.S_v_x := ...`) that
 // are not declared heap `field`s.
 func badAssignTargets(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	heapFields := map[string]bool{}
 	for _, m := range reField.FindAllStringSubmatch(src, -1) {
 		heapFields[m[1]] = true
@@ -1864,7 +1864,7 @@ func badAssignTargets(vpr string) []string {
 			formals = nil
 			inBody = false
 		}
-		if curMethod != "" && strings.Contains(tr, "{") {
+		if curMethod != "" && !inBody && lineOpensMethodBody(tr) {
 			inBody = true
 		}
 		if idx := strings.Index(tr, ":="); idx > 0 {
@@ -1903,10 +1903,10 @@ func badAssignTargets(vpr string) []string {
 				}
 			}
 		}
-		depth += strings.Count(tr, "{") - strings.Count(tr, "}")
-		if depth <= 0 {
-			depth = 0
-			if inBody {
+		if inBody {
+			depth += strings.Count(tr, "{") - strings.Count(tr, "}")
+			if depth <= 0 {
+				depth = 0
 				curMethod = ""
 				formals = nil
 				inBody = false
@@ -1920,7 +1920,7 @@ func badAssignTargets(vpr string) []string {
 // hasImpureAcc reports whether a Viper expression/clause contains an `acc(...)`
 // permission predicate outside an `unfolding acc(...) in ...` expression.
 func hasImpureAcc(expr string) bool {
-	s := reComment.ReplaceAllString(expr, "")
+	s := stripViperComments(expr)
 	for start := 0; start < len(s); {
 		idx := strings.Index(s[start:], "acc(")
 		if idx < 0 {
@@ -1953,7 +1953,7 @@ func hasImpureResource(expr string, preds map[string]bool) bool {
 	if len(preds) == 0 {
 		return false
 	}
-	s := reComment.ReplaceAllString(expr, "")
+	s := stripViperComments(expr)
 	for _, m := range reCall.FindAllStringSubmatchIndex(s, -1) {
 		if m[2] > 0 && (s[m[2]-1] == '.' || isWordByte(s[m[2]-1])) {
 			continue
@@ -1990,7 +1990,7 @@ func declaredPredicatesSet(src string) map[string]bool {
 // clause OR body contains an impure permission (`acc(...)`) or predicate call,
 // which Silicon rejects with "found incompatible type '<impure>'".
 func impureFunctionEnsures(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	preds := declaredPredicatesSet(src)
 	lines := strings.Split(src, "\n")
 	reFunc := regexp.MustCompile(`^function\s+([A-Za-z_$][\w$]*)\s*\(`)
@@ -2009,15 +2009,31 @@ func impureFunctionEnsures(vpr string) []string {
 		}
 		fn := m[1]
 		inBody := false
+		inEnsures := false
 		depth := 0
+		if open := strings.IndexByte(lines[i], '{'); open >= 0 {
+			bodyPart := lines[i][open:]
+			if hasImpureResource(bodyPart, preds) {
+				mark(fn)
+			}
+			depth = strings.Count(bodyPart, "{") - strings.Count(bodyPart, "}")
+			if depth <= 0 {
+				continue
+			}
+			inBody = true
+		}
 		for j := i + 1; j < len(lines); j++ {
 			tr := strings.TrimSpace(lines[j])
 			if tr == "" {
 				continue
 			}
 			if !inBody {
-				if strings.HasPrefix(tr, "{") {
+				if isSoundTopLevelDecl(tr) {
+					break
+				}
+				if lineOpensMethodBody(tr) {
 					inBody = true
+					inEnsures = false
 					for _, ch := range tr {
 						if ch == '{' {
 							depth++
@@ -2036,7 +2052,13 @@ func impureFunctionEnsures(vpr string) []string {
 				if len(lines[j]) > 0 && lines[j][0] != ' ' && lines[j][0] != '\t' {
 					break
 				}
-				if strings.HasPrefix(tr, "ensures ") && hasImpureResource(tr, preds) {
+				switch {
+				case strings.HasPrefix(tr, "ensures "):
+					inEnsures = true
+				case strings.HasPrefix(tr, "requires "), strings.HasPrefix(tr, "decreases "):
+					inEnsures = false
+				}
+				if inEnsures && hasImpureResource(tr, preds) {
 					mark(fn)
 				}
 				continue
@@ -2062,7 +2084,7 @@ func impureFunctionEnsures(vpr string) []string {
 
 // impureOld catches `old(...)` wrapping `acc(...)` or a predicate application.
 func impureOld(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	preds := declaredPredicatesSet(src)
 	var out []string
 	seen := map[string]bool{}
@@ -2084,7 +2106,7 @@ func impureOld(vpr string) []string {
 
 // impureExists catches `exists ... :: ...` containing `acc(...)` or predicates.
 func impureExists(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	preds := declaredPredicatesSet(src)
 	reEx := regexp.MustCompile(`\bexists\s+[^:\n]+::`)
 	var out []string
@@ -2121,7 +2143,7 @@ func impureExists(vpr string) []string {
 // that read `globals().glob_<G>` in their body or `ensures` without framing
 // `acc(globals().glob_<G>` in their `requires` (or unfolding a predicate).
 func unframedGlobalReadsInFunctions(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
+	src := stripViperComments(vpr)
 	lines := strings.Split(src, "\n")
 	reFunc := regexp.MustCompile(`^function\s+([A-Za-z_$][\w$]*)\s*\(`)
 	reGlob := regexp.MustCompile(`globals\(\)\.(glob_[A-Za-z0-9_$]+)`)

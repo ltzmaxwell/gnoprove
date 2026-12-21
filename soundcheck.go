@@ -108,113 +108,111 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 		// Rule 2 (global scan over tagged forget exhales, in addition to the
 		// comment-free per-call forget window scan below).
 		if len(cellPtrLocs) > 0 {
-			for _, line := range mb.bodyLines {
-				if isForgetExhaleLine(line) {
-					checkCellPtrNotForgotten(mb.name, line)
+			for idx, rawLine := range mb.rawBodyLines {
+				if isForgetExhaleLine(rawLine) {
+					checkCellPtrNotForgotten(mb.name, mb.bodyLines[idx])
 				}
 			}
 		}
 
 		needGlobals := t.globalNeed[mb.name]
 		latchGlobals := t.reentrantHavoc[latchKey(mb.name)]
-		latched := map[string]bool{}
-		for _, g := range latchGlobals {
-			latched[g] = true
-		}
 
 		// Scan statements in mb.bodyLines for dynamic/opaque calls.
-		for i, rawLine := range mb.bodyLines {
-			callee := callStmtTarget(rawLine)
-			if !isDynamicCallee(callee) {
-				continue
-			}
+		for i, line := range mb.bodyLines {
+			callees := callStmtTargets(line)
+			for _, callee := range callees {
+				if !isDynamicCallee(callee) {
+					continue
+				}
 
-			// Collect ONLY this call's own depth-0 forget window: stop at the
-			// closing brace of the enclosing block OR at the next depth-0 call
-			// statement that is not slot_reentry / havoc_*.
-			window := callForgetWindow(mb.bodyLines, i+1)
+				// Collect ONLY this call's own depth-0 forget window: stop at the
+				// closing brace of the enclosing block OR at the next depth-0 call
+				// statement that is not slot_reentry / havoc_*.
+				window := callForgetWindow(mb.bodyLines, i+1)
 
-			// Rule 2 (comment-independent): no exhale in this call's forget
-			// window may exhale an addressed global's immutable cell pointer.
-			if len(cellPtrLocs) > 0 {
+				// Rule 2 (comment-independent): no exhale in this call's forget
+				// window may exhale an addressed global's immutable cell pointer.
+				if len(cellPtrLocs) > 0 {
+					for _, wl := range window {
+						checkCellPtrNotForgotten(mb.name, wl)
+					}
+				}
+
+				// Rule 1: every dynamic/opaque call must be followed at depth 0
+				// (before the next non-forget call or block exit) by slot_reentry().
+				hasReentry := false
 				for _, wl := range window {
-					checkCellPtrNotForgotten(mb.name, wl)
+					if callStmtTarget(wl) == slotReentry {
+						hasReentry = true
+						break
+					}
 				}
-			}
+				if !hasReentry {
+					addFault(fmt.Sprintf("method %s calls dynamic callee %s without a following %s() forget frame",
+						mb.name, callee, slotReentry))
+					continue
+				}
 
-			// Rule 1: every dynamic/opaque call must be followed at depth 0
-			// (before the next non-forget call or block exit) by slot_reentry().
-			hasReentry := false
-			for _, wl := range window {
-				if callStmtTarget(wl) == slotReentry {
-					hasReentry = true
-					break
-				}
-			}
-			if !hasReentry {
-				addFault(fmt.Sprintf("method %s calls dynamic callee %s without a following %s() forget frame",
-					mb.name, callee, slotReentry))
-				continue
-			}
-
-			// Rule 3: every mutable global held by this method's requires must
-			// be unconditionally forgotten (full held share) in this call's window.
-			if len(needGlobals) == 0 || isInitMethodName(mb.name, t.gnoNames[mb.name]) {
-				continue
-			}
-			// An upheld noreentry latch asserted right before this call blocks
-			// re-entry for the latch's guarded globals (checked via exact assert
-			// statements immediately preceding the call, and not applicable to
-			// same-package fnvalue_ calls which can still run closures).
-			if !strings.HasPrefix(callee, "fnvalue_") && hasLatchAssertBefore(mb.bodyLines, i, latchGlobals) {
-				continue
-			}
-			for _, g := range needGlobals {
-				if t.globals[g] == "" || latched[g] {
+				// Rule 3: every mutable global held by this method's requires must
+				// be unconditionally forgotten (full held share) in this call's window.
+				if len(needGlobals) == 0 || isInitMethodName(mb.name, t.gnoNames[mb.name]) {
 					continue
 				}
-				loc := globalLoc(g)
-				// Only require forgetting globals whose permission appears in
-				// this method's own requires header (exact token boundary).
-				if !headerMentionsLoc(mb.header, loc) {
+				// An upheld noreentry latch asserted right before this call blocks
+				// re-entry for the latch's guarded globals (checked via exact assert
+				// statements immediately preceding the call, and not applicable to
+				// same-package fnvalue_ calls which can still run closures).
+				if !strings.HasPrefix(callee, "fnvalue_") && hasLatchAssertBefore(mb.bodyLines, i, latchGlobals) {
 					continue
 				}
-				// Objects trees must be forgotten via havoc_<ident(g)> / havoc_<ident(g)>_own or whole loc.
-				if t.tinv.objTrees[g] != nil {
-					if windowForgetsTree(window, g, loc) {
+				for _, g := range needGlobals {
+					if t.globals[g] == "" {
 						continue
 					}
-					addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting objects-tree global %s (%s)",
+					loc := globalLoc(g)
+					// Only require forgetting globals whose permission appears in
+					// this method's own requires header (exact token boundary).
+					if !headerMentionsLoc(mb.header, loc) {
+						continue
+					}
+					// Objects trees must be forgotten via havoc_<ident(g)> / havoc_<ident(g)>_own or whole loc.
+					if t.tinv.objTrees[g] != nil {
+						if windowForgetsTree(window, g, loc) {
+							continue
+						}
+						addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting objects-tree global %s (%s)",
+							mb.name, callee, g, loc))
+						continue
+					}
+					// Addressed global cell: must forget loc.<cell>, NOT loc.
+					if cell := t.globalCell[g]; cell != "" {
+						want := loc + "." + cell
+						if windowExhalesFullLoc(window, want) {
+							continue
+						}
+						addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting addressed global %s's cell (%s)",
+							mb.name, callee, g, want))
+						continue
+					}
+					// Struct-value global held as individual fields: every field
+					// must be forgotten (or whole loc).
+					if sf := t.globalStructFields(g, ""); len(sf) > 0 {
+						if windowExhalesFullLoc(window, loc) || windowExhalesAllStructFields(window, sf) {
+							continue
+						}
+						addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting struct global %s (%s)",
+							mb.name, callee, g, loc))
+						continue
+					}
+					// Regular mutable global (including pointer globals var P *T):
+					// must unconditionally exhale full held permission on loc itself.
+					if windowExhalesFullLoc(window, loc) {
+						continue
+					}
+					addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting mutable global %s (%s)",
 						mb.name, callee, g, loc))
-					continue
 				}
-				// Addressed global cell: must forget loc.<cell>, NOT loc.
-				if cell := t.globalCell[g]; cell != "" {
-					want := loc + "." + cell
-					if windowExhalesFullLoc(window, want) {
-						continue
-					}
-					addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting addressed global %s's cell (%s)",
-						mb.name, callee, g, want))
-					continue
-				}
-				// Struct-value global held as individual fields: every field
-				// must be forgotten (or whole loc).
-				if sf := t.globalStructFields(g, ""); len(sf) > 0 {
-					if windowExhalesFullLoc(window, loc) || windowExhalesAllStructFields(window, sf) {
-						continue
-					}
-					addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting struct global %s (%s)",
-						mb.name, callee, g, loc))
-					continue
-				}
-				// Regular mutable global (including pointer globals var P *T):
-				// must unconditionally exhale full held permission on loc itself.
-				if windowExhalesFullLoc(window, loc) {
-					continue
-				}
-				addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting mutable global %s (%s)",
-					mb.name, callee, g, loc))
 			}
 		}
 	}
@@ -224,9 +222,10 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 }
 
 type viperMethodBody struct {
-	name      string
-	header    string
-	bodyLines []string
+	name         string
+	header       string
+	bodyLines    []string // comment- and string-stripped lines
+	rawBodyLines []string // original lines (for comment-tagged forget scans)
 }
 
 // isInitMethodName reports whether name is a Viper package-init method (`init`
@@ -253,13 +252,15 @@ func isInitMethodName(name, gnoName string) bool {
 
 // scanViperMethodBodies extracts every top-level Viper `method` with a `{ ... }`
 // body and returns both the list of method bodies and the set of all declared
-// Viper method names (including bodiless stubs).
+// Viper method names (including bodiless stubs). Both `//` and `/* ... */`
+// comments (and strings) are stripped before structural scanning.
 func scanViperMethodBodies(vpr string) ([]viperMethodBody, map[string]bool) {
-	lines := strings.Split(vpr, "\n")
+	rawLines := strings.Split(vpr, "\n")
+	lines := strings.Split(stripViperComments(vpr), "\n")
 	var out []viperMethodBody
 	declared := map[string]bool{}
 	for i := 0; i < len(lines); i++ {
-		trimmed := strings.TrimSpace(stripViperComment(lines[i]))
+		trimmed := strings.TrimSpace(lines[i])
 		if !strings.HasPrefix(trimmed, "method ") {
 			continue
 		}
@@ -281,7 +282,7 @@ func scanViperMethodBodies(vpr string) ([]viperMethodBody, map[string]bool) {
 		hdrStart := i
 		bodyOpen := -1
 		for j := i; j < len(lines); j++ {
-			code := strings.TrimSpace(stripViperComment(lines[j]))
+			code := strings.TrimSpace(lines[j])
 			if j > i && isSoundTopLevelDecl(code) {
 				i = j - 1
 				break
@@ -299,7 +300,7 @@ func scanViperMethodBodies(vpr string) ([]viperMethodBody, map[string]bool) {
 		depth := 0
 		bodyClose := -1
 		for j := bodyOpen; j < len(lines); j++ {
-			code := stripViperComment(lines[j])
+			code := lines[j]
 			for k := 0; k < len(code); k++ {
 				switch code[k] {
 				case '{':
@@ -323,14 +324,16 @@ func scanViperMethodBodies(vpr string) ([]viperMethodBody, map[string]bool) {
 		}
 
 		header := strings.Join(lines[hdrStart:bodyOpen], "\n")
-		var body []string
+		var body, rawBody []string
 		if bodyOpen+1 < bodyClose {
 			body = lines[bodyOpen+1 : bodyClose]
+			rawBody = rawLines[bodyOpen+1 : bodyClose]
 		}
 		out = append(out, viperMethodBody{
-			name:      name,
-			header:    header,
-			bodyLines: body,
+			name:         name,
+			header:       header,
+			bodyLines:    body,
+			rawBodyLines: rawBody,
 		})
 		i = bodyClose
 	}
@@ -376,14 +379,63 @@ func isSoundTopLevelDecl(trimmed string) bool {
 	return false
 }
 
+// callStmtTargets extracts every Viper method call statement on a line,
+// handling trailing `;`, same-line `{ ... }` wrappers (e.g. `if (c) { f(); }`,
+// `{ f() }`), and semicolon-separated statements.
+func callStmtTargets(line string) []string {
+	code := strings.TrimSpace(stripViperComment(line))
+	if code == "" {
+		return nil
+	}
+	// Peel leading `if (...) {`, `while (...) {`, `else {`, or `{` and trailing `}`
+	// so single-line braced calls are still checked as call statements.
+	for {
+		c := strings.TrimSpace(code)
+		switch {
+		case strings.HasPrefix(c, "{"):
+			code = strings.TrimSpace(c[1:])
+			continue
+		case strings.HasPrefix(c, "}"):
+			code = strings.TrimSpace(c[1:])
+			continue
+		case strings.HasPrefix(c, "else"):
+			rest := strings.TrimSpace(c[4:])
+			if strings.HasPrefix(rest, "{") || strings.HasPrefix(rest, "if ") || strings.HasPrefix(rest, "if(") {
+				code = rest
+				continue
+			}
+		case strings.HasPrefix(c, "if ") || strings.HasPrefix(c, "if(") || strings.HasPrefix(c, "while ") || strings.HasPrefix(c, "while("):
+			open := strings.IndexByte(c, '(')
+			if open > 0 {
+				if end, ok := closeParenOK(c, open+1); ok {
+					rest := strings.TrimSpace(c[end:])
+					if strings.HasPrefix(rest, "{") {
+						code = strings.TrimSpace(rest[1:])
+						continue
+					}
+				}
+			}
+		}
+		break
+	}
+	code = strings.TrimSpace(strings.TrimRight(code, "}"))
+	var out []string
+	for _, seg := range strings.Split(code, ";") {
+		if callee := callStmtTarget(seg); callee != "" {
+			out = append(out, callee)
+		}
+	}
+	return out
+}
+
 // callStmtTarget returns the called method name if line is a Viper method call
 // statement (`callee(...)` or `a, b := callee(...)`), or "".
 func callStmtTarget(line string) string {
 	code := strings.TrimSpace(stripViperComment(line))
+	code = strings.TrimSpace(strings.TrimSuffix(code, ";"))
 	if code == "" {
 		return ""
 	}
-	// Strip a leading block brace if a call sits on the same line (e.g. `if (c) { f() }`).
 	for _, kw := range []string{
 		"var ", "assert ", "assume ", "exhale ", "inhale ", "fold ", "unfold ",
 		"if ", "if(", "else", "while ", "while(", "label ", "goto ", "invariant ",
@@ -427,19 +479,38 @@ func callStmtTarget(line string) string {
 // Lines inside nested `{ ... }` sub-blocks (e.g., `if (c) { ... }`) are NOT
 // returned, so a branch-only forget cannot satisfy an unconditional forget.
 func callForgetWindow(lines []string, start int) []string {
+	gotoTargets := map[string]bool{}
+	for _, l := range lines {
+		c := stripViperComment(l)
+		if _, after, ok := strings.Cut(c, "goto "); ok {
+			if fs := strings.Fields(after); len(fs) > 0 {
+				gotoTargets[strings.TrimRight(fs[0], ";}")] = true
+			}
+		}
+	}
 	var out []string
 	depth := 0
 	for i := start; i < len(lines); i++ {
 		code := stripViperComment(lines[i])
 		trimmed := strings.TrimSpace(code)
 
-		// At depth 0, stop before the next non-forget call statement or control-flow jump/label.
+		// At depth 0, stop before the next non-forget call statement or
+		// control-flow jump/label. Pure `old[opq_*]` snapshot labels emitted by
+		// opaqueForget (never targeted by any `goto`) do not break the window.
 		if depth == 0 {
-			if strings.HasPrefix(trimmed, "goto ") || strings.HasPrefix(trimmed, "label ") {
+			if strings.HasPrefix(trimmed, "goto ") {
 				return out
 			}
-			if c := callStmtTarget(lines[i]); c != "" && c != slotReentry && !strings.HasPrefix(c, "havoc_") {
-				return out
+			if rest, ok := strings.CutPrefix(trimmed, "label "); ok {
+				lbl := strings.TrimRight(strings.TrimSpace(rest), ";")
+				if !strings.HasPrefix(lbl, "opq_") || gotoTargets[lbl] {
+					return out
+				}
+			}
+			for _, c := range callStmtTargets(lines[i]) {
+				if c != slotReentry && !strings.HasPrefix(c, "havoc_") {
+					return out
+				}
 			}
 		}
 

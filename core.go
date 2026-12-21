@@ -25,7 +25,7 @@ const (
 )
 
 var (
-	reFltUse  = regexp.MustCompile(`\b(?:Flt|fAdd|fSub|fMul|fDiv|fNeg|fLt|fLe|fEq|fRound32|fZero|fFromInt|fToInt)\b`)
+	reFltUse  = regexp.MustCompile(`\b(?:Flt|boxFlt|unboxFlt|fAdd|fSub|fMul|fDiv|fNeg|fLt|fLe|fEq|fRound32|fZero|fFromInt|fToInt)\b`)
 	reBitsUse = regexp.MustCompile(`\b(?:bAnd|bOr|bXor|bShl|bShr|bAndNot|bNot)\b`)
 )
 
@@ -126,6 +126,7 @@ func (v *verdictRecord) withEmittedViper(t *translator, vpr string) {
 		v.ReentrancyCount = len(t.dynamicHavocs(vpr))
 		v.WritesThroughCount = len(t.launderWrites)
 		v.InferredCount = len(t.inferredClauses())
+		v.RawViperCount = len(t.userRawViper)
 		v.ViperScanned = true
 	}
 }
@@ -193,6 +194,10 @@ func (v verdictRecord) grade() (verdictGrade, []string) {
 	if n := v.WritesThroughCount; n > 0 {
 		assumptions = append(assumptions, fmt.Sprintf("%d inter-realm writes-through %s",
 			n, plural(n, "assertion")))
+	}
+	if n := v.RawViperCount; n > 0 {
+		assumptions = append(assumptions, fmt.Sprintf("%d raw Viper %s (outside GnoVM core)",
+			n, plural(n, "block")))
 	}
 
 	// 3. Unproved recursive or wildcard termination claims.

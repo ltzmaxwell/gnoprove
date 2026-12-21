@@ -1141,10 +1141,14 @@ func backendRun(vprPath, z3dir string, extra ...string) siliconResult {
 
 // memoRun is a backend run in flight, or a prewarmed one not yet claimed:
 // a request for the same key waits for it instead of starting another.
+// valid is set only when backendRunKeyed returns normally; if the owner panics
+// before returning, waiters see !valid and never mistake the zero siliconResult
+// for a passing verification.
 type memoRun struct {
-	done chan struct{}
-	r    siliconResult
-	hit  bool
+	done  chan struct{}
+	r     siliconResult
+	hit   bool
+	valid bool
 }
 
 var runMemo sync.Map // verdict key -> *memoRun
@@ -1161,6 +1165,7 @@ func prewarmBackend(z3dir string, files ...[2]string) func() {
 		m   *memoRun
 	}
 	var owned []entry
+	skipCache := noCache
 	for _, f := range files {
 		base, vpr := f[0], []byte(f[1])
 		var extra []string
@@ -1171,18 +1176,29 @@ func prewarmBackend(z3dir string, files ...[2]string) func() {
 		if !cacheable {
 			continue
 		}
-		k := in.key + "\x00" + base
+		k := fmt.Sprintf("%s\x00%s\x00%t\x00%t", in.key, base, skipCache, in.warm)
 		m := &memoRun{done: make(chan struct{})}
 		if _, loaded := runMemo.LoadOrStore(k, m); loaded {
 			continue
 		}
 		owned = append(owned, entry{key: k, m: m})
 		wg.Add(1)
-		go func(in verdictInputs, base string, vpr []byte, extra []string, m *memoRun) {
+		go func(k string, in verdictInputs, skipCache bool, base string, vpr []byte, extra []string, m *memoRun) {
 			defer wg.Done()
-			defer close(m.done)
-			m.r, m.hit = backendRunKeyed(in, true, base, vpr, z3dir, extra...)
-		}(in, base, vpr, extra, m)
+			defer func() {
+				if rec := recover(); rec != nil {
+					m.r = siliconResult{
+						text: fmt.Sprintf("backend panicked during prewarm: %v\n", rec),
+						code: 1,
+					}
+					m.valid = false
+					runMemo.CompareAndDelete(k, m)
+				}
+				close(m.done)
+			}()
+			m.r, m.hit = backendRunKeyed(in, true, skipCache, base, vpr, z3dir, extra...)
+			m.valid = true
+		}(k, in, skipCache, base, vpr, extra, m)
 	}
 	return func() {
 		wg.Wait()
@@ -1201,27 +1217,38 @@ func backendRunText(base string, vpr []byte, z3dir string, extra ...string) (sil
 	if backend == "silicon" && !hasArg(extra, "--exhaleMode") {
 		extra = append([]string{"--exhaleMode", "1"}, extra...)
 	}
+	skipCache := noCache
 	in, cacheable := verdictKeyFor(backend, backendImage(), vpr, z3dir, extra)
 	if cacheable {
-		k := in.key + "\x00" + base
+		k := fmt.Sprintf("%s\x00%s\x00%t\x00%t", in.key, base, skipCache, in.warm)
 		m := &memoRun{done: make(chan struct{})}
 		if prev, loaded := runMemo.LoadOrStore(k, m); loaded {
 			p := prev.(*memoRun)
 			<-p.done
 			runMemo.CompareAndDelete(k, p)
+			if !p.valid {
+				r := p.r
+				if r.code == 0 {
+					r = siliconResult{text: "backend panicked before producing a verdict\n", code: 1}
+				}
+				return r, false, in.key
+			}
 			return p.r, p.hit, in.key
 		}
-		defer close(m.done)
-		m.r, m.hit = backendRunKeyed(in, cacheable, base, vpr, z3dir, extra...)
-		runMemo.CompareAndDelete(k, m)
+		defer func() {
+			runMemo.CompareAndDelete(k, m)
+			close(m.done)
+		}()
+		m.r, m.hit = backendRunKeyed(in, cacheable, skipCache, base, vpr, z3dir, extra...)
+		m.valid = true
 		return m.r, m.hit, in.key
 	}
-	r, hit := backendRunKeyed(in, cacheable, base, vpr, z3dir, extra...)
+	r, hit := backendRunKeyed(in, cacheable, skipCache, base, vpr, z3dir, extra...)
 	return r, hit, in.key
 }
 
-func backendRunKeyed(in verdictInputs, cacheable bool, base string, vpr []byte, z3dir string, extra ...string) (siliconResult, bool) {
-	if cacheable && !noCache {
+func backendRunKeyed(in verdictInputs, cacheable, skipCache bool, base string, vpr []byte, z3dir string, extra ...string) (siliconResult, bool) {
+	if cacheable && !skipCache {
 		if r, hit := loadVerdict(in); hit {
 			cacheHits.Add(1)
 			r.z3 = z3dir
@@ -1234,7 +1261,7 @@ func backendRunKeyed(in verdictInputs, cacheable bool, base string, vpr []byte, 
 		}
 	}
 
-	if cacheable && !noCache {
+	if cacheable && !skipCache {
 		if r, ok := roundTimeout(in.key); ok {
 			r.z3 = z3dir
 			return r, false
