@@ -368,6 +368,12 @@ method loopSneak(n: Int)
   {
   }
 }
+function multilineWild(n: Int): Int
+  decreases
+    *
+{
+  multilineWild(n)
+}
 `
 	ms := measuresOf(vprDec)
 	joined := strings.Join(ms, "\n")
@@ -376,6 +382,9 @@ method loopSneak(n: Int)
 	}
 	if !strings.Contains(joined, "loopSneak: "+decreasesWild) {
 		t.Fatalf("mid-line `invariant true decreases *` not flagged as wildcard: %s", joined)
+	}
+	if !strings.Contains(joined, "multilineWild: "+decreasesWild) {
+		t.Fatalf("multi-line `decreases\\n *` not flagged as wildcard: %s", joined)
 	}
 
 	// Raw Viper must never earn GRADE: proved.
@@ -558,6 +567,8 @@ func TestBlindM1CertVerdictProverArgsAndV1Summary(t *testing.T) {
 func TestBlindM2PrefetchAllowlistAndMethodCacheIntegrity(t *testing.T) {
 	env := strings.Join(prefetchEnv([]string{
 		"PATH=/tmp/evil",
+		"GNOROOT=/tmp/evilroot",
+		"GNOPATH=/tmp/evilpath",
 		"DOCKER_HOST=tcp://evil:2375",
 		"GNOPROVE_LOCAL=1",
 		"GNOPROVE_SILICON_JAR=/tmp/evil.jar",
@@ -566,7 +577,7 @@ func TestBlindM2PrefetchAllowlistAndMethodCacheIntegrity(t *testing.T) {
 		"DYLD_INSERT_LIBRARIES=/tmp/evil.dylib",
 		"GNOPROVE_TIMEOUT=3s",
 	}), "\n")
-	for _, forbidden := range []string{"/tmp/evil", "tcp://evil", "evil.jar", "evilz3", "evil.dylib"} {
+	for _, forbidden := range []string{"/tmp/evil", "/tmp/evilroot", "/tmp/evilpath", "tcp://evil", "evil.jar", "evilz3", "evil.dylib"} {
 		if strings.Contains(env, forbidden) {
 			t.Fatalf("prefetchEnv allowed untrusted recorded env %q:\n%s", forbidden, env)
 		}
@@ -605,3 +616,150 @@ func TestBlindM2PrefetchAllowlistAndMethodCacheIntegrity(t *testing.T) {
 		t.Fatalf("parseMethodBodies confused by block comment: %+v", spans)
 	}
 }
+
+// D-1: addressed local struct composite literal (`defineBoxedStruct`) must
+// still run markSlotLit and generate `fit_<C>_<fn>` for `// @ slot C` fields.
+func TestBlindD1BoxedStructCompositeLitSlotFitCheck(t *testing.T) {
+	src := `package p
+
+/*@
+contract Pos(x int) int
+  ensures res0 > 0
+@*/
+
+type box struct {
+	// @ slot Pos
+	f func(int) int
+}
+
+func bad(x int) int { return -1 }
+
+// @ ensures res0 > 0
+func Exploit() int {
+	b := box{f: bad}
+	p := &b
+	return p.f(0)
+}
+`
+	vpr, tr := translateOneBlind(t, src)
+	if faults := selfCheckWithTranslator(vpr, tr); len(faults) > 0 {
+		t.Fatalf("selfCheck faults: %v", faults)
+	}
+	if !strings.Contains(vpr, "method fit_Pos_bad(") {
+		t.Fatalf("expected fit_Pos_bad for addressed local struct literal slot field:\n%s", vpr)
+	}
+}
+
+// D-2: package-level var initializers populating `// @ slot C` struct fields
+// (keyed, positional, or nested in slice/array/map literals) must be refused.
+func TestBlindD2PkgVarInitSlotFieldRefused(t *testing.T) {
+	cases := []struct {
+		name string
+		init string
+	}{
+		{"ptr_struct_keyed", `var g = &box{f: bad}`},
+		{"struct_positional", `var g = box{bad}`},
+		{"slice_of_struct", `var g = []box{{f: bad}}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			src := `package p
+
+/*@
+contract Pos(x int) int
+  ensures res0 > 0
+@*/
+
+type box struct {
+	// @ slot Pos
+	f func(int) int
+}
+
+func bad(x int) int { return -1 }
+
+` + tc.init + `
+
+func Use() {}
+`
+			dir := t.TempDir()
+			path := filepath.Join(dir, "p.gno")
+			if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			_, tr, err := translatePackage([]string{path}, false)
+			if err != nil {
+				t.Fatalf("translatePackage: %v", err)
+			}
+			if len(tr.errs) == 0 || !strings.Contains(strings.Join(tr.refusals(), "\n"), "slot field") {
+				t.Fatalf("expected slot field package-var initializer refusal for %s, got %v", tc.name, tr.refusals())
+			}
+		})
+	}
+}
+
+// D-3: type invariant transitively reading a mutable package global via a pure
+// helper must be refused even when all writers take/return `*T` (because
+// mutating the global breaks other live `*T` instances).
+func TestBlindD3TypeInvTransitiveGlobalReadRefused(t *testing.T) {
+	src := `package p
+
+var limit int
+
+// @ pure
+// @ requires reads(glob_limit(), 1/2)
+func getLimit() int { return limit }
+
+// @ invariant box(b): b.x == getLimit()
+type box struct { x int }
+
+func Make() *box { return &box{x: limit} }
+func Bump(b *box) { limit = limit + 1; b.x = limit }
+func Check(b *box) bool { return b.x == limit }
+`
+	dir := t.TempDir()
+	path := filepath.Join(dir, "p.gno")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, tr, err := translatePackage([]string{path}, false)
+	if err != nil {
+		t.Fatalf("translatePackage: %v", err)
+	}
+	if len(tr.errs) == 0 || !strings.Contains(strings.Join(tr.refusals(), "\n"), "transitively reads limit") {
+		t.Fatalf("expected transitive mutable global read refusal, got %v", tr.refusals())
+	}
+}
+
+// D-H1 & D-M1: addressed package global in package-level invariant must be
+// refused, and builtin `error` must not be treated as VM-sealed.
+func TestBlindDH1DM1AddressedGlobalInvAndOpenErrorIface(t *testing.T) {
+	src := `package p
+
+var count int
+
+// @ invariant count == 0
+func Leak() *int { return &count }
+`
+	dir := t.TempDir()
+	path := filepath.Join(dir, "p.gno")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, tr, err := translatePackage([]string{path}, false)
+	if err != nil {
+		t.Fatalf("translatePackage: %v", err)
+	}
+	if len(tr.errs) == 0 || !strings.Contains(strings.Join(tr.refusals(), "\n"), "addressed package variable count") {
+		t.Fatalf("expected addressed package variable invariant refusal, got %v", tr.refusals())
+	}
+
+	// D-M1: builtin `error` is an open user-implementable interface, not VM-sealed.
+	errObj := tr.ti.pkg.Scope().Parent().Lookup("error")
+	if errObj == nil {
+		t.Fatal("could not look up universe error type")
+	}
+	if isVMSealedInterface(errObj.Type()) {
+		t.Fatal("builtin error must NOT be treated as VM-sealed")
+	}
+}
+
