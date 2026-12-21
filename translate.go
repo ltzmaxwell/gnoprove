@@ -476,6 +476,7 @@ type translator struct {
 	ptTi    map[string]*typeIndex        // own functions, by Viper name -> their file's types
 	ptFiles []*gnolang.FileNode          // the walked files, for the completeness test
 	pkgFiles []*gnolang.FileNode         // all parsed files of the package, for confinedGlobal analysis
+	pkgTIs   []*typeIndex                // matching typeIndex per file in pkgFiles
 	tb      *typeBound                   // the type bound over the same package (typebound.go)
 	shared  []sharedCell
 
@@ -808,7 +809,7 @@ func (t *translator) operandPure(op gnolang.Expr) bool {
 	case *gnolang.NameExpr:
 		switch x.Name {
 		case "nil", "true", "false":
-			return true
+			return t.ti.isUniverse(x, string(x.Name))
 		}
 	}
 	if t.ti.isPackage(op.GetSpan()) {
@@ -1277,7 +1278,7 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 	}
 	switch x := e.(type) {
 	case *gnolang.NameExpr:
-		if x.Name == "nil" {
+		if t.ti.isUniverse(x, "nil") {
 			return "null"
 		}
 		// A named constant, declared here or imported, becomes its value:
@@ -1345,8 +1346,9 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 		if local, ok := t.rename[string(x.Name)]; ok {
 			return local
 		}
-		// true and false are Viper literals, not identifiers to mangle.
-		if (x.Name == "true" || x.Name == "false") && !t.locals[string(x.Name)] {
+		// true and false are Viper literals, not identifiers to mangle,
+		// unless shadowed by a local or package declaration.
+		if t.ti.isUniverse(x, "true") || t.ti.isUniverse(x, "false") {
 			return string(x.Name)
 		}
 		if name := string(x.Name); x.GetSpan().Pos.Line > 0 && t.writeAt != gnolang.Expr(x) &&
@@ -1741,7 +1743,8 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 		// which has one unbounded Int. From anything else it is not:
 		// int(f) on a float was the identity here, which claimed that a
 		// float equals its integer part.
-		if name, ok := x.Func.(*gnolang.NameExpr); ok && len(x.Args) == 1 && isIntType(string(name.Name)) {
+		if name, ok := x.Func.(*gnolang.NameExpr); ok && len(x.Args) == 1 && isIntType(string(name.Name)) &&
+			(name.GetSpan().Pos.Line == 0 || t.ti.denotesType(name.GetSpan())) {
 			if from := nonNil(t.ti.at(x.Args[0].GetSpan())); from == nil || isIntegral(from) {
 				return t.convertInt(x, x.Args[0], pre, indent)
 			}

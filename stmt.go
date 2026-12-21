@@ -2219,7 +2219,7 @@ func (t *translator) bindSwitchVar(b *strings.Builder, x *gnolang.SwitchStmt,
 	value, typ := "", "Ref"
 	var goTyp types.Type
 	if len(cases) == 1 {
-		if n, isName := cases[0].(*gnolang.NameExpr); isName && n.Name == "nil" {
+		if n, isName := cases[0].(*gnolang.NameExpr); isName && t.ti.isUniverse(n, "nil") {
 			value = subject
 			goTyp = t.ti.at(x.X.GetSpan())
 		} else {
@@ -2356,7 +2356,7 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 			if x.IsTypeSwitch {
 				// `case nil:` is not a type: it is the absence of one,
 				// which the prelude already says as typeOf(null) == 0.
-				if n, isName := c.(*gnolang.NameExpr); isName && n.Name == "nil" {
+				if n, isName := c.(*gnolang.NameExpr); isName && t.ti.isUniverse(n, "nil") {
 					tests = append(tests, fmt.Sprintf("%s == null", subject))
 					continue
 				}

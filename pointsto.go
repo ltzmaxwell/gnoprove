@@ -495,7 +495,7 @@ type ptWalk struct {
 
 // localCell is the cell of a name: a package variable or a local of fn.
 func (w *ptWalk) localCell(x *gnolang.NameExpr) string {
-	if x.Name == "_" || x.Name == "nil" || x.Name == "true" || x.Name == "false" {
+	if x.Name == "_" || w.t.ti.isUniverse(x, "nil") || w.t.ti.isUniverse(x, "true") || w.t.ti.isUniverse(x, "false") {
 		return ""
 	}
 	if w.t.ti.isGlobal(x.GetSpan()) {

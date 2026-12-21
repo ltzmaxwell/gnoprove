@@ -289,6 +289,19 @@ func (t *translator) ownCalleeMayEscapePtr(call *gnolang.CallExpr) bool {
 						}
 					}
 				}
+			case *gnolang.RangeStmt:
+				for _, l := range []gnolang.Expr{x.Key, x.Value} {
+					switch lh := l.(type) {
+					case *gnolang.NameExpr:
+						if t.pkgVarNames[lh.Name] {
+							escapes = true
+						}
+					case *gnolang.SelectorExpr, *gnolang.IndexExpr, *gnolang.StarExpr:
+						if lt := t.ti.at(lh.GetSpan()); lt == nil || isRefCarrying(lt) {
+							escapes = true
+						}
+					}
+				}
 			case *gnolang.ReturnStmt:
 				for _, r := range x.Results {
 					if rt := t.ti.at(r.GetSpan()); rt == nil || isRefCarrying(rt) {

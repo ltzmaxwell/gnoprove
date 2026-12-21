@@ -1012,14 +1012,29 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 		return false
 	}
 	fds := map[string]*gnolang.FuncDecl{}
-	for _, fn := range t.pkgFiles {
+	fdTI := map[*gnolang.FuncDecl]*typeIndex{}
+	for i, fn := range t.pkgFiles {
+		var ti *typeIndex
+		if i < len(t.pkgTIs) {
+			ti = t.pkgTIs[i]
+		}
 		for _, d := range fn.Decls {
 			if fd, ok := d.(*gnolang.FuncDecl); ok && len(fd.Body) > 0 {
 				fds[t.declName(fd)] = fd
+				fdTI[fd] = ti
 			}
 		}
 	}
-	panicShadowed := t.declared["panic"] || t.pkgVarNames["panic"]
+	pkgShadows := func(name string) bool {
+		if t.declared[name] || t.pkgVarNames[gnolang.Name(name)] {
+			return true
+		}
+		if t.ti != nil && t.ti.pkg != nil && t.ti.pkg.Scope().Lookup(name) != nil {
+			return true
+		}
+		return false
+	}
+	panicShadowed := pkgShadows("panic")
 	fdShadows := func(fd *gnolang.FuncDecl, name string) bool {
 		if fd == nil {
 			return true
@@ -1039,10 +1054,11 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 		}
 		return false
 	}
-	isGuardCond := func(e gnolang.Expr, negated bool) bool {
+	isGuardCond := func(e gnolang.Expr, fd *gnolang.FuncDecl, negated bool) bool {
 		if e == nil {
 			return false
 		}
+		ti := fdTI[fd]
 		switch x := e.(type) {
 		case *gnolang.NameExpr:
 			return !negated && string(x.Name) == guard
@@ -1067,15 +1083,25 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 					if !ok {
 						return false
 					}
-					return (wantTrue && string(lit.Name) == "true") || (!wantTrue && string(lit.Name) == "false")
+					want := "false"
+					if wantTrue {
+						want = "true"
+					}
+					if string(lit.Name) != want || pkgShadows(want) || fdShadows(fd, want) {
+						return false
+					}
+					if ti != nil && !ti.isUniverse(lit, want) {
+						return false
+					}
+					return true
 				}
 				return checkPair(x.Left, x.Right) || checkPair(x.Right, x.Left)
 			}
 		}
 		return false
 	}
-	var isPureExpr func(e gnolang.Expr) bool
-	isPureExpr = func(e gnolang.Expr) bool {
+	var isPureExpr func(e gnolang.Expr, ti *typeIndex) bool
+	isPureExpr = func(e gnolang.Expr, ti *typeIndex) bool {
 		if e == nil {
 			return true
 		}
@@ -1083,19 +1109,23 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 		case *gnolang.BasicLitExpr, *gnolang.NameExpr:
 			return true
 		case *gnolang.UnaryExpr:
-			return x.Op != gnolang.ARROW && isPureExpr(x.X)
+			return x.Op != gnolang.ARROW && isPureExpr(x.X, ti)
 		case *gnolang.BinaryExpr:
-			return isPureExpr(x.Left) && isPureExpr(x.Right)
+			return isPureExpr(x.Left, ti) && isPureExpr(x.Right, ti)
 		case *gnolang.SelectorExpr:
-			return isPureExpr(x.X)
+			return isPureExpr(x.X, ti)
 		case *gnolang.CallExpr:
-			// Allow read-only realm frame queries such as `cur.IsCurrent()`
-			// or `cur.Previous().Address()`, but never arbitrary function calls
-			// that could mutate globals or pointer arguments before the latch.
-			if sel, ok := x.Func.(*gnolang.SelectorExpr); ok && len(x.Args) == 0 && isPureExpr(sel.X) {
-				switch string(sel.Sel) {
-				case "IsCurrent", "IsCode", "IsUser", "IsUserCall", "IsUserRun", "Address", "PkgPath", "Previous":
-					return true
+			// Allow read-only builtin realm frame queries such as `cur.IsCurrent()`
+			// or `cur.Previous().Address()`, but never user-defined methods or
+			// arbitrary function calls that could mutate state before the latch.
+			if sel, ok := x.Func.(*gnolang.SelectorExpr); ok && len(x.Args) == 0 && isPureExpr(sel.X, ti) {
+				if ti != nil {
+					if rt := ti.at(sel.X.GetSpan()); isRealmType(rt) || isRuntimeRealmType(rt) {
+						switch string(sel.Sel) {
+						case "IsCurrent", "IsCode", "IsUser", "IsUserCall", "IsUserRun", "Address", "PkgPath", "Previous":
+							return true
+						}
+					}
 				}
 			}
 			return false
@@ -1110,6 +1140,7 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 		if len(body) != 1 {
 			return false
 		}
+		ti := fdTI[fd]
 		switch s := body[0].(type) {
 		case *gnolang.ReturnStmt:
 			// A `return` inside a called helper (depth > 0) returns only to its
@@ -1119,7 +1150,7 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 				return false
 			}
 			for _, r := range s.Results {
-				if !isPureExpr(r) {
+				if !isPureExpr(r, ti) {
 					return false
 				}
 			}
@@ -1129,7 +1160,7 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 				if nm, ok := c.Func.(*gnolang.NameExpr); ok && string(nm.Name) == "panic" &&
 					!panicShadowed && !fdShadows(fd, "panic") {
 					for _, a := range c.Args {
-						if !isPureExpr(a) {
+						if !isPureExpr(a, ti) {
 							return false
 						}
 					}
@@ -1145,10 +1176,11 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 		if cfd == nil || len(cfd.Body) == 0 {
 			return false
 		}
+		ti := fdTI[cfd]
 		for _, st := range cfd.Body {
 			ifs, ok := st.(*gnolang.IfStmt)
 			if !ok || ifs.Init != nil || len(ifs.Else.Body) != 0 ||
-				!isPureExpr(ifs.Cond) || !terminatesBody(ifs.Then.Body, cfd, 1) {
+				!isPureExpr(ifs.Cond, ti) || !terminatesBody(ifs.Then.Body, cfd, 1) {
 				return false
 			}
 		}
@@ -1159,20 +1191,21 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 		if fd == nil || depth > 4 || fdShadows(fd, guard) {
 			return false
 		}
+		ti := fdTI[fd]
 		for _, stmt := range fd.Body {
 			switch s := stmt.(type) {
 			case *gnolang.IfStmt:
 				if s.Init == nil {
-					if isGuardCond(s.Cond, false) && terminatesBody(s.Then.Body, fd, depth) {
+					if isGuardCond(s.Cond, fd, false) && terminatesBody(s.Then.Body, fd, depth) {
 						return true
 					}
-					if isGuardCond(s.Cond, true) && terminatesBody(s.Else.Body, fd, depth) {
+					if isGuardCond(s.Cond, fd, true) && terminatesBody(s.Else.Body, fd, depth) {
 						return true
 					}
 				}
 				// Allow skipping a leading pure `if cond { panic(...) }` with no Else
 				// (e.g. `if !cur.IsCurrent() { panic(...) }`).
-				if s.Init == nil && len(s.Else.Body) == 0 && isPureExpr(s.Cond) && terminatesBody(s.Then.Body, fd, depth) {
+				if s.Init == nil && len(s.Else.Body) == 0 && isPureExpr(s.Cond, ti) && terminatesBody(s.Then.Body, fd, depth) {
 					continue
 				}
 				return false
@@ -1182,13 +1215,16 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 					return false
 				}
 				for _, a := range c.Args {
-					if !isPureExpr(a) {
+					if !isPureExpr(a, ti) {
 						return false
 					}
 				}
 				var callee string
 				switch fn := c.Func.(type) {
 				case *gnolang.NameExpr:
+					if fdShadows(fd, string(fn.Name)) || (ti != nil && (ti.isLocalVar(fn.GetSpan()) || ti.isGlobal(fn.GetSpan()))) {
+						return false
+					}
 					callee = ident(string(fn.Name))
 				case *gnolang.SelectorExpr:
 					callee = t.methodCallee(fn)
@@ -3209,11 +3245,13 @@ func (t *translator) pkgVarConstInit(name string, files []*gnolang.FileNode) str
 						}
 					}
 				case *gnolang.NameExpr:
-					switch string(v.Name) {
-					case "true", "false":
-						return string(v.Name)
-					case "nil":
-						return "null"
+					if t.ti != nil && t.ti.pkg != nil && t.ti.pkg.Scope().Lookup(string(v.Name)) == nil {
+						switch string(v.Name) {
+						case "true", "false":
+							return string(v.Name)
+						case "nil":
+							return "null"
+						}
 					}
 				}
 				return ""

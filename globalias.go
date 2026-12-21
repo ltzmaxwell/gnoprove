@@ -627,12 +627,13 @@ func (t *translator) overGranted(fd *gnolang.FuncDecl, gs []globalGrant) bool {
 }
 
 // viperFieldKey is a heap field as Viper sees it once same-shape owners
-// share fields (T298): A.n and B.n meet only when A and B have one shape.
+// share fields (T298): A.n and B.n meet only when A and B have one shape,
+// regardless of whether one struct boxed the field into a cell.
 func (t *translator) viperFieldKey(f string) string {
 	for owner, sf := range t.fieldShapes {
 		for _, d := range sf.decls {
 			if name, _, _ := strings.Cut(d, ":"); owner+"_"+name == f {
-				return sf.shape + "\x00" + d
+				return sf.shape + "\x00" + name
 			}
 		}
 	}

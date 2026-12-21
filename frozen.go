@@ -862,15 +862,29 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 				}
 				ms := methods[sel.Sel.Name]
 				isMethodExpr := false
-				switch sx := sel.X.(type) {
-				case *ast.ParenExpr:
-					if _, isStar := sx.X.(*ast.StarExpr); isStar {
-						isMethodExpr = true
+				unwrapped := sel.X
+				for {
+					if pe, ok := unwrapped.(*ast.ParenExpr); ok {
+						unwrapped = pe.X
+						continue
 					}
+					break
+				}
+				switch sx := unwrapped.(type) {
+				case *ast.StarExpr:
+					isMethodExpr = true
 				case *ast.Ident:
 					if pkg != nil {
 						if _, isTN := pkg.Scope().Lookup(sx.Name).(*types.TypeName); isTN {
 							isMethodExpr = true
+						}
+					}
+				case *ast.SelectorExpr:
+					if pid, ok := sx.X.(*ast.Ident); ok {
+						if imp := impMap[pid.Name]; imp != nil {
+							if _, isTN := imp.Scope().Lookup(sx.Sel.Name).(*types.TypeName); isTN {
+								isMethodExpr = true
+							}
 						}
 					}
 				}

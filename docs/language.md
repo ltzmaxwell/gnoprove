@@ -2835,6 +2835,7 @@ reason about.
 | `converting %s to %s is unsupported: %s has no field %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `converting %s to a string is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `converting a function value to an interface is unsupported: a closure carries no type tag, so asserting it back has nothing to test` | keep the dynamic type known where the clause reads it |
+| `converting between *%s and *%s is unsupported when their field models differ` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `converting between chain.Coins and another slice type is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `converting to %s is unsupported: it holds the slot %s, which a converted value would fill with no fit` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `copy from %v into %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |

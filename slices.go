@@ -1272,17 +1272,17 @@ func (t *translator) isUnaliasedAppendCoinsLocal(arg gnolang.Expr) bool {
 			if len(p.Lhs) == 1 && len(p.Rhs) == 1 && p.Lhs[0] == id {
 				switch r := p.Rhs[0].(type) {
 				case *gnolang.NameExpr:
-					if r.Name == "nil" {
+					if t.ti.isUniverse(r, "nil") {
 						return n, gnolang.TRANS_CONTINUE
 					}
 				case *gnolang.CallExpr:
-					if fn, ok := r.Func.(*gnolang.NameExpr); ok && (fn.Name == "make" || fn.Name == "append") {
+					if fn, ok := r.Func.(*gnolang.NameExpr); ok && t.ti.isBuiltin(fn.GetSpan()) && (fn.Name == "make" || fn.Name == "append") {
 						return n, gnolang.TRANS_CONTINUE
 					}
 				}
 			}
 		case *gnolang.CallExpr:
-			if fn, ok := p.Func.(*gnolang.NameExpr); ok && fn.Name == "append" && len(p.Args) >= 1 && p.Args[0] == id {
+			if fn, ok := p.Func.(*gnolang.NameExpr); ok && t.ti.isBuiltin(fn.GetSpan()) && fn.Name == "append" && len(p.Args) >= 1 && p.Args[0] == id {
 				if len(ns) >= 2 {
 					if as, ok := ns[len(ns)-2].(*gnolang.AssignStmt); ok && len(as.Lhs) == 1 && len(as.Rhs) == 1 && as.Rhs[0] == p {
 						if lhs, ok := as.Lhs[0].(*gnolang.NameExpr); ok && string(lhs.Name) == name {
@@ -1291,7 +1291,7 @@ func (t *translator) isUnaliasedAppendCoinsLocal(arg gnolang.Expr) bool {
 					}
 				}
 			}
-			if fn, ok := p.Func.(*gnolang.NameExpr); ok && (fn.Name == "len" || fn.Name == "cap") {
+			if fn, ok := p.Func.(*gnolang.NameExpr); ok && t.ti.isBuiltin(fn.GetSpan()) && (fn.Name == "len" || fn.Name == "cap") {
 				return n, gnolang.TRANS_CONTINUE
 			}
 		}

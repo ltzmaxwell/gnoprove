@@ -902,7 +902,7 @@ func (t *translator) fnPlace(a gnolang.Expr) (string, string, bool) {
 // parameter bound to c accepts is accepted, each owing its fit; a slot or a
 // parameter bound to another contract is refused. The slot keeps the env.
 func (t *translator) slotStore(what, c string, rhs gnolang.Expr, pre *[]string, indent string) string {
-	if n, ok := rhs.(*gnolang.NameExpr); ok && n.Name == "nil" && !t.locals["nil"] {
+	if n, ok := rhs.(*gnolang.NameExpr); ok && t.ti.isUniverse(n, "nil") {
 		return "null"
 	}
 	if n, ok := rhs.(*gnolang.NameExpr); ok {

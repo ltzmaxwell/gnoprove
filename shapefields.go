@@ -27,16 +27,51 @@ func (t *translator) noteFieldShape(owner string, st *types.Struct, decls []stri
 
 var reFieldRef = regexp.MustCompile(`[A-Za-z0-9_$]+`)
 
+// shapeUnifyKey is the equivalence key unifyShapeFields uses for owner: two
+// same-shape structs share heap fields iff their keys agree on every field's
+// Viper declaration and fieldMeta (slot contract, boxing, heapArray, etc.).
+func (t *translator) shapeUnifyKey(owner string) string {
+	sf, ok := t.fieldShapes[owner]
+	if !ok {
+		return ""
+	}
+	k := sf.shape
+	for _, d := range sf.decls {
+		k += "\x00" + d + "\x00" + t.fieldMeta(owner+"_"+strings.SplitN(d, ":", 2)[0])
+	}
+	return k
+}
+
+// sameStructFieldModel reports whether two distinct named structs with the same
+// underlying Go shape have identical heap-field models so unifyShapeFields will
+// merge them (without mutating t.extern).
+func (t *translator) sameStructFieldModel(fromOwner, toOwner string, fst, tst *types.Struct) bool {
+	if fst.NumFields() != tst.NumFields() {
+		return false
+	}
+	if _, ok1 := t.fieldShapes[fromOwner]; ok1 {
+		if _, ok2 := t.fieldShapes[toOwner]; ok2 {
+			return t.shapeUnifyKey(fromOwner) == t.shapeUnifyKey(toOwner)
+		}
+	}
+	blank1, blank2 := 0, 0
+	for i := 0; i < fst.NumFields(); i++ {
+		f1 := structFieldName(fst.Field(i).Name(), &blank1)
+		f2 := structFieldName(tst.Field(i).Name(), &blank2)
+		if f1 != f2 || t.fieldMeta(fromOwner+"_"+f1) != t.fieldMeta(toOwner+"_"+f2) {
+			return false
+		}
+	}
+	return true
+}
+
 // unifyShapeFields gives structs of one shape one set of heap fields, so a
 // write through (*B)(pa) reaches pa's fields (T298); a same-shape class whose
 // field types or fieldMeta differ keeps its own fields.
 func (t *translator) unifyShapeFields(all string) string {
 	groups := map[string][]string{}
-	for owner, sf := range t.fieldShapes {
-		k := sf.shape
-		for _, d := range sf.decls {
-			k += "\x00" + d + "\x00" + t.fieldMeta(owner+"_"+strings.SplitN(d, ":", 2)[0])
-		}
+	for owner := range t.fieldShapes {
+		k := t.shapeUnifyKey(owner)
 		groups[k] = append(groups[k], owner)
 	}
 	rename := map[string]string{}

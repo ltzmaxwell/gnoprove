@@ -478,7 +478,7 @@ func (t *translator) persistsRef(e gnolang.Expr) bool {
 		if t.ti != nil && t.ti.denotesType(x.Func.GetSpan()) && len(x.Args) == 1 {
 			return t.persistsRef(x.Args[0])
 		}
-		if nm, ok := x.Func.(*gnolang.NameExpr); ok {
+		if nm, ok := x.Func.(*gnolang.NameExpr); ok && t.ti != nil && t.ti.isBuiltin(nm.GetSpan()) {
 			switch nm.Name {
 			case "new", "make":
 				return false
