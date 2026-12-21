@@ -708,8 +708,8 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l162(sk, i) } opqP_opq_l162(sk, i) >= none }
   function opqP_opq_l180(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l180(sk, i) } opqP_opq_l180(sk, i) >= none }
-  function opqP_opq_l226(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l226(sk, i) } opqP_opq_l226(sk, i) >= none }
+  function opqP_opq_l227(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l227(sk, i) } opqP_opq_l227(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1820,47 +1820,55 @@ method errInvalidPayment() returns (res0: Ref)
 {
   var tmp188: Seq[Int]
   var held189: Perm
-  var tmp190: Ref
+  var held190: Perm
+  var tmp191: Ref
   tmp188 := error_Error(glob_ErrInvalidPayment())
+  slot_reentry()
   held189 := perm(globals().glob_registerPrice)
   exhale acc(globals().glob_registerPrice, held189) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_registerPrice, held189)
+  held190 := perm(globals().glob_registerPrice)
+  exhale acc(globals().glob_registerPrice, held190) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_registerPrice, held190)
+  label opq_w12
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
   inhale inI64(globals().glob_registerPrice)
-  tmp190 := ufmt_Errorf_3(strLit_9bba3d893c3a3f58(), boxStr(tmp188), boxN_int64(globals().glob_registerPrice))
-  res0 := tmp190
+  tmp191 := ufmt_Errorf_3(strLit_9bba3d893c3a3f58(), boxStr(tmp188), boxN_int64(globals().glob_registerPrice))
+  res0 := tmp191
 }
 
 method Canonicalize(s: Seq[Int]) returns (res0: Seq[Int])
 {
-  var tmp233: Seq[Int]
-  tmp233 := susers_Canonicalize(s)
-  slot_reentry()
-  label opq_w12
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  res0 := tmp233
-}
-
-method init_2(cur: Ref)
-{
-  var tmp234: Int
-  var tmp235: Ref
-  tmp234 := runtime_ChainHeight()
+  var tmp234: Seq[Int]
+  tmp234 := susers_Canonicalize(s)
   slot_reentry()
   label opq_w13
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w13](perm(ClosureEnv(opq_q0))))
-  if ((tmp234 == 0)) {
-    tmp235 := cross(cur)
-    susers_AddControllerAtGenesis(tmp235, chain_PackageAddress(strLit_467bbfaf974d4262()))
+  res0 := tmp234
+}
+
+method init_2(cur: Ref)
+{
+  var tmp235: Int
+  var tmp236: Ref
+  tmp235 := runtime_ChainHeight()
+  slot_reentry()
+  label opq_w14
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
+  if ((tmp235 == 0)) {
+    tmp236 := cross(cur)
+    susers_AddControllerAtGenesis(tmp236, chain_PackageAddress(strLit_467bbfaf974d4262()))
     slot_reentry()
-    label opq_w14
+    label opq_w15
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
   }
 }
 
 // init: not translated: its contract below is ASSUMED, not checked
 method init()
-  requires acc(glob_reservedNames().slice_arr) && acc(glob_reservedNames().slice_off) && acc(glob_reservedNames().slice_len) && acc(glob_reservedNames().slice_cap) && glob_reservedNames().slice_off >= 0 && 0 <= glob_reservedNames().slice_len && glob_reservedNames().slice_len <= glob_reservedNames().slice_cap && (let q237 == (glob_reservedNames()) in (forall q236: Int :: { aloc(q237.slice_arr, q236) } q237.slice_off <= q236 && q236 < q237.slice_off + q237.slice_cap ==> acc(aloc(q237.slice_arr, q236).elem_Str))) && glob_reservedNames().slice_len <= glob_reservedNames().slice_cap
-  ensures acc(glob_reservedNames().slice_arr) && acc(glob_reservedNames().slice_off) && acc(glob_reservedNames().slice_len) && acc(glob_reservedNames().slice_cap) && glob_reservedNames().slice_off >= 0 && 0 <= glob_reservedNames().slice_len && glob_reservedNames().slice_len <= glob_reservedNames().slice_cap && (let q239 == (glob_reservedNames()) in (forall q238: Int :: { aloc(q239.slice_arr, q238) } q239.slice_off <= q238 && q238 < q239.slice_off + q239.slice_cap ==> acc(aloc(q239.slice_arr, q238).elem_Str))) && glob_reservedNames().slice_len <= glob_reservedNames().slice_cap
+  requires acc(glob_reservedNames().slice_arr) && acc(glob_reservedNames().slice_off) && acc(glob_reservedNames().slice_len) && acc(glob_reservedNames().slice_cap) && glob_reservedNames().slice_off >= 0 && 0 <= glob_reservedNames().slice_len && glob_reservedNames().slice_len <= glob_reservedNames().slice_cap && (let q238 == (glob_reservedNames()) in (forall q237: Int :: { aloc(q238.slice_arr, q237) } q238.slice_off <= q237 && q237 < q238.slice_off + q238.slice_cap ==> acc(aloc(q238.slice_arr, q237).elem_Str))) && glob_reservedNames().slice_len <= glob_reservedNames().slice_cap
+  ensures acc(glob_reservedNames().slice_arr) && acc(glob_reservedNames().slice_off) && acc(glob_reservedNames().slice_len) && acc(glob_reservedNames().slice_cap) && glob_reservedNames().slice_off >= 0 && 0 <= glob_reservedNames().slice_len && glob_reservedNames().slice_len <= glob_reservedNames().slice_cap && (let q240 == (glob_reservedNames()) in (forall q239: Int :: { aloc(q240.slice_arr, q239) } q240.slice_off <= q239 && q239 < q240.slice_off + q240.slice_cap ==> acc(aloc(q240.slice_arr, q239).elem_Str))) && glob_reservedNames().slice_len <= glob_reservedNames().slice_cap

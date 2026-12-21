@@ -403,6 +403,7 @@ provemsg -verify -vacuity $Z3FLAG testdata/strlemma_nocite.gno 'assert strLt(a, 
 provemsg -verify -vacuity $Z3FLAG testdata/strlemma_nocite.gno 'assert !(strLt(a, a))'
 provemsg -verify -vacuity $Z3FLAG testdata/strlemma_pre.gno 'assert strLtTransF(a, b, c)'
 prove -verify -vacuity $Z3FLAG testdata/dynamic.gno
+prove -verify -vacuity $Z3FLAG testdata/outside_call.gno
 prove -verify -vacuity $Z3FLAG testdata/address.gno
 prove -verify -vacuity $Z3FLAG testdata/ghost.gno
 prove -verify -vacuity $Z3FLAG testdata/pointers.gno

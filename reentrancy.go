@@ -1486,6 +1486,21 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 	t.havocLocList(locs, covered, pre, indent, why)
 }
 
+// globalCellRef: l is the field holding an addressed global's cell. Only init
+// holds it whole (globalTermsFor gives every other method half, so Silicon
+// rejects a write), so no call changes it; forgetting it strands the value.
+func (t *translator) globalCellRef(l string) bool {
+	if !strings.HasPrefix(l, "globals().glob_") {
+		return false
+	}
+	for g, cell := range t.globalCell { // keyed by Gno name; the field is mangled
+		if cell != "" && globalLoc(g) == l {
+			return true
+		}
+	}
+	return false
+}
+
 // havocLocList forgets and re-assumes the given locations: each is exhaled
 // then inhaled back over an arbitrary value, so the model stops knowing it.
 // covered marks locations the invariant already grants back, so they are not
@@ -1495,7 +1510,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 func (t *translator) havocLocList(locs []string, covered map[string]bool, pre *[]string, indent, why string) {
 	// Grant terms are dropped: an unexhaled inhale would hold a cell twice.
 	locs = slices.DeleteFunc(slices.Clone(locs), func(l string) bool {
-		return strings.HasPrefix(l, grantPrefix)
+		return strings.HasPrefix(l, grantPrefix) || t.globalCellRef(l)
 	})
 	var arrLen map[string]int64
 	locs = slices.DeleteFunc(slices.Clone(locs), func(l string) bool {

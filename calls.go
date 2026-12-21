@@ -50,14 +50,9 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 				}
 				t.callArgs[call] = args
 				stub := t.printDispatchStub(string(fn.Name))
-				t.lendEnv(call, stub, args, pre, indent)
-				t.invBefore(stub, call, args, pre, indent)
-				t.foreignWriteCall(call, args, pre, indent)
-				t.ownVarStamp(call, pre, indent)
+				t.beforeCall(call, stub, args, pre, indent)
 				*pre = append(*pre, fmt.Sprintf("%s%s()", indent, stub))
-				t.takeEnvBack(call, pre, indent)
-				t.havocAfter(stub, call, pre, indent)
-				t.reopenClosures(pre, indent)
+				t.afterCall(call, stub, nil, pre, indent)
 				return ""
 			}
 			for _, a := range call.Args {
@@ -300,15 +295,9 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 	// A call that returns nothing is a statement, not a value: Viper rejects
 	// an assignment whose right-hand side has no results.
 	if n, known := t.results[name]; known && n == 0 {
-		t.lendEnv(call, name, args, pre, indent)
-		t.invBefore(name, call, args, pre, indent)
-		t.foreignWriteCall(call, args, pre, indent)
-		t.ownVarStamp(call, pre, indent)
-		t.npifCallAssert(call, name, args, pre, indent)
+		t.beforeCall(call, name, args, pre, indent)
 		*pre = append(*pre, fmt.Sprintf("%s%s(%s)", indent, name, strings.Join(args, ", ")))
-		t.takeEnvBack(call, pre, indent)
-		t.havocAfter(name, call, pre, indent)
-		t.reopenClosures(pre, indent)
+		t.afterCall(call, name, nil, pre, indent)
 		return ""
 	}
 	res := t.emitCall(call, name, args, pre, indent)[0]
@@ -1015,6 +1004,25 @@ func holdsAccShare(lines []string, kind, loc, share string) bool {
 	return false
 }
 
+// beforeCall and afterCall frame every emitted call line, so no call site
+// can skip a step: the multi-value form once skipped the forget. A deferred
+// call is the one exception (deferStmt): it runs at the exit, not here.
+func (t *translator) beforeCall(call *gnolang.CallExpr, name string, args []string, pre *[]string, indent string) {
+	t.lendEnv(call, name, args, pre, indent)
+	t.invBefore(name, call, args, pre, indent)
+	t.foreignWriteCall(call, args, pre, indent)
+	t.ownVarStamp(call, pre, indent)
+	t.npifCallAssert(call, name, args, pre, indent)
+}
+
+func (t *translator) afterCall(call *gnolang.CallExpr, name string, targets []string, post *[]string, indent string) {
+	*post = append(*post, t.libStamps(call, targets, indent)...)
+	*post = append(*post, t.ownedAfterCall(name, targets, indent)...)
+	t.takeEnvBack(call, post, indent)
+	t.havocAfter(name, call, post, indent)
+	t.reopenClosures(post, indent)
+}
+
 // emitCall hoists a call with results into temporaries, one per result.
 func (t *translator) emitCall(call *gnolang.CallExpr, name string, args []string, pre *[]string, indent string) []string {
 	tmp := t.escapeDerived(fmt.Sprintf("tmp%d", t.tmp))
@@ -1047,18 +1055,10 @@ func (t *translator) emitCall(call *gnolang.CallExpr, name string, args []string
 		targets = append(targets, extra)
 	}
 	*pre = append(*pre, decls...)
-	t.lendEnv(call, name, args, pre, indent)
-	t.invBefore(name, call, args, pre, indent)
-	t.foreignWriteCall(call, args, pre, indent)
-	t.ownVarStamp(call, pre, indent)
-	t.npifCallAssert(call, name, args, pre, indent)
+	t.beforeCall(call, name, args, pre, indent)
 	*pre = append(*pre, fmt.Sprintf("%s%s := %s(%s)", indent,
 		strings.Join(targets, ", "), name, strings.Join(args, ", ")))
-	*pre = append(*pre, t.libStamps(call, targets, indent)...)
-	*pre = append(*pre, t.ownedAfterCall(name, targets, indent)...)
-	t.takeEnvBack(call, pre, indent)
-	t.havocAfter(name, call, pre, indent)
-	t.reopenClosures(pre, indent)
+	t.afterCall(call, name, targets, pre, indent)
 	// after this call's own forget: its results hold its postcondition (A9)
 	if tv := t.ti.at(call.GetSpan()); tv != nil {
 		if tup, ok := tv.(*types.Tuple); ok {

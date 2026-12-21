@@ -323,8 +323,6 @@ method F(cb: Ref) returns (res0: Flt)
   var held5: Perm
   var held6: Perm
   var held7: Perm
-  var held8: Perm
-  var held9: Perm
   b_c := new(Box_P)
   inhale typeOf(b_c) == 1
   b_c.Box_P := globals().glob_G
@@ -340,32 +338,24 @@ method F(cb: Ref) returns (res0: Flt)
   } else {
     tmp1 := null
   }
-  held2 := perm(globals().glob_G)
-  held3 := (held2 > none ? perm(globals().glob_G.ptr_Flt) : none)
-  held4 := perm(b_c.Box_P)
-  held5 := perm(tmp1.ptr_Flt)
-  exhale acc(tmp1.ptr_Flt, held5) // a call through an interface can re-enter and change this
-  exhale acc(b_c.Box_P, held4) // a call through an interface can re-enter and change this
-  if (held2 > none) {
-    exhale acc(globals().glob_G.ptr_Flt, held3) // a call through an interface can re-enter and change this
-  }
-  exhale acc(globals().glob_G, held2) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_G, held2)
-  if (held2 > none) { inhale acc(globals().glob_G.ptr_Flt, held3) }
-  inhale acc(b_c.Box_P, held4)
-  inhale acc(tmp1.ptr_Flt, held5)
-  held6 := perm(globals().glob_G)
-  exhale acc(globals().glob_G, held6) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_G, held6)
-  held7 := perm(globals().glob_G.ptr_Flt)
-  exhale acc(globals().glob_G.ptr_Flt, held7) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_G.ptr_Flt, held7)
-  held8 := perm(b_c.Box_P)
-  exhale acc(b_c.Box_P, held8) // opaque call: only private locals keep their facts
-  inhale acc(b_c.Box_P, held8)
-  held9 := perm(tmp0.ptr_Flt)
-  exhale acc(tmp0.ptr_Flt, held9) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.ptr_Flt, held9)
+  held2 := perm(globals().glob_G.ptr_Flt)
+  exhale acc(globals().glob_G.ptr_Flt, held2) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_G.ptr_Flt, held2)
+  held3 := perm(b_c.Box_P)
+  exhale acc(b_c.Box_P, held3) // a call through an interface can re-enter and change this
+  inhale acc(b_c.Box_P, held3)
+  held4 := perm(tmp1.ptr_Flt)
+  exhale acc(tmp1.ptr_Flt, held4) // a call through an interface can re-enter and change this
+  inhale acc(tmp1.ptr_Flt, held4)
+  held5 := perm(globals().glob_G.ptr_Flt)
+  exhale acc(globals().glob_G.ptr_Flt, held5) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_G.ptr_Flt, held5)
+  held6 := perm(b_c.Box_P)
+  exhale acc(b_c.Box_P, held6) // opaque call: only private locals keep their facts
+  inhale acc(b_c.Box_P, held6)
+  held7 := perm(tmp0.ptr_Flt)
+  exhale acc(tmp0.ptr_Flt, held7) // opaque call: only private locals keep their facts
+  inhale acc(tmp0.ptr_Flt, held7)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))

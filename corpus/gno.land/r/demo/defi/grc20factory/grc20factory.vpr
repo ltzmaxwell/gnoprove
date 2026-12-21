@@ -787,43 +787,29 @@ method New(cur: Ref, name: Seq[Int], symbol: Seq[Int], decimals: Int, initialMin
   var held1: Perm
   var held2: Perm
   var held3: Perm
-  var held4: Perm
+  var tmp4: Seq[Int]
   var held5: Perm
-  var tmp6: Seq[Int]
+  var held6: Perm
   var held7: Perm
+  var caller: Seq[Int]
   var held8: Perm
   var held9: Perm
   var held10: Perm
-  var held11: Perm
-  var caller: Seq[Int]
-  var held12: Perm
-  var held13: Perm
-  var held14: Perm
-  var held15: Perm
-  var held16: Perm
   inhale inI64(decimals)
   inhale inI64(initialMint)
   inhale inI64(faucet)
   tmp0 := gno0p9_realm_Previous(cur)
   slot_reentry()
-  held1 := perm(globals().glob_nextTokenID)
-  held2 := (held1 > none ? perm(globals().glob_nextTokenID.ptr_Int) : none)
-  if (held1 > none) {
-    exhale acc(globals().glob_nextTokenID.ptr_Int, held2) // a call through an interface can re-enter and change this
-  }
-  exhale acc(globals().glob_nextTokenID, held1) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_nextTokenID, held1)
-  if (held1 > none) { inhale acc(globals().glob_nextTokenID.ptr_Int, held2) }
+  held1 := perm(globals().glob_nextTokenID.ptr_Int)
+  exhale acc(globals().glob_nextTokenID.ptr_Int, held1) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_nextTokenID.ptr_Int, held1)
   havoc_instances()
-  held3 := perm(globals().glob_instances)
-  exhale acc(globals().glob_instances, held3) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_instances, held3)
-  held4 := perm(globals().glob_nextTokenID)
-  exhale acc(globals().glob_nextTokenID, held4) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_nextTokenID, held4)
-  held5 := perm(globals().glob_nextTokenID.ptr_Int)
-  exhale acc(globals().glob_nextTokenID.ptr_Int, held5) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_nextTokenID.ptr_Int, held5)
+  held2 := perm(globals().glob_instances)
+  exhale acc(globals().glob_instances, held2) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_instances, held2)
+  held3 := perm(globals().glob_nextTokenID.ptr_Int)
+  exhale acc(globals().glob_nextTokenID.ptr_Int, held3) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_nextTokenID.ptr_Int, held3)
   label opq_w1
   exhale forall opq_q0: Ref :: { TreeOf_instance(opq_q0) } acc(TreeOf_instance(opq_q0), perm(TreeOf_instance(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_instance(opq_q0) } acc(TreeOf_instance(opq_q0), old[opq_w1](perm(TreeOf_instance(opq_q0))))
@@ -833,26 +819,18 @@ method New(cur: Ref, name: Seq[Int], symbol: Seq[Int], decimals: Int, initialMin
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  tmp6 := gno0p9_realm_Address(tmp0)
+  tmp4 := gno0p9_realm_Address(tmp0)
   slot_reentry()
-  held7 := perm(globals().glob_nextTokenID)
-  held8 := (held7 > none ? perm(globals().glob_nextTokenID.ptr_Int) : none)
-  if (held7 > none) {
-    exhale acc(globals().glob_nextTokenID.ptr_Int, held8) // a call through an interface can re-enter and change this
-  }
-  exhale acc(globals().glob_nextTokenID, held7) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_nextTokenID, held7)
-  if (held7 > none) { inhale acc(globals().glob_nextTokenID.ptr_Int, held8) }
+  held5 := perm(globals().glob_nextTokenID.ptr_Int)
+  exhale acc(globals().glob_nextTokenID.ptr_Int, held5) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_nextTokenID.ptr_Int, held5)
   havoc_instances()
-  held9 := perm(globals().glob_instances)
-  exhale acc(globals().glob_instances, held9) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_instances, held9)
-  held10 := perm(globals().glob_nextTokenID)
-  exhale acc(globals().glob_nextTokenID, held10) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_nextTokenID, held10)
-  held11 := perm(globals().glob_nextTokenID.ptr_Int)
-  exhale acc(globals().glob_nextTokenID.ptr_Int, held11) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_nextTokenID.ptr_Int, held11)
+  held6 := perm(globals().glob_instances)
+  exhale acc(globals().glob_instances, held6) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_instances, held6)
+  held7 := perm(globals().glob_nextTokenID.ptr_Int)
+  exhale acc(globals().glob_nextTokenID.ptr_Int, held7) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_nextTokenID.ptr_Int, held7)
   label opq_w4
   exhale forall opq_q0: Ref :: { TreeOf_instance(opq_q0) } acc(TreeOf_instance(opq_q0), perm(TreeOf_instance(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_instance(opq_q0) } acc(TreeOf_instance(opq_q0), old[opq_w4](perm(TreeOf_instance(opq_q0))))
@@ -862,27 +840,19 @@ method New(cur: Ref, name: Seq[Int], symbol: Seq[Int], decimals: Int, initialMin
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  caller := tmp6
+  caller := tmp4
   NewWithAdmin(cur, name, symbol, decimals, initialMint, faucet, caller)
   slot_reentry()
-  held12 := perm(globals().glob_nextTokenID)
-  held13 := (held12 > none ? perm(globals().glob_nextTokenID.ptr_Int) : none)
-  if (held12 > none) {
-    exhale acc(globals().glob_nextTokenID.ptr_Int, held13) // a call through an interface can re-enter and change this
-  }
-  exhale acc(globals().glob_nextTokenID, held12) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_nextTokenID, held12)
-  if (held12 > none) { inhale acc(globals().glob_nextTokenID.ptr_Int, held13) }
+  held8 := perm(globals().glob_nextTokenID.ptr_Int)
+  exhale acc(globals().glob_nextTokenID.ptr_Int, held8) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_nextTokenID.ptr_Int, held8)
   havoc_instances()
-  held14 := perm(globals().glob_instances)
-  exhale acc(globals().glob_instances, held14) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_instances, held14)
-  held15 := perm(globals().glob_nextTokenID)
-  exhale acc(globals().glob_nextTokenID, held15) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_nextTokenID, held15)
-  held16 := perm(globals().glob_nextTokenID.ptr_Int)
-  exhale acc(globals().glob_nextTokenID.ptr_Int, held16) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_nextTokenID.ptr_Int, held16)
+  held9 := perm(globals().glob_instances)
+  exhale acc(globals().glob_instances, held9) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_instances, held9)
+  held10 := perm(globals().glob_nextTokenID.ptr_Int)
+  exhale acc(globals().glob_nextTokenID.ptr_Int, held10) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_nextTokenID.ptr_Int, held10)
   label opq_w7
   exhale forall opq_q0: Ref :: { TreeOf_instance(opq_q0) } acc(TreeOf_instance(opq_q0), perm(TreeOf_instance(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_instance(opq_q0) } acc(TreeOf_instance(opq_q0), old[opq_w7](perm(TreeOf_instance(opq_q0))))
@@ -899,10 +869,10 @@ method Bank(symbol: Seq[Int]) returns (res0: Ref)
   ensures acc(globals().glob_instances, wildcard) && acc(TreeOf_instance(globals().glob_instances), 1/2) && (forall k: Seq[Int] :: {obj(globals().glob_instances, k)} has(globals().glob_instances, k) ==> obj(globals().glob_instances, k) != null && keyOf(globals().glob_instances, obj(globals().glob_instances, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_instances, k)} has(globals().glob_instances, k) ==> acc(obj(globals().glob_instances, k).instance_token, 1/2) && acc(obj(globals().glob_instances, k).instance_ledger, 1/2) && acc(obj(globals().glob_instances, k).instance_admin, 1/2) && acc(obj(globals().glob_instances, k).instance_faucet, 1/2))
   ensures has(globals().glob_instances, symbol) && res0 == obj(globals().glob_instances, symbol).instance_token
 {
-  var tmp54: Ref
+  var tmp45: Ref
   var inst: Ref
-  tmp54 := mustGetInstance(symbol)
-  inst := tmp54
+  tmp45 := mustGetInstance(symbol)
+  inst := tmp45
   res0 := inst.instance_token
 }
 
@@ -911,10 +881,10 @@ method mustGetInstance(symbol: Seq[Int]) returns (res0: Ref)
   ensures acc(globals().glob_instances, wildcard) && acc(TreeOf_instance(globals().glob_instances), 1/2) && (forall k: Seq[Int] :: {obj(globals().glob_instances, k)} has(globals().glob_instances, k) ==> obj(globals().glob_instances, k) != null && keyOf(globals().glob_instances, obj(globals().glob_instances, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_instances, k)} has(globals().glob_instances, k) ==> acc(obj(globals().glob_instances, k).instance_token, 1/2) && acc(obj(globals().glob_instances, k).instance_ledger, 1/2) && acc(obj(globals().glob_instances, k).instance_admin, 1/2) && acc(obj(globals().glob_instances, k).instance_faucet, 1/2))
   ensures has(globals().glob_instances, symbol) && res0 == obj(globals().glob_instances, symbol)
 {
-  var tmp240: Ref
+  var tmp218: Ref
   var t: Ref
-  tmp240 := avl_Tree_Get_instance(globals().glob_instances, symbol)
-  t := tmp240
+  tmp218 := avl_Tree_Get_instance(globals().glob_instances, symbol)
+  t := tmp218
   if ((t == null)) {
     assume false // panic
   }

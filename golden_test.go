@@ -111,7 +111,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/jeronimoalbi/expect/v0/context.gno":                  4,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/jeronimoalbi/expect/v0/error.gno":                    1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/jeronimoalbi/expect/v0/float.gno":                    0,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/jeronimoalbi/expect/v0/func.gno":                     14,   // recover(), revive() (P0-2), and function-value args
+		"corpus/gno.land/p/jeronimoalbi/expect/v0/func.gno":                     16,   // recover(), revive() (P0-2), and function-value args
 		"corpus/gno.land/p/jeronimoalbi/expect/v0/int.gno":                      0,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/jeronimoalbi/expect/v0/message.gno":                  0,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/jeronimoalbi/expect/v0/string.gno":                   0,    // a contract-less call may write through an interface/any argument
@@ -138,18 +138,18 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/nt/eip712/v0/eip191.gno":                             1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/groups/v0/groups.gno":                             0,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/mdalert/v0/mdalert.gno":                           6,    // T247: six nested reaches are forgotten type-wide now
-		"corpus/gno.land/p/nt/treasury/v0/render.gno":                           108,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/treasury/v0/render.gno":                           109,  // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/treasury/v0/treasury.gno":                         23,   // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/nt/uassert/v0/helpers.gno":                           2,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/nt/uassert/v0/uassert.gno":                           49,   // revive() (P0-2) and function-value args
-		"corpus/gno.land/p/nt/ufmt/v0/ufmt.gno":                                 315,  // opaque/interface args + R10 reentrancy + R12 C-06 loop slice havoc
+		"corpus/gno.land/p/nt/uassert/v0/helpers.gno":                           3,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/uassert/v0/uassert.gno":                           50,   // revive() (P0-2) and function-value args
+		"corpus/gno.land/p/nt/ufmt/v0/ufmt.gno":                                 323,  // opaque/interface args + R10 reentrancy + R12 C-06 loop slice havoc
 		"corpus/gno.land/p/nt/urequire/v0/urequire.gno":                         20,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/onbloc/diff/v0/diff.gno":                             2,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/onbloc/json/v0/buffer.gno":                           2,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/onbloc/json/v0/builder.gno":                          39,   // opaque args + soundness guards (R1-R4)
 		"corpus/gno.land/p/onbloc/json/v0/decode.gno":                           279,  // opaque args + soundness guards (R1-R4)
 		"corpus/gno.land/p/onbloc/json/v0/encode.gno":                           59,  // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/onbloc/json/v0/node.gno":                             76,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/onbloc/json/v0/node.gno":                             77,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/samcrew/piechart/v0/piechart.gno":                    43,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/samcrew/tablesort/v0/render.gno":                     10,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/samcrew/urlfilter/v0/urlfilter.gno":                  6,    // a contract-less call may write through an interface/any argument
@@ -280,7 +280,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_ref5.gno":                                          2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_ref6.gno":                                          4,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_ref7.gno":                                          3,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_runtimeerror.gno":                                  1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_runtimeerror.gno":                                  8,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_slice0.gno":                                        5,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_slice1.gno":                                        2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_slice2.gno":                                        5,    // a contract-less call may write through an interface/any argument

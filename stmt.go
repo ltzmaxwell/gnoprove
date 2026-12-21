@@ -741,20 +741,12 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 							targets[i] = dest
 						}
 					}
-					t.lendEnv(call, name, args, &pre, indent)
-					t.invBefore(name, call, args, &pre, indent)
-					t.foreignWriteCall(call, args, &pre, indent)
-					t.ownVarStamp(call, &pre, indent)
-					t.npifCallAssert(call, name, args, &pre, indent)
+					t.beforeCall(call, name, args, &pre, indent)
 					writeAll(&b, pre)
 					fmt.Fprintf(&b, "%s%s := %s(%s)\n", indent,
 						strings.Join(targets, ", "), name, strings.Join(args, ", "))
 					var post []string
-					post = append(post, t.libStamps(call, targets, indent)...)
-					post = append(post, t.ownedAfterCall(name, targets, indent)...)
-					t.takeEnvBack(call, &post, indent)
-					t.havocAfter(name, call, &post, indent)
-					t.reopenClosures(&post, indent)
+					t.afterCall(call, name, targets, &post, indent)
 					writeAll(&b, post)
 					for _, u := range boxUpdates {
 						b.WriteString(u)

@@ -568,18 +568,14 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l541(sk, i) } opqP_opq_l541(sk, i) >= none }
   function opqP_opq_l547(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l547(sk, i) } opqP_opq_l547(sk, i) >= none }
-  function opqP_opq_l586(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l586(sk, i) } opqP_opq_l586(sk, i) >= none }
-  function opqP_opq_l592(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l592(sk, i) } opqP_opq_l592(sk, i) >= none }
-  function opqP_opq_l623(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l623(sk, i) } opqP_opq_l623(sk, i) >= none }
-  function opqP_opq_l629(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l629(sk, i) } opqP_opq_l629(sk, i) >= none }
-  function opqP_opq_l638(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l638(sk, i) } opqP_opq_l638(sk, i) >= none }
-  function opqP_opq_l644(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l644(sk, i) } opqP_opq_l644(sk, i) >= none }
+  function opqP_opq_l612(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l612(sk, i) } opqP_opq_l612(sk, i) >= none }
+  function opqP_opq_l618(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l618(sk, i) } opqP_opq_l618(sk, i) >= none }
+  function opqP_opq_l627(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l627(sk, i) } opqP_opq_l627(sk, i) >= none }
+  function opqP_opq_l633(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l633(sk, i) } opqP_opq_l633(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -668,15 +664,15 @@ method Router_HandleErrFunc(r: Ref, pattern: Seq[Int], fn: Ref)
   requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q558: Int :: { aloc(r.Router_routes.slice_arr, q558) } r.Router_routes.slice_off <= q558 && q558 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q558).elem_Handler_v))
   ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q559: Int :: { aloc(r.Router_routes.slice_arr, q559) } r.Router_routes.slice_off <= q559 && q559 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q559).elem_Handler_v)) && r.Router_routes.slice_len == old(r.Router_routes.slice_len) + 1
 {
-  var tmp647: Ref
+  var tmp636: Ref
   var handler: Ref
-  tmp647 := new(lit2_env_fn)
-  inhale closureTag(tmp647) == 2
-  tmp647.lit2_env_fn := fn
-  fold ClosureEnv(tmp647)
-  handler := tmp647
+  tmp636 := new(lit2_env_fn)
+  inhale closureTag(tmp636) == 2
+  tmp636.lit2_env_fn := fn
+  fold ClosureEnv(tmp636)
+  handler := tmp636
   Router_HandleFunc(r, pattern, handler)
-  unfold ClosureEnv(tmp647)
+  unfold ClosureEnv(tmp636)
 }
 
 method Router_SetNotFoundHandler(r: Ref, handler: Ref)
@@ -689,14 +685,14 @@ method Router_SetNotFoundHandler(r: Ref, handler: Ref)
 // Router_Render: not translated: its contract below is ASSUMED, not checked
 method Router_Render(r: Ref, reqPath: Seq[Int])
   returns (res0: Seq[Int])
-  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q648: Int :: { aloc(r.Router_routes.slice_arr, q648) } r.Router_routes.slice_off <= q648 && q648 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q648).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
-  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q649: Int :: { aloc(r.Router_routes.slice_arr, q649) } r.Router_routes.slice_off <= q649 && q649 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q649).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
+  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q637: Int :: { aloc(r.Router_routes.slice_arr, q637) } r.Router_routes.slice_off <= q637 && q637 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q637).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
+  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q638: Int :: { aloc(r.Router_routes.slice_arr, q638) } r.Router_routes.slice_off <= q638 && q638 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q638).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
 
 // Router_RenderRlm: not translated: its contract below is ASSUMED, not checked
 method Router_RenderRlm(r: Ref, a0: Int, rlm: Ref, reqPath: Seq[Int])
   returns (res0: Seq[Int])
-  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q650: Int :: { aloc(r.Router_routes.slice_arr, q650) } r.Router_routes.slice_off <= q650 && q650 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q650).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
-  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q651: Int :: { aloc(r.Router_routes.slice_arr, q651) } r.Router_routes.slice_off <= q651 && q651 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q651).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
+  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q639: Int :: { aloc(r.Router_routes.slice_arr, q639) } r.Router_routes.slice_off <= q639 && q639 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q639).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
+  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q640: Int :: { aloc(r.Router_routes.slice_arr, q640) } r.Router_routes.slice_off <= q640 && q640 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q640).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
 
 // a function literal, lifted out of mux
 method lit2(fval: Ref, res: Ref, req: Ref)
@@ -705,8 +701,8 @@ method lit2(fval: Ref, res: Ref, req: Ref)
 {
   var tmp560: Ref
   var tmp561: Ref
-  var tmp615: Bool
-  var tmp616: Bool
+  var tmp604: Bool
+  var tmp605: Bool
   var tmp562: Ref
   var tmp563: Ref
   var held569: Perm
@@ -718,80 +714,68 @@ method lit2(fval: Ref, res: Ref, req: Ref)
   var held575: Perm
   var err: Ref
   var tmp576: Seq[Int]
-  var tmp617: Perm
-  var opqh618: Ref
-  var opqh619: Int
-  var opqh620: Int
-  var opqh621: Int
-  var opqg622: Bool
-  var opqs623: Ref
-  var opqh624: Ref
+  var tmp606: Perm
+  var opqh607: Ref
+  var opqh608: Int
+  var opqh609: Int
+  var opqh610: Int
+  var opqg611: Bool
+  var opqs612: Ref
+  var opqh613: Ref
+  var opqh614: Int
+  var opqh615: Int
+  var opqh616: Int
+  var opqg617: Bool
+  var opqs618: Ref
+  var held619: Perm
+  var held620: Perm
+  var tmp577: Ref
+  var held583: Perm
+  var held584: Perm
+  var held585: Perm
+  var held586: Perm
+  var held587: Perm
+  var held588: Perm
+  var held589: Perm
+  var tmp621: Perm
+  var opqh622: Ref
+  var opqh623: Int
+  var opqh624: Int
   var opqh625: Int
-  var opqh626: Int
-  var opqh627: Int
-  var opqg628: Bool
-  var opqs629: Ref
-  var held630: Perm
-  var held631: Perm
-  var opqh581: Ref
-  var opqh582: Int
-  var opqh583: Int
-  var opqh584: Int
-  var opqg585: Bool
-  var opqs586: Ref
-  var opqh587: Ref
-  var opqh588: Int
-  var opqh589: Int
-  var opqh590: Int
-  var opqg591: Bool
-  var opqs592: Ref
-  var held593: Perm
-  var held594: Perm
-  var held595: Perm
-  var held596: Perm
+  var opqg626: Bool
+  var opqs627: Ref
+  var opqh628: Ref
+  var opqh629: Int
+  var opqh630: Int
+  var opqh631: Int
+  var opqg632: Bool
+  var opqs633: Ref
+  var held634: Perm
+  var held635: Perm
+  var tmp590: Ref
+  var held591: Perm
   var held597: Perm
   var held598: Perm
   var held599: Perm
   var held600: Perm
-  var tmp632: Perm
-  var opqh633: Ref
-  var opqh634: Int
-  var opqh635: Int
-  var opqh636: Int
-  var opqg637: Bool
-  var opqs638: Ref
-  var opqh639: Ref
-  var opqh640: Int
-  var opqh641: Int
-  var opqh642: Int
-  var opqg643: Bool
-  var opqs644: Ref
-  var held645: Perm
-  var held646: Perm
-  var tmp601: Ref
+  var held601: Perm
   var held602: Perm
-  var held608: Perm
-  var held609: Perm
-  var held610: Perm
-  var held611: Perm
-  var held612: Perm
-  var held613: Perm
-  var held614: Perm
+  var held603: Perm
   unfold ClosureEnv(fval)
   tmp561 := fval.lit2_env_fn
-  tmp615 := perm(ClosureEnv(fval)) == none && perm(fval.lit2_env_fn) >= 1/2
-  if (tmp615) {
+  tmp604 := perm(ClosureEnv(fval)) == none && perm(fval.lit2_env_fn) >= 1/2
+  if (tmp604) {
     fold ClosureEnv(fval)
   }
-  tmp616 := perm(ClosureEnv(fval)) > none
-  if (tmp616) {
+  tmp605 := perm(ClosureEnv(fval)) > none
+  if (tmp605) {
     exhale ClosureEnv(fval)
   }
   tmp560 := fnvalue_Ref_Ref_r_Ref(tmp561, res, req)
-  if (tmp616) {
+  if (tmp605) {
     inhale ClosureEnv(fval)
   }
-  if (tmp615) {
+  if (tmp604) {
     unfold ClosureEnv(fval)
   }
   if (perm(req.Request_Query) > none) {
@@ -846,310 +830,251 @@ method lit2(fval: Ref, res: Ref, req: Ref)
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
   err := tmp560
   if ((err != null)) {
-    tmp617 := perm(res.ResponseWriter_output)
-    exhale acc(res.ResponseWriter_output, tmp617) // res's address left the frame: a re-entry may write it
+    tmp606 := perm(res.ResponseWriter_output)
+    exhale acc(res.ResponseWriter_output, tmp606) // res's address left the frame: a re-entry may write it
     tmp576 := error_Error(err)
-    inhale acc(res.ResponseWriter_output, tmp617)
+    inhale acc(res.ResponseWriter_output, tmp606)
     if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) > none && res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf != null) {
       if (perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap) > none) {
-        opqg622 := true
-        opqh618 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr
-        opqh619 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off
-        opqh620 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len
-        opqh621 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap
+        opqg611 := true
+        opqh607 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr
+        opqh608 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off
+        opqh609 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len
+        opqh610 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap
       } else {
-        opqg622 := false
-        opqh618 := null
-        opqh619 := 0
-        opqh620 := 0
-        opqh621 := 0
+        opqg611 := false
+        opqh607 := null
+        opqh608 := 0
+        opqh609 := 0
+        opqh610 := 0
       }
     } else {
-      opqg622 := false
-      opqh618 := null
-      opqh619 := 0
-      opqh620 := 0
-      opqh621 := 0
+      opqg611 := false
+      opqh607 := null
+      opqh608 := 0
+      opqh609 := 0
+      opqh610 := 0
     }
-    opqs623 := new()
-    if (opqg622) {
-      inhale (opqh618 != null ==> ((forall hq154: Int :: { aloc(opqh618, hq154) } opqh619 <= hq154 && hq154 < opqh619 + opqh621 ==> opqP_opq_l623(opqs623, hq154) == perm(aloc(opqh618, hq154).elem_Int))))
-      label opq_l623 // an escaped receiver or address left the frame: a re-entry may write it
-      exhale (opqh618 != null ==> ((forall hq154: Int :: { aloc(opqh618, hq154) } opqh619 <= hq154 && hq154 < opqh619 + opqh621 ==> acc(aloc(opqh618, hq154).elem_Int, opqP_opq_l623(opqs623, hq154))))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (opqh618 != null ==> ((forall hq154: Int :: { aloc(opqh618, hq154) } opqh619 <= hq154 && hq154 < opqh619 + opqh621 ==> acc(aloc(opqh618, hq154).elem_Int, opqP_opq_l623(opqs623, hq154)))))
+    opqs612 := new()
+    if (opqg611) {
+      inhale (opqh607 != null ==> ((forall hq154: Int :: { aloc(opqh607, hq154) } opqh608 <= hq154 && hq154 < opqh608 + opqh610 ==> opqP_opq_l612(opqs612, hq154) == perm(aloc(opqh607, hq154).elem_Int))))
+      label opq_l612 // an escaped receiver or address left the frame: a re-entry may write it
+      exhale (opqh607 != null ==> ((forall hq154: Int :: { aloc(opqh607, hq154) } opqh608 <= hq154 && hq154 < opqh608 + opqh610 ==> acc(aloc(opqh607, hq154).elem_Int, opqP_opq_l612(opqs612, hq154))))) // an escaped receiver or address left the frame: a re-entry may write it
+      inhale (opqh607 != null ==> ((forall hq154: Int :: { aloc(opqh607, hq154) } opqh608 <= hq154 && hq154 < opqh608 + opqh610 ==> acc(aloc(opqh607, hq154).elem_Int, opqP_opq_l612(opqs612, hq154)))))
     } else {
       exhale (res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap) > none ==> (forall hq154: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq154) } res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off <= hq154 && hq154 < res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq154).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
       inhale (res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap) > none ==> (forall hq154: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq154) } res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off <= hq154 && hq154 < res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq154).elem_Int))))
     }
     if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_buf != null) {
       if (perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_cap) > none) {
-        opqg628 := true
-        opqh624 := res.ResponseWriter_output.strings_Builder_v_buf.slice_arr
-        opqh625 := res.ResponseWriter_output.strings_Builder_v_buf.slice_off
-        opqh626 := res.ResponseWriter_output.strings_Builder_v_buf.slice_len
-        opqh627 := res.ResponseWriter_output.strings_Builder_v_buf.slice_cap
+        opqg617 := true
+        opqh613 := res.ResponseWriter_output.strings_Builder_v_buf.slice_arr
+        opqh614 := res.ResponseWriter_output.strings_Builder_v_buf.slice_off
+        opqh615 := res.ResponseWriter_output.strings_Builder_v_buf.slice_len
+        opqh616 := res.ResponseWriter_output.strings_Builder_v_buf.slice_cap
       } else {
-        opqg628 := false
-        opqh624 := null
-        opqh625 := 0
-        opqh626 := 0
-        opqh627 := 0
+        opqg617 := false
+        opqh613 := null
+        opqh614 := 0
+        opqh615 := 0
+        opqh616 := 0
       }
     } else {
-      opqg628 := false
-      opqh624 := null
-      opqh625 := 0
-      opqh626 := 0
-      opqh627 := 0
+      opqg617 := false
+      opqh613 := null
+      opqh614 := 0
+      opqh615 := 0
+      opqh616 := 0
     }
-    opqs629 := new()
-    if (opqg628) {
-      inhale (opqh624 != null ==> ((forall hq155: Int :: { aloc(opqh624, hq155) } opqh625 <= hq155 && hq155 < opqh625 + opqh627 ==> opqP_opq_l629(opqs629, hq155) == perm(aloc(opqh624, hq155).elem_Int))))
-      label opq_l629 // an escaped receiver or address left the frame: a re-entry may write it
-      exhale (opqh624 != null ==> ((forall hq155: Int :: { aloc(opqh624, hq155) } opqh625 <= hq155 && hq155 < opqh625 + opqh627 ==> acc(aloc(opqh624, hq155).elem_Int, opqP_opq_l629(opqs629, hq155))))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (opqh624 != null ==> ((forall hq155: Int :: { aloc(opqh624, hq155) } opqh625 <= hq155 && hq155 < opqh625 + opqh627 ==> acc(aloc(opqh624, hq155).elem_Int, opqP_opq_l629(opqs629, hq155)))))
+    opqs618 := new()
+    if (opqg617) {
+      inhale (opqh613 != null ==> ((forall hq155: Int :: { aloc(opqh613, hq155) } opqh614 <= hq155 && hq155 < opqh614 + opqh616 ==> opqP_opq_l618(opqs618, hq155) == perm(aloc(opqh613, hq155).elem_Int))))
+      label opq_l618 // an escaped receiver or address left the frame: a re-entry may write it
+      exhale (opqh613 != null ==> ((forall hq155: Int :: { aloc(opqh613, hq155) } opqh614 <= hq155 && hq155 < opqh614 + opqh616 ==> acc(aloc(opqh613, hq155).elem_Int, opqP_opq_l618(opqs618, hq155))))) // an escaped receiver or address left the frame: a re-entry may write it
+      inhale (opqh613 != null ==> ((forall hq155: Int :: { aloc(opqh613, hq155) } opqh614 <= hq155 && hq155 < opqh614 + opqh616 ==> acc(aloc(opqh613, hq155).elem_Int, opqP_opq_l618(opqs618, hq155)))))
     } else {
       exhale (res.ResponseWriter_output.strings_Builder_v_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_cap) > none ==> (forall hq155: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq155) } res.ResponseWriter_output.strings_Builder_v_buf.slice_off <= hq155 && hq155 < res.ResponseWriter_output.strings_Builder_v_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq155).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
       inhale (res.ResponseWriter_output.strings_Builder_v_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_cap) > none ==> (forall hq155: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq155) } res.ResponseWriter_output.strings_Builder_v_buf.slice_off <= hq155 && hq155 < res.ResponseWriter_output.strings_Builder_v_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq155).elem_Int))))
     }
-    held630 := (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null ? perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr) : none)
-    held631 := (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null ? perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) : none)
+    held619 := (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null ? perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr) : none)
+    held620 := (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null ? perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) : none)
     if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) {
-      exhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf, held631) // an escaped receiver or address left the frame: a re-entry may write it
-    }
-    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) {
-      exhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr, held630) // an escaped receiver or address left the frame: a re-entry may write it
-    }
-    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) { inhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr, held630) }
-    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) { inhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf, held631) }
-    label opq_f577
-    exhale forall hr0: Ref :: { hr0.Router_NotFoundHandler } acc(hr0.Router_NotFoundHandler, perm(hr0.Router_NotFoundHandler)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.Router_NotFoundHandler } acc(hr0.Router_NotFoundHandler, old[opq_f577](perm(hr0.Router_NotFoundHandler)))
-    label opq_f578
-    exhale forall hr0: Ref :: { hr0.Router_routes } acc(hr0.Router_routes, perm(hr0.Router_routes)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.Router_routes } acc(hr0.Router_routes, old[opq_f578](perm(hr0.Router_routes)))
-    label opq_f579
-    exhale forall hr0: Ref :: { hr0.strings_Builder_addr } acc(hr0.strings_Builder_addr, perm(hr0.strings_Builder_addr)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.strings_Builder_addr } acc(hr0.strings_Builder_addr, old[opq_f579](perm(hr0.strings_Builder_addr)))
-    label opq_f580
-    exhale forall hr0: Ref :: { hr0.strings_Builder_buf } acc(hr0.strings_Builder_buf, perm(hr0.strings_Builder_buf)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.strings_Builder_buf } acc(hr0.strings_Builder_buf, old[opq_f580](perm(hr0.strings_Builder_buf)))
-    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) > none && res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf != null) {
-      if (perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap) > none) {
-        opqg585 := true
-        opqh581 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr
-        opqh582 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off
-        opqh583 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len
-        opqh584 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap
-      } else {
-        opqg585 := false
-        opqh581 := null
-        opqh582 := 0
-        opqh583 := 0
-        opqh584 := 0
-      }
-    } else {
-      opqg585 := false
-      opqh581 := null
-      opqh582 := 0
-      opqh583 := 0
-      opqh584 := 0
-    }
-    opqs586 := new()
-    if (opqg585) {
-      inhale (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) > none ==> (opqh581 != null ==> ((forall hq152: Int :: { aloc(opqh581, hq152) } opqh582 <= hq152 && hq152 < opqh582 + opqh584 ==> opqP_opq_l586(opqs586, hq152) == perm(aloc(opqh581, hq152).elem_Int)))))
-      label opq_l586 // a call through an interface can re-enter and change this
-      exhale (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) > none ==> (opqh581 != null ==> ((forall hq152: Int :: { aloc(opqh581, hq152) } opqh582 <= hq152 && hq152 < opqh582 + opqh584 ==> acc(aloc(opqh581, hq152).elem_Int, opqP_opq_l586(opqs586, hq152)))))) // a call through an interface can re-enter and change this
-      inhale (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) > none ==> (opqh581 != null ==> ((forall hq152: Int :: { aloc(opqh581, hq152) } opqh582 <= hq152 && hq152 < opqh582 + opqh584 ==> acc(aloc(opqh581, hq152).elem_Int, opqP_opq_l586(opqs586, hq152))))))
-    } else {
-      exhale (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) > none ==> (res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap) > none ==> (forall hq152: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq152) } res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off <= hq152 && hq152 < res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq152).elem_Int))))) // a call through an interface can re-enter and change this
-      inhale (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) > none ==> (res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap) > none ==> (forall hq152: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq152) } res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off <= hq152 && hq152 < res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq152).elem_Int)))))
-    }
-    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_buf != null) {
-      if (perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_cap) > none) {
-        opqg591 := true
-        opqh587 := res.ResponseWriter_output.strings_Builder_v_buf.slice_arr
-        opqh588 := res.ResponseWriter_output.strings_Builder_v_buf.slice_off
-        opqh589 := res.ResponseWriter_output.strings_Builder_v_buf.slice_len
-        opqh590 := res.ResponseWriter_output.strings_Builder_v_buf.slice_cap
-      } else {
-        opqg591 := false
-        opqh587 := null
-        opqh588 := 0
-        opqh589 := 0
-        opqh590 := 0
-      }
-    } else {
-      opqg591 := false
-      opqh587 := null
-      opqh588 := 0
-      opqh589 := 0
-      opqh590 := 0
-    }
-    opqs592 := new()
-    if (opqg591) {
-      inhale (res != null && perm(res.ResponseWriter_output) > none ==> (opqh587 != null ==> ((forall hq153: Int :: { aloc(opqh587, hq153) } opqh588 <= hq153 && hq153 < opqh588 + opqh590 ==> opqP_opq_l592(opqs592, hq153) == perm(aloc(opqh587, hq153).elem_Int)))))
-      label opq_l592 // a call through an interface can re-enter and change this
-      exhale (res != null && perm(res.ResponseWriter_output) > none ==> (opqh587 != null ==> ((forall hq153: Int :: { aloc(opqh587, hq153) } opqh588 <= hq153 && hq153 < opqh588 + opqh590 ==> acc(aloc(opqh587, hq153).elem_Int, opqP_opq_l592(opqs592, hq153)))))) // a call through an interface can re-enter and change this
-      inhale (res != null && perm(res.ResponseWriter_output) > none ==> (opqh587 != null ==> ((forall hq153: Int :: { aloc(opqh587, hq153) } opqh588 <= hq153 && hq153 < opqh588 + opqh590 ==> acc(aloc(opqh587, hq153).elem_Int, opqP_opq_l592(opqs592, hq153))))))
-    } else {
-      exhale (res != null && perm(res.ResponseWriter_output) > none ==> (res.ResponseWriter_output.strings_Builder_v_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_cap) > none ==> (forall hq153: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq153) } res.ResponseWriter_output.strings_Builder_v_buf.slice_off <= hq153 && hq153 < res.ResponseWriter_output.strings_Builder_v_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq153).elem_Int))))) // a call through an interface can re-enter and change this
-      inhale (res != null && perm(res.ResponseWriter_output) > none ==> (res.ResponseWriter_output.strings_Builder_v_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_cap) > none ==> (forall hq153: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq153) } res.ResponseWriter_output.strings_Builder_v_buf.slice_off <= hq153 && hq153 < res.ResponseWriter_output.strings_Builder_v_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq153).elem_Int)))))
-    }
-    held593 := perm(req.Request_Path)
-    held594 := perm(req.Request_RawPath)
-    held595 := perm(req.Request_HandlerPath)
-    held596 := perm(req.Request_Query)
-    held597 := (held596 > none ? perm(req.Request_Query.map_Str_Ref) : none)
-    held598 := perm(res.ResponseWriter_output)
-    held599 := (held598 > none && res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null ? perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr) : none)
-    held600 := (held598 > none && res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null ? perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) : none)
-    if (held598 > none && res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) {
-      exhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf, held600) // a call through an interface can re-enter and change this
-    }
-    if (held598 > none && res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) {
-      exhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr, held599) // a call through an interface can re-enter and change this
-    }
-    exhale acc(res.ResponseWriter_output, held598) // a call through an interface can re-enter and change this
-    if (held596 > none) {
-      exhale acc(req.Request_Query.map_Str_Ref, held597) // a call through an interface can re-enter and change this
-    }
-    exhale acc(req.Request_Query, held596) // a call through an interface can re-enter and change this
-    exhale acc(req.Request_HandlerPath, held595) // a call through an interface can re-enter and change this
-    exhale acc(req.Request_RawPath, held594) // a call through an interface can re-enter and change this
-    exhale acc(req.Request_Path, held593) // a call through an interface can re-enter and change this
-    inhale acc(req.Request_Path, held593)
-    inhale acc(req.Request_RawPath, held594)
-    inhale acc(req.Request_HandlerPath, held595)
-    inhale acc(req.Request_Query, held596)
-    if (held596 > none) { inhale acc(req.Request_Query.map_Str_Ref, held597) }
-    inhale acc(res.ResponseWriter_output, held598)
-    if (held598 > none && res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) { inhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr, held599) }
-    if (held598 > none && res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) { inhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf, held600) }
-    tmp632 := perm(res.ResponseWriter_output)
-    exhale acc(res.ResponseWriter_output, tmp632) // res's address left the frame: a re-entry may write it
-    ResponseWriter_Write(res, (strLit_5e2e9d5a6f7e69c3() ++ tmp576))
-    inhale acc(res.ResponseWriter_output, tmp632)
-    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) > none && res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf != null) {
-      if (perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap) > none) {
-        opqg637 := true
-        opqh633 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr
-        opqh634 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off
-        opqh635 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len
-        opqh636 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap
-      } else {
-        opqg637 := false
-        opqh633 := null
-        opqh634 := 0
-        opqh635 := 0
-        opqh636 := 0
-      }
-    } else {
-      opqg637 := false
-      opqh633 := null
-      opqh634 := 0
-      opqh635 := 0
-      opqh636 := 0
-    }
-    opqs638 := new()
-    if (opqg637) {
-      inhale (opqh633 != null ==> ((forall hq154: Int :: { aloc(opqh633, hq154) } opqh634 <= hq154 && hq154 < opqh634 + opqh636 ==> opqP_opq_l638(opqs638, hq154) == perm(aloc(opqh633, hq154).elem_Int))))
-      label opq_l638 // an escaped receiver or address left the frame: a re-entry may write it
-      exhale (opqh633 != null ==> ((forall hq154: Int :: { aloc(opqh633, hq154) } opqh634 <= hq154 && hq154 < opqh634 + opqh636 ==> acc(aloc(opqh633, hq154).elem_Int, opqP_opq_l638(opqs638, hq154))))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (opqh633 != null ==> ((forall hq154: Int :: { aloc(opqh633, hq154) } opqh634 <= hq154 && hq154 < opqh634 + opqh636 ==> acc(aloc(opqh633, hq154).elem_Int, opqP_opq_l638(opqs638, hq154)))))
-    } else {
-      exhale (res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap) > none ==> (forall hq154: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq154) } res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off <= hq154 && hq154 < res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq154).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap) > none ==> (forall hq154: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq154) } res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off <= hq154 && hq154 < res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq154).elem_Int))))
-    }
-    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_buf != null) {
-      if (perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_cap) > none) {
-        opqg643 := true
-        opqh639 := res.ResponseWriter_output.strings_Builder_v_buf.slice_arr
-        opqh640 := res.ResponseWriter_output.strings_Builder_v_buf.slice_off
-        opqh641 := res.ResponseWriter_output.strings_Builder_v_buf.slice_len
-        opqh642 := res.ResponseWriter_output.strings_Builder_v_buf.slice_cap
-      } else {
-        opqg643 := false
-        opqh639 := null
-        opqh640 := 0
-        opqh641 := 0
-        opqh642 := 0
-      }
-    } else {
-      opqg643 := false
-      opqh639 := null
-      opqh640 := 0
-      opqh641 := 0
-      opqh642 := 0
-    }
-    opqs644 := new()
-    if (opqg643) {
-      inhale (opqh639 != null ==> ((forall hq155: Int :: { aloc(opqh639, hq155) } opqh640 <= hq155 && hq155 < opqh640 + opqh642 ==> opqP_opq_l644(opqs644, hq155) == perm(aloc(opqh639, hq155).elem_Int))))
-      label opq_l644 // an escaped receiver or address left the frame: a re-entry may write it
-      exhale (opqh639 != null ==> ((forall hq155: Int :: { aloc(opqh639, hq155) } opqh640 <= hq155 && hq155 < opqh640 + opqh642 ==> acc(aloc(opqh639, hq155).elem_Int, opqP_opq_l644(opqs644, hq155))))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (opqh639 != null ==> ((forall hq155: Int :: { aloc(opqh639, hq155) } opqh640 <= hq155 && hq155 < opqh640 + opqh642 ==> acc(aloc(opqh639, hq155).elem_Int, opqP_opq_l644(opqs644, hq155)))))
-    } else {
-      exhale (res.ResponseWriter_output.strings_Builder_v_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_cap) > none ==> (forall hq155: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq155) } res.ResponseWriter_output.strings_Builder_v_buf.slice_off <= hq155 && hq155 < res.ResponseWriter_output.strings_Builder_v_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq155).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (res.ResponseWriter_output.strings_Builder_v_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_cap) > none ==> (forall hq155: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq155) } res.ResponseWriter_output.strings_Builder_v_buf.slice_off <= hq155 && hq155 < res.ResponseWriter_output.strings_Builder_v_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq155).elem_Int))))
-    }
-    held645 := (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null ? perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr) : none)
-    held646 := (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null ? perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) : none)
-    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) {
-      exhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf, held646) // an escaped receiver or address left the frame: a re-entry may write it
+      exhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf, held620) // an escaped receiver or address left the frame: a re-entry may write it
     }
     if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) {
-      exhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr, held645) // an escaped receiver or address left the frame: a re-entry may write it
+      exhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr, held619) // an escaped receiver or address left the frame: a re-entry may write it
     }
-    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) { inhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr, held645) }
-    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) { inhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf, held646) }
+    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) { inhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr, held619) }
+    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) { inhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf, held620) }
     if (perm(req.Request_Query) > none) {
-      tmp601 := req.Request_Query
+      tmp577 := req.Request_Query
     } else {
-      tmp601 := null
+      tmp577 := null
     }
     slot_reentry()
-    held602 := perm(res.ResponseWriter_output)
-    exhale acc(res.ResponseWriter_output, held602) // a call with no contract can change this
-    inhale acc(res.ResponseWriter_output, held602)
-    label opq_f603
+    label opq_f578
     exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f603](perm(hr0.elem_Str)))
-    label opq_f604
+    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f578](perm(hr0.elem_Str)))
+    label opq_f579
     exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f604](perm(hr0.slice_arr)))
-    label opq_f605
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f579](perm(hr0.slice_arr)))
+    label opq_f580
     exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f605](perm(hr0.slice_cap)))
-    label opq_f606
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f580](perm(hr0.slice_cap)))
+    label opq_f581
     exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f606](perm(hr0.slice_len)))
-    label opq_f607
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f581](perm(hr0.slice_len)))
+    label opq_f582
     exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f607](perm(hr0.slice_off)))
-    held608 := perm(fval.lit2_env_fn)
-    exhale acc(fval.lit2_env_fn, held608) // opaque call: only private locals keep their facts
-    inhale acc(fval.lit2_env_fn, held608)
-    held609 := perm(res.ResponseWriter_output)
-    exhale acc(res.ResponseWriter_output, held609) // opaque call: only private locals keep their facts
-    inhale acc(res.ResponseWriter_output, held609)
-    held610 := perm(req.Request_Path)
-    exhale acc(req.Request_Path, held610) // opaque call: only private locals keep their facts
-    inhale acc(req.Request_Path, held610)
-    held611 := perm(req.Request_RawPath)
-    exhale acc(req.Request_RawPath, held611) // opaque call: only private locals keep their facts
-    inhale acc(req.Request_RawPath, held611)
-    held612 := perm(req.Request_HandlerPath)
-    exhale acc(req.Request_HandlerPath, held612) // opaque call: only private locals keep their facts
-    inhale acc(req.Request_HandlerPath, held612)
-    held613 := perm(req.Request_Query)
-    exhale acc(req.Request_Query, held613) // opaque call: only private locals keep their facts
-    inhale acc(req.Request_Query, held613)
-    held614 := perm(tmp601.map_Str_Ref)
-    exhale acc(tmp601.map_Str_Ref, held614) // opaque call: only private locals keep their facts
-    inhale acc(tmp601.map_Str_Ref, held614)
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f582](perm(hr0.slice_off)))
+    held583 := perm(fval.lit2_env_fn)
+    exhale acc(fval.lit2_env_fn, held583) // opaque call: only private locals keep their facts
+    inhale acc(fval.lit2_env_fn, held583)
+    held584 := perm(res.ResponseWriter_output)
+    exhale acc(res.ResponseWriter_output, held584) // opaque call: only private locals keep their facts
+    inhale acc(res.ResponseWriter_output, held584)
+    held585 := perm(req.Request_Path)
+    exhale acc(req.Request_Path, held585) // opaque call: only private locals keep their facts
+    inhale acc(req.Request_Path, held585)
+    held586 := perm(req.Request_RawPath)
+    exhale acc(req.Request_RawPath, held586) // opaque call: only private locals keep their facts
+    inhale acc(req.Request_RawPath, held586)
+    held587 := perm(req.Request_HandlerPath)
+    exhale acc(req.Request_HandlerPath, held587) // opaque call: only private locals keep their facts
+    inhale acc(req.Request_HandlerPath, held587)
+    held588 := perm(req.Request_Query)
+    exhale acc(req.Request_Query, held588) // opaque call: only private locals keep their facts
+    inhale acc(req.Request_Query, held588)
+    held589 := perm(tmp577.map_Str_Ref)
+    exhale acc(tmp577.map_Str_Ref, held589) // opaque call: only private locals keep their facts
+    inhale acc(tmp577.map_Str_Ref, held589)
     label opq_w2
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+    tmp621 := perm(res.ResponseWriter_output)
+    exhale acc(res.ResponseWriter_output, tmp621) // res's address left the frame: a re-entry may write it
+    ResponseWriter_Write(res, (strLit_5e2e9d5a6f7e69c3() ++ tmp576))
+    inhale acc(res.ResponseWriter_output, tmp621)
+    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) > none && res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf != null) {
+      if (perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap) > none) {
+        opqg626 := true
+        opqh622 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr
+        opqh623 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off
+        opqh624 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len
+        opqh625 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap
+      } else {
+        opqg626 := false
+        opqh622 := null
+        opqh623 := 0
+        opqh624 := 0
+        opqh625 := 0
+      }
+    } else {
+      opqg626 := false
+      opqh622 := null
+      opqh623 := 0
+      opqh624 := 0
+      opqh625 := 0
+    }
+    opqs627 := new()
+    if (opqg626) {
+      inhale (opqh622 != null ==> ((forall hq154: Int :: { aloc(opqh622, hq154) } opqh623 <= hq154 && hq154 < opqh623 + opqh625 ==> opqP_opq_l627(opqs627, hq154) == perm(aloc(opqh622, hq154).elem_Int))))
+      label opq_l627 // an escaped receiver or address left the frame: a re-entry may write it
+      exhale (opqh622 != null ==> ((forall hq154: Int :: { aloc(opqh622, hq154) } opqh623 <= hq154 && hq154 < opqh623 + opqh625 ==> acc(aloc(opqh622, hq154).elem_Int, opqP_opq_l627(opqs627, hq154))))) // an escaped receiver or address left the frame: a re-entry may write it
+      inhale (opqh622 != null ==> ((forall hq154: Int :: { aloc(opqh622, hq154) } opqh623 <= hq154 && hq154 < opqh623 + opqh625 ==> acc(aloc(opqh622, hq154).elem_Int, opqP_opq_l627(opqs627, hq154)))))
+    } else {
+      exhale (res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap) > none ==> (forall hq154: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq154) } res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off <= hq154 && hq154 < res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq154).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
+      inhale (res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap) > none ==> (forall hq154: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq154) } res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off <= hq154 && hq154 < res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq154).elem_Int))))
+    }
+    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_buf != null) {
+      if (perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_cap) > none) {
+        opqg632 := true
+        opqh628 := res.ResponseWriter_output.strings_Builder_v_buf.slice_arr
+        opqh629 := res.ResponseWriter_output.strings_Builder_v_buf.slice_off
+        opqh630 := res.ResponseWriter_output.strings_Builder_v_buf.slice_len
+        opqh631 := res.ResponseWriter_output.strings_Builder_v_buf.slice_cap
+      } else {
+        opqg632 := false
+        opqh628 := null
+        opqh629 := 0
+        opqh630 := 0
+        opqh631 := 0
+      }
+    } else {
+      opqg632 := false
+      opqh628 := null
+      opqh629 := 0
+      opqh630 := 0
+      opqh631 := 0
+    }
+    opqs633 := new()
+    if (opqg632) {
+      inhale (opqh628 != null ==> ((forall hq155: Int :: { aloc(opqh628, hq155) } opqh629 <= hq155 && hq155 < opqh629 + opqh631 ==> opqP_opq_l633(opqs633, hq155) == perm(aloc(opqh628, hq155).elem_Int))))
+      label opq_l633 // an escaped receiver or address left the frame: a re-entry may write it
+      exhale (opqh628 != null ==> ((forall hq155: Int :: { aloc(opqh628, hq155) } opqh629 <= hq155 && hq155 < opqh629 + opqh631 ==> acc(aloc(opqh628, hq155).elem_Int, opqP_opq_l633(opqs633, hq155))))) // an escaped receiver or address left the frame: a re-entry may write it
+      inhale (opqh628 != null ==> ((forall hq155: Int :: { aloc(opqh628, hq155) } opqh629 <= hq155 && hq155 < opqh629 + opqh631 ==> acc(aloc(opqh628, hq155).elem_Int, opqP_opq_l633(opqs633, hq155)))))
+    } else {
+      exhale (res.ResponseWriter_output.strings_Builder_v_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_cap) > none ==> (forall hq155: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq155) } res.ResponseWriter_output.strings_Builder_v_buf.slice_off <= hq155 && hq155 < res.ResponseWriter_output.strings_Builder_v_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq155).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
+      inhale (res.ResponseWriter_output.strings_Builder_v_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_cap) > none ==> (forall hq155: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq155) } res.ResponseWriter_output.strings_Builder_v_buf.slice_off <= hq155 && hq155 < res.ResponseWriter_output.strings_Builder_v_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq155).elem_Int))))
+    }
+    held634 := (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null ? perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr) : none)
+    held635 := (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null ? perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) : none)
+    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) {
+      exhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf, held635) // an escaped receiver or address left the frame: a re-entry may write it
+    }
+    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) {
+      exhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr, held634) // an escaped receiver or address left the frame: a re-entry may write it
+    }
+    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) { inhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr, held634) }
+    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) { inhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf, held635) }
+    if (perm(req.Request_Query) > none) {
+      tmp590 := req.Request_Query
+    } else {
+      tmp590 := null
+    }
+    slot_reentry()
+    held591 := perm(res.ResponseWriter_output)
+    exhale acc(res.ResponseWriter_output, held591) // a call with no contract can change this
+    inhale acc(res.ResponseWriter_output, held591)
+    label opq_f592
+    exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f592](perm(hr0.elem_Str)))
+    label opq_f593
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f593](perm(hr0.slice_arr)))
+    label opq_f594
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f594](perm(hr0.slice_cap)))
+    label opq_f595
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f595](perm(hr0.slice_len)))
+    label opq_f596
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f596](perm(hr0.slice_off)))
+    held597 := perm(fval.lit2_env_fn)
+    exhale acc(fval.lit2_env_fn, held597) // opaque call: only private locals keep their facts
+    inhale acc(fval.lit2_env_fn, held597)
+    held598 := perm(res.ResponseWriter_output)
+    exhale acc(res.ResponseWriter_output, held598) // opaque call: only private locals keep their facts
+    inhale acc(res.ResponseWriter_output, held598)
+    held599 := perm(req.Request_Path)
+    exhale acc(req.Request_Path, held599) // opaque call: only private locals keep their facts
+    inhale acc(req.Request_Path, held599)
+    held600 := perm(req.Request_RawPath)
+    exhale acc(req.Request_RawPath, held600) // opaque call: only private locals keep their facts
+    inhale acc(req.Request_RawPath, held600)
+    held601 := perm(req.Request_HandlerPath)
+    exhale acc(req.Request_HandlerPath, held601) // opaque call: only private locals keep their facts
+    inhale acc(req.Request_HandlerPath, held601)
+    held602 := perm(req.Request_Query)
+    exhale acc(req.Request_Query, held602) // opaque call: only private locals keep their facts
+    inhale acc(req.Request_Query, held602)
+    held603 := perm(tmp590.map_Str_Ref)
+    exhale acc(tmp590.map_Str_Ref, held603) // opaque call: only private locals keep their facts
+    inhale acc(tmp590.map_Str_Ref, held603)
+    label opq_w3
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   }
   fold ClosureEnv(fval)
 }
