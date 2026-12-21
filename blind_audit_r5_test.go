@@ -81,7 +81,7 @@ func CallLHSStruct(p *Outer) int {
 		{"method CompoundStruct(", "p.Outer_Sub := Inner_v_mk("},
 		{"method CompoundArr(", "p.Outer_Arr := p.Outer_Arr[0 :="},
 		{"method CallRHSStruct(", "p.Outer_Sub := Inner_v_mk("},
-		{"method MultiAssignArr(", "p.Outer_Arr := p.Outer_Arr[1 :="},
+		{"method MultiAssignArr(", ".Outer_Arr[1 :="},
 		{"method CallLHSStruct(", ".Outer_Sub := Inner_v_mk(7)"},
 	} {
 		b := body(vpr, tc.method)

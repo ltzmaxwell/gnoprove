@@ -335,6 +335,17 @@ func (t *translator) targetOperands(l gnolang.Expr) []gnolang.Expr {
 func (t *translator) addressOperands(e gnolang.Expr) []gnolang.Expr {
 	switch x := e.(type) {
 	case *gnolang.NameExpr:
+		// A pointer, slice, or map variable (`p` in `p.Arr[0] = ...` or
+		// `p.Sub.X = ...`) holds a heap address whose binding may be overwritten
+		// by a parallel LHS (`p, p.Arr[0] = b, 99`) or a side-effecting RHS
+		// (`p.Arr[0] = flip()`); snapshot `p` itself. Value structs/arrays
+		// (`s.X += 1`, `a[0] += 1`) have no separate address to snapshot.
+		if typ := t.ti.at(e.GetSpan()); typ != nil {
+			switch nonNil(typ).(type) {
+			case *types.Pointer, *types.Slice, *types.Map:
+				return []gnolang.Expr{e}
+			}
+		}
 		return nil
 	case *gnolang.IndexExpr:
 		if !t.isArrayExpr(x.X) {

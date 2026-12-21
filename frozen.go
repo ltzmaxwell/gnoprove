@@ -861,7 +861,20 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 					return true
 				}
 				ms := methods[sel.Sel.Name]
-				if reaches(sel.X) {
+				isMethodExpr := false
+				switch sx := sel.X.(type) {
+				case *ast.ParenExpr:
+					if _, isStar := sx.X.(*ast.StarExpr); isStar {
+						isMethodExpr = true
+					}
+				case *ast.Ident:
+					if pkg != nil {
+						if _, isTN := pkg.Scope().Lookup(sx.Name).(*types.TypeName); isTN {
+							isMethodExpr = true
+						}
+					}
+				}
+				if !isMethodExpr && reaches(sel.X) {
 					for _, m := range ms {
 						if t.funcWritesParam(pkg, m, -1, nil, funcs, methods, impMap, seen) {
 							found = true
@@ -873,8 +886,12 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 					if !reaches(a) {
 						continue
 					}
+					pidx := i
+					if isMethodExpr {
+						pidx = i - 1 // Args[0] is the receiver (-1), Args[1..] are params 0..
+					}
 					for _, m := range ms {
-						if t.funcWritesParam(pkg, m, i, nil, funcs, methods, impMap, seen) {
+						if t.funcWritesParam(pkg, m, pidx, nil, funcs, methods, impMap, seen) {
 							found = true
 							return false
 						}

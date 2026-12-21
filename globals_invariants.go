@@ -1074,62 +1074,65 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 		}
 		return false
 	}
+	var isPureExpr func(e gnolang.Expr) bool
+	isPureExpr = func(e gnolang.Expr) bool {
+		if e == nil {
+			return true
+		}
+		switch x := e.(type) {
+		case *gnolang.BasicLitExpr, *gnolang.NameExpr:
+			return true
+		case *gnolang.UnaryExpr:
+			return x.Op != gnolang.ARROW && isPureExpr(x.X)
+		case *gnolang.BinaryExpr:
+			return isPureExpr(x.Left) && isPureExpr(x.Right)
+		case *gnolang.SelectorExpr:
+			return isPureExpr(x.X)
+		case *gnolang.CallExpr:
+			// Allow read-only realm frame queries such as `cur.IsCurrent()`
+			// or `cur.Previous().Address()`, but never arbitrary function calls
+			// that could mutate globals or pointer arguments before the latch.
+			if sel, ok := x.Func.(*gnolang.SelectorExpr); ok && len(x.Args) == 0 && isPureExpr(sel.X) {
+				switch string(sel.Sel) {
+				case "IsCurrent", "IsCode", "IsUser", "IsUserCall", "IsUserRun", "Address", "PkgPath", "Previous":
+					return true
+				}
+			}
+			return false
+		}
+		return false
+	}
 	var terminatesBody func(body gnolang.Body, fd *gnolang.FuncDecl, depth int) bool
 	terminatesBody = func(body gnolang.Body, fd *gnolang.FuncDecl, depth int) bool {
-		if len(body) == 0 {
+		// Require a single unconditional abort statement so `goto`, `break`,
+		// `continue`, local `panic := ...`, or preceding state writes can
+		// never slip past the abort branch.
+		if len(body) != 1 {
 			return false
 		}
-		if len(t.stmtsMutateGlobals(body, nil, nil)) > 0 {
-			return false
-		}
-		// Reject any mutation (even through receiver/parameters) or local
-		// shadowing of `panic` inside the abort branch.
-		unsafeAbort := false
-		gnolang.Transcribe(&gnolang.BlockStmt{Body: body}, func(_ []gnolang.Node, _ gnolang.TransField, _ int,
-			n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
-			if stage != gnolang.TRANS_ENTER || unsafeAbort {
-				return n, gnolang.TRANS_CONTINUE
-			}
-			switch x := n.(type) {
-			case *gnolang.AssignStmt:
-				if x.Op == gnolang.DEFINE {
-					for _, l := range x.Lhs {
-						if nm, ok := l.(*gnolang.NameExpr); ok && string(nm.Name) == "panic" {
-							unsafeAbort = true
-						}
-					}
-				} else {
-					unsafeAbort = true
-				}
-			case *gnolang.ValueDecl:
-				for _, ne := range x.NameExprs {
-					if string(ne.Name) == "panic" {
-						unsafeAbort = true
-					}
-				}
-			case *gnolang.IncDecStmt:
-				unsafeAbort = true
-			case *gnolang.CallExpr:
-				if nm, ok := x.Func.(*gnolang.NameExpr); !ok || string(nm.Name) != "panic" {
-					unsafeAbort = true
-				}
-			}
-			return n, gnolang.TRANS_CONTINUE
-		})
-		if unsafeAbort {
-			return false
-		}
-		last := body[len(body)-1]
-		switch s := last.(type) {
+		switch s := body[0].(type) {
 		case *gnolang.ReturnStmt:
 			// A `return` inside a called helper (depth > 0) returns only to its
 			// caller, NOT out of the exported entry — only `panic(...)` aborts
 			// the entry from inside a helper.
-			return depth == 0
+			if depth != 0 {
+				return false
+			}
+			for _, r := range s.Results {
+				if !isPureExpr(r) {
+					return false
+				}
+			}
+			return true
 		case *gnolang.ExprStmt:
 			if c, ok := s.X.(*gnolang.CallExpr); ok {
 				if nm, ok := c.Func.(*gnolang.NameExpr); ok && string(nm.Name) == "panic" &&
 					!panicShadowed && !fdShadows(fd, "panic") {
+					for _, a := range c.Args {
+						if !isPureExpr(a) {
+							return false
+						}
+					}
 					return true
 				}
 			}
@@ -1137,6 +1140,19 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 			return terminatesBody(s.Body, fd, depth)
 		}
 		return false
+	}
+	isPureGuardFunc := func(cfd *gnolang.FuncDecl) bool {
+		if cfd == nil || len(cfd.Body) == 0 {
+			return false
+		}
+		for _, st := range cfd.Body {
+			ifs, ok := st.(*gnolang.IfStmt)
+			if !ok || ifs.Init != nil || len(ifs.Else.Body) != 0 ||
+				!isPureExpr(ifs.Cond) || !terminatesBody(ifs.Then.Body, cfd, 1) {
+				return false
+			}
+		}
+		return true
 	}
 	var checkBody func(fd *gnolang.FuncDecl, depth int) bool
 	checkBody = func(fd *gnolang.FuncDecl, depth int) bool {
@@ -1154,9 +1170,9 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 						return true
 					}
 				}
-				// Allow skipping a leading `if ... { panic(...) }` with no Else
-				// whose condition/then don't assign or call mutators.
-				if len(s.Else.Body) == 0 && terminatesBody(s.Then.Body, fd, depth) && len(t.stmtsMutateGlobals(gnolang.Body{s}, nil, nil)) == 0 {
+				// Allow skipping a leading pure `if cond { panic(...) }` with no Else
+				// (e.g. `if !cur.IsCurrent() { panic(...) }`).
+				if s.Init == nil && len(s.Else.Body) == 0 && isPureExpr(s.Cond) && terminatesBody(s.Then.Body, fd, depth) {
 					continue
 				}
 				return false
@@ -1164,6 +1180,11 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 				c, ok := s.X.(*gnolang.CallExpr)
 				if !ok {
 					return false
+				}
+				for _, a := range c.Args {
+					if !isPureExpr(a) {
+						return false
+					}
 				}
 				var callee string
 				switch fn := c.Func.(type) {
@@ -1182,9 +1203,9 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 				if checkBody(cfd, depth+1) {
 					return true
 				}
-				// Allow skipping a leading pure guard helper (e.g. `assertCurrent(cur)`)
-				// that writes no globals.
-				if len(t.globalWrit[callee]) == 0 && len(t.globalWrite[callee]) == 0 && len(t.globalMut[callee]) == 0 {
+				// Allow skipping a leading strictly pure guard helper (e.g.
+				// `assertCurrent(cur)`) that only checks pure conditions and panics.
+				if isPureGuardFunc(cfd) {
 					continue
 				}
 				return false
@@ -3943,15 +3964,23 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 							}
 						case *gnolang.CallExpr:
 							var callee string
+							isMethodExpr := false
 							switch fn := s.Func.(type) {
 							case *gnolang.NameExpr:
 								callee = ident(string(fn.Name))
 							case *gnolang.SelectorExpr:
 								callee = t.methodCallee(fn)
+								if t.ti != nil && t.ti.denotesType(fn.X.GetSpan()) {
+									isMethodExpr = true
+								}
 							}
 							if pmap := paramToGlobal[callee]; len(pmap) > 0 {
 								for ai, arg := range s.Args {
-									gs := pmap[ai]
+									pi := ai
+									if isMethodExpr {
+										pi = ai - 1
+									}
+									gs := pmap[pi]
 									if len(gs) == 0 {
 										continue
 									}
