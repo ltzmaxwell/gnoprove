@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -204,9 +205,9 @@ export_spec = "local/lib"
 	oldRunner := runProver
 	oldNoCache := noCache
 	noCache = true
-	calls := 0
+	var calls atomic.Int32
 	runProver = func([]string) siliconResult {
-		calls++
+		calls.Add(1)
 		return siliconResult{text: "Silicon found 1 error:\n  [0] Postcondition might not hold.\n", code: 1}
 	}
 	defer func() {
@@ -219,7 +220,7 @@ export_spec = "local/lib"
 	if rc == 0 {
 		t.Fatalf("expected non-zero exit when dependency fails")
 	}
-	if calls == 0 {
+	if calls.Load() == 0 {
 		t.Fatalf("expected prover invoked for lib, got 0")
 	}
 	var rep1 configJSONReport
@@ -231,9 +232,9 @@ export_spec = "local/lib"
 	}
 
 	// Case 2: lib passes -> export_spec written and app runs cleanly.
-	calls = 0
+	calls.Store(0)
 	runProver = func(args []string) siliconResult {
-		calls++
+		calls.Add(1)
 		hostDir := ""
 		for _, a := range args {
 			if before, ok := strings.CutSuffix(a, ":/work"); ok {
@@ -268,8 +269,8 @@ export_spec = "local/lib"
 	if rc2 != 0 {
 		t.Fatalf("expected exit 0 when lib and app pass, got %d (stdout=%s stderr=%s)", rc2, out2.String(), err2.String())
 	}
-	if calls < 2 {
-		t.Fatalf("expected prover invoked for both lib and app, got %d", calls)
+	if calls.Load() < 2 {
+		t.Fatalf("expected prover invoked for both lib and app, got %d", calls.Load())
 	}
 }
 

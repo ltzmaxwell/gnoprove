@@ -83,6 +83,8 @@ var flagStability = map[string]string{
 	"typestats":          "experimental",
 	"warm":               "experimental",
 	"warm-stop":          "experimental",
+	"prefetch":           "experimental",
+	"j":                  "experimental",
 }
 
 var (

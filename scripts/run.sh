@@ -6,7 +6,8 @@
 # on 5.3.2 the quantified-permission proofs behave very differently.
 #
 # LOCAL=1 runs the native prover (sh get-solver.sh) instead of Docker: daily
-# use. The run before a release is Docker's, with GNOPROVE_CACHE=off.
+# use, with warm JVMs (GNOPROVE_WARM=0 turns them off). The run before a
+# release is Docker's, with GNOPROVE_CACHE=off.
 # A mismatch is noted and the run goes on; the list and exit 1 come at the end.
 set -e
 cd "$(dirname "$0")/.."
@@ -21,9 +22,11 @@ go test ./...
 go build -o gnoprove .
 Z3FLAG=""
 [ -n "$Z3" ] && Z3FLAG="-z3 $Z3"
-[ "${LOCAL:-}" = 1 ] && export GNOPROVE_LOCAL=1
+[ "${LOCAL:-}" = 1 ] && export GNOPROVE_LOCAL=1 GNOPROVE_WARM="${GNOPROVE_WARM:-1}"
 
 fails=$(mktemp)
+# A timeout is waited for once a round (the prefetch's), never cached.
+GNOPROVE_ROUND=$(mktemp -d); export GNOPROVE_ROUND
 bad() { echo "run.sh: FAIL: $*"; printf '%s\n' "$*" >> "$fails"; }
 # ask <gnoprove arguments>: sets out and rc. The native prover is marked
 # experimental and never says "verified"; here its wording is read as that.
@@ -54,16 +57,19 @@ mustfail() {
 }
 finish() {
 	n=$(wc -l < "$fails" | tr -d ' ')
+	keepcalls
 	[ "$n" = 0 ] && { echo "run.sh: every proof as run.want says"; exit 0; }
 	echo "run.sh: $n mismatches:"; cat "$fails"; exit 1
 }
+# A full run's calls replace the record; a shorter one leaves it whole.
+keepcalls() { [ -z "$POSITIVE" ] && [ -s "$calls.new" ] && mv "$calls.new" "$calls"; rm -f "$calls.new"; }
 # Minutes and no prover: a clause or method no file holds any more.
 sh scripts/check-clauses.sh || bad "check-clauses.sh: expectations that can never match"
 
 # One Silicon at a time on a shared machine: wait for /tmp/prover-free.
 held=0
 release() { if [ "$held" = 1 ]; then touch /tmp/prover-free; held=0; fi; }
-trap 'release; rm -f "$fails"' EXIT
+trap 'release; rm -rf "$fails" "$GNOPROVE_ROUND"' EXIT
 trap 'release; exit 130' INT TERM
 acquire() {
 	until [ -e /tmp/prover-free ] && { [ "${LOCAL:-}" = 1 ] ||
@@ -73,6 +79,16 @@ acquire() {
 	rm -f /tmp/prover-free
 	held=1
 }
+# The last full run's calls, replayed in parallel to fill the verdict cache;
+# everything below then asks them in order. PREFETCH=0 skips it.
+calls=$PWD/.gnoprove-calls
+if [ "${PREFETCH:-1}" = 1 ] && [ -s "$calls" ] && [ "${GNOPROVE_CACHE:-}" != off ]; then
+	acquire
+	./gnoprove -prefetch "$calls" || true
+	release
+fi
+: > "$calls.new"
+export GNOPROVE_RECORD="$calls.new"
 # prove <flags> <file>: the failing methods must be exactly run.want's line
 # for <file>; a file not in run.want must print "verified N functions"
 # (under -partial, "verified N of M functions": the rest did not translate).
