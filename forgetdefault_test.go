@@ -61,3 +61,54 @@ func Exported(h Hook) int {
 		t.Errorf("the forget takes back the field naming Public's cell:\n%s", body)
 	}
 }
+
+// A blank target in a comma-ok type assertion or map read (`_, ok := ...`)
+// allocates a throwaway Viper temporary that is never read again. It must not
+// enter t.locals and make a later opaque call refuse with "its Go type is
+// unknown", while live state is still forgotten across the call.
+func TestOpaqueForgetIgnoresBlankSlotAndRecoverTemps(t *testing.T) {
+	got, errs := translateSrc(t, `package p
+
+type Hook interface{ Ping() }
+type Box struct{ N int }
+
+var count int
+
+func Bump() { count++ }
+
+func Check(m map[string]*Box, h Hook) int {
+	if _, ok := m["k"]; ok {
+		h.Ping()
+	}
+	return count
+}
+`)
+	if len(errs) != 0 {
+		t.Fatalf("unexpected refusals for blank comma-ok slot before opaque call: %v", errs)
+	}
+	body := got[strings.Index(got, "method Check("):]
+	if !strings.Contains(body, "exhale acc(globals().glob_count, ") {
+		t.Errorf("global count was not forgotten after h.Ping():\n%s", body)
+	}
+
+	// recover() refuses the function on its own; its placeholder temporary must
+	// not leak into t.locals and add a spurious "its Go type is unknown" error.
+	_, recErrs := translateSrc(t, `package p
+
+func Catch() string {
+	r := recover()
+	if err, ok := r.(error); ok {
+		return err.Error()
+	}
+	return ""
+}
+`)
+	if len(recErrs) == 0 {
+		t.Fatal("recover() was not refused")
+	}
+	for _, e := range recErrs {
+		if strings.Contains(e, "its Go type is unknown") {
+			t.Errorf("spurious unknown-type temp refusal after recover(): %s", e)
+		}
+	}
+}

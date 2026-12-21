@@ -10,28 +10,30 @@ import (
 // jsonReport is the machine-readable output emitted by -output-json for AI
 // agents, editors, and CI pipelines.
 type jsonReport struct {
-	Record        *verdictRecord   `json:"-"`
-	Version       string           `json:"version"`
-	Input         string           `json:"input"`
-	Verdict       string           `json:"verdict"`
-	Scope         string           `json:"scope,omitempty"`
-	Covered       int              `json:"covered"`
-	Dropped       int              `json:"dropped"`
-	VprPath       string           `json:"vpr_path,omitempty"`
-	VprLines      int              `json:"vpr_lines,omitempty"`
-	StrictAI      bool             `json:"strict_ai,omitempty"`
-	AutoFold      bool             `json:"auto_fold,omitempty"`
-	ReproFile     string           `json:"repro_file,omitempty"`
-	ReproStatus   string           `json:"repro_status,omitempty"`
-	ReproOutput   string           `json:"repro_output,omitempty"`
-	Diagnostics   []jsonDiagnostic `json:"diagnostics"`
-	Invariants    []string         `json:"invariants,omitempty"`
-	Premises      *jsonPremises    `json:"premises,omitempty"`
-	Reentered     []string         `json:"reentered,omitempty"`
-	WritesThrough []string         `json:"writes_through,omitempty"`
-	Exposed       string           `json:"exposed,omitempty"`
-	Assumed       []string         `json:"assumed,omitempty"`
-	Latches       []string         `json:"latches,omitempty"`
+	Record               *verdictRecord   `json:"-"`
+	Version              string           `json:"version"`
+	Input                string           `json:"input"`
+	Verdict              string           `json:"verdict"`
+	Grade                string           `json:"grade,omitempty"`
+	UncheckedAssumptions []string         `json:"unchecked_assumptions,omitempty"`
+	Scope                string           `json:"scope,omitempty"`
+	Covered              int              `json:"covered"`
+	Dropped              int              `json:"dropped"`
+	VprPath              string           `json:"vpr_path,omitempty"`
+	VprLines             int              `json:"vpr_lines,omitempty"`
+	StrictAI             bool             `json:"strict_ai,omitempty"`
+	AutoFold             bool             `json:"auto_fold,omitempty"`
+	ReproFile            string           `json:"repro_file,omitempty"`
+	ReproStatus          string           `json:"repro_status,omitempty"`
+	ReproOutput          string           `json:"repro_output,omitempty"`
+	Diagnostics          []jsonDiagnostic `json:"diagnostics"`
+	Invariants           []string         `json:"invariants,omitempty"`
+	Premises             *jsonPremises    `json:"premises,omitempty"`
+	Reentered            []string         `json:"reentered,omitempty"`
+	WritesThrough        []string         `json:"writes_through,omitempty"`
+	Exposed              string           `json:"exposed,omitempty"`
+	Assumed              []string         `json:"assumed,omitempty"`
+	Latches              []string         `json:"latches,omitempty"`
 }
 
 type jsonPremises struct {
@@ -171,21 +173,21 @@ func hintForDiagnostic(kind, msg, generated string) string {
 // completed translation.
 func buildJSONReport(input, vprPath, vpr string, t *translator, paths []string, strictAI, autoFold bool) jsonReport {
 	r := jsonReport{
-		Version:     proverVersion(),
-		Input:       input,
-		Covered:     len(t.emitted),
-		Dropped:     len(t.dropped),
-		VprPath:     vprPath,
-		VprLines:    strings.Count(vpr, "\n"),
-		StrictAI:    strictAI,
-		AutoFold:    autoFold,
-		Diagnostics: []jsonDiagnostic{},
-		Invariants:  t.invariantReport(),
-		Reentered:   t.dynamicHavocs(vpr),
+		Version:       proverVersion(),
+		Input:         input,
+		Covered:       len(t.emitted),
+		Dropped:       len(t.dropped),
+		VprPath:       vprPath,
+		VprLines:      strings.Count(vpr, "\n"),
+		StrictAI:      strictAI,
+		AutoFold:      autoFold,
+		Diagnostics:   []jsonDiagnostic{},
+		Invariants:    t.invariantReport(),
+		Reentered:     t.dynamicHavocs(vpr),
 		WritesThrough: t.launderWrites,
-		Exposed:     t.exposedLine(),
-		Assumed:     t.assumed,
-		Latches:     t.latchReport(vpr),
+		Exposed:       t.exposedLine(),
+		Assumed:       t.assumed,
+		Latches:       t.latchReport(vpr),
 	}
 	untested, tested := splitPremises(t.premises, t.oracleChecked)
 	leanClaimed := append([]string{}, t.leanChecked...)

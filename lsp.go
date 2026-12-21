@@ -343,7 +343,7 @@ func lspDiagnosticsFor(uri, text string) []lspDiagnostic {
 		})
 	}
 	if len(tr.refusals()) == 0 {
-		for _, fault := range selfCheck(vpr) {
+		for _, fault := range selfCheckWithTranslator(vpr, tr) {
 			diags = append(diags, lspDiagnostic{
 				Range:    lspRange{Start: lspPosition{Line: 0, Character: 0}, End: lspPosition{Line: 0, Character: 1}},
 				Severity: 1,

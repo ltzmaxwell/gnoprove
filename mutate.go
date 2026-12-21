@@ -614,7 +614,7 @@ func verifyMutantPackage(workPaths []string, workDir, focusFunc string, opts mut
 	if refs := tr.refusals(); len(refs) > 0 {
 		return "REFUSED", oneLineSummary(refs[0])
 	}
-	if faults := selfCheck(vpr); len(faults) > 0 {
+	if faults := selfCheckWithTranslator(vpr, tr); len(faults) > 0 {
 		return "REFUSED", oneLineSummary(faults[0])
 	}
 

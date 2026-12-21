@@ -17,6 +17,7 @@ The short overview is in [README.md](../README.md).
 - [docs/language.md](language.md) — generated clause, module, and refusal reference
 - [docs/design.md](design.md) — translation pipeline, Viper encoding, and soundness rules
 - [docs/trust.md](trust.md) — written trust statement (TCB, assumptions, output lines, and pinning tests)
+- [docs/vm-core.md](vm-core.md) — GnoVM core subset rules and graded verdicts (`proved` vs `conditional`)
 - [docs/stability.md](stability.md) — core vs experimental CLI flags and verdict rules
 - [docs/benchmarks.md](benchmarks.md) — speed and container peak-RAM baseline on standard `ubuntu-24.04` CI runners
 - [SECURITY.md](../SECURITY.md) — reporting wrong proofs, advisories, version bumps, and void certificates
@@ -57,7 +58,7 @@ files                        230             159             160             che
   parsed                     230             159             160             checked
   translated                 135  (58.7%)     73  (45.9%)     96  (60.0%)    checked
 functions                   1859            1119            1601             checked
-  translated                1494  (80.4%)    816  (72.9%)   1225  (76.5%)    checked
+  translated                1495  (80.4%)    817  (73.0%)   1225  (76.5%)    checked
 the backend, at the stamp (percentages are of that measure's own counts)
   files checked              137              77              96             `e8177a4`
   functions well-formed     1499 (100.0%)    834  (99.9%)   1136  (93.7%)    `e8177a4`

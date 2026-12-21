@@ -603,6 +603,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 	if opts.strictAI {
 		if viols := checkStrictAI(paths, t, opts.partial); len(viols) > 0 {
 			vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+			vr.withEmittedViper(t, vpr)
 			vr.Backend = backendStatusStrictAI
 			rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
 			vr.applyToJSONReport(&rep)
@@ -646,6 +647,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 	}
 	if len(t.errs) > 0 && !opts.partial {
 		vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+		vr.withEmittedViper(t, vpr)
 		vr.Backend = backendStatusRefused
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
 		vr.applyToJSONReport(&rep)
@@ -708,8 +710,9 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 				strings.Join(t.assumed, ", "))
 		}
 	}
-	if faults := selfCheck(vpr); len(faults) > 0 {
+	if faults := selfCheckWithTranslator(vpr, t); len(faults) > 0 {
 		vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+		vr.withEmittedViper(t, vpr)
 		vr.Backend = backendStatusSelfCheck
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
 		vr.applyToJSONReport(&rep)
@@ -719,7 +722,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 			})
 		}
 		if !opts.structured {
-			reportFaults(vpr, os.Stderr)
+			reportFaultList(faults, os.Stderr)
 		}
 		return rep, vr.exitCode()
 	}
@@ -728,6 +731,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 			fmt.Fprintf(os.Stderr, "gnoprove: %v\n", err)
 		}
 		vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+		vr.withEmittedViper(t, vpr)
 		vr.Backend = backendStatusError
 		rep := jsonReport{Version: proverVersion(), Input: input, Diagnostics: []jsonDiagnostic{{File: input, Kind: "fault", Message: err.Error()}}}
 		vr.applyToJSONReport(&rep)
@@ -754,6 +758,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 	}
 
 	vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+	vr.withEmittedViper(t, vpr)
 	if !opts.verify && !opts.vacuity {
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
 		vr.applyToJSONReport(&rep)
@@ -881,7 +886,11 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		} else {
 			vr.Backend = backendStatusFailed
 		}
+		vr.NopanicPremisesCount = len(t.nopanicStubPremises(failed, blocked))
 		if !opts.structured {
+			if gl := vr.gradeLine(); gl != "" {
+				fmt.Println(gl)
+			}
 			if line := vr.textLine(); line != "" {
 				fmt.Println(line)
 			}
@@ -1728,7 +1737,10 @@ func invariantHead(paths, proved []string) string {
 // reportFaults prints each structural fault and the closing line to w, and
 // reports whether the generated file failed its own check.
 func reportFaults(vpr string, w io.Writer) bool {
-	faults := selfCheck(vpr)
+	return reportFaultList(selfCheck(vpr), w)
+}
+
+func reportFaultList(faults []string, w io.Writer) bool {
 	for _, fault := range faults {
 		fmt.Fprintf(w, "INTERNAL: the generated file %s\n", fault)
 	}

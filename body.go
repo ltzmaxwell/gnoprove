@@ -1403,7 +1403,7 @@ type deferral struct {
 func (t *translator) slot(b *strings.Builder, indent string, lhs gnolang.Expr, typ string, define bool) (string, bool) {
 	if n, ok := lhs.(*gnolang.NameExpr); ok && n.Name == "_" {
 		name := t.fresh(typ)
-		t.declare(b, indent, name, typ)
+		fmt.Fprintf(b, "%svar %s: %s\n", indent, name, typ)
 		return name, true
 	}
 	if t.refuseChainCoinsMutation(lhs) || t.refuseCallbackAssign(lhs) {

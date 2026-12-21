@@ -419,7 +419,7 @@ func runRealmsModeStrict(dir, outDir, z3 string, verify, vacuity, partial, safet
 			worst = max(worst, 1)
 			continue
 		}
-		if faults := selfCheck(vpr); len(faults) > 0 {
+		if faults := selfCheckWithTranslator(vpr, t); len(faults) > 0 {
 			for _, fault := range faults {
 				fmt.Fprintf(os.Stderr, "INTERNAL: the generated file %s\n", fault)
 			}
@@ -465,6 +465,7 @@ func runRealmsModeStrict(dir, outDir, z3 string, verify, vacuity, partial, safet
 		check(writeVpr(target, []byte(vpr)))
 		fmt.Printf("%s -> %s (%d lines)\n", p, target, strings.Count(vpr, "\n"))
 		vr := newVerdictRecord(t, funcFilterFlag, safety, gateMode, false)
+		vr.withEmittedViper(t, vpr)
 		vacGate := 0
 		if vacuity {
 			vr.ProbesRun = true
@@ -499,7 +500,7 @@ func runRealmsModeStrict(dir, outDir, z3 string, verify, vacuity, partial, safet
 			// The backend runs even when a probe fired, so its own failures
 			// (a nopanic assert false, a wrong-realm write) are reported;
 			// text output and exit code come from the single verdictRecord.
-			rc, _, _ := runSilicon(target, p, vpr, z3, len(t.emitted), len(t.dropped), nil, t.gnoLine, false)
+			rc, failed, blocked := runSilicon(target, p, vpr, z3, len(t.emitted), len(t.dropped), nil, t.gnoLine, false)
 			if rc == 0 {
 				if len(t.emitted) == 0 {
 					vr.Backend = backendStatusNothing
@@ -508,6 +509,10 @@ func runRealmsModeStrict(dir, outDir, z3 string, verify, vacuity, partial, safet
 				}
 			} else {
 				vr.Backend = backendStatusFailed
+			}
+			vr.NopanicPremisesCount = len(t.nopanicStubPremises(failed, blocked))
+			if gl := vr.gradeLine(); gl != "" {
+				fmt.Println(gl)
 			}
 			if line := vr.textLine(); line != "" {
 				fmt.Println(line)

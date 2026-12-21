@@ -50,11 +50,11 @@ for neg in testdata/vacuous.gno testdata/unreachable.gno; do
 done
 want=scripts/vacuity.want
 if [ "${VACUITY_UPDATE:-0}" = 1 ]; then
-  sort "$got" > "$want"
+  LC_ALL=C sort "$got" > "$want"
   echo "vacuity: wrote $want ($(wc -l < "$want" | tr -d ' ') lines)"
-elif ! sort "$got" | diff "$want" - > /dev/null 2>&1; then
+elif ! LC_ALL=C sort "$got" | diff "$want" - > /dev/null 2>&1; then
   echo "vacuity: differs from $want (< pinned, > now):"
-  sort "$got" | diff "$want" - | grep '^[<>]' || true
+  LC_ALL=C sort "$got" | diff "$want" - | grep '^[<>]' || true
   bad=$((bad + 1))
 fi
 if [ "$bad" -eq 0 ]; then

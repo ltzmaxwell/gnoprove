@@ -88,7 +88,6 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 			t.errorf(call.GetSpan(), "recover() is unsupported in %s: a recovered panic returns through a path the model cuts", t.inMethod)
 			// Never emitted (the function is refused); kept so the rest of the body still translates.
 			tmp := t.fresh("Ref")
-			t.locals[tmp] = true
 			*pre = append(*pre, fmt.Sprintf("%svar %s: Ref // recover(): unknown, so both branches hold", indent, tmp))
 			return tmp
 		case "revive":
@@ -96,7 +95,6 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 				// revive(fn) executes fn() and catches panics along paths the model cuts.
 				t.errorf(call.GetSpan(), "revive() is unsupported in %s: it runs a callback and catches panics along paths the model cuts", t.inMethod)
 				tmp := t.fresh("Ref")
-				t.locals[tmp] = true
 				*pre = append(*pre, fmt.Sprintf("%svar %s: Ref // revive(): unsupported", indent, tmp))
 				return tmp
 			}

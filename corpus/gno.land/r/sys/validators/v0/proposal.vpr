@@ -909,8 +909,8 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l586(sk, i) } opqP_opq_l586(sk, i) >= none }
   function opqP_opq_l592(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l592(sk, i) } opqP_opq_l592(sk, i) >= none }
-  function opqP_opq_l623(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l623(sk, i) } opqP_opq_l623(sk, i) >= none }
+  function opqP_opq_l624(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l624(sk, i) } opqP_opq_l624(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1020,6 +1020,77 @@ method NewValoperChange(operatorAddress: Seq[Int], power: Int) returns (res0: Va
   res0 := ValoperChange_v_mk(operatorAddress, power)
 }
 
+method newValoperChangeExecutor(cur: Ref, changes: Ref) returns (res0: Ref)
+{
+  var tmp617: Ref
+  var callback: Ref
+  var tmp618: Ref
+  var opqh619: Ref
+  var opqh620: Int
+  var opqh621: Int
+  var opqh622: Int
+  var opqg623: Bool
+  var opqs624: Ref
+  var held625: Perm
+  var held626: Perm
+  var held627: Perm
+  tmp617 := new(lit1_env_changes)
+  inhale closureTag(tmp617) == 1
+  tmp617.lit1_env_changes := changes
+  fold ClosureEnv(tmp617)
+  callback := tmp617
+  tmp618 := dao_NewSimpleExecutor(0, cur, callback, Seq[Int]())
+  slot_reentry()
+  if (changes != null) {
+    if (perm(changes.slice_arr) > none && perm(changes.slice_off) > none && perm(changes.slice_len) > none && perm(changes.slice_cap) > none) {
+      opqg623 := true
+      opqh619 := changes.slice_arr
+      opqh620 := changes.slice_off
+      opqh621 := changes.slice_len
+      opqh622 := changes.slice_cap
+    } else {
+      opqg623 := false
+      opqh619 := null
+      opqh620 := 0
+      opqh621 := 0
+      opqh622 := 0
+    }
+  } else {
+    opqg623 := false
+    opqh619 := null
+    opqh620 := 0
+    opqh621 := 0
+    opqh622 := 0
+  }
+  opqs624 := new()
+  if (opqg623) {
+    inhale (changes != null ==> (forall hq151: Int :: { aloc(opqh619, hq151) } opqh620 <= hq151 && hq151 < opqh620 + opqh622 ==> opqP_opq_l624(opqs624, hq151) == perm(aloc(opqh619, hq151).elem_ValoperChange_v)))
+    label opq_l624 // opaque call: only private locals keep their facts
+    exhale (changes != null ==> (forall hq151: Int :: { aloc(opqh619, hq151) } opqh620 <= hq151 && hq151 < opqh620 + opqh622 ==> acc(aloc(opqh619, hq151).elem_ValoperChange_v, opqP_opq_l624(opqs624, hq151)))) // opaque call: only private locals keep their facts
+    inhale (changes != null ==> (forall hq151: Int :: { aloc(opqh619, hq151) } opqh620 <= hq151 && hq151 < opqh620 + opqh622 ==> acc(aloc(opqh619, hq151).elem_ValoperChange_v, opqP_opq_l624(opqs624, hq151))))
+  } else {
+    exhale (changes != null ==> (forall hq151: Int :: { aloc(changes.slice_arr, hq151) } changes.slice_off <= hq151 && hq151 < changes.slice_off + changes.slice_cap ==> acc(aloc(changes.slice_arr, hq151).elem_ValoperChange_v))) // opaque call: only private locals keep their facts
+    inhale (changes != null ==> (forall hq151: Int :: { aloc(changes.slice_arr, hq151) } changes.slice_off <= hq151 && hq151 < changes.slice_off + changes.slice_cap ==> acc(aloc(changes.slice_arr, hq151).elem_ValoperChange_v)))
+  }
+  held625 := perm(glob_valoperCache().bptree_BPTree_root)
+  exhale acc(glob_valoperCache().bptree_BPTree_root, held625) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_root, held625)
+  held626 := perm(glob_valoperCache().bptree_BPTree_size)
+  exhale acc(glob_valoperCache().bptree_BPTree_size, held626) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_size, held626)
+  held627 := perm(glob_valoperCache().bptree_BPTree_fanout)
+  exhale acc(glob_valoperCache().bptree_BPTree_fanout, held627) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_fanout, held627)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w1](perm(BTree(opq_q0))))
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  unfold ClosureEnv(tmp617)
+  res0 := (tmp618 == null ? nilBox__pgno_X2Eland_X2Fr_X2Fgov_X2Fdao_X2ESimpleExecutor() : tmp618)
+}
+
 // NewValidatorProposalRequest: not translated: its contract below is ASSUMED, not checked
 method NewValidatorProposalRequest(cur: Ref, changes: Ref, title: Seq[Int], description: Seq[Int])
   returns (res0: dao_ProposalRequest_v)
@@ -1030,6 +1101,1417 @@ method NewValidatorProposalRequest(cur: Ref, changes: Ref, title: Seq[Int], desc
   requires (forall i: Int, j: Int :: {viewValoperChange_v(changes)[i], viewValoperChange_v(changes)[j]} (0 <= i && i < |viewValoperChange_v(changes)| ==> (0 <= j && j < |viewValoperChange_v(changes)| && i < j ==> viewValoperChange_v(changes)[i].ValoperChange_v_OperatorAddress != viewValoperChange_v(changes)[j].ValoperChange_v_OperatorAddress)))
   requires (forall k: Int :: {viewValoperChange_v(changes)[k]} (0 <= k && k < |viewValoperChange_v(changes)| ==> bstored(glob_valoperCache(), gno0p9_address_String(viewValoperChange_v(changes)[k].ValoperChange_v_OperatorAddress)) != null))
 
-// newValoperChangeExecutor: not translated, so it promises nothing
-method newValoperChangeExecutor(cur: Ref, changes: Ref)
-  returns (res0: Ref)
+// a function literal, lifted out of validators
+method lit1(fval: Ref, cur: Ref) returns (res0: Ref)
+  requires ClosureEnv(fval) && closureTag(fval) == 1
+  ensures  ClosureEnv(fval)
+{
+  var tmp363: Ref
+  var tmp364: Ref
+  var opqh365: Ref
+  var opqh366: Int
+  var opqh367: Int
+  var opqh368: Int
+  var opqg369: Bool
+  var opqs370: Ref
+  var held371: Perm
+  var held372: Perm
+  var held373: Perm
+  var held374: Perm
+  var baseline: Ref
+  var tmp375: Ref
+  var set_g: Ref
+  var tmp376: Ref
+  var tmp377: Int
+  var i_range: Int
+  var tmp378: Perm
+  var tmp379: Perm
+  var tmp380: Ref
+  var tmp381: Perm
+  var tmp382: Perm
+  var tmp383: Perm
+  var tmp384: Perm
+  var v: gno__X2Eland__p__sys__validators__v0_Validator_v
+  var tmp386: Ref
+  var tmp387: Int
+  var i_range2: Int
+  var tmp388: Perm
+  var tmp389: Perm
+  var tmp390: Ref
+  var tmp391: Perm
+  var tmp392: Perm
+  var tmp393: Perm
+  var tmp394: Perm
+  var c: ValoperChange_v
+  var tmp396: Ref
+  var rawCache: Ref
+  var entry: cacheEntry_v
+  var tmp397: gno__X2Eland__p__sys__validators__v0_Validator_v
+  var ok: Bool
+  var tmp398: Seq[Int]
+  var tmp399: Seq[Int]
+  var tmp400: Seq[Int]
+  var tmp401: Ref
+  var entries: Ref
+  var tmp403: Seq[Seq[Int]]
+  var tmp404: Int
+  var tmp405: Perm
+  var tmp406: Perm
+  var tmp407: Ref
+  var v_s: gno__X2Eland__p__sys__validators__v0_Validator_v
+  var tmp408: Seq[Int]
+  var tmp409: Ref
+  var tmp410: Ref
+  var tmp411: Ref
+  var opqh412: Ref
+  var opqh413: Int
+  var opqh414: Int
+  var opqh415: Int
+  var opqg416: Bool
+  var opqs417: Ref
+  var opqh418: Ref
+  var opqh419: Int
+  var opqh420: Int
+  var opqh421: Int
+  var opqg422: Bool
+  var opqs423: Ref
+  var opqh424: Ref
+  var opqh425: Int
+  var opqh426: Int
+  var opqh427: Int
+  var opqg428: Bool
+  var opqs429: Ref
+  var held430: Perm
+  var held431: Perm
+  var opqh432: Ref
+  var opqh433: Int
+  var opqh434: Int
+  var opqh435: Int
+  var opqg436: Bool
+  var opqs437: Ref
+  var opqh438: Ref
+  var opqh439: Int
+  var opqh440: Int
+  var opqh441: Int
+  var opqg442: Bool
+  var opqs443: Ref
+  var opqh444: Ref
+  var opqh445: Int
+  var opqh446: Int
+  var opqh447: Int
+  var opqg448: Bool
+  var opqs449: Ref
+  var held450: Perm
+  var held451: Perm
+  var held452: Perm
+  var opqh453: Ref
+  var opqh454: Int
+  var opqh455: Int
+  var opqh456: Int
+  var opqg457: Bool
+  var opqs458: Ref
+  var opqh459: Ref
+  var opqh460: Int
+  var opqh461: Int
+  var opqh462: Int
+  var opqg463: Bool
+  var opqs464: Ref
+  var opqh465: Ref
+  var opqh466: Int
+  var opqh467: Int
+  var opqh468: Int
+  var opqg469: Bool
+  var opqs470: Ref
+  var opqh471: Ref
+  var opqh472: Int
+  var opqh473: Int
+  var opqh474: Int
+  var opqg475: Bool
+  var opqs476: Ref
+  var opqh477: Ref
+  var opqh478: Int
+  var opqh479: Int
+  var opqh480: Int
+  var opqg481: Bool
+  var opqs482: Ref
+  var opqh483: Ref
+  var opqh484: Int
+  var opqh485: Int
+  var opqh486: Int
+  var opqg487: Bool
+  var opqs488: Ref
+  var held489: Perm
+  var held490: Perm
+  var held491: Perm
+  var held492: Perm
+  var held493: Perm
+  var held494: Perm
+  var held495: Perm
+  var held496: Perm
+  var held497: Perm
+  var held498: Perm
+  var held499: Perm
+  var held500: Perm
+  var held501: Perm
+  var held502: Perm
+  var held503: Perm
+  var held504: Perm
+  var held505: Perm
+  var held506: Perm
+  var held507: Perm
+  var held508: Perm
+  var held509: Perm
+  var held510: Perm
+  var held511: Perm
+  var held512: Perm
+  var tmp513: Ref
+  var tmp514: Ref
+  var tmp515: Ref
+  var opqh516: Ref
+  var opqh517: Int
+  var opqh518: Int
+  var opqh519: Int
+  var opqg520: Bool
+  var opqs521: Ref
+  var opqh522: Ref
+  var opqh523: Int
+  var opqh524: Int
+  var opqh525: Int
+  var opqg526: Bool
+  var opqs527: Ref
+  var opqh528: Ref
+  var opqh529: Int
+  var opqh530: Int
+  var opqh531: Int
+  var opqg532: Bool
+  var opqs533: Ref
+  var held534: Perm
+  var held535: Perm
+  var opqh536: Ref
+  var opqh537: Int
+  var opqh538: Int
+  var opqh539: Int
+  var opqg540: Bool
+  var opqs541: Ref
+  var opqh542: Ref
+  var opqh543: Int
+  var opqh544: Int
+  var opqh545: Int
+  var opqg546: Bool
+  var opqs547: Ref
+  var opqh548: Ref
+  var opqh549: Int
+  var opqh550: Int
+  var opqh551: Int
+  var opqg552: Bool
+  var opqs553: Ref
+  var held554: Perm
+  var held555: Perm
+  var held556: Perm
+  var opqh557: Ref
+  var opqh558: Int
+  var opqh559: Int
+  var opqh560: Int
+  var opqg561: Bool
+  var opqs562: Ref
+  var opqh563: Ref
+  var opqh564: Int
+  var opqh565: Int
+  var opqh566: Int
+  var opqg567: Bool
+  var opqs568: Ref
+  var opqh569: Ref
+  var opqh570: Int
+  var opqh571: Int
+  var opqh572: Int
+  var opqg573: Bool
+  var opqs574: Ref
+  var opqh575: Ref
+  var opqh576: Int
+  var opqh577: Int
+  var opqh578: Int
+  var opqg579: Bool
+  var opqs580: Ref
+  var opqh581: Ref
+  var opqh582: Int
+  var opqh583: Int
+  var opqh584: Int
+  var opqg585: Bool
+  var opqs586: Ref
+  var opqh587: Ref
+  var opqh588: Int
+  var opqh589: Int
+  var opqh590: Int
+  var opqg591: Bool
+  var opqs592: Ref
+  var held593: Perm
+  var held594: Perm
+  var held595: Perm
+  var held596: Perm
+  var held597: Perm
+  var held598: Perm
+  var held599: Perm
+  var held600: Perm
+  var held601: Perm
+  var held602: Perm
+  var held603: Perm
+  var held604: Perm
+  var held605: Perm
+  var held606: Perm
+  var held607: Perm
+  var held608: Perm
+  var held609: Perm
+  var held610: Perm
+  var held611: Perm
+  var held612: Perm
+  var held613: Perm
+  var held614: Perm
+  var held615: Perm
+  var held616: Perm
+  unfold ClosureEnv(fval)
+  tmp363 := sysparams_GetValsetEffective()
+  if (perm(fval.lit1_env_changes) > none) {
+    tmp364 := fval.lit1_env_changes
+  } else {
+    tmp364 := null
+  }
+  slot_reentry()
+  if (tmp364 != null) {
+    if (perm(tmp364.slice_arr) > none && perm(tmp364.slice_off) > none && perm(tmp364.slice_len) > none && perm(tmp364.slice_cap) > none) {
+      opqg369 := true
+      opqh365 := tmp364.slice_arr
+      opqh366 := tmp364.slice_off
+      opqh367 := tmp364.slice_len
+      opqh368 := tmp364.slice_cap
+    } else {
+      opqg369 := false
+      opqh365 := null
+      opqh366 := 0
+      opqh367 := 0
+      opqh368 := 0
+    }
+  } else {
+    opqg369 := false
+    opqh365 := null
+    opqh366 := 0
+    opqh367 := 0
+    opqh368 := 0
+  }
+  opqs370 := new()
+  if (opqg369) {
+    inhale (tmp364 != null ==> (forall hq83: Int :: { aloc(opqh365, hq83) } opqh366 <= hq83 && hq83 < opqh366 + opqh368 ==> opqP_opq_l370(opqs370, hq83) == perm(aloc(opqh365, hq83).elem_ValoperChange_v)))
+    label opq_l370 // opaque call: only private locals keep their facts
+    exhale (tmp364 != null ==> (forall hq83: Int :: { aloc(opqh365, hq83) } opqh366 <= hq83 && hq83 < opqh366 + opqh368 ==> acc(aloc(opqh365, hq83).elem_ValoperChange_v, opqP_opq_l370(opqs370, hq83)))) // opaque call: only private locals keep their facts
+    inhale (tmp364 != null ==> (forall hq83: Int :: { aloc(opqh365, hq83) } opqh366 <= hq83 && hq83 < opqh366 + opqh368 ==> acc(aloc(opqh365, hq83).elem_ValoperChange_v, opqP_opq_l370(opqs370, hq83))))
+  } else {
+    exhale (tmp364 != null ==> (forall hq83: Int :: { aloc(tmp364.slice_arr, hq83) } tmp364.slice_off <= hq83 && hq83 < tmp364.slice_off + tmp364.slice_cap ==> acc(aloc(tmp364.slice_arr, hq83).elem_ValoperChange_v))) // opaque call: only private locals keep their facts
+    inhale (tmp364 != null ==> (forall hq83: Int :: { aloc(tmp364.slice_arr, hq83) } tmp364.slice_off <= hq83 && hq83 < tmp364.slice_off + tmp364.slice_cap ==> acc(aloc(tmp364.slice_arr, hq83).elem_ValoperChange_v)))
+  }
+  held371 := perm(fval.lit1_env_changes)
+  exhale acc(fval.lit1_env_changes, held371) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit1_env_changes, held371)
+  held372 := perm(glob_valoperCache().bptree_BPTree_root)
+  exhale acc(glob_valoperCache().bptree_BPTree_root, held372) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_root, held372)
+  held373 := perm(glob_valoperCache().bptree_BPTree_size)
+  exhale acc(glob_valoperCache().bptree_BPTree_size, held373) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_size, held373)
+  held374 := perm(glob_valoperCache().bptree_BPTree_fanout)
+  exhale acc(glob_valoperCache().bptree_BPTree_fanout, held374) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_fanout, held374)
+  label opq_w3
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w3](perm(BTree(opq_q0))))
+  label opq_w4
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+  baseline := tmp363
+  inhale 0 <= baseline.slice_len && baseline.slice_len <= 9223372036854775807
+  tmp375 := new(map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
+  tmp375.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v := Map[Seq[Int], gno__X2Eland__p__sys__validators__v0_Validator_v]()
+  set_g := tmp375
+  tmp376 := baseline
+  tmp377 := tmp376.slice_len
+  inhale 0 <= tmp377 && tmp377 <= 9223372036854775807
+  i_range := 0
+  tmp378 := perm(ClosureEnv(fval))
+  tmp379 := perm(fval.lit1_env_changes)
+  if (tmp379 > none) {
+    tmp380 := fval.lit1_env_changes
+  }
+  tmp381 := perm(tmp376.slice_arr)
+  tmp382 := perm(tmp376.slice_off)
+  tmp383 := perm(tmp376.slice_len)
+  tmp384 := perm(tmp376.slice_cap)
+  while (i_range < tmp377)
+    invariant tmp378 >= none && acc(ClosureEnv(fval), tmp378)
+    invariant tmp379 >= none && acc(fval.lit1_env_changes, tmp379)
+    invariant tmp379 > none ==> fval.lit1_env_changes == tmp380
+    invariant tmp381 >= none && acc(tmp376.slice_arr, tmp381)
+    invariant tmp382 >= none && acc(tmp376.slice_off, tmp382)
+    invariant tmp383 >= none && acc(tmp376.slice_len, tmp383)
+    invariant tmp384 >= none && acc(tmp376.slice_cap, tmp384)
+    invariant tmp376.slice_off >= 0 && 0 <= tmp376.slice_len && tmp376.slice_len <= tmp376.slice_cap
+    invariant forall q385: Int :: { aloc(tmp376.slice_arr, q385) } tmp376.slice_off <= q385 && q385 < tmp376.slice_off + tmp376.slice_cap ==> acc(aloc(tmp376.slice_arr, q385).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, tmp381)
+    invariant tmp377 == tmp376.slice_len
+    invariant 0 <= i_range
+  {
+    v := aloc(tmp376.slice_arr, tmp376.slice_off + i_range).elem_gno__X2Eland__p__sys__validators__v0_Validator_v
+    inhale 0 <= tmp377 && tmp377 <= 9223372036854775807
+    set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v := set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v[v.gno__X2Eland__p__sys__validators__v0_Validator_v_Address := v]
+    i_range := i_range + 1
+  }
+  tmp386 := fval.lit1_env_changes
+  tmp387 := tmp386.slice_len
+  inhale 0 <= tmp387 && tmp387 <= 9223372036854775807
+  i_range2 := 0
+  tmp388 := perm(ClosureEnv(fval))
+  tmp389 := perm(fval.lit1_env_changes)
+  if (tmp389 > none) {
+    tmp390 := fval.lit1_env_changes
+  }
+  tmp391 := perm(tmp386.slice_arr)
+  tmp392 := perm(tmp386.slice_off)
+  tmp393 := perm(tmp386.slice_len)
+  tmp394 := perm(tmp386.slice_cap)
+  while (i_range2 < tmp387)
+    invariant tmp388 >= none && acc(ClosureEnv(fval), tmp388)
+    invariant tmp389 >= none && acc(fval.lit1_env_changes, tmp389)
+    invariant tmp389 > none ==> fval.lit1_env_changes == tmp390
+    invariant tmp391 >= none && acc(tmp386.slice_arr, tmp391)
+    invariant tmp392 >= none && acc(tmp386.slice_off, tmp392)
+    invariant tmp393 >= none && acc(tmp386.slice_len, tmp393)
+    invariant tmp394 >= none && acc(tmp386.slice_cap, tmp394)
+    invariant tmp386.slice_off >= 0 && 0 <= tmp386.slice_len && tmp386.slice_len <= tmp386.slice_cap
+    invariant forall q395: Int :: { aloc(tmp386.slice_arr, q395) } tmp386.slice_off <= q395 && q395 < tmp386.slice_off + tmp386.slice_cap ==> acc(aloc(tmp386.slice_arr, q395).elem_ValoperChange_v, tmp391)
+    invariant tmp387 == tmp386.slice_len
+    invariant 0 <= i_range2
+    invariant tmp386 == fval.lit1_env_changes
+  {
+    c := aloc(tmp386.slice_arr, tmp386.slice_off + i_range2).elem_ValoperChange_v
+    inhale 0 <= tmp387 && tmp387 <= 9223372036854775807
+    tmp396 := glob_valoperCache()
+    rawCache := bptree_BPTree_Get(tmp396, gno0p9_address_String(c.ValoperChange_v_OperatorAddress))
+    if ((rawCache == null)) {
+      assume false // panic
+    }
+    assert typeOf(rawCache) == 1
+    entry := unbox_cacheEntry(rawCache)
+    inhale inU64(c.ValoperChange_v_Power)
+    if ((c.ValoperChange_v_Power == 0)) {
+      ok := (entry.cacheEntry_v_SigningAddress in domain(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v))
+      tmp397 := (ok ? set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v[entry.cacheEntry_v_SigningAddress] : gno__X2Eland__p__sys__validators__v0_Validator_v_mk(Seq[Int](), Seq[Int](), 0))
+      if ((!ok)) {
+        assume false // panic
+      }
+      mapDelete_Str_gno__X2Eland__p__sys__validators__v0_Validator_v(set_g, entry.cacheEntry_v_SigningAddress)
+      tmp398 := gno0p9_address_String(c.ValoperChange_v_OperatorAddress)
+      chain_Emit_5(strLit_2a0ec64383536d7f(), Seq(111, 112), tmp398, strLit_d85b3c50dbdb05a7(), gno0p9_address_String(entry.cacheEntry_v_SigningAddress))
+      goto cont5
+    }
+    if ((!entry.cacheEntry_v_KeepRunning)) {
+      assume false // panic
+    }
+    inhale inU64(c.ValoperChange_v_Power)
+    set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v := set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v[entry.cacheEntry_v_SigningAddress := gno__X2Eland__p__sys__validators__v0_Validator_v_mk(entry.cacheEntry_v_SigningAddress, entry.cacheEntry_v_SigningPubKey, c.ValoperChange_v_Power)]
+    tmp399 := gno0p9_address_String(c.ValoperChange_v_OperatorAddress)
+    tmp400 := gno0p9_address_String(entry.cacheEntry_v_SigningAddress)
+    inhale inU64(c.ValoperChange_v_Power)
+    chain_Emit_7(strLit_c8b5751e8a831449(), Seq(111, 112), tmp399, strLit_d85b3c50dbdb05a7(), tmp400, strLit_eef9d1358ae7b4e6(), strconv_FormatUint(c.ValoperChange_v_Power, 10))
+    label cont5
+    i_range2 := i_range2 + 1
+  }
+  inhale |set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v| <= 9223372036854775807
+  if ((|set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v| == 0)) {
+    assume false // panic
+  }
+  inhale |set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v| <= 9223372036854775807
+  tmp401 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp401.slice_off := 0
+  tmp401.slice_len := 0
+  tmp401.slice_cap := |set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v|
+  inhale 0 <= tmp401.slice_len && tmp401.slice_len <= tmp401.slice_cap
+  inhale forall q402: Int :: { aloc(tmp401.slice_arr, q402) } 0 <= q402 && q402 < |set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v| ==> acc(aloc(tmp401.slice_arr, q402).elem_Str)
+  inhale !isNilSlice(tmp401)
+  entries := tmp401
+  tmp403 := enum(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
+  tmp404 := 0
+  tmp405 := perm(ClosureEnv(fval))
+  tmp406 := perm(fval.lit1_env_changes)
+  if (tmp406 > none) {
+    tmp407 := fval.lit1_env_changes
+  }
+  while (tmp404 < |tmp403|)
+    invariant tmp405 >= none && acc(ClosureEnv(fval), tmp405)
+    invariant tmp406 >= none && acc(fval.lit1_env_changes, tmp406)
+    invariant tmp406 > none ==> fval.lit1_env_changes == tmp407
+    invariant 0 <= tmp404
+    invariant tmp403 == enum(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
+  {
+    v_s := set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v[tmp403[tmp404]]
+    tmp408 := (v_s.gno__X2Eland__p__sys__validators__v0_Validator_v_PubKey ++ Seq(58))
+    inhale inU64(v_s.gno__X2Eland__p__sys__validators__v0_Validator_v_VotingPower)
+    tmp409 := appendStr(entries, (tmp408 ++ strconv_FormatUint(v_s.gno__X2Eland__p__sys__validators__v0_Validator_v_VotingPower, 10)))
+    inhale !isNilSlice(tmp409)
+    entries := tmp409
+    tmp404 := tmp404 + 1
+  }
+  sort_Strings(entries)
+  if (perm(fval.lit1_env_changes) > none) {
+    tmp410 := fval.lit1_env_changes
+  } else {
+    tmp410 := null
+  }
+  if (perm(rawCache.ptr_Ref) > none) {
+    tmp411 := rawCache.ptr_Ref
+  } else {
+    tmp411 := null
+  }
+  slot_reentry()
+  if (entries != null) {
+    if (perm(entries.slice_arr) > none && perm(entries.slice_off) > none && perm(entries.slice_len) > none && perm(entries.slice_cap) > none) {
+      opqg416 := true
+      opqh412 := entries.slice_arr
+      opqh413 := entries.slice_off
+      opqh414 := entries.slice_len
+      opqh415 := entries.slice_cap
+    } else {
+      opqg416 := false
+      opqh412 := null
+      opqh413 := 0
+      opqh414 := 0
+      opqh415 := 0
+    }
+  } else {
+    opqg416 := false
+    opqh412 := null
+    opqh413 := 0
+    opqh414 := 0
+    opqh415 := 0
+  }
+  opqs417 := new()
+  if (opqg416) {
+    inhale (entries != null ==> (forall hq85: Int :: { aloc(opqh412, hq85) } opqh413 <= hq85 && hq85 < opqh413 + opqh415 ==> opqP_opq_l417(opqs417, hq85) == perm(aloc(opqh412, hq85).elem_Str)))
+    label opq_l417 // a call with no contract can change this
+    exhale (entries != null ==> (forall hq85: Int :: { aloc(opqh412, hq85) } opqh413 <= hq85 && hq85 < opqh413 + opqh415 ==> acc(aloc(opqh412, hq85).elem_Str, opqP_opq_l417(opqs417, hq85)))) // a call with no contract can change this
+    inhale (entries != null ==> (forall hq85: Int :: { aloc(opqh412, hq85) } opqh413 <= hq85 && hq85 < opqh413 + opqh415 ==> acc(aloc(opqh412, hq85).elem_Str, opqP_opq_l417(opqs417, hq85))))
+  } else {
+    exhale (entries != null ==> (forall hq85: Int :: { aloc(entries.slice_arr, hq85) } entries.slice_off <= hq85 && hq85 < entries.slice_off + entries.slice_cap ==> acc(aloc(entries.slice_arr, hq85).elem_Str))) // a call with no contract can change this
+    inhale (entries != null ==> (forall hq85: Int :: { aloc(entries.slice_arr, hq85) } entries.slice_off <= hq85 && hq85 < entries.slice_off + entries.slice_cap ==> acc(aloc(entries.slice_arr, hq85).elem_Str)))
+  }
+  if (baseline != null) {
+    if (perm(baseline.slice_arr) > none && perm(baseline.slice_off) > none && perm(baseline.slice_len) > none && perm(baseline.slice_cap) > none) {
+      opqg422 := true
+      opqh418 := baseline.slice_arr
+      opqh419 := baseline.slice_off
+      opqh420 := baseline.slice_len
+      opqh421 := baseline.slice_cap
+    } else {
+      opqg422 := false
+      opqh418 := null
+      opqh419 := 0
+      opqh420 := 0
+      opqh421 := 0
+    }
+  } else {
+    opqg422 := false
+    opqh418 := null
+    opqh419 := 0
+    opqh420 := 0
+    opqh421 := 0
+  }
+  opqs423 := new()
+  if (opqg422) {
+    inhale (baseline != null ==> (forall hq87: Int :: { aloc(opqh418, hq87) } opqh419 <= hq87 && hq87 < opqh419 + opqh421 ==> opqP_opq_l423(opqs423, hq87) == perm(aloc(opqh418, hq87).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+    label opq_l423 // opaque call: only private locals keep their facts
+    exhale (baseline != null ==> (forall hq87: Int :: { aloc(opqh418, hq87) } opqh419 <= hq87 && hq87 < opqh419 + opqh421 ==> acc(aloc(opqh418, hq87).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l423(opqs423, hq87)))) // opaque call: only private locals keep their facts
+    inhale (baseline != null ==> (forall hq87: Int :: { aloc(opqh418, hq87) } opqh419 <= hq87 && hq87 < opqh419 + opqh421 ==> acc(aloc(opqh418, hq87).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l423(opqs423, hq87))))
+  } else {
+    exhale (baseline != null ==> (forall hq87: Int :: { aloc(baseline.slice_arr, hq87) } baseline.slice_off <= hq87 && hq87 < baseline.slice_off + baseline.slice_cap ==> acc(aloc(baseline.slice_arr, hq87).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))) // opaque call: only private locals keep their facts
+    inhale (baseline != null ==> (forall hq87: Int :: { aloc(baseline.slice_arr, hq87) } baseline.slice_off <= hq87 && hq87 < baseline.slice_off + baseline.slice_cap ==> acc(aloc(baseline.slice_arr, hq87).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+  }
+  if (tmp410 != null) {
+    if (perm(tmp410.slice_arr) > none && perm(tmp410.slice_off) > none && perm(tmp410.slice_len) > none && perm(tmp410.slice_cap) > none) {
+      opqg428 := true
+      opqh424 := tmp410.slice_arr
+      opqh425 := tmp410.slice_off
+      opqh426 := tmp410.slice_len
+      opqh427 := tmp410.slice_cap
+    } else {
+      opqg428 := false
+      opqh424 := null
+      opqh425 := 0
+      opqh426 := 0
+      opqh427 := 0
+    }
+  } else {
+    opqg428 := false
+    opqh424 := null
+    opqh425 := 0
+    opqh426 := 0
+    opqh427 := 0
+  }
+  opqs429 := new()
+  if (opqg428) {
+    inhale (tmp410 != null ==> (forall hq89: Int :: { aloc(opqh424, hq89) } opqh425 <= hq89 && hq89 < opqh425 + opqh427 ==> opqP_opq_l429(opqs429, hq89) == perm(aloc(opqh424, hq89).elem_ValoperChange_v)))
+    label opq_l429 // opaque call: only private locals keep their facts
+    exhale (tmp410 != null ==> (forall hq89: Int :: { aloc(opqh424, hq89) } opqh425 <= hq89 && hq89 < opqh425 + opqh427 ==> acc(aloc(opqh424, hq89).elem_ValoperChange_v, opqP_opq_l429(opqs429, hq89)))) // opaque call: only private locals keep their facts
+    inhale (tmp410 != null ==> (forall hq89: Int :: { aloc(opqh424, hq89) } opqh425 <= hq89 && hq89 < opqh425 + opqh427 ==> acc(aloc(opqh424, hq89).elem_ValoperChange_v, opqP_opq_l429(opqs429, hq89))))
+  } else {
+    exhale (tmp410 != null ==> (forall hq89: Int :: { aloc(tmp410.slice_arr, hq89) } tmp410.slice_off <= hq89 && hq89 < tmp410.slice_off + tmp410.slice_cap ==> acc(aloc(tmp410.slice_arr, hq89).elem_ValoperChange_v))) // opaque call: only private locals keep their facts
+    inhale (tmp410 != null ==> (forall hq89: Int :: { aloc(tmp410.slice_arr, hq89) } tmp410.slice_off <= hq89 && hq89 < tmp410.slice_off + tmp410.slice_cap ==> acc(aloc(tmp410.slice_arr, hq89).elem_ValoperChange_v)))
+  }
+  held430 := perm(fval.lit1_env_changes)
+  exhale acc(fval.lit1_env_changes, held430) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit1_env_changes, held430)
+  held431 := perm(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
+  exhale acc(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held431) // opaque call: only private locals keep their facts
+  inhale acc(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held431)
+  if (tmp380 != null) {
+    if (perm(tmp380.slice_arr) > none && perm(tmp380.slice_off) > none && perm(tmp380.slice_len) > none && perm(tmp380.slice_cap) > none) {
+      opqg436 := true
+      opqh432 := tmp380.slice_arr
+      opqh433 := tmp380.slice_off
+      opqh434 := tmp380.slice_len
+      opqh435 := tmp380.slice_cap
+    } else {
+      opqg436 := false
+      opqh432 := null
+      opqh433 := 0
+      opqh434 := 0
+      opqh435 := 0
+    }
+  } else {
+    opqg436 := false
+    opqh432 := null
+    opqh433 := 0
+    opqh434 := 0
+    opqh435 := 0
+  }
+  opqs437 := new()
+  if (opqg436) {
+    inhale (tmp380 != null ==> (forall hq110: Int :: { aloc(opqh432, hq110) } opqh433 <= hq110 && hq110 < opqh433 + opqh435 ==> opqP_opq_l437(opqs437, hq110) == perm(aloc(opqh432, hq110).elem_ValoperChange_v)))
+    label opq_l437 // opaque call: only private locals keep their facts
+    exhale (tmp380 != null ==> (forall hq110: Int :: { aloc(opqh432, hq110) } opqh433 <= hq110 && hq110 < opqh433 + opqh435 ==> acc(aloc(opqh432, hq110).elem_ValoperChange_v, opqP_opq_l437(opqs437, hq110)))) // opaque call: only private locals keep their facts
+    inhale (tmp380 != null ==> (forall hq110: Int :: { aloc(opqh432, hq110) } opqh433 <= hq110 && hq110 < opqh433 + opqh435 ==> acc(aloc(opqh432, hq110).elem_ValoperChange_v, opqP_opq_l437(opqs437, hq110))))
+  } else {
+    exhale (tmp380 != null ==> (forall hq110: Int :: { aloc(tmp380.slice_arr, hq110) } tmp380.slice_off <= hq110 && hq110 < tmp380.slice_off + tmp380.slice_cap ==> acc(aloc(tmp380.slice_arr, hq110).elem_ValoperChange_v))) // opaque call: only private locals keep their facts
+    inhale (tmp380 != null ==> (forall hq110: Int :: { aloc(tmp380.slice_arr, hq110) } tmp380.slice_off <= hq110 && hq110 < tmp380.slice_off + tmp380.slice_cap ==> acc(aloc(tmp380.slice_arr, hq110).elem_ValoperChange_v)))
+  }
+  if (tmp390 != null) {
+    if (perm(tmp390.slice_arr) > none && perm(tmp390.slice_off) > none && perm(tmp390.slice_len) > none && perm(tmp390.slice_cap) > none) {
+      opqg442 := true
+      opqh438 := tmp390.slice_arr
+      opqh439 := tmp390.slice_off
+      opqh440 := tmp390.slice_len
+      opqh441 := tmp390.slice_cap
+    } else {
+      opqg442 := false
+      opqh438 := null
+      opqh439 := 0
+      opqh440 := 0
+      opqh441 := 0
+    }
+  } else {
+    opqg442 := false
+    opqh438 := null
+    opqh439 := 0
+    opqh440 := 0
+    opqh441 := 0
+  }
+  opqs443 := new()
+  if (opqg442) {
+    inhale (tmp390 != null ==> (forall hq112: Int :: { aloc(opqh438, hq112) } opqh439 <= hq112 && hq112 < opqh439 + opqh441 ==> opqP_opq_l443(opqs443, hq112) == perm(aloc(opqh438, hq112).elem_ValoperChange_v)))
+    label opq_l443 // opaque call: only private locals keep their facts
+    exhale (tmp390 != null ==> (forall hq112: Int :: { aloc(opqh438, hq112) } opqh439 <= hq112 && hq112 < opqh439 + opqh441 ==> acc(aloc(opqh438, hq112).elem_ValoperChange_v, opqP_opq_l443(opqs443, hq112)))) // opaque call: only private locals keep their facts
+    inhale (tmp390 != null ==> (forall hq112: Int :: { aloc(opqh438, hq112) } opqh439 <= hq112 && hq112 < opqh439 + opqh441 ==> acc(aloc(opqh438, hq112).elem_ValoperChange_v, opqP_opq_l443(opqs443, hq112))))
+  } else {
+    exhale (tmp390 != null ==> (forall hq112: Int :: { aloc(tmp390.slice_arr, hq112) } tmp390.slice_off <= hq112 && hq112 < tmp390.slice_off + tmp390.slice_cap ==> acc(aloc(tmp390.slice_arr, hq112).elem_ValoperChange_v))) // opaque call: only private locals keep their facts
+    inhale (tmp390 != null ==> (forall hq112: Int :: { aloc(tmp390.slice_arr, hq112) } tmp390.slice_off <= hq112 && hq112 < tmp390.slice_off + tmp390.slice_cap ==> acc(aloc(tmp390.slice_arr, hq112).elem_ValoperChange_v)))
+  }
+  if (tmp407 != null) {
+    if (perm(tmp407.slice_arr) > none && perm(tmp407.slice_off) > none && perm(tmp407.slice_len) > none && perm(tmp407.slice_cap) > none) {
+      opqg448 := true
+      opqh444 := tmp407.slice_arr
+      opqh445 := tmp407.slice_off
+      opqh446 := tmp407.slice_len
+      opqh447 := tmp407.slice_cap
+    } else {
+      opqg448 := false
+      opqh444 := null
+      opqh445 := 0
+      opqh446 := 0
+      opqh447 := 0
+    }
+  } else {
+    opqg448 := false
+    opqh444 := null
+    opqh445 := 0
+    opqh446 := 0
+    opqh447 := 0
+  }
+  opqs449 := new()
+  if (opqg448) {
+    inhale (tmp407 != null ==> (forall hq114: Int :: { aloc(opqh444, hq114) } opqh445 <= hq114 && hq114 < opqh445 + opqh447 ==> opqP_opq_l449(opqs449, hq114) == perm(aloc(opqh444, hq114).elem_ValoperChange_v)))
+    label opq_l449 // opaque call: only private locals keep their facts
+    exhale (tmp407 != null ==> (forall hq114: Int :: { aloc(opqh444, hq114) } opqh445 <= hq114 && hq114 < opqh445 + opqh447 ==> acc(aloc(opqh444, hq114).elem_ValoperChange_v, opqP_opq_l449(opqs449, hq114)))) // opaque call: only private locals keep their facts
+    inhale (tmp407 != null ==> (forall hq114: Int :: { aloc(opqh444, hq114) } opqh445 <= hq114 && hq114 < opqh445 + opqh447 ==> acc(aloc(opqh444, hq114).elem_ValoperChange_v, opqP_opq_l449(opqs449, hq114))))
+  } else {
+    exhale (tmp407 != null ==> (forall hq114: Int :: { aloc(tmp407.slice_arr, hq114) } tmp407.slice_off <= hq114 && hq114 < tmp407.slice_off + tmp407.slice_cap ==> acc(aloc(tmp407.slice_arr, hq114).elem_ValoperChange_v))) // opaque call: only private locals keep their facts
+    inhale (tmp407 != null ==> (forall hq114: Int :: { aloc(tmp407.slice_arr, hq114) } tmp407.slice_off <= hq114 && hq114 < tmp407.slice_off + tmp407.slice_cap ==> acc(aloc(tmp407.slice_arr, hq114).elem_ValoperChange_v)))
+  }
+  held450 := perm(glob_valoperCache().bptree_BPTree_root)
+  exhale acc(glob_valoperCache().bptree_BPTree_root, held450) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_root, held450)
+  held451 := perm(glob_valoperCache().bptree_BPTree_size)
+  exhale acc(glob_valoperCache().bptree_BPTree_size, held451) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_size, held451)
+  held452 := perm(glob_valoperCache().bptree_BPTree_fanout)
+  exhale acc(glob_valoperCache().bptree_BPTree_fanout, held452) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_fanout, held452)
+  if (tmp411 != null) {
+    if (perm(tmp411.slice_arr) > none && perm(tmp411.slice_off) > none && perm(tmp411.slice_len) > none && perm(tmp411.slice_cap) > none) {
+      opqg457 := true
+      opqh453 := tmp411.slice_arr
+      opqh454 := tmp411.slice_off
+      opqh455 := tmp411.slice_len
+      opqh456 := tmp411.slice_cap
+    } else {
+      opqg457 := false
+      opqh453 := null
+      opqh454 := 0
+      opqh455 := 0
+      opqh456 := 0
+    }
+  } else {
+    opqg457 := false
+    opqh453 := null
+    opqh454 := 0
+    opqh455 := 0
+    opqh456 := 0
+  }
+  opqs458 := new()
+  if (opqg457) {
+    inhale (tmp411 != null ==> ((forall hq93: Int :: { aloc(opqh453, hq93) } opqh454 <= hq93 && hq93 < opqh454 + opqh456 ==> opqP_opq_l458(opqs458, hq93) == perm(aloc(opqh453, hq93).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))))
+    label opq_l458 // opaque call: only private locals keep their facts
+    exhale (tmp411 != null ==> ((forall hq93: Int :: { aloc(opqh453, hq93) } opqh454 <= hq93 && hq93 < opqh454 + opqh456 ==> acc(aloc(opqh453, hq93).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l458(opqs458, hq93))))) // opaque call: only private locals keep their facts
+    inhale (tmp411 != null ==> ((forall hq93: Int :: { aloc(opqh453, hq93) } opqh454 <= hq93 && hq93 < opqh454 + opqh456 ==> acc(aloc(opqh453, hq93).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l458(opqs458, hq93)))))
+  } else {
+    exhale (tmp411 != null ==> (perm(tmp411.slice_arr) > none && perm(tmp411.slice_off) > none && perm(tmp411.slice_len) > none && perm(tmp411.slice_cap) > none ==> (forall hq93: Int :: { aloc(tmp411.slice_arr, hq93) } tmp411.slice_off <= hq93 && hq93 < tmp411.slice_off + tmp411.slice_cap ==> acc(aloc(tmp411.slice_arr, hq93).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))) // opaque call: only private locals keep their facts
+    inhale (tmp411 != null ==> (perm(tmp411.slice_arr) > none && perm(tmp411.slice_off) > none && perm(tmp411.slice_len) > none && perm(tmp411.slice_cap) > none ==> (forall hq93: Int :: { aloc(tmp411.slice_arr, hq93) } tmp411.slice_off <= hq93 && hq93 < tmp411.slice_off + tmp411.slice_cap ==> acc(aloc(tmp411.slice_arr, hq93).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))))
+  }
+  if (tmp411 != null) {
+    if (perm(tmp411.slice_arr) > none && perm(tmp411.slice_off) > none && perm(tmp411.slice_len) > none && perm(tmp411.slice_cap) > none) {
+      opqg463 := true
+      opqh459 := tmp411.slice_arr
+      opqh460 := tmp411.slice_off
+      opqh461 := tmp411.slice_len
+      opqh462 := tmp411.slice_cap
+    } else {
+      opqg463 := false
+      opqh459 := null
+      opqh460 := 0
+      opqh461 := 0
+      opqh462 := 0
+    }
+  } else {
+    opqg463 := false
+    opqh459 := null
+    opqh460 := 0
+    opqh461 := 0
+    opqh462 := 0
+  }
+  opqs464 := new()
+  if (opqg463) {
+    inhale (tmp411 != null ==> ((forall hq95: Int :: { aloc(opqh459, hq95) } opqh460 <= hq95 && hq95 < opqh460 + opqh462 ==> opqP_opq_l464(opqs464, hq95) == perm(aloc(opqh459, hq95).elem_ValoperChange_v))))
+    label opq_l464 // opaque call: only private locals keep their facts
+    exhale (tmp411 != null ==> ((forall hq95: Int :: { aloc(opqh459, hq95) } opqh460 <= hq95 && hq95 < opqh460 + opqh462 ==> acc(aloc(opqh459, hq95).elem_ValoperChange_v, opqP_opq_l464(opqs464, hq95))))) // opaque call: only private locals keep their facts
+    inhale (tmp411 != null ==> ((forall hq95: Int :: { aloc(opqh459, hq95) } opqh460 <= hq95 && hq95 < opqh460 + opqh462 ==> acc(aloc(opqh459, hq95).elem_ValoperChange_v, opqP_opq_l464(opqs464, hq95)))))
+  } else {
+    exhale (tmp411 != null ==> (perm(tmp411.slice_arr) > none && perm(tmp411.slice_off) > none && perm(tmp411.slice_len) > none && perm(tmp411.slice_cap) > none ==> (forall hq95: Int :: { aloc(tmp411.slice_arr, hq95) } tmp411.slice_off <= hq95 && hq95 < tmp411.slice_off + tmp411.slice_cap ==> acc(aloc(tmp411.slice_arr, hq95).elem_ValoperChange_v)))) // opaque call: only private locals keep their facts
+    inhale (tmp411 != null ==> (perm(tmp411.slice_arr) > none && perm(tmp411.slice_off) > none && perm(tmp411.slice_len) > none && perm(tmp411.slice_cap) > none ==> (forall hq95: Int :: { aloc(tmp411.slice_arr, hq95) } tmp411.slice_off <= hq95 && hq95 < tmp411.slice_off + tmp411.slice_cap ==> acc(aloc(tmp411.slice_arr, hq95).elem_ValoperChange_v))))
+  }
+  if (tmp411 != null) {
+    if (perm(tmp411.slice_arr) > none && perm(tmp411.slice_off) > none && perm(tmp411.slice_len) > none && perm(tmp411.slice_cap) > none) {
+      opqg469 := true
+      opqh465 := tmp411.slice_arr
+      opqh466 := tmp411.slice_off
+      opqh467 := tmp411.slice_len
+      opqh468 := tmp411.slice_cap
+    } else {
+      opqg469 := false
+      opqh465 := null
+      opqh466 := 0
+      opqh467 := 0
+      opqh468 := 0
+    }
+  } else {
+    opqg469 := false
+    opqh465 := null
+    opqh466 := 0
+    opqh467 := 0
+    opqh468 := 0
+  }
+  opqs470 := new()
+  if (opqg469) {
+    inhale (tmp411 != null ==> ((forall hq97: Int :: { aloc(opqh465, hq97) } opqh466 <= hq97 && hq97 < opqh466 + opqh468 ==> opqP_opq_l470(opqs470, hq97) == perm(aloc(opqh465, hq97).elem_Str))))
+    label opq_l470 // opaque call: only private locals keep their facts
+    exhale (tmp411 != null ==> ((forall hq97: Int :: { aloc(opqh465, hq97) } opqh466 <= hq97 && hq97 < opqh466 + opqh468 ==> acc(aloc(opqh465, hq97).elem_Str, opqP_opq_l470(opqs470, hq97))))) // opaque call: only private locals keep their facts
+    inhale (tmp411 != null ==> ((forall hq97: Int :: { aloc(opqh465, hq97) } opqh466 <= hq97 && hq97 < opqh466 + opqh468 ==> acc(aloc(opqh465, hq97).elem_Str, opqP_opq_l470(opqs470, hq97)))))
+  } else {
+    exhale (tmp411 != null ==> (perm(tmp411.slice_arr) > none && perm(tmp411.slice_off) > none && perm(tmp411.slice_len) > none && perm(tmp411.slice_cap) > none ==> (forall hq97: Int :: { aloc(tmp411.slice_arr, hq97) } tmp411.slice_off <= hq97 && hq97 < tmp411.slice_off + tmp411.slice_cap ==> acc(aloc(tmp411.slice_arr, hq97).elem_Str)))) // opaque call: only private locals keep their facts
+    inhale (tmp411 != null ==> (perm(tmp411.slice_arr) > none && perm(tmp411.slice_off) > none && perm(tmp411.slice_len) > none && perm(tmp411.slice_cap) > none ==> (forall hq97: Int :: { aloc(tmp411.slice_arr, hq97) } tmp411.slice_off <= hq97 && hq97 < tmp411.slice_off + tmp411.slice_cap ==> acc(aloc(tmp411.slice_arr, hq97).elem_Str))))
+  }
+  if (rawCache != null) {
+    if (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none) {
+      opqg475 := true
+      opqh471 := rawCache.slice_arr
+      opqh472 := rawCache.slice_off
+      opqh473 := rawCache.slice_len
+      opqh474 := rawCache.slice_cap
+    } else {
+      opqg475 := false
+      opqh471 := null
+      opqh472 := 0
+      opqh473 := 0
+      opqh474 := 0
+    }
+  } else {
+    opqg475 := false
+    opqh471 := null
+    opqh472 := 0
+    opqh473 := 0
+    opqh474 := 0
+  }
+  opqs476 := new()
+  if (opqg475) {
+    inhale (rawCache != null ==> ((forall hq101: Int :: { aloc(opqh471, hq101) } opqh472 <= hq101 && hq101 < opqh472 + opqh474 ==> opqP_opq_l476(opqs476, hq101) == perm(aloc(opqh471, hq101).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))))
+    label opq_l476 // opaque call: only private locals keep their facts
+    exhale (rawCache != null ==> ((forall hq101: Int :: { aloc(opqh471, hq101) } opqh472 <= hq101 && hq101 < opqh472 + opqh474 ==> acc(aloc(opqh471, hq101).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l476(opqs476, hq101))))) // opaque call: only private locals keep their facts
+    inhale (rawCache != null ==> ((forall hq101: Int :: { aloc(opqh471, hq101) } opqh472 <= hq101 && hq101 < opqh472 + opqh474 ==> acc(aloc(opqh471, hq101).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l476(opqs476, hq101)))))
+  } else {
+    exhale (rawCache != null ==> (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none ==> (forall hq101: Int :: { aloc(rawCache.slice_arr, hq101) } rawCache.slice_off <= hq101 && hq101 < rawCache.slice_off + rawCache.slice_cap ==> acc(aloc(rawCache.slice_arr, hq101).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))) // opaque call: only private locals keep their facts
+    inhale (rawCache != null ==> (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none ==> (forall hq101: Int :: { aloc(rawCache.slice_arr, hq101) } rawCache.slice_off <= hq101 && hq101 < rawCache.slice_off + rawCache.slice_cap ==> acc(aloc(rawCache.slice_arr, hq101).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))))
+  }
+  if (rawCache != null) {
+    if (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none) {
+      opqg481 := true
+      opqh477 := rawCache.slice_arr
+      opqh478 := rawCache.slice_off
+      opqh479 := rawCache.slice_len
+      opqh480 := rawCache.slice_cap
+    } else {
+      opqg481 := false
+      opqh477 := null
+      opqh478 := 0
+      opqh479 := 0
+      opqh480 := 0
+    }
+  } else {
+    opqg481 := false
+    opqh477 := null
+    opqh478 := 0
+    opqh479 := 0
+    opqh480 := 0
+  }
+  opqs482 := new()
+  if (opqg481) {
+    inhale (rawCache != null ==> ((forall hq103: Int :: { aloc(opqh477, hq103) } opqh478 <= hq103 && hq103 < opqh478 + opqh480 ==> opqP_opq_l482(opqs482, hq103) == perm(aloc(opqh477, hq103).elem_ValoperChange_v))))
+    label opq_l482 // opaque call: only private locals keep their facts
+    exhale (rawCache != null ==> ((forall hq103: Int :: { aloc(opqh477, hq103) } opqh478 <= hq103 && hq103 < opqh478 + opqh480 ==> acc(aloc(opqh477, hq103).elem_ValoperChange_v, opqP_opq_l482(opqs482, hq103))))) // opaque call: only private locals keep their facts
+    inhale (rawCache != null ==> ((forall hq103: Int :: { aloc(opqh477, hq103) } opqh478 <= hq103 && hq103 < opqh478 + opqh480 ==> acc(aloc(opqh477, hq103).elem_ValoperChange_v, opqP_opq_l482(opqs482, hq103)))))
+  } else {
+    exhale (rawCache != null ==> (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none ==> (forall hq103: Int :: { aloc(rawCache.slice_arr, hq103) } rawCache.slice_off <= hq103 && hq103 < rawCache.slice_off + rawCache.slice_cap ==> acc(aloc(rawCache.slice_arr, hq103).elem_ValoperChange_v)))) // opaque call: only private locals keep their facts
+    inhale (rawCache != null ==> (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none ==> (forall hq103: Int :: { aloc(rawCache.slice_arr, hq103) } rawCache.slice_off <= hq103 && hq103 < rawCache.slice_off + rawCache.slice_cap ==> acc(aloc(rawCache.slice_arr, hq103).elem_ValoperChange_v))))
+  }
+  if (rawCache != null) {
+    if (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none) {
+      opqg487 := true
+      opqh483 := rawCache.slice_arr
+      opqh484 := rawCache.slice_off
+      opqh485 := rawCache.slice_len
+      opqh486 := rawCache.slice_cap
+    } else {
+      opqg487 := false
+      opqh483 := null
+      opqh484 := 0
+      opqh485 := 0
+      opqh486 := 0
+    }
+  } else {
+    opqg487 := false
+    opqh483 := null
+    opqh484 := 0
+    opqh485 := 0
+    opqh486 := 0
+  }
+  opqs488 := new()
+  if (opqg487) {
+    inhale (rawCache != null ==> ((forall hq105: Int :: { aloc(opqh483, hq105) } opqh484 <= hq105 && hq105 < opqh484 + opqh486 ==> opqP_opq_l488(opqs488, hq105) == perm(aloc(opqh483, hq105).elem_Str))))
+    label opq_l488 // opaque call: only private locals keep their facts
+    exhale (rawCache != null ==> ((forall hq105: Int :: { aloc(opqh483, hq105) } opqh484 <= hq105 && hq105 < opqh484 + opqh486 ==> acc(aloc(opqh483, hq105).elem_Str, opqP_opq_l488(opqs488, hq105))))) // opaque call: only private locals keep their facts
+    inhale (rawCache != null ==> ((forall hq105: Int :: { aloc(opqh483, hq105) } opqh484 <= hq105 && hq105 < opqh484 + opqh486 ==> acc(aloc(opqh483, hq105).elem_Str, opqP_opq_l488(opqs488, hq105)))))
+  } else {
+    exhale (rawCache != null ==> (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none ==> (forall hq105: Int :: { aloc(rawCache.slice_arr, hq105) } rawCache.slice_off <= hq105 && hq105 < rawCache.slice_off + rawCache.slice_cap ==> acc(aloc(rawCache.slice_arr, hq105).elem_Str)))) // opaque call: only private locals keep their facts
+    inhale (rawCache != null ==> (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none ==> (forall hq105: Int :: { aloc(rawCache.slice_arr, hq105) } rawCache.slice_off <= hq105 && hq105 < rawCache.slice_off + rawCache.slice_cap ==> acc(aloc(rawCache.slice_arr, hq105).elem_Str))))
+  }
+  held489 := perm(rawCache.ptr_Ref)
+  exhale acc(rawCache.ptr_Ref, held489) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.ptr_Ref, held489)
+  held490 := perm(rawCache.ptr_Bool)
+  exhale acc(rawCache.ptr_Bool, held490) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.ptr_Bool, held490)
+  held491 := perm(rawCache.ptr_Str)
+  exhale acc(rawCache.ptr_Str, held491) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.ptr_Str, held491)
+  held492 := perm(rawCache.bptree_BPTree_root)
+  exhale acc(rawCache.bptree_BPTree_root, held492) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.bptree_BPTree_root, held492)
+  held493 := perm(rawCache.bptree_BPTree_size)
+  exhale acc(rawCache.bptree_BPTree_size, held493) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.bptree_BPTree_size, held493)
+  held494 := perm(rawCache.bptree_BPTree_fanout)
+  exhale acc(rawCache.bptree_BPTree_fanout, held494) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.bptree_BPTree_fanout, held494)
+  held495 := perm(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_Address)
+  exhale acc(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_Address, held495) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_Address, held495)
+  held496 := perm(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_PubKey)
+  exhale acc(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_PubKey, held496) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_PubKey, held496)
+  held497 := perm(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_VotingPower)
+  exhale acc(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_VotingPower, held497) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_VotingPower, held497)
+  held498 := perm(rawCache.ValoperChange_OperatorAddress)
+  exhale acc(rawCache.ValoperChange_OperatorAddress, held498) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.ValoperChange_OperatorAddress, held498)
+  held499 := perm(rawCache.ValoperChange_Power)
+  exhale acc(rawCache.ValoperChange_Power, held499) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.ValoperChange_Power, held499)
+  held500 := perm(rawCache.anon86a9fee73d3ebcf5_SigningPubKey)
+  exhale acc(rawCache.anon86a9fee73d3ebcf5_SigningPubKey, held500) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.anon86a9fee73d3ebcf5_SigningPubKey, held500)
+  held501 := perm(rawCache.anon86a9fee73d3ebcf5_SigningAddress)
+  exhale acc(rawCache.anon86a9fee73d3ebcf5_SigningAddress, held501) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.anon86a9fee73d3ebcf5_SigningAddress, held501)
+  held502 := perm(rawCache.anon86a9fee73d3ebcf5_KeepRunning)
+  exhale acc(rawCache.anon86a9fee73d3ebcf5_KeepRunning, held502) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.anon86a9fee73d3ebcf5_KeepRunning, held502)
+  held503 := perm(rawCache.ptr_Int)
+  exhale acc(rawCache.ptr_Int, held503) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.ptr_Int, held503)
+  held504 := perm(tmp411.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
+  exhale acc(tmp411.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held504) // opaque call: only private locals keep their facts
+  inhale acc(tmp411.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held504)
+  held505 := perm(tmp411.map_Str_Bool)
+  exhale acc(tmp411.map_Str_Bool, held505) // opaque call: only private locals keep their facts
+  inhale acc(tmp411.map_Str_Bool, held505)
+  held506 := perm(rawCache.ValoperChange_OperatorAddress)
+  exhale acc(rawCache.ValoperChange_OperatorAddress, held506) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.ValoperChange_OperatorAddress, held506)
+  held507 := perm(rawCache.ValoperChange_Power)
+  exhale acc(rawCache.ValoperChange_Power, held507) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.ValoperChange_Power, held507)
+  held508 := perm(rawCache.anon86a9fee73d3ebcf5_SigningPubKey)
+  exhale acc(rawCache.anon86a9fee73d3ebcf5_SigningPubKey, held508) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.anon86a9fee73d3ebcf5_SigningPubKey, held508)
+  held509 := perm(rawCache.anon86a9fee73d3ebcf5_SigningAddress)
+  exhale acc(rawCache.anon86a9fee73d3ebcf5_SigningAddress, held509) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.anon86a9fee73d3ebcf5_SigningAddress, held509)
+  held510 := perm(rawCache.anon86a9fee73d3ebcf5_KeepRunning)
+  exhale acc(rawCache.anon86a9fee73d3ebcf5_KeepRunning, held510) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.anon86a9fee73d3ebcf5_KeepRunning, held510)
+  held511 := perm(rawCache.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
+  exhale acc(rawCache.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held511) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held511)
+  held512 := perm(rawCache.map_Str_Bool)
+  exhale acc(rawCache.map_Str_Bool, held512) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.map_Str_Bool, held512)
+  label opq_w5
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w5](perm(BTree(opq_q0))))
+  label opq_w6
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+  tmp513 := cross(cur)
+  sysparams_SetValsetProposal(tmp513, entries)
+  if (perm(fval.lit1_env_changes) > none) {
+    tmp514 := fval.lit1_env_changes
+  } else {
+    tmp514 := null
+  }
+  if (perm(rawCache.ptr_Ref) > none) {
+    tmp515 := rawCache.ptr_Ref
+  } else {
+    tmp515 := null
+  }
+  slot_reentry()
+  if (entries != null) {
+    if (perm(entries.slice_arr) > none && perm(entries.slice_off) > none && perm(entries.slice_len) > none && perm(entries.slice_cap) > none) {
+      opqg520 := true
+      opqh516 := entries.slice_arr
+      opqh517 := entries.slice_off
+      opqh518 := entries.slice_len
+      opqh519 := entries.slice_cap
+    } else {
+      opqg520 := false
+      opqh516 := null
+      opqh517 := 0
+      opqh518 := 0
+      opqh519 := 0
+    }
+  } else {
+    opqg520 := false
+    opqh516 := null
+    opqh517 := 0
+    opqh518 := 0
+    opqh519 := 0
+  }
+  opqs521 := new()
+  if (opqg520) {
+    inhale (entries != null ==> (forall hq118: Int :: { aloc(opqh516, hq118) } opqh517 <= hq118 && hq118 < opqh517 + opqh519 ==> opqP_opq_l521(opqs521, hq118) == perm(aloc(opqh516, hq118).elem_Str)))
+    label opq_l521 // a call with no contract can change this
+    exhale (entries != null ==> (forall hq118: Int :: { aloc(opqh516, hq118) } opqh517 <= hq118 && hq118 < opqh517 + opqh519 ==> acc(aloc(opqh516, hq118).elem_Str, opqP_opq_l521(opqs521, hq118)))) // a call with no contract can change this
+    inhale (entries != null ==> (forall hq118: Int :: { aloc(opqh516, hq118) } opqh517 <= hq118 && hq118 < opqh517 + opqh519 ==> acc(aloc(opqh516, hq118).elem_Str, opqP_opq_l521(opqs521, hq118))))
+  } else {
+    exhale (entries != null ==> (forall hq118: Int :: { aloc(entries.slice_arr, hq118) } entries.slice_off <= hq118 && hq118 < entries.slice_off + entries.slice_cap ==> acc(aloc(entries.slice_arr, hq118).elem_Str))) // a call with no contract can change this
+    inhale (entries != null ==> (forall hq118: Int :: { aloc(entries.slice_arr, hq118) } entries.slice_off <= hq118 && hq118 < entries.slice_off + entries.slice_cap ==> acc(aloc(entries.slice_arr, hq118).elem_Str)))
+  }
+  if (baseline != null) {
+    if (perm(baseline.slice_arr) > none && perm(baseline.slice_off) > none && perm(baseline.slice_len) > none && perm(baseline.slice_cap) > none) {
+      opqg526 := true
+      opqh522 := baseline.slice_arr
+      opqh523 := baseline.slice_off
+      opqh524 := baseline.slice_len
+      opqh525 := baseline.slice_cap
+    } else {
+      opqg526 := false
+      opqh522 := null
+      opqh523 := 0
+      opqh524 := 0
+      opqh525 := 0
+    }
+  } else {
+    opqg526 := false
+    opqh522 := null
+    opqh523 := 0
+    opqh524 := 0
+    opqh525 := 0
+  }
+  opqs527 := new()
+  if (opqg526) {
+    inhale (baseline != null ==> (forall hq120: Int :: { aloc(opqh522, hq120) } opqh523 <= hq120 && hq120 < opqh523 + opqh525 ==> opqP_opq_l527(opqs527, hq120) == perm(aloc(opqh522, hq120).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+    label opq_l527 // opaque call: only private locals keep their facts
+    exhale (baseline != null ==> (forall hq120: Int :: { aloc(opqh522, hq120) } opqh523 <= hq120 && hq120 < opqh523 + opqh525 ==> acc(aloc(opqh522, hq120).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l527(opqs527, hq120)))) // opaque call: only private locals keep their facts
+    inhale (baseline != null ==> (forall hq120: Int :: { aloc(opqh522, hq120) } opqh523 <= hq120 && hq120 < opqh523 + opqh525 ==> acc(aloc(opqh522, hq120).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l527(opqs527, hq120))))
+  } else {
+    exhale (baseline != null ==> (forall hq120: Int :: { aloc(baseline.slice_arr, hq120) } baseline.slice_off <= hq120 && hq120 < baseline.slice_off + baseline.slice_cap ==> acc(aloc(baseline.slice_arr, hq120).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))) // opaque call: only private locals keep their facts
+    inhale (baseline != null ==> (forall hq120: Int :: { aloc(baseline.slice_arr, hq120) } baseline.slice_off <= hq120 && hq120 < baseline.slice_off + baseline.slice_cap ==> acc(aloc(baseline.slice_arr, hq120).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+  }
+  if (tmp514 != null) {
+    if (perm(tmp514.slice_arr) > none && perm(tmp514.slice_off) > none && perm(tmp514.slice_len) > none && perm(tmp514.slice_cap) > none) {
+      opqg532 := true
+      opqh528 := tmp514.slice_arr
+      opqh529 := tmp514.slice_off
+      opqh530 := tmp514.slice_len
+      opqh531 := tmp514.slice_cap
+    } else {
+      opqg532 := false
+      opqh528 := null
+      opqh529 := 0
+      opqh530 := 0
+      opqh531 := 0
+    }
+  } else {
+    opqg532 := false
+    opqh528 := null
+    opqh529 := 0
+    opqh530 := 0
+    opqh531 := 0
+  }
+  opqs533 := new()
+  if (opqg532) {
+    inhale (tmp514 != null ==> (forall hq122: Int :: { aloc(opqh528, hq122) } opqh529 <= hq122 && hq122 < opqh529 + opqh531 ==> opqP_opq_l533(opqs533, hq122) == perm(aloc(opqh528, hq122).elem_ValoperChange_v)))
+    label opq_l533 // opaque call: only private locals keep their facts
+    exhale (tmp514 != null ==> (forall hq122: Int :: { aloc(opqh528, hq122) } opqh529 <= hq122 && hq122 < opqh529 + opqh531 ==> acc(aloc(opqh528, hq122).elem_ValoperChange_v, opqP_opq_l533(opqs533, hq122)))) // opaque call: only private locals keep their facts
+    inhale (tmp514 != null ==> (forall hq122: Int :: { aloc(opqh528, hq122) } opqh529 <= hq122 && hq122 < opqh529 + opqh531 ==> acc(aloc(opqh528, hq122).elem_ValoperChange_v, opqP_opq_l533(opqs533, hq122))))
+  } else {
+    exhale (tmp514 != null ==> (forall hq122: Int :: { aloc(tmp514.slice_arr, hq122) } tmp514.slice_off <= hq122 && hq122 < tmp514.slice_off + tmp514.slice_cap ==> acc(aloc(tmp514.slice_arr, hq122).elem_ValoperChange_v))) // opaque call: only private locals keep their facts
+    inhale (tmp514 != null ==> (forall hq122: Int :: { aloc(tmp514.slice_arr, hq122) } tmp514.slice_off <= hq122 && hq122 < tmp514.slice_off + tmp514.slice_cap ==> acc(aloc(tmp514.slice_arr, hq122).elem_ValoperChange_v)))
+  }
+  held534 := perm(fval.lit1_env_changes)
+  exhale acc(fval.lit1_env_changes, held534) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit1_env_changes, held534)
+  held535 := perm(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
+  exhale acc(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held535) // opaque call: only private locals keep their facts
+  inhale acc(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held535)
+  if (tmp380 != null) {
+    if (perm(tmp380.slice_arr) > none && perm(tmp380.slice_off) > none && perm(tmp380.slice_len) > none && perm(tmp380.slice_cap) > none) {
+      opqg540 := true
+      opqh536 := tmp380.slice_arr
+      opqh537 := tmp380.slice_off
+      opqh538 := tmp380.slice_len
+      opqh539 := tmp380.slice_cap
+    } else {
+      opqg540 := false
+      opqh536 := null
+      opqh537 := 0
+      opqh538 := 0
+      opqh539 := 0
+    }
+  } else {
+    opqg540 := false
+    opqh536 := null
+    opqh537 := 0
+    opqh538 := 0
+    opqh539 := 0
+  }
+  opqs541 := new()
+  if (opqg540) {
+    inhale (tmp380 != null ==> (forall hq143: Int :: { aloc(opqh536, hq143) } opqh537 <= hq143 && hq143 < opqh537 + opqh539 ==> opqP_opq_l541(opqs541, hq143) == perm(aloc(opqh536, hq143).elem_ValoperChange_v)))
+    label opq_l541 // opaque call: only private locals keep their facts
+    exhale (tmp380 != null ==> (forall hq143: Int :: { aloc(opqh536, hq143) } opqh537 <= hq143 && hq143 < opqh537 + opqh539 ==> acc(aloc(opqh536, hq143).elem_ValoperChange_v, opqP_opq_l541(opqs541, hq143)))) // opaque call: only private locals keep their facts
+    inhale (tmp380 != null ==> (forall hq143: Int :: { aloc(opqh536, hq143) } opqh537 <= hq143 && hq143 < opqh537 + opqh539 ==> acc(aloc(opqh536, hq143).elem_ValoperChange_v, opqP_opq_l541(opqs541, hq143))))
+  } else {
+    exhale (tmp380 != null ==> (forall hq143: Int :: { aloc(tmp380.slice_arr, hq143) } tmp380.slice_off <= hq143 && hq143 < tmp380.slice_off + tmp380.slice_cap ==> acc(aloc(tmp380.slice_arr, hq143).elem_ValoperChange_v))) // opaque call: only private locals keep their facts
+    inhale (tmp380 != null ==> (forall hq143: Int :: { aloc(tmp380.slice_arr, hq143) } tmp380.slice_off <= hq143 && hq143 < tmp380.slice_off + tmp380.slice_cap ==> acc(aloc(tmp380.slice_arr, hq143).elem_ValoperChange_v)))
+  }
+  if (tmp390 != null) {
+    if (perm(tmp390.slice_arr) > none && perm(tmp390.slice_off) > none && perm(tmp390.slice_len) > none && perm(tmp390.slice_cap) > none) {
+      opqg546 := true
+      opqh542 := tmp390.slice_arr
+      opqh543 := tmp390.slice_off
+      opqh544 := tmp390.slice_len
+      opqh545 := tmp390.slice_cap
+    } else {
+      opqg546 := false
+      opqh542 := null
+      opqh543 := 0
+      opqh544 := 0
+      opqh545 := 0
+    }
+  } else {
+    opqg546 := false
+    opqh542 := null
+    opqh543 := 0
+    opqh544 := 0
+    opqh545 := 0
+  }
+  opqs547 := new()
+  if (opqg546) {
+    inhale (tmp390 != null ==> (forall hq145: Int :: { aloc(opqh542, hq145) } opqh543 <= hq145 && hq145 < opqh543 + opqh545 ==> opqP_opq_l547(opqs547, hq145) == perm(aloc(opqh542, hq145).elem_ValoperChange_v)))
+    label opq_l547 // opaque call: only private locals keep their facts
+    exhale (tmp390 != null ==> (forall hq145: Int :: { aloc(opqh542, hq145) } opqh543 <= hq145 && hq145 < opqh543 + opqh545 ==> acc(aloc(opqh542, hq145).elem_ValoperChange_v, opqP_opq_l547(opqs547, hq145)))) // opaque call: only private locals keep their facts
+    inhale (tmp390 != null ==> (forall hq145: Int :: { aloc(opqh542, hq145) } opqh543 <= hq145 && hq145 < opqh543 + opqh545 ==> acc(aloc(opqh542, hq145).elem_ValoperChange_v, opqP_opq_l547(opqs547, hq145))))
+  } else {
+    exhale (tmp390 != null ==> (forall hq145: Int :: { aloc(tmp390.slice_arr, hq145) } tmp390.slice_off <= hq145 && hq145 < tmp390.slice_off + tmp390.slice_cap ==> acc(aloc(tmp390.slice_arr, hq145).elem_ValoperChange_v))) // opaque call: only private locals keep their facts
+    inhale (tmp390 != null ==> (forall hq145: Int :: { aloc(tmp390.slice_arr, hq145) } tmp390.slice_off <= hq145 && hq145 < tmp390.slice_off + tmp390.slice_cap ==> acc(aloc(tmp390.slice_arr, hq145).elem_ValoperChange_v)))
+  }
+  if (tmp407 != null) {
+    if (perm(tmp407.slice_arr) > none && perm(tmp407.slice_off) > none && perm(tmp407.slice_len) > none && perm(tmp407.slice_cap) > none) {
+      opqg552 := true
+      opqh548 := tmp407.slice_arr
+      opqh549 := tmp407.slice_off
+      opqh550 := tmp407.slice_len
+      opqh551 := tmp407.slice_cap
+    } else {
+      opqg552 := false
+      opqh548 := null
+      opqh549 := 0
+      opqh550 := 0
+      opqh551 := 0
+    }
+  } else {
+    opqg552 := false
+    opqh548 := null
+    opqh549 := 0
+    opqh550 := 0
+    opqh551 := 0
+  }
+  opqs553 := new()
+  if (opqg552) {
+    inhale (tmp407 != null ==> (forall hq147: Int :: { aloc(opqh548, hq147) } opqh549 <= hq147 && hq147 < opqh549 + opqh551 ==> opqP_opq_l553(opqs553, hq147) == perm(aloc(opqh548, hq147).elem_ValoperChange_v)))
+    label opq_l553 // opaque call: only private locals keep their facts
+    exhale (tmp407 != null ==> (forall hq147: Int :: { aloc(opqh548, hq147) } opqh549 <= hq147 && hq147 < opqh549 + opqh551 ==> acc(aloc(opqh548, hq147).elem_ValoperChange_v, opqP_opq_l553(opqs553, hq147)))) // opaque call: only private locals keep their facts
+    inhale (tmp407 != null ==> (forall hq147: Int :: { aloc(opqh548, hq147) } opqh549 <= hq147 && hq147 < opqh549 + opqh551 ==> acc(aloc(opqh548, hq147).elem_ValoperChange_v, opqP_opq_l553(opqs553, hq147))))
+  } else {
+    exhale (tmp407 != null ==> (forall hq147: Int :: { aloc(tmp407.slice_arr, hq147) } tmp407.slice_off <= hq147 && hq147 < tmp407.slice_off + tmp407.slice_cap ==> acc(aloc(tmp407.slice_arr, hq147).elem_ValoperChange_v))) // opaque call: only private locals keep their facts
+    inhale (tmp407 != null ==> (forall hq147: Int :: { aloc(tmp407.slice_arr, hq147) } tmp407.slice_off <= hq147 && hq147 < tmp407.slice_off + tmp407.slice_cap ==> acc(aloc(tmp407.slice_arr, hq147).elem_ValoperChange_v)))
+  }
+  held554 := perm(glob_valoperCache().bptree_BPTree_root)
+  exhale acc(glob_valoperCache().bptree_BPTree_root, held554) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_root, held554)
+  held555 := perm(glob_valoperCache().bptree_BPTree_size)
+  exhale acc(glob_valoperCache().bptree_BPTree_size, held555) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_size, held555)
+  held556 := perm(glob_valoperCache().bptree_BPTree_fanout)
+  exhale acc(glob_valoperCache().bptree_BPTree_fanout, held556) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_fanout, held556)
+  if (tmp515 != null) {
+    if (perm(tmp515.slice_arr) > none && perm(tmp515.slice_off) > none && perm(tmp515.slice_len) > none && perm(tmp515.slice_cap) > none) {
+      opqg561 := true
+      opqh557 := tmp515.slice_arr
+      opqh558 := tmp515.slice_off
+      opqh559 := tmp515.slice_len
+      opqh560 := tmp515.slice_cap
+    } else {
+      opqg561 := false
+      opqh557 := null
+      opqh558 := 0
+      opqh559 := 0
+      opqh560 := 0
+    }
+  } else {
+    opqg561 := false
+    opqh557 := null
+    opqh558 := 0
+    opqh559 := 0
+    opqh560 := 0
+  }
+  opqs562 := new()
+  if (opqg561) {
+    inhale (tmp515 != null ==> ((forall hq126: Int :: { aloc(opqh557, hq126) } opqh558 <= hq126 && hq126 < opqh558 + opqh560 ==> opqP_opq_l562(opqs562, hq126) == perm(aloc(opqh557, hq126).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))))
+    label opq_l562 // opaque call: only private locals keep their facts
+    exhale (tmp515 != null ==> ((forall hq126: Int :: { aloc(opqh557, hq126) } opqh558 <= hq126 && hq126 < opqh558 + opqh560 ==> acc(aloc(opqh557, hq126).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l562(opqs562, hq126))))) // opaque call: only private locals keep their facts
+    inhale (tmp515 != null ==> ((forall hq126: Int :: { aloc(opqh557, hq126) } opqh558 <= hq126 && hq126 < opqh558 + opqh560 ==> acc(aloc(opqh557, hq126).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l562(opqs562, hq126)))))
+  } else {
+    exhale (tmp515 != null ==> (perm(tmp515.slice_arr) > none && perm(tmp515.slice_off) > none && perm(tmp515.slice_len) > none && perm(tmp515.slice_cap) > none ==> (forall hq126: Int :: { aloc(tmp515.slice_arr, hq126) } tmp515.slice_off <= hq126 && hq126 < tmp515.slice_off + tmp515.slice_cap ==> acc(aloc(tmp515.slice_arr, hq126).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))) // opaque call: only private locals keep their facts
+    inhale (tmp515 != null ==> (perm(tmp515.slice_arr) > none && perm(tmp515.slice_off) > none && perm(tmp515.slice_len) > none && perm(tmp515.slice_cap) > none ==> (forall hq126: Int :: { aloc(tmp515.slice_arr, hq126) } tmp515.slice_off <= hq126 && hq126 < tmp515.slice_off + tmp515.slice_cap ==> acc(aloc(tmp515.slice_arr, hq126).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))))
+  }
+  if (tmp515 != null) {
+    if (perm(tmp515.slice_arr) > none && perm(tmp515.slice_off) > none && perm(tmp515.slice_len) > none && perm(tmp515.slice_cap) > none) {
+      opqg567 := true
+      opqh563 := tmp515.slice_arr
+      opqh564 := tmp515.slice_off
+      opqh565 := tmp515.slice_len
+      opqh566 := tmp515.slice_cap
+    } else {
+      opqg567 := false
+      opqh563 := null
+      opqh564 := 0
+      opqh565 := 0
+      opqh566 := 0
+    }
+  } else {
+    opqg567 := false
+    opqh563 := null
+    opqh564 := 0
+    opqh565 := 0
+    opqh566 := 0
+  }
+  opqs568 := new()
+  if (opqg567) {
+    inhale (tmp515 != null ==> ((forall hq128: Int :: { aloc(opqh563, hq128) } opqh564 <= hq128 && hq128 < opqh564 + opqh566 ==> opqP_opq_l568(opqs568, hq128) == perm(aloc(opqh563, hq128).elem_ValoperChange_v))))
+    label opq_l568 // opaque call: only private locals keep their facts
+    exhale (tmp515 != null ==> ((forall hq128: Int :: { aloc(opqh563, hq128) } opqh564 <= hq128 && hq128 < opqh564 + opqh566 ==> acc(aloc(opqh563, hq128).elem_ValoperChange_v, opqP_opq_l568(opqs568, hq128))))) // opaque call: only private locals keep their facts
+    inhale (tmp515 != null ==> ((forall hq128: Int :: { aloc(opqh563, hq128) } opqh564 <= hq128 && hq128 < opqh564 + opqh566 ==> acc(aloc(opqh563, hq128).elem_ValoperChange_v, opqP_opq_l568(opqs568, hq128)))))
+  } else {
+    exhale (tmp515 != null ==> (perm(tmp515.slice_arr) > none && perm(tmp515.slice_off) > none && perm(tmp515.slice_len) > none && perm(tmp515.slice_cap) > none ==> (forall hq128: Int :: { aloc(tmp515.slice_arr, hq128) } tmp515.slice_off <= hq128 && hq128 < tmp515.slice_off + tmp515.slice_cap ==> acc(aloc(tmp515.slice_arr, hq128).elem_ValoperChange_v)))) // opaque call: only private locals keep their facts
+    inhale (tmp515 != null ==> (perm(tmp515.slice_arr) > none && perm(tmp515.slice_off) > none && perm(tmp515.slice_len) > none && perm(tmp515.slice_cap) > none ==> (forall hq128: Int :: { aloc(tmp515.slice_arr, hq128) } tmp515.slice_off <= hq128 && hq128 < tmp515.slice_off + tmp515.slice_cap ==> acc(aloc(tmp515.slice_arr, hq128).elem_ValoperChange_v))))
+  }
+  if (tmp515 != null) {
+    if (perm(tmp515.slice_arr) > none && perm(tmp515.slice_off) > none && perm(tmp515.slice_len) > none && perm(tmp515.slice_cap) > none) {
+      opqg573 := true
+      opqh569 := tmp515.slice_arr
+      opqh570 := tmp515.slice_off
+      opqh571 := tmp515.slice_len
+      opqh572 := tmp515.slice_cap
+    } else {
+      opqg573 := false
+      opqh569 := null
+      opqh570 := 0
+      opqh571 := 0
+      opqh572 := 0
+    }
+  } else {
+    opqg573 := false
+    opqh569 := null
+    opqh570 := 0
+    opqh571 := 0
+    opqh572 := 0
+  }
+  opqs574 := new()
+  if (opqg573) {
+    inhale (tmp515 != null ==> ((forall hq130: Int :: { aloc(opqh569, hq130) } opqh570 <= hq130 && hq130 < opqh570 + opqh572 ==> opqP_opq_l574(opqs574, hq130) == perm(aloc(opqh569, hq130).elem_Str))))
+    label opq_l574 // opaque call: only private locals keep their facts
+    exhale (tmp515 != null ==> ((forall hq130: Int :: { aloc(opqh569, hq130) } opqh570 <= hq130 && hq130 < opqh570 + opqh572 ==> acc(aloc(opqh569, hq130).elem_Str, opqP_opq_l574(opqs574, hq130))))) // opaque call: only private locals keep their facts
+    inhale (tmp515 != null ==> ((forall hq130: Int :: { aloc(opqh569, hq130) } opqh570 <= hq130 && hq130 < opqh570 + opqh572 ==> acc(aloc(opqh569, hq130).elem_Str, opqP_opq_l574(opqs574, hq130)))))
+  } else {
+    exhale (tmp515 != null ==> (perm(tmp515.slice_arr) > none && perm(tmp515.slice_off) > none && perm(tmp515.slice_len) > none && perm(tmp515.slice_cap) > none ==> (forall hq130: Int :: { aloc(tmp515.slice_arr, hq130) } tmp515.slice_off <= hq130 && hq130 < tmp515.slice_off + tmp515.slice_cap ==> acc(aloc(tmp515.slice_arr, hq130).elem_Str)))) // opaque call: only private locals keep their facts
+    inhale (tmp515 != null ==> (perm(tmp515.slice_arr) > none && perm(tmp515.slice_off) > none && perm(tmp515.slice_len) > none && perm(tmp515.slice_cap) > none ==> (forall hq130: Int :: { aloc(tmp515.slice_arr, hq130) } tmp515.slice_off <= hq130 && hq130 < tmp515.slice_off + tmp515.slice_cap ==> acc(aloc(tmp515.slice_arr, hq130).elem_Str))))
+  }
+  if (rawCache != null) {
+    if (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none) {
+      opqg579 := true
+      opqh575 := rawCache.slice_arr
+      opqh576 := rawCache.slice_off
+      opqh577 := rawCache.slice_len
+      opqh578 := rawCache.slice_cap
+    } else {
+      opqg579 := false
+      opqh575 := null
+      opqh576 := 0
+      opqh577 := 0
+      opqh578 := 0
+    }
+  } else {
+    opqg579 := false
+    opqh575 := null
+    opqh576 := 0
+    opqh577 := 0
+    opqh578 := 0
+  }
+  opqs580 := new()
+  if (opqg579) {
+    inhale (rawCache != null ==> ((forall hq134: Int :: { aloc(opqh575, hq134) } opqh576 <= hq134 && hq134 < opqh576 + opqh578 ==> opqP_opq_l580(opqs580, hq134) == perm(aloc(opqh575, hq134).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))))
+    label opq_l580 // opaque call: only private locals keep their facts
+    exhale (rawCache != null ==> ((forall hq134: Int :: { aloc(opqh575, hq134) } opqh576 <= hq134 && hq134 < opqh576 + opqh578 ==> acc(aloc(opqh575, hq134).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l580(opqs580, hq134))))) // opaque call: only private locals keep their facts
+    inhale (rawCache != null ==> ((forall hq134: Int :: { aloc(opqh575, hq134) } opqh576 <= hq134 && hq134 < opqh576 + opqh578 ==> acc(aloc(opqh575, hq134).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l580(opqs580, hq134)))))
+  } else {
+    exhale (rawCache != null ==> (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none ==> (forall hq134: Int :: { aloc(rawCache.slice_arr, hq134) } rawCache.slice_off <= hq134 && hq134 < rawCache.slice_off + rawCache.slice_cap ==> acc(aloc(rawCache.slice_arr, hq134).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))) // opaque call: only private locals keep their facts
+    inhale (rawCache != null ==> (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none ==> (forall hq134: Int :: { aloc(rawCache.slice_arr, hq134) } rawCache.slice_off <= hq134 && hq134 < rawCache.slice_off + rawCache.slice_cap ==> acc(aloc(rawCache.slice_arr, hq134).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))))
+  }
+  if (rawCache != null) {
+    if (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none) {
+      opqg585 := true
+      opqh581 := rawCache.slice_arr
+      opqh582 := rawCache.slice_off
+      opqh583 := rawCache.slice_len
+      opqh584 := rawCache.slice_cap
+    } else {
+      opqg585 := false
+      opqh581 := null
+      opqh582 := 0
+      opqh583 := 0
+      opqh584 := 0
+    }
+  } else {
+    opqg585 := false
+    opqh581 := null
+    opqh582 := 0
+    opqh583 := 0
+    opqh584 := 0
+  }
+  opqs586 := new()
+  if (opqg585) {
+    inhale (rawCache != null ==> ((forall hq136: Int :: { aloc(opqh581, hq136) } opqh582 <= hq136 && hq136 < opqh582 + opqh584 ==> opqP_opq_l586(opqs586, hq136) == perm(aloc(opqh581, hq136).elem_ValoperChange_v))))
+    label opq_l586 // opaque call: only private locals keep their facts
+    exhale (rawCache != null ==> ((forall hq136: Int :: { aloc(opqh581, hq136) } opqh582 <= hq136 && hq136 < opqh582 + opqh584 ==> acc(aloc(opqh581, hq136).elem_ValoperChange_v, opqP_opq_l586(opqs586, hq136))))) // opaque call: only private locals keep their facts
+    inhale (rawCache != null ==> ((forall hq136: Int :: { aloc(opqh581, hq136) } opqh582 <= hq136 && hq136 < opqh582 + opqh584 ==> acc(aloc(opqh581, hq136).elem_ValoperChange_v, opqP_opq_l586(opqs586, hq136)))))
+  } else {
+    exhale (rawCache != null ==> (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none ==> (forall hq136: Int :: { aloc(rawCache.slice_arr, hq136) } rawCache.slice_off <= hq136 && hq136 < rawCache.slice_off + rawCache.slice_cap ==> acc(aloc(rawCache.slice_arr, hq136).elem_ValoperChange_v)))) // opaque call: only private locals keep their facts
+    inhale (rawCache != null ==> (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none ==> (forall hq136: Int :: { aloc(rawCache.slice_arr, hq136) } rawCache.slice_off <= hq136 && hq136 < rawCache.slice_off + rawCache.slice_cap ==> acc(aloc(rawCache.slice_arr, hq136).elem_ValoperChange_v))))
+  }
+  if (rawCache != null) {
+    if (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none) {
+      opqg591 := true
+      opqh587 := rawCache.slice_arr
+      opqh588 := rawCache.slice_off
+      opqh589 := rawCache.slice_len
+      opqh590 := rawCache.slice_cap
+    } else {
+      opqg591 := false
+      opqh587 := null
+      opqh588 := 0
+      opqh589 := 0
+      opqh590 := 0
+    }
+  } else {
+    opqg591 := false
+    opqh587 := null
+    opqh588 := 0
+    opqh589 := 0
+    opqh590 := 0
+  }
+  opqs592 := new()
+  if (opqg591) {
+    inhale (rawCache != null ==> ((forall hq138: Int :: { aloc(opqh587, hq138) } opqh588 <= hq138 && hq138 < opqh588 + opqh590 ==> opqP_opq_l592(opqs592, hq138) == perm(aloc(opqh587, hq138).elem_Str))))
+    label opq_l592 // opaque call: only private locals keep their facts
+    exhale (rawCache != null ==> ((forall hq138: Int :: { aloc(opqh587, hq138) } opqh588 <= hq138 && hq138 < opqh588 + opqh590 ==> acc(aloc(opqh587, hq138).elem_Str, opqP_opq_l592(opqs592, hq138))))) // opaque call: only private locals keep their facts
+    inhale (rawCache != null ==> ((forall hq138: Int :: { aloc(opqh587, hq138) } opqh588 <= hq138 && hq138 < opqh588 + opqh590 ==> acc(aloc(opqh587, hq138).elem_Str, opqP_opq_l592(opqs592, hq138)))))
+  } else {
+    exhale (rawCache != null ==> (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none ==> (forall hq138: Int :: { aloc(rawCache.slice_arr, hq138) } rawCache.slice_off <= hq138 && hq138 < rawCache.slice_off + rawCache.slice_cap ==> acc(aloc(rawCache.slice_arr, hq138).elem_Str)))) // opaque call: only private locals keep their facts
+    inhale (rawCache != null ==> (perm(rawCache.slice_arr) > none && perm(rawCache.slice_off) > none && perm(rawCache.slice_len) > none && perm(rawCache.slice_cap) > none ==> (forall hq138: Int :: { aloc(rawCache.slice_arr, hq138) } rawCache.slice_off <= hq138 && hq138 < rawCache.slice_off + rawCache.slice_cap ==> acc(aloc(rawCache.slice_arr, hq138).elem_Str))))
+  }
+  held593 := perm(rawCache.ptr_Ref)
+  exhale acc(rawCache.ptr_Ref, held593) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.ptr_Ref, held593)
+  held594 := perm(rawCache.ptr_Bool)
+  exhale acc(rawCache.ptr_Bool, held594) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.ptr_Bool, held594)
+  held595 := perm(rawCache.ptr_Str)
+  exhale acc(rawCache.ptr_Str, held595) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.ptr_Str, held595)
+  held596 := perm(rawCache.bptree_BPTree_root)
+  exhale acc(rawCache.bptree_BPTree_root, held596) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.bptree_BPTree_root, held596)
+  held597 := perm(rawCache.bptree_BPTree_size)
+  exhale acc(rawCache.bptree_BPTree_size, held597) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.bptree_BPTree_size, held597)
+  held598 := perm(rawCache.bptree_BPTree_fanout)
+  exhale acc(rawCache.bptree_BPTree_fanout, held598) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.bptree_BPTree_fanout, held598)
+  held599 := perm(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_Address)
+  exhale acc(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_Address, held599) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_Address, held599)
+  held600 := perm(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_PubKey)
+  exhale acc(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_PubKey, held600) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_PubKey, held600)
+  held601 := perm(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_VotingPower)
+  exhale acc(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_VotingPower, held601) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.gno__X2Eland__p__sys__validators__v0_Validator_VotingPower, held601)
+  held602 := perm(rawCache.ValoperChange_OperatorAddress)
+  exhale acc(rawCache.ValoperChange_OperatorAddress, held602) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.ValoperChange_OperatorAddress, held602)
+  held603 := perm(rawCache.ValoperChange_Power)
+  exhale acc(rawCache.ValoperChange_Power, held603) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.ValoperChange_Power, held603)
+  held604 := perm(rawCache.anon86a9fee73d3ebcf5_SigningPubKey)
+  exhale acc(rawCache.anon86a9fee73d3ebcf5_SigningPubKey, held604) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.anon86a9fee73d3ebcf5_SigningPubKey, held604)
+  held605 := perm(rawCache.anon86a9fee73d3ebcf5_SigningAddress)
+  exhale acc(rawCache.anon86a9fee73d3ebcf5_SigningAddress, held605) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.anon86a9fee73d3ebcf5_SigningAddress, held605)
+  held606 := perm(rawCache.anon86a9fee73d3ebcf5_KeepRunning)
+  exhale acc(rawCache.anon86a9fee73d3ebcf5_KeepRunning, held606) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.anon86a9fee73d3ebcf5_KeepRunning, held606)
+  held607 := perm(rawCache.ptr_Int)
+  exhale acc(rawCache.ptr_Int, held607) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.ptr_Int, held607)
+  held608 := perm(tmp515.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
+  exhale acc(tmp515.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held608) // opaque call: only private locals keep their facts
+  inhale acc(tmp515.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held608)
+  held609 := perm(tmp515.map_Str_Bool)
+  exhale acc(tmp515.map_Str_Bool, held609) // opaque call: only private locals keep their facts
+  inhale acc(tmp515.map_Str_Bool, held609)
+  held610 := perm(rawCache.ValoperChange_OperatorAddress)
+  exhale acc(rawCache.ValoperChange_OperatorAddress, held610) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.ValoperChange_OperatorAddress, held610)
+  held611 := perm(rawCache.ValoperChange_Power)
+  exhale acc(rawCache.ValoperChange_Power, held611) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.ValoperChange_Power, held611)
+  held612 := perm(rawCache.anon86a9fee73d3ebcf5_SigningPubKey)
+  exhale acc(rawCache.anon86a9fee73d3ebcf5_SigningPubKey, held612) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.anon86a9fee73d3ebcf5_SigningPubKey, held612)
+  held613 := perm(rawCache.anon86a9fee73d3ebcf5_SigningAddress)
+  exhale acc(rawCache.anon86a9fee73d3ebcf5_SigningAddress, held613) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.anon86a9fee73d3ebcf5_SigningAddress, held613)
+  held614 := perm(rawCache.anon86a9fee73d3ebcf5_KeepRunning)
+  exhale acc(rawCache.anon86a9fee73d3ebcf5_KeepRunning, held614) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.anon86a9fee73d3ebcf5_KeepRunning, held614)
+  held615 := perm(rawCache.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
+  exhale acc(rawCache.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held615) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held615)
+  held616 := perm(rawCache.map_Str_Bool)
+  exhale acc(rawCache.map_Str_Bool, held616) // opaque call: only private locals keep their facts
+  inhale acc(rawCache.map_Str_Bool, held616)
+  label opq_w7
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w7](perm(BTree(opq_q0))))
+  label opq_w8
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
+  res0 := null
+  label ret_end
+  fold ClosureEnv(fval)
+}
