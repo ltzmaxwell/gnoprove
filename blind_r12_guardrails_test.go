@@ -380,11 +380,16 @@ func F() {
 		if !strings.Contains(refs, "duplicate `after`") || !strings.Contains(refs, "not at the end of a block") {
 			t.Fatalf("expected refusals for duplicate and trailing after, got:\n%s", refs)
 		}
-		// Defense-in-depth: raw Viper leaking `after` in a method body is caught by selfCheck.
+		// Defense-in-depth: raw Viper leaking `after` in a method body is caught by selfCheck,
+		// while a Gno local variable named `after` assigned with `:=` is allowed.
 		rawVpr := "method F()\n{\n  after assert true\n}\n"
 		faults := strings.Join(selfCheck(rawVpr), "\n")
 		if !strings.Contains(faults, "invalid ghost statement prefix") {
 			t.Fatalf("expected selfCheck to catch raw `after` statement prefix, got: %q", faults)
+		}
+		okLocal := "method Cut(s: Seq[Int]) returns (after: Seq[Int])\n{\n  after := s\n}\n"
+		if faults := badStmtPrefixes(okLocal); len(faults) != 0 {
+			t.Fatalf("local variable named `after` falsely flagged by badStmtPrefixes: %v", faults)
 		}
 	})
 

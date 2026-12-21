@@ -182,7 +182,7 @@ verifiedList() {
 	/^[[:space:]]*(prove|provemsg)[[:space:]]/ {
 		for (i = 2; i <= NF; i++)
 			if ($i ~ /\.gno$/) print $i
-	}' run.sh | sort -u
+	}' scripts/run.sh | sort -u
 }
 # usesRealm says the file needs the writable realm path: package-level state,
 # an import under gno.land/r/, or a crossing/realm builtin.
