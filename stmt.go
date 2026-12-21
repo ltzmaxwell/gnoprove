@@ -3725,41 +3725,29 @@ func (t *translator) forLoopFreshCells(b *strings.Builder, x *gnolang.ForStmt, i
 			continue
 		}
 		name := string(ne.Name)
-		if key, isStruct := t.boxedStruct[name]; isStruct {
+		if _, isStruct := t.boxedStruct[name]; isStruct {
 			cell := t.cellName(name)
 			if !t.locals[cell] {
 				continue
 			}
-			fields := t.fields[key]
-			bare := t.bareStruct(key)
-			vals := make([]string, len(fields))
-			for i, f := range fields {
-				if _, heap := t.heapArray[bare+"_"+f.name]; heap {
-					t.errorf(x.GetSpan(), "for loop variable %s with addressed array field %s is unsupported for per-iteration copying", name, f.name)
-					return
-				}
-				if t.refStruct[key+"_"+f.name] != "" {
-					t.errorf(x.GetSpan(), "for loop variable %s with addressed struct field %s is unsupported for per-iteration copying", name, f.name)
-					return
-				}
-				slot := fmt.Sprintf("%s.%s_%s", cell, key, f.name)
-				if f.cell != "" {
-					slot += "." + f.cell
-				}
-				vals[i] = slot
-			}
-			tmp := t.fresh("Ref")
-			fmt.Fprintf(b, "%svar %s: Ref\n", indent, tmp)
-			for _, line := range t.allocStruct(tmp, key, vals, indent) {
-				b.WriteString(line + "\n")
-			}
-			fmt.Fprintf(b, "%s%s := %s\n", indent, cell, tmp)
-			continue
+			// GnoVM OpForLoop (gnovm/pkg/gnolang/op_exec.go) shallow-copies
+			// HeapItemValue{Value: hiv.Value} without deep-copying *StructValue,
+			// so post mutations alias pointers captured in earlier iterations.
+			// Refuse rather than emit a Go 1.22 deep copy that contradicts GnoVM.
+			t.errorf(x.GetSpan(), "for loop variable %s of struct type whose address is taken or captured is unsupported: GnoVM shallow-copies the struct across iterations, aliasing pointers captured in earlier turns", name)
+			return
 		}
 		if field, isBoxed := t.boxed[name]; isBoxed {
 			cell := t.cellName(name)
 			if !t.locals[cell] {
 				continue
+			}
+			if typ := t.ti.at(ne.GetSpan()); typ != nil {
+				switch nonNil(typ).(type) {
+				case *types.Struct, *types.Array:
+					t.errorf(x.GetSpan(), "for loop variable %s of struct/array type whose address is taken or captured is unsupported: GnoVM shallow-copies it across iterations, aliasing pointers captured in earlier turns", name)
+					return
+				}
 			}
 			tmp := t.fresh("Ref")
 			fmt.Fprintf(b, "%svar %s: Ref\n", indent, tmp)
@@ -3768,12 +3756,13 @@ func (t *translator) forLoopFreshCells(b *strings.Builder, x *gnolang.ForStmt, i
 			fmt.Fprintf(b, "%s%s := %s\n", indent, cell, tmp)
 			continue
 		}
-		if ba, isArr := t.boxedArr[name]; isArr {
+		if _, isArr := t.boxedArr[name]; isArr {
 			cell := t.cellName(name)
 			if !t.locals[cell] {
 				continue
 			}
-			t.defineBoxedArr(b, indent, name, ba, t.arrView(cell, ba), false)
+			t.errorf(x.GetSpan(), "for loop variable %s of array type whose address is taken or captured is unsupported: GnoVM shallow-copies the array across iterations, aliasing pointers captured in earlier turns", name)
+			return
 		}
 	}
 }

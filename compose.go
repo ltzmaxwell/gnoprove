@@ -197,6 +197,14 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 		}
 	}
 
+	pkgFuncs := map[string]bool{}
+	for _, pf := range parsed {
+		for _, decl := range pf.file.Decls {
+			if fd, ok := decl.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name != nil {
+				pkgFuncs[fd.Name.Name] = true
+			}
+		}
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "// Composed specification exported from verified package %s (%s).\n", pkgName, filepath.Base(targetPath))
 	fmt.Fprintf(&b, "// COMPOSE-IMPORT: %s\n", pkgPath)
@@ -405,7 +413,7 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 			}
 
 			// Analyze body reads/writes/nil-checks/nested accesses over all mutable params.
-			accInfo := composeBodyAccess(fd.Body, mutRefParams)
+			accInfo := composeBodyAccess(fd.Body, mutRefParams, pkgVars, pkgFuncs)
 			for i := 0; i < len(ptrParams); i++ {
 				pi := ptrParams[i]
 				if !pi.hasTypeInv && (accInfo.reads[pi.rawName] || accInfo.writes[pi.rawName]) && !accInfo.nilChecked[pi.rawName] {
@@ -784,7 +792,7 @@ func composeBodyAccess[T interface {
 		name, rawName, kind, elemType string
 		hasTypeInv                    bool
 	}
-}](body *ast.BlockStmt, params []T) composeAccessInfo {
+}](body *ast.BlockStmt, params []T, pkgVars, pkgFuncs map[string]bool) composeAccessInfo {
 	info := composeAccessInfo{
 		reads:         map[string]bool{},
 		writes:        map[string]bool{},
@@ -796,6 +804,13 @@ func composeBodyAccess[T interface {
 	if body == nil || len(params) == 0 {
 		return info
 	}
+	shadowed := map[string]bool{}
+	for k := range pkgVars {
+		shadowed[k] = true
+	}
+	for k := range pkgFuncs {
+		shadowed[k] = true
+	}
 	tracked := map[string]bool{}
 	aliases := map[string]map[string]bool{}
 	for _, p := range params {
@@ -804,8 +819,36 @@ func composeBodyAccess[T interface {
 			hasTypeInv                    bool
 		}(p).rawName
 		tracked[rn] = true
+		shadowed[rn] = true
 		aliases[rn] = map[string]bool{rn: true}
 	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			if x.Tok == token.DEFINE {
+				for _, l := range x.Lhs {
+					if id, ok := l.(*ast.Ident); ok && id.Name != "_" {
+						shadowed[id.Name] = true
+					}
+				}
+			}
+		case *ast.ValueSpec:
+			for _, id := range x.Names {
+				if id != nil && id.Name != "_" {
+					shadowed[id.Name] = true
+				}
+			}
+		case *ast.RangeStmt:
+			if x.Tok == token.DEFINE {
+				for _, l := range []ast.Expr{x.Key, x.Value} {
+					if id, ok := l.(*ast.Ident); ok && id.Name != "_" {
+						shadowed[id.Name] = true
+					}
+				}
+			}
+		}
+		return true
+	})
 	addAliases := func(target string, ps []string) bool {
 		if target == "" || target == "_" || len(ps) == 0 {
 			return false
@@ -1028,7 +1071,7 @@ func composeBodyAccess[T interface {
 			_, bare := x.X.(*ast.Ident)
 			markRead(x.X, !bare)
 		case *ast.CallExpr:
-			if id, ok := x.Fun.(*ast.Ident); ok {
+			if id, ok := x.Fun.(*ast.Ident); ok && !shadowed[id.Name] {
 				switch id.Name {
 				case "len", "cap":
 					for _, a := range x.Args {

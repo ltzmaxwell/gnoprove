@@ -2071,7 +2071,7 @@ func (t *translator) addressedLocals(fd *gnolang.FuncDecl) (raw map[string]*gnol
 			switch x := n.(type) {
 			case *gnolang.AssignStmt:
 				for _, l := range x.Lhs {
-					if x.Op != gnolang.DEFINE || (t.ti != nil && t.ti.redefines(l.GetSpan())) {
+					if x.Op != gnolang.DEFINE || t.ti == nil || t.ti.redefines(l.GetSpan()) {
 						noteOuterWrite(rootName(l), x.GetSpan().Pos.Line)
 					}
 				}

@@ -377,14 +377,15 @@ func funcReturnsPStateSlotAST(impAST map[string][]*ast.File, fn *types.Func, slo
 				}
 			case *ast.CallExpr:
 				if id, ok := x.Fun.(*ast.Ident); ok {
-					switch id.Name {
-					case "make", "new", "len", "cap", "append", "copy", "min", "max", "panic":
-						return true
-					}
 					if sub := fn.Pkg().Scope().Lookup(id.Name); sub != nil {
 						if sf, ok := sub.(*types.Func); ok && funcReturnsPStateSlotAST(impAST, sf, 0, seen) {
 							hit = true
 							return false
+						}
+					} else {
+						switch id.Name {
+						case "make", "new", "len", "cap", "append", "copy", "min", "max", "panic":
+							return true
 						}
 					}
 				} else if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
@@ -764,6 +765,15 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 				return true
 			}
 			if id, ok := x.Fun.(*ast.Ident); ok {
+				if callee := funcs[id.Name]; callee != nil {
+					for i, a := range x.Args {
+						if reaches(a) && t.funcWritesParam(pkg, callee, i, nil, funcs, methods, impMap, seen) {
+							found = true
+							return false
+						}
+					}
+					return true
+				}
 				switch id.Name {
 				case "len", "cap":
 					return true
@@ -771,15 +781,6 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 					if len(x.Args) > 0 && reaches(x.Args[0]) {
 						found = true
 						return false
-					}
-					return true
-				}
-				if callee := funcs[id.Name]; callee != nil {
-					for i, a := range x.Args {
-						if reaches(a) && t.funcWritesParam(pkg, callee, i, nil, funcs, methods, impMap, seen) {
-							found = true
-							return false
-						}
 					}
 					return true
 				}

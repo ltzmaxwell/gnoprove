@@ -623,6 +623,14 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 const reentryKeysKey = "\x00rkeys"
 const latchPremiseKey = "\x00lprem"
 
+func isPreludePtrField(f string) bool {
+	return f == "ptr_Int" || f == "ptr_Bool" || f == "ptr_Str" || f == "ptr_Ref"
+}
+
+func isPreludeElemField(f string) bool {
+	return f == "elem_Int" || f == "elem_Bool" || f == "elem_Str" || f == "elem_Ref"
+}
+
 func latchKey(method string) string { return "\x00latch " + method }
 
 func shareKey(method, loc string) string { return "\x00share " + method + " " + loc }
@@ -1228,7 +1236,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					return
 				}
 				if vt := t.viperOf(uu.Elem()); vt != "" {
-					if pf := ptrField(vt); pf != "" && t.cellFields[pf] != "" {
+					if pf := ptrField(vt); pf != "" && (isPreludePtrField(pf) || t.cellFields[pf] != "") {
 						addWide(pf)
 					}
 				}
@@ -1244,7 +1252,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					markWideType(uu.Elem(), wseen)
 				}
 			case *types.Slice:
-				if ef := t.sliceElem(u); ef != "" && t.elemFields[ef] != "" {
+				if ef := t.sliceElem(u); ef != "" && (isPreludeElemField(ef) || t.elemFields[ef] != "") {
 					addWide(ef)
 				}
 				if isRefCarrying(uu.Elem()) {
@@ -1282,18 +1290,25 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 						markWideType(types.NewPointer(stTyp), wseen)
 					}
 				}
-				if uu.Empty() {
-					for _, mf := range t.mapOrder {
-						addWide(mf)
+				// Both empty interfaces (`any`) and non-empty interfaces may hold
+				// named slice/map/pointer implementers; include all prelude cell/elem
+				// fields alongside declared custom map/cell/elem fields.
+				for _, mf := range t.mapOrder {
+					addWide(mf)
+				}
+				for _, cf := range []string{"ptr_Int", "ptr_Bool", "ptr_Str", "ptr_Ref"} {
+					addWide(cf)
+				}
+				for _, cf := range t.cellOrder {
+					if strings.HasPrefix(cf, "ptr_") {
+						addWide(cf)
 					}
-					for _, cf := range t.cellOrder {
-						if strings.HasPrefix(cf, "ptr_") {
-							addWide(cf)
-						}
-					}
-					for _, ef := range t.elemOrder {
-						addWide(ef)
-					}
+				}
+				for _, ef := range []string{"elem_Int", "elem_Bool", "elem_Str", "elem_Ref"} {
+					addWide(ef)
+				}
+				for _, ef := range t.elemOrder {
+					addWide(ef)
 				}
 			}
 		}

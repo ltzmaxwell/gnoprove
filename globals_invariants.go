@@ -1019,6 +1019,26 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 			}
 		}
 	}
+	panicShadowed := t.declared["panic"] || t.pkgVarNames["panic"]
+	fdShadows := func(fd *gnolang.FuncDecl, name string) bool {
+		if fd == nil {
+			return true
+		}
+		if fd.IsMethod && string(fd.Recv.Name) == name {
+			return true
+		}
+		for _, f := range fd.Type.Params {
+			if string(f.Name) == name {
+				return true
+			}
+		}
+		for _, f := range fd.Type.Results {
+			if string(f.Name) == name {
+				return true
+			}
+		}
+		return false
+	}
 	isGuardCond := func(e gnolang.Expr, negated bool) bool {
 		if e == nil {
 			return false
@@ -1054,50 +1074,52 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 		}
 		return false
 	}
-	var terminatesBody func(body gnolang.Body) bool
-	terminatesBody = func(body gnolang.Body) bool {
+	var terminatesBody func(body gnolang.Body, fd *gnolang.FuncDecl, depth int) bool
+	terminatesBody = func(body gnolang.Body, fd *gnolang.FuncDecl, depth int) bool {
 		if len(body) == 0 {
+			return false
+		}
+		if len(t.stmtsMutateGlobals(body, nil, nil)) > 0 {
 			return false
 		}
 		last := body[len(body)-1]
 		switch s := last.(type) {
 		case *gnolang.ReturnStmt:
-			return true
+			// A `return` inside a called helper (depth > 0) returns only to its
+			// caller, NOT out of the exported entry — only `panic(...)` aborts
+			// the entry from inside a helper.
+			return depth == 0
 		case *gnolang.ExprStmt:
 			if c, ok := s.X.(*gnolang.CallExpr); ok {
-				if nm, ok := c.Func.(*gnolang.NameExpr); ok && string(nm.Name) == "panic" {
+				if nm, ok := c.Func.(*gnolang.NameExpr); ok && string(nm.Name) == "panic" &&
+					!panicShadowed && !fdShadows(fd, "panic") {
 					return true
 				}
 			}
 		case *gnolang.BlockStmt:
-			return terminatesBody(s.Body)
+			return terminatesBody(s.Body, fd, depth)
 		}
 		return false
 	}
 	var checkBody func(fd *gnolang.FuncDecl, depth int) bool
 	checkBody = func(fd *gnolang.FuncDecl, depth int) bool {
-		if fd == nil || depth > 4 {
+		if fd == nil || depth > 4 || fdShadows(fd, guard) {
 			return false
 		}
 		for _, stmt := range fd.Body {
 			switch s := stmt.(type) {
 			case *gnolang.IfStmt:
 				if s.Init == nil {
-					if isGuardCond(s.Cond, false) && terminatesBody(s.Then.Body) {
+					if isGuardCond(s.Cond, false) && terminatesBody(s.Then.Body, fd, depth) {
 						return true
 					}
-					if isGuardCond(s.Cond, true) && terminatesBody(s.Else.Body) {
+					if isGuardCond(s.Cond, true) && terminatesBody(s.Else.Body, fd, depth) {
 						return true
 					}
-				}
-				// Leading pure guard check (e.g. `if !cur.IsCurrent() { panic(...) }`):
-				// safe to skip only if it writes nothing.
-				if len(t.globalWrit[t.declName(fd)]) == 0 && len(t.globalMut[t.declName(fd)]) == 0 {
-					continue
 				}
 				// Allow skipping a leading `if ... { panic(...) }` with no Else
 				// whose condition/then don't assign or call mutators.
-				if len(s.Else.Body) == 0 && terminatesBody(s.Then.Body) && len(t.stmtsMutateGlobals(gnolang.Body{s}, nil, nil)) == 0 {
+				if len(s.Else.Body) == 0 && terminatesBody(s.Then.Body, fd, depth) && len(t.stmtsMutateGlobals(gnolang.Body{s}, nil, nil)) == 0 {
 					continue
 				}
 				return false
@@ -3569,30 +3591,39 @@ func (t *translator) stmtsMutateGlobals(stmts gnolang.Body, ownCallees *[]string
 			switch fn := s.Func.(type) {
 			case *gnolang.NameExpr:
 				fname := string(fn.Name)
-				switch fname {
-				case "delete", "copy", "append", "clear":
-					if len(s.Args) > 0 {
-						mark(t.rootGlobalExpr(s.Args[0], aliases))
-					}
-				case "len", "cap", "print", "println", "make", "new", "min", "max", "panic", "complex", "real", "imag", "close", "recover":
-					// read-only or non-mutating builtins
-				default:
-					if t.declared[fname] {
-						if ownCallees != nil {
-							*ownCallees = append(*ownCallees, fname)
+				isShadowed := t.declared[fname] ||
+					(t.ti != nil && (t.ti.isGlobal(fn.GetSpan()) || t.ti.isLocalVar(fn.GetSpan())))
+				if !isShadowed {
+					switch fname {
+					case "delete", "copy", "append", "clear":
+						if len(s.Args) > 0 {
+							mark(t.rootGlobalExpr(s.Args[0], aliases))
 						}
-						for _, a := range s.Args {
-							for _, g := range t.rootGlobalExpr(a, aliases) {
-								if isMutableGlobalType(g) {
-									mut[g] = true
-								}
-							}
-						}
-					} else {
-						// Dynamic call through a function variable/parameter/global:
-						// may dispatch to a closure or package function mutating any global.
+						break
+					case "len", "cap", "print", "println", "make", "new", "min", "max", "panic", "complex", "real", "imag", "close", "recover":
+						// read-only or non-mutating builtins (only when unshadowed)
+						break
+					default:
+						// Dynamic call through an undeclared function value.
 						markAllGlobals()
 					}
+					break
+				}
+				if t.declared[fname] && (t.ti == nil || (!t.ti.isLocalVar(fn.GetSpan()) && !t.ti.isGlobal(fn.GetSpan()))) {
+					if ownCallees != nil {
+						*ownCallees = append(*ownCallees, fname)
+					}
+					for _, a := range s.Args {
+						for _, g := range t.rootGlobalExpr(a, aliases) {
+							if isMutableGlobalType(g) {
+								mut[g] = true
+							}
+						}
+					}
+				} else {
+					// Dynamic call through a function variable/parameter/global
+					// (including one shadowing a builtin name).
+					markAllGlobals()
 				}
 			case *gnolang.SelectorExpr:
 				if t.ti != nil && t.ti.isPackage(fn.X.GetSpan()) {
@@ -3672,6 +3703,23 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 	// / body assignments `alias = cfg`, `alias.Sub = cfg`, etc.).
 	retSet := map[string]map[string]bool{}
 	globalAliases := map[string]map[string]bool{}
+	paramToGlobal := map[string]map[int]map[string]bool{}
+	addParamGlobal := func(fn string, idx int, g string) bool {
+		if g == "" || strings.HasPrefix(g, "\x01") {
+			return false
+		}
+		if paramToGlobal[fn] == nil {
+			paramToGlobal[fn] = map[int]map[string]bool{}
+		}
+		if paramToGlobal[fn][idx] == nil {
+			paramToGlobal[fn][idx] = map[string]bool{}
+		}
+		if !paramToGlobal[fn][idx][g] {
+			paramToGlobal[fn][idx][g] = true
+			return true
+		}
+		return false
+	}
 	var isMutGlobalType func(typ types.Type, seen map[types.Type]bool) bool
 	isMutGlobalType = func(typ types.Type, seen map[types.Type]bool) bool {
 		if typ == nil {
@@ -3775,6 +3823,11 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 					}
 				}
 				aliases := map[string]map[string]bool{}
+				for pi, pf := range fd.Type.Params {
+					if pf.Name != "" && pf.Name != "_" {
+						aliases[string(pf.Name)] = map[string]bool{fmt.Sprintf("\x01p%d", pi): true}
+					}
+				}
 				blk := &gnolang.BlockStmt{Body: fd.Body}
 				lhsRootLocal := func(e gnolang.Expr) string {
 					for e != nil {
@@ -3835,9 +3888,48 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 									}
 								}
 								for _, g1 := range t.rootGlobalExpr(lhs, aliases) {
+									if strings.HasPrefix(g1, "\x01") {
+										continue
+									}
 									for _, g2 := range rhsGs {
+										if piStr, isP := strings.CutPrefix(g2, "\x01p"); isP {
+											if pi, err := strconv.Atoi(piStr); err == nil && addParamGlobal(mname, pi, g1) {
+												changed = true
+											}
+											continue
+										}
 										if linkGlobals(g1, g2) {
 											changed = true
+										}
+									}
+								}
+							}
+						case *gnolang.CallExpr:
+							var callee string
+							switch fn := s.Func.(type) {
+							case *gnolang.NameExpr:
+								callee = ident(string(fn.Name))
+							case *gnolang.SelectorExpr:
+								callee = t.methodCallee(fn)
+							}
+							if pmap := paramToGlobal[callee]; len(pmap) > 0 {
+								for ai, arg := range s.Args {
+									gs := pmap[ai]
+									if len(gs) == 0 {
+										continue
+									}
+									argGs := t.rootGlobalExpr(arg, aliases)
+									for g1 := range gs {
+										for _, g2 := range argGs {
+											if piStr, isP := strings.CutPrefix(g2, "\x01p"); isP {
+												if pi, err := strconv.Atoi(piStr); err == nil && addParamGlobal(mname, pi, g1) {
+													changed = true
+												}
+												continue
+											}
+											if linkGlobals(g1, g2) {
+												changed = true
+											}
 										}
 									}
 								}
@@ -3861,7 +3953,16 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 								}
 								if s.Op == gnolang.ASSIGN {
 									for _, g1 := range t.rootGlobalExpr(lhs, aliases) {
+										if strings.HasPrefix(g1, "\x01") {
+											continue
+										}
 										for _, g2 := range rhsGs {
+											if piStr, isP := strings.CutPrefix(g2, "\x01p"); isP {
+												if pi, err := strconv.Atoi(piStr); err == nil && addParamGlobal(mname, pi, g1) {
+													changed = true
+												}
+												continue
+											}
 											if linkGlobals(g1, g2) {
 												changed = true
 											}
@@ -3906,6 +4007,9 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 					}
 					if s, ok := n.(*gnolang.ReturnStmt); ok {
 						addRet := func(g string) {
+							if g == "" || strings.HasPrefix(g, "\x01") {
+								return
+							}
 							if retSet[mname] == nil {
 								retSet[mname] = map[string]bool{}
 							}

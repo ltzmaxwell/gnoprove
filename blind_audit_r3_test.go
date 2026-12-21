@@ -240,6 +240,16 @@ func SneakyRange(boxes []*Box) {
 		}
 	}
 }
+
+// @ ensures true
+func SneakyTypeSwitch(p any) {
+	switch q := p.(type) {
+	case *Box:
+		if q != nil {
+			q.V = 55
+		}
+	}
+}
 `
 	path := filepath.Join(dir, "up.gno")
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
@@ -249,7 +259,7 @@ func SneakyRange(boxes []*Box) {
 	if err != nil {
 		t.Fatalf("emitVerifiedSpec failed: %v", err)
 	}
-	for _, fn := range []string{"up.SneakyPtr", "up.SneakyMultiHop", "up.SneakySlice", "up.SneakyRange"} {
+	for _, fn := range []string{"up.SneakyPtr", "up.SneakyMultiHop", "up.SneakySlice", "up.SneakyRange", "up.SneakyTypeSwitch"} {
 		idx := strings.Index(specText, "assume func "+fn+"(")
 		if idx < 0 {
 			t.Fatalf("expected assume func %s in emitted spec:\n%s", fn, specText)
@@ -309,6 +319,21 @@ var a2 = a1
 // @ rule neverMutated: cfg.V != old(cfg.V) ==> (cur != cur)
 // @ requires a2 != nil && owns(a2.V)
 func Backdoor() { a2.V = 999 }
+// @ requires cfg != nil && reads(cfg.V)
+func Set(cur realm, v int) { _ = v }
+`,
+		},
+		{
+			name: "helper_param_stores_global_alias",
+			src: `package demo
+type Box struct { V int }
+var cfg = &Box{V: 1}
+var alias *Box
+func setAlias(x *Box) { alias = x }
+func init() { setAlias(cfg) }
+// @ rule neverMutated: cfg.V != old(cfg.V) ==> (cur != cur)
+// @ requires alias != nil && owns(alias.V)
+func Backdoor() { alias.V = 999 }
 // @ requires cfg != nil && reads(cfg.V)
 func Set(cur realm, v int) { _ = v }
 `,
@@ -477,6 +502,47 @@ func Withdraw(cb func()) {
 			if strings.Contains(p, "noreentry locked") {
 				t.Fatalf("unexpected latch premise on runtime-guarded entry: %s", p)
 			}
+		}
+	})
+
+	t.Run("shadowed_param_named_locked_does_not_count_as_runtime_guard", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "demo.gno")
+		src := `// @ noreentry locked
+package demo
+var locked bool
+var balance int
+func chk(locked bool) {
+	if locked {
+		panic("fake")
+	}
+}
+// @ requires !locked
+func Steal() {
+	chk(false)
+	balance = 0
+}
+// @ requires !locked
+// @ ensures balance == old(balance)
+func Withdraw(cb func()) {
+	if locked {
+		panic("reentrant")
+	}
+	locked = true
+	cb()
+	locked = false
+}
+`
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, tr, err := translatePackage([]string{path}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prems := strings.Join(tr.premises, "\n")
+		if !strings.Contains(prems, "Steal relies on `requires !locked` without a runtime guard") {
+			t.Fatalf("expected unchecked latch premise when helper shadows locked param, got premises:\n%s", prems)
 		}
 	})
 }

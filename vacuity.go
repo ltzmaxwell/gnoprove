@@ -2627,7 +2627,9 @@ func bodyProbe(vpr string) (string, []probe) {
 					// conditional `if (perm(ClosureEnv(f)) > none)` reopen guards
 					// that are legitimately false when the closure was already open.
 					blt := strings.TrimSpace(stripViperComment(bl))
-					if ((strings.HasPrefix(blt, "unfold ") && !strings.Contains(blt, "ClosureEnv(")) ||
+					if ((strings.HasPrefix(blt, "unfold ") &&
+						!strings.HasPrefix(blt, "unfold ClosureEnv(") &&
+						!strings.HasPrefix(blt, "unfold acc(ClosureEnv(")) ||
 						(strings.HasPrefix(blt, "assert ") && strings.Contains(blt, "unfolding "))) && !addedIdx[idx] {
 						addedIdx[idx] = true
 						recAdded++
