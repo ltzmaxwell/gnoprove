@@ -9,8 +9,3 @@ func bug(p *int, print func(*int)) int {
 	print(p)
 	return *p
 }
-
-func run() int {
-	n := 0
-	return bug(&n, func(q *int) { *q = 7 })
-}
