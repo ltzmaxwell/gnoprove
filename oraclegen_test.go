@@ -207,6 +207,12 @@ func ogenFuzzAt(t *testing.T, src string, n int, seed int64) *ogenResult {
 // not a catch. In CI an unset VM fails rather than silently skipping.
 func ogenVMTest(t *testing.T, src, gen string) {
 	t.Helper()
+	ogenVMFails(t, src, gen, "does not hold on sample")
+}
+
+// ogenVMFails is ogenVMTest for a run that must fail saying want.
+func ogenVMFails(t *testing.T, src, gen, want string) {
+	t.Helper()
 	bin, root := os.Getenv("GNOBIN"), os.Getenv("GNOROOT")
 	if bin == "" || root == "" {
 		if os.Getenv("CI") != "" {
@@ -229,11 +235,23 @@ func ogenVMTest(t *testing.T, src, gen string) {
 	cmd.Env = append(os.Environ(), "GNOROOT="+root)
 	out, err := cmd.CombinedOutput()
 	if err == nil {
-		t.Fatalf("the VM passed a contract false at the sweep value:\n%s", gen)
+		t.Fatalf("the VM passed a test that must fail with %q:\n%s", want, gen)
 	}
-	if !strings.Contains(string(out), "does not hold on sample") {
+	if !strings.Contains(string(out), want) {
 		t.Fatalf("the VM failed without naming the failed check (setup error?): %v\n%s", err, out)
 	}
+}
+
+// Without nopanic a panic breaks no promise, so the samples after it still run.
+func TestOracleGenAllowedPanicHidesNothing(t *testing.T) {
+	src := "package pp\n\n// @ ensures res0 != 6\nfunc F(x int) int {\n\tif x < 5 {\n\t\tpanic(\"small\")\n\t}\n\treturn x\n}\n"
+	ogenVMTest(t, src, ogenFuzzAt(t, src, 5, 1).src)
+}
+
+// A test whose every sample panicked checked nothing, and says so.
+func TestOracleGenAllPanicIsNotAPass(t *testing.T) {
+	src := "package pp\n\n// @ ensures res0 == x\nfunc F(x int) int { panic(\"never\") }\n"
+	ogenVMFails(t, src, ogenFuzzAt(t, src, 5, 1).src, "no sample returned")
 }
 
 // A273: the deterministic sweep tries x==2 at -n 20 for seed 1, so the test

@@ -47,3 +47,34 @@ jobs:
           gh release create "$TAG" dist/* \
             --title "gnoprove $TAG" \
             --generate-notes
+
+  # A new user's machine: the archive matches its checksum and names the tag.
+  install:
+    needs: build-and-release
+    if: startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          case "$(uname -m)" in x86_64) arch=amd64 ;; *) arch=arm64 ;; esac
+          f="gnoprove_${TAG}_${os}_${arch}.tar.gz"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$f" -p SHA256SUMS.txt
+          grep " $f\$" SHA256SUMS.txt | shasum -a 256 -c -
+          tar -xzf "$f"
+          ./gnoprove -version | tee version.txt
+          grep -qx "gnoprove $TAG" version.txt
+
+  # Called here because a release made with GITHUB_TOKEN starts no workflow.
+  smoke:
+    needs: build-and-release
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/action-smoke.yml
+    with:
+      version: ${{ github.ref_name }}

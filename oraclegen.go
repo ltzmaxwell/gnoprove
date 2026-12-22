@@ -707,6 +707,9 @@ func (p *ogenPkg) testFor(fd *ast.FuncDecl, label string, clauses []string) (str
 	if p.fuzz > 0 {
 		b.WriteString("\tskipped := 0\n")
 	}
+	if p.fuzz > 0 && !isNopanic {
+		b.WriteString("\treturned := 0\n")
+	}
 	fmt.Fprintf(&b, "\tfor _, ks := range [][]int{%s} {\n", p.tuples(params))
 	var args []string
 	for i, q := range params {
@@ -740,8 +743,14 @@ func (p *ogenPkg) testFor(fd *ast.FuncDecl, label string, clauses []string) (str
 		callee = params[0].name + "." + callee
 	}
 	call := fmt.Sprintf("%s(%s)", callee, strings.Join(args, ", "))
+	// Without nopanic a panic breaks no promise: drop that sample, run the rest.
+	mayPanic := p.fuzz > 0 && !isNopanic
 	emitBody := func(out *strings.Builder, ind, sampleExpr string) {
 		inner := ind
+		if mayPanic {
+			fmt.Fprintf(out, "%sfunc() {\n%s\tdefer func() { _ = recover() }()\n", ind, ind)
+			inner = ind + "\t"
+		}
 		if isNopanic {
 			fmt.Fprintf(out, "%sfunc() {\n%s\tdefer func() {\n%s\t\tif r := recover(); r != nil {\n%s\t\t\tt.Errorf(\"%%s: nopanic violated (panicked: %%v) on sample %%v\", %q, r, %s)\n%s\t\t}\n%s\t}()\n",
 				ind, ind, ind, ind, label, sampleExpr, ind, ind)
@@ -772,7 +781,10 @@ func (p *ogenPkg) testFor(fd *ast.FuncDecl, label string, clauses []string) (str
 			fmt.Fprintf(out, "%sif !(%s) {\n%s\tt.Errorf(\"%%s: ensures %%s does not hold on sample %%v\", %q, %s, %s)\n%s}\n",
 				inner, ensures[i+1], inner, label, ensures[i], sampleExpr, inner)
 		}
-		if isNopanic {
+		if mayPanic {
+			fmt.Fprintf(out, "%sreturned++\n", inner)
+		}
+		if isNopanic || mayPanic {
 			fmt.Fprintf(out, "%s}()\n", ind)
 		}
 	}
@@ -783,7 +795,11 @@ func (p *ogenPkg) testFor(fd *ast.FuncDecl, label string, clauses []string) (str
 		fmt.Fprintf(&b, "\tif skipped > 0 {\n\t\tt.Logf(\"%%s: %%d samples skipped, requires does not hold\", %q, skipped)\n\t}\n", label)
 	}
 	b.WriteString("\tif checked == 0 {\n")
-	fmt.Fprintf(&b, "\t\tt.Fatalf(\"%%s: no sample satisfies the requires\", %q)\n\t}\n}\n", label)
+	fmt.Fprintf(&b, "\t\tt.Fatalf(\"%%s: no sample satisfies the requires\", %q)\n\t}\n", label)
+	if mayPanic {
+		fmt.Fprintf(&b, "\tif returned == 0 {\n\t\tt.Fatalf(\"%%s: no sample returned\", %q)\n\t}\n", label)
+	}
+	b.WriteString("}\n")
 	return b.String(), ""
 }
 

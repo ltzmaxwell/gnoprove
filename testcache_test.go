@@ -12,6 +12,7 @@ type transResult struct {
 	refusals, errs []string
 	pure           []string // pureEmitted
 	soundFaults    []string // checkEmittedSoundness(vpr, tr)
+	untested       []string // the premises no oracle runs (splitPremises)
 	err            error
 	facts          *vacTypeFactSet
 }
@@ -46,6 +47,7 @@ func sweepTranslate(realmDir, path string) (*translator, transResult) {
 	if res.err == nil {
 		res.refusals, res.errs, res.pure, res.facts = tr.refusals(), tr.errs, tr.pureEmitted(), tr.vacTypeFacts()
 		res.soundFaults = checkEmittedSoundness(res.vpr, tr)
+		res.untested, _ = splitPremises(tr.premises, tr.oracleChecked)
 	}
 	testTransCache[cachedTransKey{realmDir, path}] = res
 	return tr, res

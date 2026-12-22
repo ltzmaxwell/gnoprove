@@ -4,15 +4,15 @@
 # to catch it.
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
-script=${CORE_SELFTEST_SCRIPT:-$here/check-untested.sh}
+script=${CORE_SELFTEST_SCRIPT:-$here/scripts/check-untested.sh}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fail=0
 
 # make_tree <name>: the script under test and the oracle/ paths it reads.
 make_tree() {
-	mkdir -p "$tmp/$1/oracle"
-	cp "$script" "$tmp/$1/check-untested.sh"
+	mkdir -p "$tmp/$1/oracle" "$tmp/$1/scripts"
+	cp "$script" "$tmp/$1/scripts/check-untested.sh"
 	: > "$tmp/$1/oracle/ALLOW"
 	: > "$tmp/$1/oracle/CORE-GAPS"
 	: > "$tmp/$1/oracle/CORE-PKGS"
@@ -66,7 +66,7 @@ SH
 # must_fail <case> <message regex> [check-untested args...]
 must_fail() {
 	n=$1; re=$2; shift 2
-	if sh "$tmp/$n/check-untested.sh" -core "$@" > "$tmp/$n/out" 2>&1; then
+	if sh "$tmp/$n/scripts/check-untested.sh" -core "$@" > "$tmp/$n/out" 2>&1; then
 		echo "FAIL: $n: -core exited 0"
 		fail=1
 	elif ! grep -qE -- "$re" "$tmp/$n/out"; then
@@ -81,7 +81,7 @@ must_fail() {
 # must_pass <case> <message regex> [check-untested args...]
 must_pass() {
 	n=$1; re=$2; shift 2
-	if ! sh "$tmp/$n/check-untested.sh" -core "$@" > "$tmp/$n/out" 2>&1; then
+	if ! sh "$tmp/$n/scripts/check-untested.sh" -core "$@" > "$tmp/$n/out" 2>&1; then
 		echo "FAIL: $n: -core exited 1"
 		sed 's/^/  /' "$tmp/$n/out"
 		fail=1

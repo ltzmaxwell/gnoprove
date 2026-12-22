@@ -1,6 +1,6 @@
 #!/bin/sh
 # CI entry point: sh scripts/ci.sh <stage>..., stages unit, front, cache,
-# oracle, untested, prover, waves, examples, shapes, measure (manual).
+# oracle, untested, golden, prover, waves, examples, shapes, measure (manual).
 # Stages run in sequence: check-readme and check-untested write fixed-name
 # files, so no two checks run at once. Every scripts/check-*.sh and every
 # examples/*/verify.sh is wired here (pinned by TestP33EveryScriptInCI).
@@ -10,7 +10,7 @@ GNOROOT=$(cd "${GNOROOT:-../gno}" && pwd) || { echo "ci.sh: FAIL: no gno tree (s
 export GNOROOT
 Z3BIN=${GNOPROVE_Z3:-$HOME/.gnoprove/z3}/bin
 
-usage() { echo "usage: sh scripts/ci.sh unit|front|cache|oracle|untested|prover|waves|examples|shapes|measure ..." >&2; exit 2; }
+usage() { echo "usage: sh scripts/ci.sh unit|front|cache|oracle|untested|golden|prover|waves|examples|shapes|measure ..." >&2; exit 2; }
 step() { echo "=== ci.sh $stage: $*"; }
 
 # The prover is a shared resource on a dev machine (one Silicon at a time);
@@ -96,12 +96,19 @@ oracle() {
 	step "fp-count -vm"; sh scripts/fp-count.sh -vm
 }
 
-# Certifies each excerpt with the prover (check-untested takes the marker).
+# Every assumption is tested, explained or in the backlog (no prover).
 untested() {
-	needdocker
-	getz3
 	step check-untested; sh scripts/check-untested.sh
 	step "check-untested -core"; sh scripts/check-untested.sh -core
+	step core-selftest; sh oracle/core-selftest.sh
+}
+
+# What every pull request proves: the golden cases and the wrong-proof list.
+golden() {
+	needdocker
+	getz3
+	step "run.sh -golden"; Z3="$Z3BIN" sh scripts/run.sh -golden
+	step "fp-count -check"; acquire; sh scripts/fp-count.sh -check; release
 }
 
 # run.sh's positive set, held to run.want (run.sh takes the marker per run).
@@ -116,10 +123,11 @@ prover() {
 }
 
 # Re-proves the 70 packages the README counts, against examples/wave*/REPORT.md.
+# WAVES="1 2" runs only those waves.
 waves() {
 	needdocker
 	getz3
-	step check-waves; acquire; sh scripts/check-waves.sh; release
+	step check-waves; acquire; sh scripts/check-waves.sh ${WAVES:-}; release
 }
 
 # External-repo example verification suites (each script pins & checks its
@@ -163,7 +171,7 @@ measure() {
 
 [ $# -gt 0 ] || usage
 for stage in "$@"; do
-	case "$stage" in unit|front|cache|oracle|untested|prover|waves|examples|shapes|measure) ;; *) usage ;; esac
+	case "$stage" in unit|front|cache|oracle|untested|golden|prover|waves|examples|shapes|measure) ;; *) usage ;; esac
 done
 for stage in "$@"; do
 	"$stage"

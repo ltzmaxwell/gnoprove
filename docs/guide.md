@@ -150,21 +150,22 @@ check-verbatim.sh`.
 argument: `unit` (go build, vet and test, here and in `replay/`), `front`
 (check-gnoroot, check-readme, check-verbatim, check-faults, check-quickstart,
 and check-links when present), `oracle` (check-premises and the `fp/LIST` VM tests
-against a `gno` built from `GNOROOT`), `untested` (check-untested; it certifies each excerpt with
-the prover), `prover` (`run.sh -positive`: the proofs and
+against a `gno` built from `GNOROOT`), `untested` (check-untested: every assumption is tested, explained or in the
+backlog), `golden` (the golden cases, then every case in `fp/LIST`), `prover` (`run.sh -positive`: the proofs and
 certificate rechecks with get-z3.sh's Z3; fails without Docker; a file's
 expected failures live in `run.want`, and any other result fails; then every
 case in `fp/LIST`), `waves` (check-waves.sh: re-proves the 70 upstream packages
 against `examples/wave*/REPORT.md`; `-update` rewrites the reports and the pass
 counts the READMEs quote) and
-`measure` (measure.sh, hours). Prover runs wait for `/tmp/prover-free`,
+`measure` (measure.sh). `WAVES="1 2"` limits `waves` to those. Prover runs wait for `/tmp/prover-free`,
 which the stage creates on a GitHub runner. `.github/workflows/ci.yml` lays out gno at `GNO_COMMIT` beside
-`tools/` (`GNO_REPO` variable, default gnolang/gno) and runs `unit`, `oracle`
-and the no-prover checks (`check-verbatim.sh`, `check-readme.sh`,
-`check-coverage.sh`, `check-specref.sh`, `check-sugar.sh`,
-`check-filetests.sh -ci`, `gen-exposure.sh -ci`) on every push and PR; the
-prover stages `front`, `cache`, `untested`, `prover`, `waves` and `measure` stay on
-`workflow_dispatch`.
+`tools/` (`GNO_REPO` variable, default gnolang/gno). Every pull request and
+push to `main` runs the unit tests over the full corpus, the no-prover checks,
+`golden`, and `waves` with one runner per wave; the job `gate` is green only
+when all of them are. A package whose Viper did not change replays the verdict
+`main` cached, so only changed ones are proved. The nightly run starts from an
+empty cache and proves everything. `front`, `cache`, `prover` and `measure` stay
+on `workflow_dispatch`.
 
 Other flags: `-o out.vpr` to keep the generated Viper, `-partial` to emit it
 even when some functions did not translate, `-report <dir>` to measure a tree
@@ -240,16 +241,16 @@ prover rejects is not fuzzed, and a file whose restatable contracts all fail
 prints `skip <file> (not verified)`. A `run.want` twin loses only the methods
 its row names and keeps fuzzing the rest, so one known-false function no longer
 hides a checkable one. A cold verdict cache is never counted as verified: the
-file prints `skip <file>: cache miss`, and CI restores a cache written by a
-prover run under the same image digest and installs the Z3 5.3.3 the prover
-uses, because the cache key includes the Z3 version. The run exits non-zero on
+file prints `skip <file>: cache miss`. `-prove`, which CI passes, runs the
+prover for such a file instead. The run exits non-zero on
 any failure, when nothing passed, or when more than a tenth of the files that
 reached the verdict check were skipped for a cache miss (a file with no
-restatable contract never reaches it), so a cold cache cannot look green. The
-nightly itself needs no prover image, only the gno VM. A sample that
+restatable contract never reaches it), so a cold cache cannot look green.
+A sample that
 breaks an ensures clause, or panics in a way the contract does not allow, is a
 failed sample: the seed and the generated test are kept in
-`nightly-fail/<date>/`. A file whose requires never held on any sample prints
+`nightly-fail/<date>/`. A file with a contract whose requires held on no
+sample, or whose every sample panicked as the contract allows, prints
 `vacuous` and is counted separately; `skip` means no restatable contract, no
 verified function, a cache miss, or a file that cannot be built on the VM.
 Files with package-level state run under `gno.land/r/`, where the VM allows
@@ -344,13 +345,13 @@ A certificate splits what the proof assumes in two: `premisesTested`,
 clauses an oracle under `oracle/` runs on the VM (`check-premises.sh`;
 `ErrX is not nil` for a `var ErrX = errors.New(...)` is one, and `-oracle`
 restates it per file), and `premises`, which nothing runs. `check-untested.sh`
-holds the second list to account: over `testdata/certs/`, the shipped
-`replay/*/*.cert.json`, and a certificate per `testdata/real` and `examples`
-file (cached in `/tmp/gnoprove-untested/`),
-each untested premise must appear in the allowlist `oracle/ALLOW` as
+holds the second list to account: over the shipped certificates and every
+`corpus/gno.land` and `examples` file (translated, not proved), each untested
+premise must appear in the allowlist `oracle/ALLOW` as
 `<premise> -- <why no VM test can state it>` -- a permission-only contract,
-a raw Viper `assume`/`inhale`, a stub with no clause -- or the script fails
-and names it. A VM-checkable premise is given an oracle, never an entry.
+a raw Viper `assume`/`inhale`, a stub with no clause -- or in the backlog
+`oracle/UNTESTED`, which nobody has explained yet. A premise in neither
+fails, and so does a line nothing assumes any more. A VM-checkable premise is given an oracle, never an entry.
 A file-local raw contract over a stdlib call is a documented gap listed in
 `oracle/ALLOW`, not a free pass: no oracle runs it, so it must be true of
 the VM (registry.gno's `SplitN` once claimed two pieces where one comes back).

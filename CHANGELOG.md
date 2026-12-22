@@ -2,6 +2,14 @@
 
 All notable changes to `gnoprove` are documented here.
 
+## Unreleased
+
+### Changed
+- **Every pull request is proved, not only translated:** the golden cases, every case in `fp/LIST` and the 70 upstream packages run on each one; a nightly run proves them all from an empty cache and fails when it did no work.
+- **Every untested assumption is on a list:** 751 that nobody has explained are in `oracle/UNTESTED`; a new one fails the build. The check translates only, so it takes minutes instead of hours.
+- **`-oracle -fuzz` runs past an allowed panic:** without `nopanic` a panic breaks no promise, but it used to end the test, so later samples never ran. A test whose every sample panicked now fails with `no sample returned`.
+- **Releases test themselves:** each archive is checked and started on its own platform, and the GitHub Action is run from the tag.
+
 ## v0.7.0 (2026-12-22)
 
 **Upgrade from v0.6.2 or earlier, and re-check every certificate.** Those versions print `verified` for contracts the real Gno VM breaks. Run on `v0.6.2`, three false claims from `fp/LIST` still pass: `byte_rune_one_type`, `append_any_skips_box` and `wrapped_realm_invariant`.

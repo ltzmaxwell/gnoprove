@@ -1,0 +1,42 @@
+# Go, the gno tree at GNO_COMMIT, and optionally the prover's Z3 and a job's
+# own verdict cache. Runs after actions/checkout into tools/gnoprove.
+name: setup
+description: Go, the pinned gno tree, and optionally Z3 and a verdict cache
+inputs:
+  gno-repo:
+    description: where to clone gno from
+    default: https://github.com/gnolang/gno
+  verdicts:
+    description: name of the verdict cache to restore (empty = no prover)
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: gno tree at GNO_COMMIT
+      shell: bash
+      working-directory: tools/gnoprove
+      env:
+        GNO_REPO: ${{ inputs.gno-repo }}
+      run: |
+        git clone --filter=blob:none "$GNO_REPO" ../../gno
+        git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
+        printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
+        echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
+    - uses: actions/setup-go@v5
+      with:
+        go-version: '1.25.9'
+        cache: false
+    # A scheduled run starts empty, so it proves everything afresh.
+    - name: verdict cache
+      if: inputs.verdicts != '' && github.event_name != 'schedule'
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.gnoprove/verdicts
+        key: gnoprove-${{ inputs.verdicts }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: gnoprove-${{ inputs.verdicts }}-
+    - name: z3
+      if: inputs.verdicts != ''
+      uses: actions/cache@v4
+      with:
+        path: ~/.gnoprove/z3
+        key: gnoprove-z3-5.3.3
