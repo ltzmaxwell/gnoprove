@@ -1511,9 +1511,9 @@ adt mux_Handler_v {
   mux_Handler_v_mk(mux_Handler_v_Pattern: Seq[Int], mux_Handler_v_Fn: Ref, mux_Handler_v_FnRlm: Ref)
 }
 
-// anon494a5ec07eef781d, an anonymous struct, keyed by its fields
-adt anon494a5ec07eef781d_v {
-  anon494a5ec07eef781d_v_mk(anon494a5ec07eef781d_v_Name: Seq[Int], anon494a5ec07eef781d_v_Address: Seq[Int])
+// anonf85ac643b4babd34, an anonymous struct, keyed by its fields
+adt anonf85ac643b4babd34_v {
+  anonf85ac643b4babd34_v_mk(anonf85ac643b4babd34_v_Name: Seq[Int], anonf85ac643b4babd34_v_Address: Seq[Int])
 }
 
 // A Gno map is a reference, so its contents sit in an object.
@@ -1526,7 +1526,7 @@ field ptr_ArrPair_v: ArrPair_v
 // Elements of a slice of struct values: a value, so not a Ref.
 field elem_mux_Handler_v: mux_Handler_v
 field elem_chain_Coin_v: chain_Coin_v
-field elem_anon494a5ec07eef781d_v: anon494a5ec07eef781d_v
+field elem_anonf85ac643b4babd34_v: anonf85ac643b4babd34_v
 
 // What a function value captured, and who may open it.
 field lit1_env_total: Ref
@@ -1671,14 +1671,14 @@ function refEqTag(tag: Int): Bool
 function ifaceRefEq(l: Ref, r: Ref): Bool
 { refEqTag(typeOf(l)) || refEqTag(typeOf(r)) ? l == r : ifaceEqU(l, r) }
 
-// viewanon494a5ec07eef781d_v is the contents of a slice of anon494a5ec07eef781d_v, as a sequence.
-function viewanon494a5ec07eef781d_v(s: Ref): Seq[anon494a5ec07eef781d_v]
+// viewanonf85ac643b4babd34_v is the contents of a slice of anonf85ac643b4babd34_v, as a sequence.
+function viewanonf85ac643b4babd34_v(s: Ref): Seq[anonf85ac643b4babd34_v]
   requires acc(s.slice_arr, wildcard) && acc(s.slice_off, wildcard) && acc(s.slice_len, wildcard)
   requires forall k: Int :: { aloc(s.slice_arr, k) } s.slice_off <= k && k < s.slice_off + s.slice_len ==>
-             acc(aloc(s.slice_arr, k).elem_anon494a5ec07eef781d_v, 1/4)
+             acc(aloc(s.slice_arr, k).elem_anonf85ac643b4babd34_v, 1/4)
   ensures  |result| == (s.slice_len > 0 ? s.slice_len : 0)
   ensures  forall k: Int :: { result[k] } 0 <= k && k < s.slice_len ==>
-             result[k] == aloc(s.slice_arr, s.slice_off + k).elem_anon494a5ec07eef781d_v
+             result[k] == aloc(s.slice_arr, s.slice_off + k).elem_anonf85ac643b4babd34_v
 
 // a 40-byte string constant
 function strLit_9d267124e567449f(): Seq[Int]
@@ -8269,8 +8269,8 @@ method roleNonAdminWrong(r: Ref, rlm: Ref, account: Seq[Int]) returns (res0: Boo
 }
 
 method namesTwiceWrong() returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q960: Int :: { aloc(res0.slice_arr, q960) } res0.slice_off <= q960 && q960 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q960).elem_anon494a5ec07eef781d_v)) && res0.slice_len <= res0.slice_cap
-  ensures (forall i: Int, j: Int :: {viewanon494a5ec07eef781d_v(res0)[i], viewanon494a5ec07eef781d_v(res0)[j]} (0 <= i && i < |viewanon494a5ec07eef781d_v(res0)| ==> (0 <= j && j < |viewanon494a5ec07eef781d_v(res0)| && i < j ==> viewanon494a5ec07eef781d_v(res0)[i].anon494a5ec07eef781d_v_Name != viewanon494a5ec07eef781d_v(res0)[j].anon494a5ec07eef781d_v_Name)))
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q960: Int :: { aloc(res0.slice_arr, q960) } res0.slice_off <= q960 && q960 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q960).elem_anonf85ac643b4babd34_v)) && res0.slice_len <= res0.slice_cap
+  ensures (forall i: Int, j: Int :: {viewanonf85ac643b4babd34_v(res0)[i], viewanonf85ac643b4babd34_v(res0)[j]} (0 <= i && i < |viewanonf85ac643b4babd34_v(res0)| ==> (0 <= j && j < |viewanonf85ac643b4babd34_v(res0)| && i < j ==> viewanonf85ac643b4babd34_v(res0)[i].anonf85ac643b4babd34_v_Name != viewanonf85ac643b4babd34_v(res0)[j].anonf85ac643b4babd34_v_Name)))
 {
   var tmp961: Ref
   tmp961 := new(slice_arr, slice_off, slice_len, slice_cap)
@@ -8278,10 +8278,10 @@ method namesTwiceWrong() returns (res0: Ref)
   tmp961.slice_len := 2
   tmp961.slice_cap := 2
   inhale 0 <= tmp961.slice_len && tmp961.slice_len <= tmp961.slice_cap
-  inhale forall q962: Int :: { aloc(tmp961.slice_arr, q962) } 0 <= q962 && q962 < 2 ==> acc(aloc(tmp961.slice_arr, q962).elem_anon494a5ec07eef781d_v)
+  inhale forall q962: Int :: { aloc(tmp961.slice_arr, q962) } 0 <= q962 && q962 < 2 ==> acc(aloc(tmp961.slice_arr, q962).elem_anonf85ac643b4babd34_v)
   inhale !isNilSlice(tmp961)
-  inhale aloc(tmp961.slice_arr, tmp961.slice_off + 0).elem_anon494a5ec07eef781d_v == anon494a5ec07eef781d_v_mk(Seq(103, 110, 111), strLit_9d267124e567449f())
-  inhale aloc(tmp961.slice_arr, tmp961.slice_off + 1).elem_anon494a5ec07eef781d_v == anon494a5ec07eef781d_v_mk(Seq(103, 110, 111), strLit_2da733ee689ec052())
+  inhale aloc(tmp961.slice_arr, tmp961.slice_off + 0).elem_anonf85ac643b4babd34_v == anonf85ac643b4babd34_v_mk(Seq(103, 110, 111), strLit_9d267124e567449f())
+  inhale aloc(tmp961.slice_arr, tmp961.slice_off + 1).elem_anonf85ac643b4babd34_v == anonf85ac643b4babd34_v_mk(Seq(103, 110, 111), strLit_2da733ee689ec052())
   res0 := tmp961
 }
 

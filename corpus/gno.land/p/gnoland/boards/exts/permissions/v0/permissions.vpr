@@ -649,10 +649,10 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l683(sk, i) } opqP_opq_l683(sk, i) >= none }
   function opqP_opq_l696(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l696(sk, i) } opqP_opq_l696(sk, i) >= none }
-  function opqP_opq_l821(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l821(sk, i) } opqP_opq_l821(sk, i) >= none }
-  function opqP_opq_l835(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l835(sk, i) } opqP_opq_l835(sk, i) >= none }
+  function opqP_opq_l854(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l854(sk, i) } opqP_opq_l854(sk, i) >= none }
+  function opqP_opq_l868(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l868(sk, i) } opqP_opq_l868(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -743,6 +743,34 @@ field boards_User_Roles: Ref
 // a function value with no contract bound to it: it may be
 // anything, so it promises nothing and may call back in
 method fnvalue_r(fval: Ref)
+// boards_User by value, seen as an interface: an injective bridge
+domain Box_boards_User {
+  function box_boards_User(v: boards_User_v): Ref
+  function unbox_boards_User(r: Ref): boards_User_v
+  axiom { forall v: boards_User_v :: {box_boards_User(v)} unbox_boards_User(box_boards_User(v)) == v }
+  axiom { forall v: boards_User_v :: {box_boards_User(v)} typeOf(box_boards_User(v)) == 5 }
+}
+// bptree_BPTree by value, seen as an interface: an injective bridge
+domain Box_bptree_BPTree {
+  function box_bptree_BPTree(v: bptree_BPTree_v): Ref
+  function unbox_bptree_BPTree(r: Ref): bptree_BPTree_v
+  axiom { forall v: bptree_BPTree_v :: {box_bptree_BPTree(v)} unbox_bptree_BPTree(box_bptree_BPTree(v)) == v }
+  axiom { forall v: bptree_BPTree_v :: {box_bptree_BPTree(v)} typeOf(box_bptree_BPTree(v)) == 6 }
+}
+// Permissions by value, seen as an interface: an injective bridge
+domain Box_Permissions {
+  function box_Permissions(v: Permissions_v): Ref
+  function unbox_Permissions(r: Ref): Permissions_v
+  axiom { forall v: Permissions_v :: {box_Permissions(v)} unbox_Permissions(box_Permissions(v)) == v }
+  axiom { forall v: Permissions_v :: {box_Permissions(v)} typeOf(box_Permissions(v)) == 7 }
+}
+// anon2f2c9784964e1426 by value, seen as an interface: an injective bridge
+domain Box_anon2f2c9784964e1426 {
+  function box_anon2f2c9784964e1426(v: anon2f2c9784964e1426_v): Ref
+  function unbox_anon2f2c9784964e1426(r: Ref): anon2f2c9784964e1426_v
+  axiom { forall v: anon2f2c9784964e1426_v :: {box_anon2f2c9784964e1426(v)} unbox_anon2f2c9784964e1426(box_anon2f2c9784964e1426(v)) == v }
+  axiom { forall v: anon2f2c9784964e1426_v :: {box_anon2f2c9784964e1426(v)} typeOf(box_anon2f2c9784964e1426(v)) == 8 }
+}
 
 method Permissions_SetPublicPermissions(ps: Ref, permissions: Ref)
   requires acc(ps.Permissions_public) && acc(ps.Permissions_public.slice_arr) && acc(ps.Permissions_public.slice_off) && acc(ps.Permissions_public.slice_len) && acc(ps.Permissions_public.slice_cap) && ps.Permissions_public.slice_off >= 0 && 0 <= ps.Permissions_public.slice_len && ps.Permissions_public.slice_len <= ps.Permissions_public.slice_cap

@@ -34,7 +34,7 @@ type typeBound struct {
 	own     func(*types.Package) bool
 }
 
-func typeKey(t types.Type) string { return types.TypeString(t, nil) }
+func typeKey(t types.Type) string { return identityTypeString(t) }
 
 // reach adds what t reaches, crediting how.
 func (b *typeBound) reach(t types.Type, how string) {

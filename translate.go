@@ -3071,7 +3071,7 @@ func (t *translator) ifaceEq(lt, rt types.Type, l, r string, span gnolang.Span) 
 	}
 	for i := len(cands) - 1; i >= 0; i-- {
 		c := cands[i]
-		k := types.TypeString(c, nil)
+		k := identityTypeString(c)
 		tag, unbox := t.dynUnbox(c)
 		pe, ok := "", false
 		if unbox != "" && !t.eqStack[k] {
@@ -3235,7 +3235,7 @@ func (t *translator) modeledSet() map[string]types.Type {
 		if bt, ok := c.(*types.Basic); ok && bt.Info()&types.IsUntyped != 0 {
 			c = types.Default(bt)
 		}
-		all[types.TypeString(c, nil)] = c
+		all[identityTypeString(c)] = c
 	}
 	add(types.Typ[types.Float64])
 	add(types.Typ[types.Float32])

@@ -1013,7 +1013,7 @@ func basicName(b *types.Basic) string {
 	case types.UntypedBool:
 		return "bool"
 	}
-	return b.Name()
+	return types.Typ[b.Kind()].Name() // byte is uint8, rune is int32
 }
 
 // tagKey names a static type for its tag, injectively (C7-4): a basic type
@@ -1043,7 +1043,7 @@ func (t *translator) tagKey(ty types.Type) string {
 	case nil:
 		return ""
 	}
-	return "=" + nilBoxTypeString(ty)
+	return "=" + identityTypeString(ty)
 }
 
 // structTag is the tag key of the struct whose Viper key is key: apart from

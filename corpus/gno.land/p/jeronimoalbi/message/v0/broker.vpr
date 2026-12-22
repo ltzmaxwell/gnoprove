@@ -603,9 +603,9 @@ adt Message_v {
   Message_v_mk(Message_v_Topic: Seq[Int], Message_v_Data: Ref)
 }
 
-// anon33df36bb5dc3ae9f, an anonymous struct, keyed by its fields
-adt anon33df36bb5dc3ae9f_v {
-  anon33df36bb5dc3ae9f_v_mk(anon33df36bb5dc3ae9f_v_Topic: Seq[Int], anon33df36bb5dc3ae9f_v_Data: Ref)
+// anonf9fd3d21c59d0e92, an anonymous struct, keyed by its fields
+adt anonf9fd3d21c59d0e92_v {
+  anonf9fd3d21c59d0e92_v_mk(anonf9fd3d21c59d0e92_v_Topic: Seq[Int], anonf9fd3d21c59d0e92_v_Data: Ref)
 }
 
 // anonaa77f9df3bbd8340, an anonymous struct, keyed by its fields
@@ -744,7 +744,7 @@ method ulist_New()
 // *Message, declared outside this file: its heap fields
 field Message_Topic: Seq[Int]
 field Message_Data: Ref
-// *anon33df36bb5dc3ae9f, declared outside this file: its heap fields
+// *anonf9fd3d21c59d0e92, declared outside this file: its heap fields
 // *anonaa77f9df3bbd8340, declared outside this file: its heap fields
 field anonaa77f9df3bbd8340_callbacks: avl_Tree_v
 // Broker by value, seen as an interface: an injective bridge
@@ -761,12 +761,12 @@ domain Box_Message {
   axiom { forall v: Message_v :: {box_Message(v)} unbox_Message(box_Message(v)) == v }
   axiom { forall v: Message_v :: {box_Message(v)} typeOf(box_Message(v)) == 6 }
 }
-// anon33df36bb5dc3ae9f by value, seen as an interface: an injective bridge
-domain Box_anon33df36bb5dc3ae9f {
-  function box_anon33df36bb5dc3ae9f(v: anon33df36bb5dc3ae9f_v): Ref
-  function unbox_anon33df36bb5dc3ae9f(r: Ref): anon33df36bb5dc3ae9f_v
-  axiom { forall v: anon33df36bb5dc3ae9f_v :: {box_anon33df36bb5dc3ae9f(v)} unbox_anon33df36bb5dc3ae9f(box_anon33df36bb5dc3ae9f(v)) == v }
-  axiom { forall v: anon33df36bb5dc3ae9f_v :: {box_anon33df36bb5dc3ae9f(v)} typeOf(box_anon33df36bb5dc3ae9f(v)) == 7 }
+// anonf9fd3d21c59d0e92 by value, seen as an interface: an injective bridge
+domain Box_anonf9fd3d21c59d0e92 {
+  function box_anonf9fd3d21c59d0e92(v: anonf9fd3d21c59d0e92_v): Ref
+  function unbox_anonf9fd3d21c59d0e92(r: Ref): anonf9fd3d21c59d0e92_v
+  axiom { forall v: anonf9fd3d21c59d0e92_v :: {box_anonf9fd3d21c59d0e92(v)} unbox_anonf9fd3d21c59d0e92(box_anonf9fd3d21c59d0e92(v)) == v }
+  axiom { forall v: anonf9fd3d21c59d0e92_v :: {box_anonf9fd3d21c59d0e92(v)} typeOf(box_anonf9fd3d21c59d0e92(v)) == 7 }
 }
 // anonaa77f9df3bbd8340 by value, seen as an interface: an injective bridge
 domain Box_anonaa77f9df3bbd8340 {
@@ -1003,14 +1003,14 @@ method Broker_Unsubscribe(b: Ref, topic: Seq[Int], id: Int) returns (unsubscribe
   exhale forall hr0: Ref :: { hr0.Message_Topic } acc(hr0.Message_Topic, perm(hr0.Message_Topic)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.Message_Topic } acc(hr0.Message_Topic, old[opq_f121](perm(hr0.Message_Topic)))
   label opq_f122
-  exhale forall hr0: Ref :: { hr0.Message_Data } acc(hr0.Message_Data, perm(hr0.Message_Data)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Message_Data } acc(hr0.Message_Data, old[opq_f122](perm(hr0.Message_Data)))
-  label opq_f123
-  exhale forall hr0: Ref :: { hr0.Message_Topic } acc(hr0.Message_Topic, perm(hr0.Message_Topic)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Message_Topic } acc(hr0.Message_Topic, old[opq_f123](perm(hr0.Message_Topic)))
-  label opq_f124
   exhale forall hr0: Ref :: { hr0.anonaa77f9df3bbd8340_callbacks } acc(hr0.anonaa77f9df3bbd8340_callbacks, perm(hr0.anonaa77f9df3bbd8340_callbacks)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.anonaa77f9df3bbd8340_callbacks } acc(hr0.anonaa77f9df3bbd8340_callbacks, old[opq_f124](perm(hr0.anonaa77f9df3bbd8340_callbacks)))
+  inhale forall hr0: Ref :: { hr0.anonaa77f9df3bbd8340_callbacks } acc(hr0.anonaa77f9df3bbd8340_callbacks, old[opq_f122](perm(hr0.anonaa77f9df3bbd8340_callbacks)))
+  label opq_f123
+  exhale forall hr0: Ref :: { hr0.Message_Data } acc(hr0.Message_Data, perm(hr0.Message_Data)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Message_Data } acc(hr0.Message_Data, old[opq_f123](perm(hr0.Message_Data)))
+  label opq_f124
+  exhale forall hr0: Ref :: { hr0.Message_Topic } acc(hr0.Message_Topic, perm(hr0.Message_Topic)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Message_Topic } acc(hr0.Message_Topic, old[opq_f124](perm(hr0.Message_Topic)))
   label opq_f125
   exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f125](perm(hr0.elem_Str)))
