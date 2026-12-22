@@ -4,6 +4,9 @@ All notable changes to `gnoprove` are documented here.
 
 ## Unreleased
 
+### Fixed
+- **GitHub Action from a checkout (`uses: ./`):** it stopped at the Z3 cache key before running gnoprove. A pull request that touches the Action now runs it.
+
 ## v0.7.1 (2026-12-22)
 
 **Upgrade from v0.7.0 or earlier.** Those versions can print `verified` for a false contract when the code reuses the name of a built-in.

@@ -77,11 +77,17 @@ runs:
           exit 2
         fi
 
+    # Not hashFiles: it rejects the "/./" in github.action_path under `uses: ./`.
+    - name: Key the Z3 cache
+      id: z3key
+      shell: bash
+      run: echo "hash=$(shasum -a 256 "${GITHUB_ACTION_PATH}/get-z3.sh" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
     - name: Cache pinned Z3 solver
       uses: actions/cache@v4
       with:
         path: ~/.gnoprove/z3
-        key: gnoprove-z3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/get-z3.sh', github.action_path)) }}
+        key: gnoprove-z3-${{ runner.os }}-${{ runner.arch }}-${{ steps.z3key.outputs.hash }}
 
     - name: Install pinned Z3 solver
       shell: bash
