@@ -1,7 +1,8 @@
 # Every false proof found on this line and whether it still reproduces.
+# docs/false-proofs.md lists these rows: go test -run TestFalseProofListInLedger -update .
 # name id status verdict vm-test mode claim
-append_any_skips_box T266 open VERIFIES - plain A pointer appended to []any skips the type-tag box; s[0]==s[1] is asserted, VM false
-byte_rune_one_type T260 open VERIFIES - plain byte/uint8 and rune/int32 are one Gno type; any(*byte)!=any(*uint8) is asserted, VM false
+append_any_skips_box T266 closed FAILS fp/append_any_skips_box/vm_test.gno plain A pointer appended to []any skips the type-tag box; s[0]==s[1] is asserted, VM false
+byte_rune_one_type T260 closed FAILS fp/byte_rune_one_type/vm_test.gno plain byte/uint8 and rune/int32 are one Gno type; any(*byte)!=any(*uint8) is asserted, VM false
 cell_name_collides_local T267 closed FAILS fp/cell_name_collides_local/vm_test.gno plain The cell a_c of an address-taken local equals a program local a_c; result==2 is asserted, VM 1
 crossing_call_caller_cur T262 open FAILS - plain A crossing call gave the callee the caller's cur; VM oracles in oracle/, no gno test yet
 separation_premise_value_param T265 open FAILS fp/separation_premise_value_param/vm_test.gno plain owns(*) on a struct value's pointer fields assumes they are disjoint; result==1 is asserted, VM 2
@@ -34,6 +35,6 @@ fnvalue_map_of_map T208 closed FAILS fp/fnvalue_map_of_map/vm_test.gno plain A c
 fnvalue_slice_depth_three T208 open ERROR - plain Slice reach is one level deep; a [][][]int write leaks; result==0 asserted, VM 1
 fnvalue_slice_pointer_slice_field T208 open ERROR - plain A []*S element's slice field reach is not forgotten; result==0 asserted, VM 1
 fnvalue_slice_struct_pointer T208 closed FAILS fp/fnvalue_slice_struct_pointer/vm_test.gno plain A []S element's pointer field is not forgotten; result==0 asserted, VM 1
-wrapped_realm_invariant K97,T264 open VERIFIES - plain A realm invariant wrapped over two lines loses its second line; total==7 asserted, VM 1
+wrapped_realm_invariant K97,T264 closed FAILS fp/wrapped_realm_invariant/vm_test.gno plain A realm invariant wrapped over two lines used to lose its second line; total==7 asserted, VM 1
 map_interface_key_skips_box K99,T266 closed REFUSED fp/map_interface_key_skips_box/vm_test.gno plain A map with an interface key skips the pointer type-tag box; m[t]==2 asserted, VM false
-range_map_subject_reassigned K96,T259 closed FAILS fp/range_map_subject_reassigned/vm_test.gno plain A range over p.M whose body reassigns p.M now fails the tool's map invariant; result==100 asserted, VM 1
+range_map_subject_reassigned K96,T259 open ERROR fp/range_map_subject_reassigned/vm_test.gno plain A range over p.M whose body reassigns p.M is rejected only because the generated invariant is ill-formed; result==100 asserted, VM 1

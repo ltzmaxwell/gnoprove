@@ -193,6 +193,37 @@ jobs:
             gnoprove-verdicts-
       - run: sh scripts/ci.sh prover
 
+  waves:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools/gnoprove
+      - name: gno tree at GNO_COMMIT
+        run: |
+          git clone --filter=blob:none "$GNO_REPO" ../../gno
+          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
+          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
+          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: verdict cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.gnoprove/verdicts
+          # A fixed key is never overwritten, so the cache went stale (A280).
+          # Per-commit keys save fresh entries; restore-keys fall back to any
+          # cache with the same pinned tree, and each entry is content-checked.
+          key: gnoprove-verdicts-${{ hashFiles('tools/gnoprove/GNO_COMMIT', 'tools/gnoprove/go.mod', 'tools/gnoprove/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            gnoprove-verdicts-${{ hashFiles('tools/gnoprove/GNO_COMMIT', 'tools/gnoprove/go.mod', 'tools/gnoprove/go.sum') }}-
+            gnoprove-verdicts-
+      - run: sh scripts/ci.sh waves
+
   measure:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04

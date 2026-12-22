@@ -154,7 +154,7 @@ if [ "$MODE" = vm ]; then
 		cp "fp/$name"/*.gno "$vd"/ 2>/dev/null || true
 		pkg=$(awk '/^package /{print $2; exit}' "$vd/vm_test.gno" 2>/dev/null || true)
 		if [ -n "$pkg" ] && [ ${#pkg} -lt 2 ]; then
-			for f in "$vd"/*.gno; do sed -i '' "s/^package $pkg\$/package zz/" "$f"; done
+			for f in "$vd"/*.gno; do sed "s/^package $pkg\$/package zz/" "$f" >"$f.new" && mv "$f.new" "$f"; done
 			pkg=zz
 		fi
 		printf 'module = "gno.land/r/%s"\n' "$pkg" >"$vd/gnomod.toml"

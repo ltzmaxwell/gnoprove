@@ -1,6 +1,6 @@
 #!/bin/sh
 # CI entry point: sh scripts/ci.sh <stage>..., stages unit, front, cache,
-# oracle, untested, prover, examples, shapes, measure (manual).
+# oracle, untested, prover, waves, examples, shapes, measure (manual).
 # Stages run in sequence: check-readme and check-untested write fixed-name
 # files, so no two checks run at once. Every scripts/check-*.sh and every
 # examples/*/verify.sh is wired here (pinned by TestP33EveryScriptInCI).
@@ -10,7 +10,7 @@ GNOROOT=$(cd "${GNOROOT:-../gno}" && pwd) || { echo "ci.sh: FAIL: no gno tree (s
 export GNOROOT
 Z3BIN=${GNOPROVE_Z3:-$HOME/.gnoprove/z3}/bin
 
-usage() { echo "usage: sh scripts/ci.sh unit|front|cache|oracle|untested|prover|examples|shapes|measure ..." >&2; exit 2; }
+usage() { echo "usage: sh scripts/ci.sh unit|front|cache|oracle|untested|prover|waves|examples|shapes|measure ..." >&2; exit 2; }
 step() { echo "=== ci.sh $stage: $*"; }
 
 # The prover is a shared resource on a dev machine (one Silicon at a time);
@@ -93,6 +93,7 @@ oracle() {
 	step "gno binary from $GNOROOT"; go build -C "$GNOROOT" -o "$GNOBIN" ./gnovm/cmd/gno
 	step check-premises; sh scripts/check-premises.sh
 	step check-frame; sh scripts/check-frame.sh
+	step "fp-count -vm"; sh scripts/fp-count.sh -vm
 }
 
 # Certifies each excerpt with the prover (check-untested takes the marker).
@@ -111,6 +112,14 @@ prover() {
 	step "run.sh -positive"; Z3="$Z3BIN" sh scripts/run.sh -positive
 	step check-vacuity; acquire; Z3="$Z3BIN" sh scripts/check-vacuity.sh; release
 	step check-verified; acquire; sh scripts/check-verified.sh; release
+	step "fp-count -check"; acquire; sh scripts/fp-count.sh -check; release
+}
+
+# Re-proves the 70 packages the README counts, against examples/wave*/REPORT.md.
+waves() {
+	needdocker
+	getz3
+	step check-waves; acquire; sh scripts/check-waves.sh; release
 }
 
 # External-repo example verification suites (each script pins & checks its
@@ -154,7 +163,7 @@ measure() {
 
 [ $# -gt 0 ] || usage
 for stage in "$@"; do
-	case "$stage" in unit|front|cache|oracle|untested|prover|examples|shapes|measure) ;; *) usage ;; esac
+	case "$stage" in unit|front|cache|oracle|untested|prover|waves|examples|shapes|measure) ;; *) usage ;; esac
 done
 for stage in "$@"; do
 	"$stage"

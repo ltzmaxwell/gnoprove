@@ -149,18 +149,21 @@ check-verbatim.sh`.
 **CI.** `sh scripts/ci.sh <stage>...` runs the checks in sequence, one stage per
 argument: `unit` (go build, vet and test, here and in `replay/`), `front`
 (check-gnoroot, check-readme, check-verbatim, check-faults, check-quickstart,
-and check-links when present), `oracle` (check-premises against a `gno` built
-from `GNOROOT`), `untested` (check-untested; it certifies each excerpt with
+and check-links when present), `oracle` (check-premises and the `fp/LIST` VM tests
+against a `gno` built from `GNOROOT`), `untested` (check-untested; it certifies each excerpt with
 the prover), `prover` (`run.sh -positive`: the proofs and
 certificate rechecks with get-z3.sh's Z3; fails without Docker; a file's
-expected failures live in `run.want`, and any other result fails) and
+expected failures live in `run.want`, and any other result fails; then every
+case in `fp/LIST`), `waves` (check-waves.sh: re-proves the 70 upstream packages
+against `examples/wave*/REPORT.md`; `-update` rewrites the reports and the pass
+counts the READMEs quote) and
 `measure` (measure.sh, hours). Prover runs wait for `/tmp/prover-free`,
 which the stage creates on a GitHub runner. `.github/workflows/ci.yml` lays out gno at `GNO_COMMIT` beside
 `tools/` (`GNO_REPO` variable, default gnolang/gno) and runs `unit`, `oracle`
 and the no-prover checks (`check-verbatim.sh`, `check-readme.sh`,
 `check-coverage.sh`, `check-specref.sh`, `check-sugar.sh`,
 `check-filetests.sh -ci`, `gen-exposure.sh -ci`) on every push and PR; the
-prover stages `front`, `cache`, `untested`, `prover` and `measure` stay on
+prover stages `front`, `cache`, `untested`, `prover`, `waves` and `measure` stay on
 `workflow_dispatch`.
 
 Other flags: `-o out.vpr` to keep the generated Viper, `-partial` to emit it
