@@ -14,9 +14,9 @@ plus the four helpers they call. It is not the token side of the package
 redeclare the same names.
 
 The certificate `certificate.json` says `verdict: PARTIAL` --
-`10 of 10 functions proved on 6 premises assumed that nothing checks, 22
-premises assumed and tested on the VM by an oracle (check-premises.sh), 1 read
-assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an
+`10 of 10 functions proved on 6 premises assumed that nothing checks, 23
+premises assumed and tested on the VM by an oracle (check-premises.sh), 42 nopanic
+stub premises, 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an
 excerpt of gno.land/p/nt/grc20/v0, not the package`. `PARTIAL` is the tool's
 word for a fully proved excerpt; the same proof over the whole package would
 say `PROVED`. Every function in this file is proved: its contract holds
@@ -166,7 +166,7 @@ The premise lists below are copied from the certificate. `premisesTested` is
 what an oracle runs on the VM (the module and the file are named); `premises`
 is what nothing checks, and is taken on trust.
 
-Tested on the VM by `check-premises.sh` (22 premises):
+Tested on the VM by `check-premises.sh` (23 premises):
 
 - `avl_NewTree`, `avl_Tree_Get`, `avl_Tree_GetByIndex`, `avl_Tree_Has`,
   `avl_Tree_Iterate`, `avl_Tree_IterateByOffset`, `avl_Tree_Remove`,
@@ -180,7 +180,8 @@ Tested on the VM by `check-premises.sh` (22 premises):
   `ErrInsufficientBalance is not nil (errors.New never returns it)`,
   `ErrInvalidAddress is not nil (errors.New never returns it)`,
   `ErrInvalidAmount is not nil (errors.New never returns it)`,
-  `ErrMintOverflow is not nil (errors.New never returns it)` -- tested by
+  `ErrMintOverflow is not nil (errors.New never returns it)`,
+  `errors_New` -- tested by
   `oracle/errors_new/errors_new_test.gno`.
 - `bal`, `sum` -- the `avl/ledger` module's bodiless balances, tested by
   `oracle/avl/avl_test.gno`.

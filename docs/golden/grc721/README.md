@@ -56,7 +56,7 @@ are new.
 
 The certificate `result.verdict` is `PARTIAL` and `result.summary` is:
 
-> 8 of 8 functions proved on 3 premises assumed that nothing checks, 19 premises assumed and tested on the VM by an oracle (check-premises.sh), 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/p/nt/grc721/v0, not the package
+> 8 of 8 functions proved on 5 premises assumed that nothing checks, 20 premises assumed and tested on the VM by an oracle (check-premises.sh), 12 nopanic stub premises, 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/p/nt/grc721/v0, not the package
 
 The `result.vacuity` field, verbatim:
 
@@ -74,17 +74,13 @@ The `result.vacuity` field, verbatim:
 The `-recheck` run printed:
 
 ```
-cache: verdict replayed (1ff96b6f31f3)
-cache: verdict replayed (1ec228af77e8)
-cache: verdict replayed (2a1a5a366a7c)
-cache: verdict replayed (595b829b26d2)
 reproduced: PARTIAL
-  8 of 8 functions proved on 3 premises assumed that nothing checks, 19 premises assumed and tested on the VM by an oracle (check-premises.sh), 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/p/nt/grc721/v0, not the package
-cache: 4 hits, 0 runs
+  8 of 8 functions proved on 5 premises assumed that nothing checks, 20 premises assumed and tested on the VM by an oracle (check-premises.sh), 12 nopanic stub premises, 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/p/nt/grc721/v0, not the package
+cache: 0 hits, 4 runs
 ```
 
-The transcript itself says `cache: verdict replayed`: the tool recognised the
-unchanged file and replayed the stored verdict, so this is not a fresh proof.
+`0 hits, 4 runs` means this was a fresh proof. A second run on the unchanged
+file replays the stored verdict and says so (`cache: verdict replayed`).
 `./gnoprove -no-cache -recheck docs/golden/grc721/certificate.json -pkgpath gno.land/p/nt/grc721/v0
 docs/golden/grc721/grc721.gno` forces the backend to run again (the run is
 still stored); `GNOPROVE_CACHE=off` disables the cache for every command.
@@ -111,15 +107,22 @@ The certificate lists these under `premisesTested` (the tool names an oracle tha
 - `avl_Tree_Set_g`
 - `avl_Tree_Size`
 - `avl_Tree_Size_PrivateLedger`
+- `errors_New`
 - `gno0p9_address_String`
 
 It lists these under `premises`, and nothing checks them (the proof reaches no
 `avl/ledger` function here, so `bal`, `sum`, `countOf`, `keyCount` and `keyRank`
 are listed nowhere: a pure function is a premise only when a proof reaches it):
 
+- ErrInvalidTokenId holds a pointer (errors.New returns *errorString)
+- ErrTokenIdNotApproved holds a pointer (errors.New returns *errorString)
 - separation: tok assumed disjoint from package state and from the other permissions of (*Token).GetApproved
 - separation: tok assumed disjoint from package state and from the other permissions of (*Token).IsApprovedForAll
 - separation: tok assumed disjoint from package state and from the other permissions of (*Token).OwnerOf
+
+Its `nopanicPremises` list has 12 entries: the library flags `(*avl.Tree).Get`
+and `Has` (`if t != nil`), `(address).IsValid` and `(address).String`, per
+function that relies on them, each tested on the VM by an oracle.
 
 The certificate lists these under `reads` (a read assumed to be a function of
 its argument and nothing more; `check-premises.sh` has an oracle for it):

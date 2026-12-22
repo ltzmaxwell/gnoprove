@@ -66,6 +66,9 @@ nothing checks them**:
 - `separation: o assumed disjoint from package state and from the other permissions of (*Ownable).OwnedBy`
 - `separation: o assumed disjoint from package state and from the other permissions of (*Ownable).Owner`
 
+It also lists `errors_New` under `premisesTested`: assumed, and tested on the VM
+by `oracle/errors_new/errors_new_test.gno`.
+
 Every `requires` in the file, and what a caller who ignores it gets:
 
 - `NewWithAddress`: none.
