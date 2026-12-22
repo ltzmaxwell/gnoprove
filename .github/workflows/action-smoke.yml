@@ -2,8 +2,12 @@ name: action-smoke
 
 on:
   workflow_dispatch:
-  release:
-    types: [published]
+  workflow_call:
+    inputs:
+      version:
+        description: 'release tag to download, or "source"'
+        type: string
+        default: source
 
 permissions:
   contents: read
@@ -18,7 +22,7 @@ jobs:
         uses: ./
         with:
           config: examples/ai-workflow/grant_vesting/gnoprove.toml
-          version: source
+          version: ${{ inputs.version || 'source' }}
           upload-sarif: 'false'
           sarif-file: grant-vesting.sarif
 
