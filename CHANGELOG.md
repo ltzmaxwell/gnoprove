@@ -2,7 +2,7 @@
 
 All notable changes to `gnoprove` are documented here.
 
-## Unreleased (v0.7.0)
+## v0.7.0 (2026-12-22)
 
 **Upgrade from v0.6.2 or earlier, and re-check every certificate.** Those versions print `verified` for contracts the real Gno VM breaks. Run on `v0.6.2`, three false claims from `fp/LIST` still pass: `byte_rune_one_type`, `append_any_skips_box` and `wrapped_realm_invariant`.
 
