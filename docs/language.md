@@ -2958,6 +2958,7 @@ reason about.
 | `the builtin %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `the conversion %s is unsupported: only between string, bool, int and int64 kinds of the same encoding` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `the field %s of %s has no Viper type` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `the program declares its own %s, so a contract cannot use that name` | rename the declaration, or write the contract without that name |
 | `the result of %s on the opaque %s has no Viper type` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `three-index slicing is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `two different array literals hash to %s; refusing rather than give one the other's elements` | rewrite the Gno so the construct is expressible; the message names the model's limit |
