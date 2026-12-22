@@ -3,7 +3,7 @@ package main
 import "runtime/debug"
 
 // devVersion is what an unstamped local build reports: the next release, unfinished.
-const devVersion = "v0.7.0-dev"
+const devVersion = "v0.8.0-dev"
 
 // Version is the version this binary reports on -version and records
 // in every certificate's prover entry. Overridden at release build time via
