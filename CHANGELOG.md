@@ -4,7 +4,16 @@ All notable changes to `gnoprove` are documented here.
 
 ## Unreleased
 
+## v0.7.1 (2026-12-22)
+
+**Upgrade from v0.7.0 or earlier.** Those versions can print `verified` for a false contract when the code reuses the name of a built-in.
+
+### Security / Soundness
+- **A reused name read as the built-in (`FP-48`):** Gno lets a parameter, named result, method receiver or loop variable be called `panic`, `print`, `cross`, `cap` and so on. The translator went by the spelling: after a call to a parameter named `panic` every promise held, and what a function named `print` wrote was lost. A local variable hiding one of the package's own functions was misread the same way. Names are now looked up, not compared ([docs/false-proofs.md](docs/false-proofs.md)).
+- **Certificate invalidation notice (per `SECURITY.md`):** a `PROVED` or `PARTIAL` certificate issued by `v0.7.0` is **void** if the package, or a package it imports, gives a built-in's name to a parameter, named result, receiver or loop variable, declares its own `clear`, or has a local variable named like one of its own functions. If unsure, treat it as void and re-check with `v0.7.1`. Certificates from `v0.6.2` or earlier stay void, all of them.
+
 ### Changed
+- **Two new refusals:** a call to a name that cannot be looked up, which is every name in a `_test.gno` or `_filetest.gno` file; and a contract that uses `nil`, `true` or `false` where the program declares its own.
 - **Every pull request is proved, not only translated:** the golden cases, every case in `fp/LIST` and the 70 upstream packages run on each one; a nightly run proves them all from an empty cache and fails when it did no work.
 - **Every untested assumption is on a list:** 751 that nobody has explained are in `oracle/UNTESTED`; a new one fails the build. The check translates only, so it takes minutes instead of hours.
 - **`-oracle -fuzz` runs past an allowed panic:** without `nopanic` a panic breaks no promise, but it used to end the test, so later samples never ran. A test whose every sample panicked now fails with `no sample returned`.

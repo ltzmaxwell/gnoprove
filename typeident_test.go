@@ -70,53 +70,65 @@ func nilTags(t *testing.T, a, b string) [2]string {
 // the true ones beside them.
 func TestTypeIdentityFalseClaimsRejected(t *testing.T) {
 	requireProver(t)
-	oldNoCache := noCache
-	noCache = true
-	defer func() { noCache = oldNoCache }()
-	run := func(path string) (string, siliconResult) {
-		t.Helper()
-		vpr, tr, err := translatePackage([]string{path}, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if r := tr.refusals(); len(r) > 0 {
-			t.Fatalf("%s refused: %v", path, r)
-		}
-		vp := filepath.Join(t.TempDir(), "a.vpr")
-		if err := os.WriteFile(vp, []byte(vpr), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		res := backendRun(vp, "")
-		if res.timedOut {
-			t.Fatalf("%s timed out:\n%s", path, res.stderr)
-		}
-		return vpr, res
-	}
-	fn := regexp.MustCompile(`(?m)^func (\w+)\(`)
-	for _, seed := range []string{"fp47_type_identity", "fp47_any_reach"} {
-		path := filepath.Join("testdata/hunt-seeds", seed, "a.gno")
-		src, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		vpr, res := run(path)
-		for _, m := range fn.FindAllStringSubmatch(string(src), -1) {
-			start, end := methodLineRange(strings.Split(vpr, "\n"), m[1])
-			if start == 0 {
-				t.Fatalf("%s: no method %s", seed, m[1])
-			}
-			if !siliconOutputHasErrorInMethod(res.text, m[1], start, end) {
-				t.Errorf("%s: false claim of %s was accepted:\n%s", seed, m[1], res.text)
-			}
-		}
-	}
+	rejectsEveryClaim(t, "fp47_type_identity")
+	rejectsEveryClaim(t, "fp47_any_reach")
 	good := filepath.Join(t.TempDir(), "good.gno")
 	if err := os.WriteFile(good, []byte(typeIdentityTrue), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, res := run(good); res.code != 0 {
+	if _, res := proveUncached(t, good); res.code != 0 {
 		t.Errorf("true claims rejected:\n%s", res.text)
 	}
+}
+
+// FP-48: a parameter or result that takes a built-in's name is not the built-in.
+func TestReusedNameFalseClaimsRejected(t *testing.T) {
+	requireProver(t)
+	rejectsEveryClaim(t, "fp48_reused_name")
+}
+
+var seedFunc = regexp.MustCompile(`(?m)^func (\w+)\(`)
+
+func rejectsEveryClaim(t *testing.T, seed string) {
+	t.Helper()
+	path := filepath.Join("testdata/hunt-seeds", seed, "a.gno")
+	src, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vpr, res := proveUncached(t, path)
+	for _, m := range seedFunc.FindAllStringSubmatch(string(src), -1) {
+		start, end := methodLineRange(strings.Split(vpr, "\n"), m[1])
+		if start == 0 {
+			t.Fatalf("%s: no method %s", seed, m[1])
+		}
+		if !siliconOutputHasErrorInMethod(res.text, m[1], start, end) {
+			t.Errorf("%s: false claim of %s was accepted:\n%s", seed, m[1], res.text)
+		}
+	}
+}
+
+func proveUncached(t *testing.T, path string) (string, siliconResult) {
+	t.Helper()
+	oldNoCache := noCache
+	noCache = true
+	defer func() { noCache = oldNoCache }()
+	vpr, tr, err := translatePackage([]string{path}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := tr.refusals(); len(r) > 0 {
+		t.Fatalf("%s refused: %v", path, r)
+	}
+	vp := filepath.Join(t.TempDir(), "a.vpr")
+	if err := os.WriteFile(vp, []byte(vpr), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := backendRun(vp, "")
+	if res.timedOut {
+		t.Fatalf("%s timed out:\n%s", path, res.stderr)
+	}
+	return vpr, res
 }
 
 const typeIdentityTrue = `package a
