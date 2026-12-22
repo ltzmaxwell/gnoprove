@@ -1,3 +1,5 @@
+> **ON HOLD, do not send:** none of its 4 targets prove on the current code, and the kit pins `v0.6.2`, whose results are void. See [what proves today](../../../../aib-ibc/README.md#what-proves-today).
+
 # gnoprove Formal Verification Pilot (AIB IBC v2 & Governance)
 
 Advisory formal-verification pilot using [gnoprove](https://github.com/ltzmaxwell/gnoprove) (`v0.6.2`)

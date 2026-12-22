@@ -1,32 +1,31 @@
-# Wave 3: Zero-Edit Verification of 10 More Upstream `gno.land` Packages & Realms
+# Wave 3: Rules for 10 Upstream `gnolang/gno` Packages
 
-This suite formally verifies **10 additional unmodified upstream `gnolang/gno` packages and realms** — **4 realms under `examples/gno.land/r/`** and **6 libraries under `examples/gno.land/p/`**, covering **53 functions** — on the Viper/Silicon verifier under `-strict-ai`, `-vacuity`, and `-auto-fold`.
+10 packages from `examples/gno.land/{p,r}`, with no source line changed. Each has a rules file
+in [`specs/`](./specs/), and [`gnoprove.toml`](./gnoprove.toml) runs them all with `-strict-ai`,
+`-vacuity` and `-auto-fold`. [`REPORT.md`](./REPORT.md) is the last measured run.
 
-Combined with [Wave 1](../wave1/README.md) (10 targets, 74 functions) and [Wave 2](../wave2/README.md) (10 targets, 81 functions), the zero-edit upstream verification suites now formally prove **30 unmodified upstream `gno.land` packages and realms (19 `p/` libraries + 11 `r/` realms, 208 functions)** with **zero modifications to `gnolang/gno`**. Every specification lives in a sidecar `.spec.gno` file under [`specs/`](./specs/) and is wired together by [`gnoprove.toml`](./gnoprove.toml).
+<!-- wave-status:begin -->
+**7 of 10 prove today.** Not proved: `r/sys/names` (`strict_ai_rejected`), `r/sys/txfees` (`failed`), `p/nt/markdown/foreign/v0` (`strict_ai_rejected`).
 
----
+Why: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
+<!-- wave-status:end -->
 
-## Live-Verified Scoreboard (`REPORT.md`)
+## Scoreboard
 
-See [`REPORT.md`](./REPORT.md) for the exact markdown report emitted by `gnoprove -config examples/wave3/gnoprove.toml -report-md examples/wave3/REPORT.md`.
+The last column says what each rules file promises. The promise is proved only on ✅ rows.
 
-| # | Upstream Package / Realm | Corpus | Functions | Overflow | Key Properties Proved (Strict-AI + Non-Vacuous) |
-|---|---|---|---:|:---:|---|
-| 1 | `r/sys/names` | `r/` | 10 | yes | **Official namespace-authorization system realm**: one-way admin-only `Enable`, emergency halt `paused` dominating PA and registered-name paths (`isEnabled && isPaused ==> !result`), invalid-input rejection, PA authorization (`addr.String() == namespace ==> result`), non-idempotent GovDAO T1-filtered `ProposeSetPaused`, `resolveCurrentName`, `setPaused`, `Render` |
-| 2 | `r/docs/security_patterns` | `r/` | 6 | yes | **Official Gno.land security-patterns showcase realm**: immediate-caller admin check (`old(callerOf(cur) == admin)`) on `SetMessage` & `TransferAdmin`, `next.IsValid()` guard on `TransferAdmin`, `assertAdmin` frame preservation, sanitized `Render` |
-| 3 | `r/sys/txfees` | `r/` | 1 | yes | **Official system transaction-fees bucket realm**: read-only `Banker.GetCoins(cur.Address()).String()` rendering under `acc(Bank(), wildcard)` |
-| 4 | `r/demo/draftrealm` | `r/` | 1 | yes | Exact identity `Render(path) == "draft"` |
-| 5 | `p/nt/markdown/foreign/v0` | `p/` | 9 | — | **Official `<gno-foreign>` sandbox sanitizer**: exact minimum envelope length (`len(result) >= 33` on `Foreign`, `ForeignWithLabel`, `wrapForeign`), loop termination (`decreases len(prefix) - i`, `decreases 3 - i`, `decreases len(s)`) via zero-edit sidecar loop invariants |
-| 6 | `p/mason/md/v0` | `p/` | 9 | — | Markdown builder (`New`, `H1`, `H3`, `P`, `Code`, `Im`, `Bullet`, `Link`, `Render`) with exact `len(elements) == old(len(elements)) + 1` and `Link` minimum length `len(text) + len(url) + 4` |
-| 7 | `p/nt/nestedpkg/v0` | `p/` | 7 | yes | **Official namespace-hierarchy access-control library**: `IsCallerSubPath` / `AssertCallerIsSubPath`, `IsCallerParentPath` / `AssertCallerIsParentPath`, `IsSameNamespace` / `AssertIsSameNamespace`, `nsFromPath` |
-| 8 | `p/demo/gnorkle/storage/simple/v0` | `p/` | 4 | — | Gnorkle oracle bounded ring storage: `NewStorage` (`maxValues >= 1`), `Put` ring bound (`len(s.values) <= s.maxValues`), value-receiver `GetLatest` & `GetHistory` |
-| 9 | `p/demo/gnorkle/ingesters/single/v0` | `p/` | 3 | yes | Gnorkle single-value oracle ingester: `Type`, nil-safe `Ingest` (`i.value == value`), `CommitValue` |
-| 10 | `p/demo/gnorkle/message/v0` | `p/` | 3 | yes | Gnorkle message tokenizer (`ParseFunc`, `ParseID`, `parseFirstToken`) backed by GnoVM-tested `strings.SplitN` non-empty slice bound |
-
-**Wave 3 Total:** 10/10 targets (`4 r/` + `6 p/`), **53 functions verified**, **0 findings**, **0 vacuous contracts**, **0 dead bodies**.
-**Waves 1 + 2 + 3 Combined:** 30/30 targets (`19 p/` + `11 r/`), **208 functions verified**, **0 findings**.
-
----
+| # | Package | Verdict today | What the rules promise |
+| ---: | --- | --- | --- |
+| 1 | `r/sys/names` | ❌ `strict_ai_rejected` | **Official namespace-authorization system realm**: one-way admin-only `Enable`, emergency halt `paused` dominating PA and registered-name paths (`isEnabled && isPaused ==> !result`), invalid-input rejection, PA authorization (`addr.String() == namespace ==> result`), non-idempotent GovDAO T1-filtered `ProposeSetPaused`, `resolveCurrentName`, `setPaused`, `Render` |
+| 2 | `r/docs/security_patterns` | ✅ `experimental_pass` | **Official Gno.land security-patterns showcase realm**: immediate-caller admin check (`old(callerOf(cur) == admin)`) on `SetMessage` & `TransferAdmin`, `next.IsValid()` guard on `TransferAdmin`, `assertAdmin` frame preservation, sanitized `Render` |
+| 3 | `r/sys/txfees` | ❌ `failed` | **Official system transaction-fees bucket realm**: read-only `Banker.GetCoins(cur.Address()).String()` rendering under `acc(Bank(), wildcard)` |
+| 4 | `r/demo/draftrealm` | ✅ `experimental_pass` | Exact identity `Render(path) == "draft"` |
+| 5 | `p/nt/markdown/foreign/v0` | ❌ `strict_ai_rejected` | **Official `<gno-foreign>` sandbox sanitizer**: exact minimum envelope length (`len(result) >= 33` on `Foreign`, `ForeignWithLabel`, `wrapForeign`), loop termination (`decreases len(prefix) - i`, `decreases 3 - i`, `decreases len(s)`) via zero-edit sidecar loop invariants |
+| 6 | `p/mason/md/v0` | ✅ `experimental_pass` | Markdown builder (`New`, `H1`, `H3`, `P`, `Code`, `Im`, `Bullet`, `Link`, `Render`) with exact `len(elements) == old(len(elements)) + 1` and `Link` minimum length `len(text) + len(url) + 4` |
+| 7 | `p/nt/nestedpkg/v0` | ✅ `experimental_pass` | **Official namespace-hierarchy access-control library**: `IsCallerSubPath` / `AssertCallerIsSubPath`, `IsCallerParentPath` / `AssertCallerIsParentPath`, `IsSameNamespace` / `AssertIsSameNamespace`, `nsFromPath` |
+| 8 | `p/demo/gnorkle/storage/simple/v0` | ✅ `experimental_pass` | Gnorkle oracle bounded ring storage: `NewStorage` (`maxValues >= 1`), `Put` ring bound (`len(s.values) <= s.maxValues`), value-receiver `GetLatest` & `GetHistory` |
+| 9 | `p/demo/gnorkle/ingesters/single/v0` | ✅ `experimental_pass` | Gnorkle single-value oracle ingester: `Type`, nil-safe `Ingest` (`i.value == value`), `CommitValue` |
+| 10 | `p/demo/gnorkle/message/v0` | ✅ `experimental_pass` | Gnorkle message tokenizer (`ParseFunc`, `ParseID`, `parseFirstToken`) backed by GnoVM-tested `strings.SplitN` non-empty slice bound |
 
 ## Product Upgrades Landed in Wave 3
 

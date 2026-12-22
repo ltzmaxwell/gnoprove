@@ -52,28 +52,39 @@ fi
 # assume func axioms).
 COMMON="-speclib $SPECLIB -verify -vacuity -z3 none $NOCACHE"
 
+# Run every target, then fail if any did: one failure must not hide the rest.
+total=0 failed=0
+prove() {
+	total=$((total + 1))
+	"$BIN" "$@" || { failed=$((failed + 1)); echo "NOT PROVED"; }
+}
+finish() {
+	echo "$((total - failed)) of $total targets pass."
+	[ "$failed" -eq 0 ]
+}
+
 echo "=== 1/7 gno.land/p/aib/authority/v0 (7/7 source funcs + lit1 = 8 Viper methods) ==="
 # shellcheck disable=SC2086
-"$BIN" $COMMON -spec "$SPECDIR/p_authority_v0.spec.gno" \
+prove $COMMON -spec "$SPECDIR/p_authority_v0.spec.gno" \
 	-o "$TMP/aib_authority.vpr" \
 	"$AIB_REALMS/gno.land/p/aib/authority/v0"
 
 echo "=== 2/7 gno.land/p/aib/decisions/v0 (24/25 core funcs + lit1, lit3 = 26 Viper methods; excludes Ledger.Page renderer) ==="
 # shellcheck disable=SC2086
-"$BIN" $COMMON -spec "$SPECDIR/p_decisions_v0.spec.gno" \
+prove $COMMON -spec "$SPECDIR/p_decisions_v0.spec.gno" \
 	-func "DAOGoverns,GovernorLine,GovernorJSON,Decision.Copy,Decision.Pending,Decision.Queued,Decision.State,key,Ledger.Record,Ledger.Get,Ledger.Find,Ledger.Last,Ledger.Size,Ledger.Apply,Ledger.Spend,Ledger.Cancel,Ledger.Due,Ledger.Each,Ledger.JSON,Expired,itoa,Clocks,ClocksJSON,line" \
 	-o "$TMP/aib_decisions.vpr" \
 	"$AIB_REALMS/gno.land/p/aib/decisions/v0"
 
 echo "=== 3/7 gno.land/p/aib/ibc/host/v0/packet_key.gno (6/6 funcs = 6 Viper methods) ==="
 # shellcheck disable=SC2086
-"$BIN" $COMMON -spec "$SPECDIR/p_ibc_host_packet_key.spec.gno" \
+prove $COMMON -spec "$SPECDIR/p_ibc_host_packet_key.spec.gno" \
 	-o "$TMP/aib_host_pk.vpr" \
 	"$AIB_REALMS/gno.land/p/aib/ibc/host/v0/packet_key.gno"
 
 echo "=== 4/7 gno.land/r/aib/ibc/core/admin.gno (23/23 funcs + lit1 = 24 Viper methods) ==="
 # shellcheck disable=SC2086
-"$BIN" $COMMON -spec "$SPECDIR/r_core_admin.spec.gno" \
+prove $COMMON -spec "$SPECDIR/r_core_admin.spec.gno" \
 	-o "$TMP/aib_core_admin.vpr" \
 	"$AIB_REALMS/gno.land/r/aib/ibc/core/admin.gno"
 
@@ -82,21 +93,21 @@ echo "=== 5/7 gno.land/r/aib/ibc/core/app.gno (8/12 core funcs = 8 Viper methods
 # holds foreign interface app.IBCApp, so they are refused under sound sibling havoc
 # and excluded by -func; -partial allows emitting the 8 selected functions.
 # shellcheck disable=SC2086
-"$BIN" $COMMON -partial -spec "$SPECDIR/r_core_app.spec.gno" \
+prove $COMMON -partial -spec "$SPECDIR/r_core_app.spec.gno" \
 	-func "RegisterApp,AppPkgPath,IsAppPending,pendingKey,PauseApp,pauseApp,IsAppPaused,setAppPaused" \
 	-o "$TMP/aib_core_app.vpr" \
 	"$AIB_REALMS/gno.land/r/aib/ibc/core/app.gno"
 
 echo "=== 6/7 gno.land/r/aib/ibc/core/emit.gno (12/12 funcs, 11 exported anti-forgery gates = 12 Viper methods) ==="
 # shellcheck disable=SC2086
-"$BIN" $COMMON -spec "$SPECDIR/r_core_emit.spec.gno" \
+prove $COMMON -spec "$SPECDIR/r_core_emit.spec.gno" \
 	-o "$TMP/aib_core_emit.vpr" \
 	"$AIB_REALMS/gno.land/r/aib/ibc/core/emit.gno"
 
 echo "=== 7/7 gno.land/r/aib/ibc/ibcgov/ibcgov.gno (9/9 funcs, 8 annotated = 9 Viper methods) ==="
 # shellcheck disable=SC2086
-"$BIN" $COMMON -spec "$SPECDIR/r_ibcgov_core.spec.gno" \
+prove $COMMON -spec "$SPECDIR/r_ibcgov_core.spec.gno" \
 	-o "$TMP/aib_ibcgov_core.vpr" \
 	"$AIB_REALMS/gno.land/r/aib/ibc/ibcgov/ibcgov.gno"
 
-echo "ALL PHASE 1 AIB IBC VERIFICATION CHECKS PASSED ($AIB_COMMIT)."
+finish

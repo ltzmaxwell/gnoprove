@@ -1,46 +1,31 @@
-# Wave 7 — Zero-Edit Formal Verification of 10 More Upstream `gnolang/gno` Packages & Realms (70 Cumulative)
+# Wave 7: Rules for 10 Upstream `gnolang/gno` Packages
 
-Wave 7 extends zero-edit sidecar formal verification to **10 additional unique unmodified upstream `gnolang/gno` packages & realms** (**7 `p/` libraries + 3 `r/` realms**, **187 verified functions**), pushing cumulative coverage across Waves 1–7 to **70 unique unmodified upstream packages & realms (698 verified functions, 0 findings)**.
+10 packages from `examples/gno.land/{p,r}`, with no source line changed. Each has a rules file
+in [`specs/`](./specs/), and [`gnoprove.toml`](./gnoprove.toml) runs them all with `-strict-ai`,
+`-vacuity` and `-auto-fold`. [`REPORT.md`](./REPORT.md) is the last measured run.
 
-Wave 7 clears two of the hardest items from the Wave 6 backlog (**`p/nt/accesscontrol/v0`** RBAC and **`r/nt/grc20reg/v0`** GRC20 registry) and adds flagship core Gno.land packages & realms:
-- **`gno.land/p/nt/fixed/v0` (62 functions, 822 LOC)** — official fixed-point decimal math library (`Dec` constructors, sign/predicate/ordering algebra, rounding/truncation, 128/256-bit helpers via oracle-checked `std/bits`).
-- **`gno.land/p/nt/markdown/sanitize/v0` (34 functions, 1,761 LOC)** — official Gno-Flavored Markdown & HTML sanitizer (`Sanitize`, `Strip*`, `SanitizeURL`, `IsSafeURL`, tag/attribute/entity scanners).
-- **`gno.land/r/gnoland/coins` (14 functions: 9 named + 5 closures)** — official core Gno.land coin balance explorer realm (`init`, `Render`, `renderBalances`, `renderSortLink`, `getSortField` exact `"denom"`/`"balance"` normalization, `mux` route handlers & re-entering `r/sys/users` calls).
-- **`gno.land/r/nt/grc20reg/v0` (12 functions: 11 named + 1 closure)** — official GRC20 token registry realm (`Register` unique-key insertion + non-interference, `Get`/`MustGet`, `Render` typed token iteration).
-- **`gno.land/p/nt/accesscontrol/v0` (9 functions, 305 LOC)** — official role-based access control library (`Roles`/`Role` dual-tree holder/user indexing, `GrantRole`, `RevokeRole`, `HasRole`, `HasAccount`, `validRoleName`).
-- **Both upstream `addrset` implementations (`p/moul/addrset/v0` AVL & `p/nt/addrset/v0` B+Tree, 33 functions total)** plus **`p/jeronimoalbi/mdform/v0` (11 functions)**, **`p/samcrew/tablesort/v0` (6 functions)**, and **`r/demo/closuretest` (6 functions)**.
+<!-- wave-status:begin -->
+**5 of 10 prove today.** Not proved: `p/nt/accesscontrol/v0` (`refused`), `p/samcrew/tablesort/v0` (`refused`), `r/demo/closuretest` (`vacuous`), `r/nt/grc20reg/v0` (`strict_ai_rejected`), `r/gnoland/coins` (`strict_ai_rejected`).
 
-Every target is checked verbatim against unmodified upstream `$GNOROOT` sources under Silicon with `-strict-ai`, `-vacuity`, and `-auto-fold`.
+Why: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
+<!-- wave-status:end -->
 
-## Wave 7 Scoreboard
+## Scoreboard
 
-| # | Target | Kind | Tier | Functions | Verdict | Key Properties Proved |
-| ---: | --- | :---: | :---: | ---: | :---: | --- |
-| 1 | `p/nt/fixed/v0` | `p/` | Tier 1 | 62 | ✅ `verified` | Exact `Dec` constructors (`Zero`/`One`/`Smallest`/`FromUnits`/`FromInt64`/`FromUint64`), sign/ordering algebra (`Sign`/`Cmp`/`Equal`/`Lt`/`Lte`/`Gt`/`Gte`/`Min`/`Max`), arithmetic/rounding bounds & 128/256-bit helpers |
-| 2 | `p/jeronimoalbi/mdform/v0` | `p/` | Tier 1 | 11 | ✅ `verified` | `formatAttribute` length lower bound, `assertEvenAttributes` parity, `assertIsValidAttribute` non-empty allowlist, `New` exact attr/field counts, `Input`/`Radio`/`Checkbox`/`Textarea`/`Select` receiver aliasing + exact field append, `String` envelope length `>= 23` |
-| 3 | `p/nt/markdown/sanitize/v0` | `p/` | Tier 1 | 34 | ✅ `verified` | Safe-URL scheme classification (`IsSafeURL`/`SanitizeURL`), HTML/Markdown stripping & escaping bounds, scanner progress & slice safety across 1,761 LOC |
-| 4 | `p/moul/addrset/v0` | `p/` | Tier 1 | 17 | ✅ `verified` | Exact AVL address-set semantics (`Add`/`Remove`/`Has`/`Size`/`List`/`IterateByOffset`/`ReverseIterateByOffset` + `ReadonlySet` delegation, 13 named + 4 closures) |
-| 5 | `p/nt/addrset/v0` | `p/` | Tier 1 | 16 | ✅ `verified` | Exact B+Tree address-set semantics (`Add`/`Remove`/`Has`/`Size`/`List`/`IterateByOffset`/`ReverseIterateByOffset` + `ReadonlySet` delegation, 12 named + 4 closures) |
-| 6 | `p/nt/accesscontrol/v0` | `p/` | Tier 1 | 9 | ✅ `verified` | Full RBAC authorization state machine (`NewRole`/`NewRoles`, `HasAccount`/`AddAccount`/`RemoveAccount`, `GetRole`/`HasRole`/`GrantRole`/`RevokeRole`, `validRoleName`) with dual-structure framing |
-| 7 | `p/samcrew/tablesort/v0` | `p/` | Tier 1/2 | 6 | ✅ `verified` | Exact `rowSorter.{Len,Less,Swap}` (`Less` asc/desc `colIndex` comparison, `Swap` transposition) + `SortRows`/`buildHeader`/`Render` framing (`sort.Sort` abstracted via `sort/sort`) |
-| 8 | `r/demo/closuretest` | `r/` | Tier 2 | 6 | ✅ `verified` | Captured-variable closure & global state framing (`init`, `Step`, `Record`, `GetState`, `Render`, 4 named + 2 closures) |
-| 9 | `r/nt/grc20reg/v0` | `r/` | Tier 1 | 12 | ✅ `verified` | Official GRC20 registry: `Register` unique-key insertion + non-interference, `Get`/`MustGet` exact lookup, `Render` typed token iteration (11 named + 1 closure) |
-| 10 | `r/gnoland/coins` | `r/` | Tier 2 | 14 | ✅ `verified` | Official coin balance explorer realm: `getSortField` exact `"denom"`/`"balance"` normalization, `init`/`Render`/`renderBalances`/`renderSortLink` framing & re-entrancy preservation across `mux` and `r/sys/users` (9 named + 5 closures) |
+The last column says what each rules file promises. The promise is proved only on ✅ rows.
 
-**Wave 7 Total:** **10/10 targets verified (7 `p/` + 3 `r/`), 187 functions/items, 0 findings.**
-
-## Cumulative Scoreboard (Waves 1–7)
-
-| Wave | Targets | `p/` Libraries | `r/` Realms | Functions Verified | Findings |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Wave 1 (`examples/wave1`) | 10 | 7 | 3 | 74 | 0 |
-| Wave 2 (`examples/wave2`) | 10 | 6 | 4 | 81 | 0 |
-| Wave 3 (`examples/wave3`) | 10 | 6 | 4 | 53 | 0 |
-| Wave 4 (`examples/wave4`) | 10 | 5 | 5 | 111 | 0 |
-| Wave 5 (`examples/wave5`) | 10 | 3 | 7 | 94 | 0 |
-| Wave 6 (`examples/wave6`) | 10 | 6 | 4 | 98 | 0 |
-| **Wave 7 (`examples/wave7`)** | **10** | **7** | **3** | **187** | **0** |
-| **Cumulative Total** | **70** | **40** | **30** | **698** | **0** |
+| # | Package | Verdict today | What the rules promise |
+| ---: | --- | --- | --- |
+| 1 | `p/nt/fixed/v0` | ✅ `experimental_pass` | Exact `Dec` constructors (`Zero`/`One`/`Smallest`/`FromUnits`/`FromInt64`/`FromUint64`), sign/ordering algebra (`Sign`/`Cmp`/`Equal`/`Lt`/`Lte`/`Gt`/`Gte`/`Min`/`Max`), arithmetic/rounding bounds & 128/256-bit helpers |
+| 2 | `p/jeronimoalbi/mdform/v0` | ✅ `experimental_pass` | `formatAttribute` length lower bound, `assertEvenAttributes` parity, `assertIsValidAttribute` non-empty allowlist, `New` exact attr/field counts, `Input`/`Radio`/`Checkbox`/`Textarea`/`Select` receiver aliasing + exact field append, `String` envelope length `>= 23` |
+| 3 | `p/nt/markdown/sanitize/v0` | ✅ `experimental_pass` | Safe-URL scheme classification (`IsSafeURL`/`SanitizeURL`), HTML/Markdown stripping & escaping bounds, scanner progress & slice safety across 1,761 LOC |
+| 4 | `p/moul/addrset/v0` | ✅ `experimental_pass` | Exact AVL address-set semantics (`Add`/`Remove`/`Has`/`Size`/`List`/`IterateByOffset`/`ReverseIterateByOffset` + `ReadonlySet` delegation, 13 named + 4 closures) |
+| 5 | `p/nt/addrset/v0` | ✅ `experimental_pass` | Exact B+Tree address-set semantics (`Add`/`Remove`/`Has`/`Size`/`List`/`IterateByOffset`/`ReverseIterateByOffset` + `ReadonlySet` delegation, 12 named + 4 closures) |
+| 6 | `p/nt/accesscontrol/v0` | ❌ `refused` | Full RBAC authorization state machine (`NewRole`/`NewRoles`, `HasAccount`/`AddAccount`/`RemoveAccount`, `GetRole`/`HasRole`/`GrantRole`/`RevokeRole`, `validRoleName`) with dual-structure framing |
+| 7 | `p/samcrew/tablesort/v0` | ❌ `refused` | Exact `rowSorter.{Len,Less,Swap}` (`Less` asc/desc `colIndex` comparison, `Swap` transposition) + `SortRows`/`buildHeader`/`Render` framing (`sort.Sort` abstracted via `sort/sort`) |
+| 8 | `r/demo/closuretest` | ❌ `vacuous` | Captured-variable closure & global state framing (`init`, `Step`, `Record`, `GetState`, `Render`, 4 named + 2 closures) |
+| 9 | `r/nt/grc20reg/v0` | ❌ `strict_ai_rejected` | Official GRC20 registry: `Register` unique-key insertion + non-interference, `Get`/`MustGet` exact lookup, `Render` typed token iteration (11 named + 1 closure) |
+| 10 | `r/gnoland/coins` | ❌ `strict_ai_rejected` | Official coin balance explorer realm: `getSortField` exact `"denom"`/`"balance"` normalization, `init`/`Render`/`renderBalances`/`renderSortLink` framing & re-entrancy preservation across `mux` and `r/sys/users` (9 named + 5 closures) |
 
 ## Mutation Testing Spot-Check (`gnoprove -mutate`)
 

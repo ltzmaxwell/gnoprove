@@ -1,40 +1,31 @@
-# Wave 5 — Zero-Edit Formal Verification of 10 More Upstream `gnolang/gno` Packages & Realms (50 Cumulative)
+# Wave 5: Rules for 10 Upstream `gnolang/gno` Packages
 
-Wave 5 extends zero-edit sidecar formal verification to **10 additional unique unmodified upstream `gnolang/gno` packages & realms** (**3 `p/` libraries + 7 `r/` realms**, **94 functions/items**), pushing cumulative coverage across Waves 1–5 to **50 unique unmodified upstream packages & realms (413 verified functions, 0 findings)**.
+10 packages from `examples/gno.land/{p,r}`, with no source line changed. Each has a rules file
+in [`specs/`](./specs/), and [`gnoprove.toml`](./gnoprove.toml) runs them all with `-strict-ai`,
+`-vacuity` and `-auto-fold`. [`REPORT.md`](./REPORT.md) is the last measured run.
 
-Wave 5 is highlighted by **100% full-package verification of two major production targets**:
-- **`gno.land/p/onbloc/int256/v0` (all 48 functions)** — complete 256-bit signed integer arithmetic, bitwise, comparison, conversion, and in-place aliasing contracts (`Add`, `Sub`, `Mul`, `Div`, `Quo`, `Rem`, `Mod`, `DivE`, `ModE`, `AddDelta`, `AddDeltaOverflow`, `Sign`, `Abs`, `String`, `FromDecimal`, etc.) over `uint256.Uint`.
-- **`gno.land/r/sys/namereg/v0` (all 27 functions, init routines & lifted closures)** — the official Gno.land Open Nym Tier username registry realm (`Register`, `ValidateNymFormat`, `IsReserved`, `Canonicalize`, `Render`, `RenderLatestUsersWidget`, governance executors `ProposeNewName`, `ProposeDeleteUser`, `ProposeNewRegisterPrice`, `NewSetPausedExecutor`, and genesis `init` / `init_3`).
+<!-- wave-status:begin -->
+**7 of 10 prove today.** Not proved: `r/sys/namereg/v0` (`strict_ai_rejected`), `r/tests/issue5736_common` (`failed`), `r/tests/vm/tests_foo` (`failed`).
 
-Every target is checked verbatim against unmodified upstream `$GNOROOT` sources under Silicon with `-strict-ai`, `-vacuity`, and `-auto-fold`.
+Why: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
+<!-- wave-status:end -->
 
-## Wave 5 Scoreboard
+## Scoreboard
 
-| # | Target | Kind | Functions | Verdict | Key Properties Proved |
-| ---: | --- | :---: | ---: | :---: | --- |
-| 1 | `p/onbloc/int256/v0` | `p/` | 48 | ✅ `verified` | Full 48-function signed 256-bit integer library (`arithmetic`, `bitwise`, `comparison`, `conversion`, `int256`): non-nil `value` invariants, receiver aliasing (`z.Add(z, y)`, `z.Sub(z, x)`), `Sign() ∈ {-1,0,1}`, `Cmp() ∈ {-1,0,1}`, `Abs()`, `String()` non-empty |
-| 2 | `r/sys/namereg/v0` | `r/` | 27 | ✅ `verified` | Full official Open Nym Tier username registry realm: `Register` EOA + payment + `ValidateNymFormat` + `fifo.List` append, `Render` (`realmpath.Parse`), `RenderLatestUsersWidget` indexed string-FIFO bounds, `setPaused`, `setRegisterPrice`, governance proposal builders & lifted closures, genesis `init`/`init_3` |
-| 3 | `r/tests/issue5736_common` | `r/` | 1 | ✅ `verified` | Cross-realm `uint256.Zero().Lsh(x, n)` non-nil preservation (`uint256/ops`) |
-| 4 | `r/tests/vm/variadic` | `r/` | 3 | ✅ `verified` | Variadic parameter forwarding (`Sum`, `Format`, `CallVariadic`) |
-| 5 | `r/tests/vm/persistedcap` | `r/` | 2 | ✅ `verified` | Persisted closure capture across realm calls (`MakeAndStore`, `Invoke`) |
-| 6 | `r/tests/vm/innerowner` | `r/` | 2 | ✅ `verified` | Inner object realm ownership & mutation (`Create`, `Update`) |
-| 7 | `r/tests/vm/tests_foo` | `r/` | 2 | ✅ `verified` | `FooStringer.String()` exact length (`len(fs.FieldA) + 14`) and crossing `AddFooStringer` |
-| 8 | `p/demo/tests/p_closurecap/v0` | `p/` | 5 | ✅ `verified` | Borrow-realm closure capture (`Outer`, `(*Inner).loop`, `MakeCounter` + 2 lifted closures) |
-| 9 | `p/demo/tests/subtests/v0` | `p/` | 3 | ✅ `verified` | Callback execution and realm frame inspection (`Exec`, `GetCurrentRealm`, `GetPreviousRealm`) |
-| 10 | `r/tests/vm/curchain_a` | `r/` | 1 | ✅ `verified` | Cross-realm `cur` chain forwarding (`A` → `curchain_b.B`) |
+The last column says what each rules file promises. The promise is proved only on ✅ rows.
 
-**Wave 5 Total:** **10/10 targets verified (3 `p/` + 7 `r/`), 94 functions/items, 0 findings.**
-
-## Cumulative Scoreboard (Waves 1–5)
-
-| Wave | Targets | `p/` Libraries | `r/` Realms | Functions Verified | Findings |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Wave 1 (`examples/wave1`) | 10 | 7 | 3 | 74 | 0 |
-| Wave 2 (`examples/wave2`) | 10 | 6 | 4 | 81 | 0 |
-| Wave 3 (`examples/wave3`) | 10 | 6 | 4 | 53 | 0 |
-| Wave 4 (`examples/wave4`) | 10 | 5 | 5 | 111 | 0 |
-| **Wave 5 (`examples/wave5`)** | **10** | **3** | **7** | **94** | **0** |
-| **Cumulative Total** | **50** | **27** | **23** | **413** | **0** |
+| # | Package | Verdict today | What the rules promise |
+| ---: | --- | --- | --- |
+| 1 | `p/onbloc/int256/v0` | ✅ `experimental_pass` | Full 48-function signed 256-bit integer library (`arithmetic`, `bitwise`, `comparison`, `conversion`, `int256`): non-nil `value` invariants, receiver aliasing (`z.Add(z, y)`, `z.Sub(z, x)`), `Sign() ∈ {-1,0,1}`, `Cmp() ∈ {-1,0,1}`, `Abs()`, `String()` non-empty |
+| 2 | `r/sys/namereg/v0` | ❌ `strict_ai_rejected` | Full official Open Nym Tier username registry realm: `Register` EOA + payment + `ValidateNymFormat` + `fifo.List` append, `Render` (`realmpath.Parse`), `RenderLatestUsersWidget` indexed string-FIFO bounds, `setPaused`, `setRegisterPrice`, governance proposal builders & lifted closures, genesis `init`/`init_3` |
+| 3 | `r/tests/issue5736_common` | ❌ `failed` | Cross-realm `uint256.Zero().Lsh(x, n)` non-nil preservation (`uint256/ops`) |
+| 4 | `r/tests/vm/variadic` | ✅ `experimental_pass` | Variadic parameter forwarding (`Sum`, `Format`, `CallVariadic`) |
+| 5 | `r/tests/vm/persistedcap` | ✅ `experimental_pass` | Persisted closure capture across realm calls (`MakeAndStore`, `Invoke`) |
+| 6 | `r/tests/vm/innerowner` | ✅ `experimental_pass` | Inner object realm ownership & mutation (`Create`, `Update`) |
+| 7 | `r/tests/vm/tests_foo` | ❌ `failed` | `FooStringer.String()` exact length (`len(fs.FieldA) + 14`) and crossing `AddFooStringer` |
+| 8 | `p/demo/tests/p_closurecap/v0` | ✅ `experimental_pass` | Borrow-realm closure capture (`Outer`, `(*Inner).loop`, `MakeCounter` + 2 lifted closures) |
+| 9 | `p/demo/tests/subtests/v0` | ✅ `experimental_pass` | Callback execution and realm frame inspection (`Exec`, `GetCurrentRealm`, `GetPreviousRealm`) |
+| 10 | `r/tests/vm/curchain_a` | ✅ `experimental_pass` | Cross-realm `cur` chain forwarding (`A` → `curchain_b.B`) |
 
 ## Wave 5 Product & Speclib Upgrades
 

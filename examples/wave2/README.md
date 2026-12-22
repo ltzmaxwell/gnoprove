@@ -1,32 +1,31 @@
-# Wave 2: Zero-Edit Verification of 10 More Upstream `gno.land` Packages & Realms
+# Wave 2: Rules for 10 Upstream `gnolang/gno` Packages
 
-This suite formally verifies **10 additional unmodified upstream `gnolang/gno` packages and realms** — **6 libraries under `examples/gno.land/p/`** and **4 realms under `examples/gno.land/r/`**, covering **81 functions** — on the Viper/Silicon verifier under `-strict-ai`, `-vacuity`, and `-auto-fold`.
+10 packages from `examples/gno.land/{p,r}`, with no source line changed. Each has a rules file
+in [`specs/`](./specs/), and [`gnoprove.toml`](./gnoprove.toml) runs them all with `-strict-ai`,
+`-vacuity` and `-auto-fold`. [`REPORT.md`](./REPORT.md) is the last measured run.
 
-Combined with [Wave 1](../wave1/README.md) (10 targets, 74 functions), the zero-edit upstream verification suites now formally prove **20 unmodified upstream `gno.land` packages and realms (13 `p/` libraries + 7 `r/` realms, 155 functions)** with **zero modifications to `gnolang/gno`**. Every specification lives in a sidecar `.spec.gno` file under [`specs/`](./specs/) and is wired together by [`gnoprove.toml`](./gnoprove.toml).
+<!-- wave-status:begin -->
+**6 of 10 prove today.** Not proved: `p/nt/combinederr/v0` (`strict_ai_rejected`), `p/moul/txlink/v0` (`failed`), `r/demo/defi/foo20` (`refused`), `r/gnops/valopers/proposal` (`failed`).
 
----
+Why: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
+<!-- wave-status:end -->
 
-## Live-Verified Scoreboard (`REPORT.md`)
+## Scoreboard
 
-See [`REPORT.md`](./REPORT.md) for the exact markdown report emitted by `gnoprove -config examples/wave2/gnoprove.toml -report-md examples/wave2/REPORT.md`.
+The last column says what each rules file promises. The promise is proved only on ✅ rows.
 
-| # | Upstream Package / Realm | Corpus | Functions | Overflow | Key Properties Proved (Strict-AI + Non-Vacuous) |
-|---|---|---|---:|:---:|---|
-| 1 | `p/nt/checkpoint/v0/checkpoint.gno` | `p/` | 9 | — | Historical checkpoint `History`: binary-search `At` **termination (`decreases hi - lo`)** and slice-bounds safety via **zero-edit sidecar loop invariants**, `Add` append/monotonicity, `Latest`, `Size`, `AtIndex`, `String` |
-| 2 | `p/nt/combinederr/v0` | `p/` | 3 | yes | Error accumulator `Add` (nil-preserving, appends non-nil errors), `Err` (`len == 0 ==> result == nil`), `Error` |
-| 3 | `p/moul/txlink/v0` | `p/` | 9 | — | Transaction-link builder (`NewLink`, `Realm.Call`, `AddArgs`, `Call`) proved with sidecar loop invariants and VM frame-intrinsic classification — formally backing the shipped `txlink/call` speclib module |
-| 4 | `p/moul/md/v0` | `p/` | 32 | — | Complete 32-function Markdown rendering library (`Bold`, `Italic`, `H1`..`H6`, `BulletList`, `OrderedList`, `TodoList`, `Nested`, `Columns`, `ColumnsN`, `Paragraph`, `Blockquote`, `Link`, `Image`, etc.) with automatic index-only `range` element framing |
-| 5 | `p/nt/fqname/v0` | `p/` | 4 | yes | Fully-qualified name `Parse` / `Construct` / `RenderLink` (`strings.LastIndex` + slicing with zero solver crash) |
-| 6 | `p/moul/realmpath/v0` | `p/` | 5 | yes | Realm path/query parser `Parse` / `Request.String` / `splitPathAndQuery` (`strings.Index` + `url.ParseQuery` with zero solver crash) |
-| 7 | `r/archive/echo` | `r/` | 1 | yes | Exact identity `Render(path) == path` |
-| 8 | `r/sys/users/init` | `r/` | 2 | yes | **Genesis-only security gate**: formally proves `RegisterUser` only returns when `runtime.ChainHeight() == 0` (`ensures runtime.ChainHeight() == 0`) |
-| 9 | `r/demo/defi/foo20` | `r/` | 12 | — | Official GRC20 token realm: `init`, owner-only `Mint` / `Burn`, `Faucet`, `TotalSupply` / `BalanceOf` / `Allowance` (`>= 0`), `Transfer` / `Approve` / `TransferFrom`, `Render`, `checkErr` (multi-predicate realm invariant across dynamic calls) |
-| 10 | `r/gnops/valopers/proposal` | `r/` | 4 | yes | Official GovDAO validator-management governance proposal realm (`NewAddValoperProposalRequest`, `NewUpdateValoperProposalRequest`, `NewRemoveValoperProposalRequest`, `ProposeNewValidator`) |
-
-**Wave 2 Total:** 10/10 targets (`p/` and `r/`), **81 functions verified**, **0 findings**, **0 vacuous contracts**, **0 dead bodies**.
-**Wave 1 + Wave 2 Combined:** 20/20 targets (13 `p/` + 7 `r/`), **155 functions verified**, **0 findings**.
-
----
+| # | Package | Verdict today | What the rules promise |
+| ---: | --- | --- | --- |
+| 1 | `p/nt/checkpoint/v0/checkpoint.gno` | ✅ `experimental_pass` | Historical checkpoint `History`: binary-search `At` **termination (`decreases hi - lo`)** and slice-bounds safety via **zero-edit sidecar loop invariants**, `Add` append/monotonicity, `Latest`, `Size`, `AtIndex`, `String` |
+| 2 | `p/nt/combinederr/v0` | ❌ `strict_ai_rejected` | Error accumulator `Add` (nil-preserving, appends non-nil errors), `Err` (`len == 0 ==> result == nil`), `Error` |
+| 3 | `p/moul/txlink/v0` | ❌ `failed` | Transaction-link builder (`NewLink`, `Realm.Call`, `AddArgs`, `Call`) proved with sidecar loop invariants and VM frame-intrinsic classification — formally backing the shipped `txlink/call` speclib module |
+| 4 | `p/moul/md/v0` | ✅ `experimental_pass` | Complete 32-function Markdown rendering library (`Bold`, `Italic`, `H1`..`H6`, `BulletList`, `OrderedList`, `TodoList`, `Nested`, `Columns`, `ColumnsN`, `Paragraph`, `Blockquote`, `Link`, `Image`, etc.) with automatic index-only `range` element framing |
+| 5 | `p/nt/fqname/v0` | ✅ `experimental_pass` | Fully-qualified name `Parse` / `Construct` / `RenderLink` (`strings.LastIndex` + slicing with zero solver crash) |
+| 6 | `p/moul/realmpath/v0` | ✅ `experimental_pass` | Realm path/query parser `Parse` / `Request.String` / `splitPathAndQuery` (`strings.Index` + `url.ParseQuery` with zero solver crash) |
+| 7 | `r/archive/echo` | ✅ `experimental_pass` | Exact identity `Render(path) == path` |
+| 8 | `r/sys/users/init` | ✅ `experimental_pass` | **Genesis-only security gate**: formally proves `RegisterUser` only returns when `runtime.ChainHeight() == 0` (`ensures runtime.ChainHeight() == 0`) |
+| 9 | `r/demo/defi/foo20` | ❌ `refused` | Official GRC20 token realm: `init`, owner-only `Mint` / `Burn`, `Faucet`, `TotalSupply` / `BalanceOf` / `Allowance` (`>= 0`), `Transfer` / `Approve` / `TransferFrom`, `Render`, `checkErr` (multi-predicate realm invariant across dynamic calls) |
+| 10 | `r/gnops/valopers/proposal` | ❌ `failed` | Official GovDAO validator-management governance proposal realm (`NewAddValoperProposalRequest`, `NewUpdateValoperProposalRequest`, `NewRemoveValoperProposalRequest`, `ProposeNewValidator`) |
 
 ## Product Upgrades Landed in Wave 2
 

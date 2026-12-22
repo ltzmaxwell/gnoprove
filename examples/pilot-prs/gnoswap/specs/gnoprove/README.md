@@ -1,3 +1,5 @@
+> **ON HOLD, do not send:** `rbac/v1`, its only target, does not prove on the current code, and the kit pins `v0.6.2`, whose results are void. See [what proves today](../../../../gnoswap/README.md#what-proves-today).
+
 # gnoprove Formal Verification Pilot (`p/gnoswap/rbac/v1`)
 
 Advisory formal-verification pilot using [gnoprove](https://github.com/ltzmaxwell/gnoprove)
