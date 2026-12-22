@@ -55,6 +55,7 @@ def advice(t):
         ("pointer methods", "keep the value behind an address; a copy would share what Go copies"),
         ("by value", "hold the value where the model gives it a location; a copy shares what Go copies"),
         ("slot", "bind the slot to a contract with `// @ slot C`, and store a value that fits it"),
+        ("did not resolve the name", "move the code out of a `_test.gno` or `_filetest.gno` file: those are not type-checked with the package"),
         ("the program declares its own", "rename the declaration, or write the contract without that name"),
         ("contract", "supply a function literal, package function or method value that fits the contract"),
         ("import", "import the package that declares the name"),

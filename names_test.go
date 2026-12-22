@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -432,4 +433,26 @@ func firstLineDiff(a, b string) string {
 		}
 	}
 	return "one is a prefix of the other"
+}
+
+// A _test.gno or _filetest.gno file is not type-checked with the package, so
+// nothing says what panic is there: refuse instead of trusting the spelling.
+func TestUnresolvedCallNameIsRefused(t *testing.T) {
+	for _, name := range []string{"a_test.gno", "a_filetest.gno"} {
+		p := filepath.Join(t.TempDir(), name)
+		src := "package main\n\nfunc Bug() int {\n\tpanic(\"x\")\n\treturn 1\n}\n"
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		vpr, tr, err := translatePackage([]string{p}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(tr.refusals(), "\n"); !strings.Contains(got, "calling panic is unsupported") {
+			t.Errorf("%s: not refused: %s", name, got)
+		}
+		if strings.Contains(vpr, "assume false // panic") {
+			t.Errorf("%s: an unresolved panic still ends the path", name)
+		}
+	}
 }

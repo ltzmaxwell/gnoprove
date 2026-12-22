@@ -43,6 +43,13 @@ func (ti *typeIndex) builtin(e gnolang.Expr) string {
 	return builtinObject(ti.objectAt(n.GetSpan()))
 }
 
+// unresolved: the program wrote e, and the type-checked package has no record
+// of what it refers to. No name in a _test.gno or _filetest.gno file has one:
+// GoParseMemPackage keeps those files apart from the package.
+func (ti *typeIndex) unresolved(e *gnolang.NameExpr) bool {
+	return e.GetSpan().Pos.Line != 0 && ti != nil && ti.ok && ti.objectAt(e.GetSpan()) == nil
+}
+
 // ownFunc is the function of this package e names, nil when e is a local or a
 // variable that took the function's name.
 func (ti *typeIndex) ownFunc(e gnolang.Expr) *types.Func {

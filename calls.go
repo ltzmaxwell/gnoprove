@@ -18,6 +18,10 @@ import (
 
 func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent string) string {
 	if fn, ok := call.Func.(*gnolang.NameExpr); ok {
+		if t.ti.unresolved(fn) && !t.declared[string(fn.Name)] {
+			t.errorf(call.GetSpan(), "calling %s is unsupported: go/types did not resolve the name, so it may be the built-in or anything else", string(fn.Name))
+			return ""
+		}
 		switch t.ti.builtin(fn) {
 		case "println", "print":
 			// Output says nothing about what the code computes, but:

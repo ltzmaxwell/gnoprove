@@ -2816,6 +2816,7 @@ reason about.
 | `assigning to the promoted field .%s is unsupported: it sits in an embedded value, which has no location of its own here` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `assignment operator %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `boxing %s into an interface is unsupported` | keep the dynamic type known where the clause reads it |
+| `calling %s is unsupported: go/types did not resolve the name, so it may be the built-in or anything else` | move the code out of a `_test.gno` or `_filetest.gno` file: those are not type-checked with the package |
 | `calling %s on %s, a tree of *%s objects, is unsupported: avl/objects models Set, Get, Remove, Has, Size and the four Iterate methods` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `calling %s on %s, a tree of the avl/map struct %s, is unsupported: avl/map models Get, Set, Remove, Has and Size` | use a map key and value type the ghost language carries |
 | `calling %s on the opaque %s: only a one-result method may appear in a specification` | rewrite the Gno so the construct is expressible; the message names the model's limit |
