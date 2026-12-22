@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"go/types"
 	"hash/fnv"
+	"maps"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -177,6 +178,10 @@ type typeIndex struct {
 	// Imported packages' parsed files, by package path: the frozen-state
 	// scan (frozen.go) reads a /p/ callee's body from here.
 	impAST map[string][]*ast.File
+	// What each identifier in those files refers to (objectOf), and the files
+	// builtinsFile added to them.
+	impObjects map[*ast.Ident]types.Object
+	shimFiles  map[*ast.File]bool
 	// Uses of locals holding a /p/ package variable's pointer, and names of
 	// /p/ packages: a method call that writes through one writes frozen
 	// state (frozen.go).
@@ -590,6 +595,8 @@ func checkTypes(path string, src []byte) *typeIndex {
 		pkg:           checked,
 		stdlibPkg:     imp.stdlib,
 		impAST:        imp.astFiles,
+		impObjects:    imp.objects,
+		shimFiles:     imp.shimFiles,
 		goFiles:       gofs,
 		goFset:        gofset,
 		goInfo:        info,
@@ -860,7 +867,7 @@ func checkTypes(path string, src []byte) *typeIndex {
 		}
 	}
 	idx.escapedInto, idx.funcIface = escapesInto(gofs, gofset, info, checked, self, imp.callable)
-	idx.stateAt, idx.pPkgAt = pStateMarks(gofs, gofset, info, self, idx.impAST)
+	idx.stateAt, idx.pPkgAt = idx.pStateMarks(gofs, gofset, info, self)
 	markInexactConsts(gofs, info, imp.badConst)
 	idx.inexact = inexactConstSpans(gofs, gofset, info, self, imp.badConst)
 	idx.badConst = imp.badConst
@@ -1006,7 +1013,7 @@ func buildLocalRenames(gofs []*ast.File, fset *token.FileSet, info *types.Info, 
 // pStateMarks finds the identifiers whose value is /p/ package state: names
 // of /p/ packages, and locals assigned a pointer/ref/value-with-ref from one
 // (including through /p/ getters), plus their uses.
-func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self string, impAST map[string][]*ast.File) (map[[2]int]bool, map[[2]int]bool) {
+func (ti *typeIndex) pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self string) (map[[2]int]bool, map[[2]int]bool) {
 	pPkgAt := map[[2]int]bool{}
 	for id, obj := range info.Uses {
 		pn, ok := obj.(*types.PkgName)
@@ -1053,7 +1060,7 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
 				if fn, ok := info.Uses[sel.Sel].(*types.Func); ok && fn.Pkg() != nil {
 					p := fn.Pkg().Path()
-					if !isRealmPath(p) && strings.Contains(p, "/p/") && funcReturnsPStateSlotAST(impAST, fn, slot, map[string]bool{}) {
+					if !isRealmPath(p) && strings.Contains(p, "/p/") && ti.funcReturnsPStateSlotAST(fn, slot, map[string]bool{}) {
 						return true
 					}
 				}
@@ -1354,7 +1361,9 @@ type gnoImporter struct {
 	cache       map[string]*types.Package
 	missing     map[string]bool // paths no root holds
 	// astFiles holds each parsed import's files by package path.
-	astFiles map[string][]*ast.File
+	astFiles  map[string][]*ast.File
+	objects   map[*ast.Ident]types.Object
+	shimFiles map[*ast.File]bool
 	// Constants, of any package checked so far, built from a rounded value.
 	badConst map[*types.Const]bool
 	// Packages declaring an array whose length is built from a rounded value.
@@ -1401,7 +1410,8 @@ func detectDomainRoots(from string) []domainRoot {
 func newGnoImporter(from string) *gnoImporter {
 	root := gnoRoot(from)
 	imp := &gnoImporter{cache: map[string]*types.Package{}, missing: map[string]bool{},
-		astFiles: map[string][]*ast.File{}, stdlib: map[string]bool{},
+		astFiles: map[string][]*ast.File{}, objects: map[*ast.Ident]types.Object{},
+		shimFiles: map[*ast.File]bool{}, stdlib: map[string]bool{},
 		badConst: map[*types.Const]bool{}, badLenPkg: map[string]bool{}, pointed: map[string]bool{}}
 	if root != "" {
 		imp.stdlibRoot = filepath.Join(root, "gnovm", "stdlibs")
@@ -1505,6 +1515,13 @@ func (imp *gnoImporter) checkSource(path, name string, files []*std.MemFile) (*t
 	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{},
 		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
 	pkg, _ := conf.Check(path, gofset, gofs, info)
+	maps.Copy(imp.objects, info.Uses)
+	maps.Copy(imp.objects, info.Defs)
+	for _, f := range gofs {
+		if filepath.Base(gofset.Position(f.Pos()).Filename) == ".gnobuiltins.gno" {
+			imp.shimFiles[f] = true
+		}
+	}
 	markInexactConsts(gofs, info, imp.badConst)
 	notePointed(info, imp.pointed)
 	if len(badLenLines(gofs, gofset, info, "", imp)) > 0 {

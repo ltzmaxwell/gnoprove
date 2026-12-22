@@ -59,8 +59,7 @@ func (t *translator) planOwned(files []*gnolang.FileNode, srcs [][]string, tis [
 			case *gnolang.CompositeLitExpr:
 				pl.sites[t.siteKey(x.GetSpan())] = true
 			case *gnolang.CallExpr:
-				if nm, ok := x.Func.(*gnolang.NameExpr); ok && (nm.Name == "new" || nm.Name == "make" || nm.Name == "append") &&
-					t.ti.pkg.Scope().Lookup(string(nm.Name)) == nil && !t.ti.isLocalVar(nm.GetSpan()) {
+				if b := t.ti.builtin(x.Func); b == "new" || b == "make" || b == "append" {
 					pl.sites[t.siteKey(x.GetSpan())] = true
 				} else {
 					calls[t.siteKey(x.GetSpan())] = true

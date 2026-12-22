@@ -70,6 +70,7 @@
 | **FP-45** | **`unaliasedGlobal` omitting `!v.Exported()` for reference-typed globals** | `unaliasedGlobal` assumed exported pointer/map globals `G1` and `G2` were distinct whenever `!t.globalShare[name]`, letting `requires owns(G1.X) && owns(G2.X)` pass without refusal or separation premise. | Require `!v.Exported() && !t.globalShare[name]` for reference-typed globals in `unaliasedGlobal` (`globalias.go`). | [`TestBlindAuditR8_J6_ExportedPointerGlobalsNotAssumedDistinct`](../blind_audit_r8_test.go) | **Closed** |
 | **FP-46** | **`paramAliasPremises` dropping user parameters matching `\bq\d+\b`** | `paramAliasPremises` skipped any grant whose receiver matched `quantRe` (`\bq\d+\b`), silently dropping separation premises for non-pointer user parameters named `q0`/`q1` (such as `Bad(m, q1 map[int]int)`). | Replace the `quantRe` heuristic with an explicit `quant bool` field on `globalGrant` set only when a grant's receiver references a `forall`-bound variable parsed from the clause (`globalias.go`). | [`TestBlindAuditR8_J7_ParamNamedQ1NotDroppedByParamAliasPremises`](../blind_audit_r8_test.go) | **Closed** |
 | **FP-47** | **One type, two spellings: `byte`/`uint8`, `rune`/`int32`, `any`/`interface{}`** | The type tag of a value in an interface was keyed on the printed type, so `*byte` and `*uint8` (also inside slices, arrays, maps, functions, structs and interfaces) got two tags where Gno has one type, proving `any((*byte)(nil)) != any((*uint8)(nil))`. | `identityTypeString` (`types.go`) is the one spelling of a type's identity: aliases and basic types resolved, parameter names dropped, at every depth. Tags, equality sets, reach paths and call targets all key on it. | [`TestTypeIdentityResolvesByteAndRune`](../typeident_test.go), [`TestTypeIdentityFalseClaimsRejected`](../typeident_test.go) | **Closed** |
+| **FP-48** | **A reused name read as the built-in (or function) it hides** | Sites compared the spelling: a parameter, local or package variable named `panic` was emitted as `assume false`, one named `print` lost its effects, one named `cross` was taken as a crossing; library scans read an own `cap`, `clear` or `delete`, and a local hiding a package function, as the harmless one, so writes went unseen. | `names.go` answers what a name refers to from go/types; the call dispatch and the scans ask it. | [`TestReusedNameMeansItsDeclaration`](../names_test.go) (renaming must change nothing), [`TestNoNewNameTextComparisons`](../namescan_test.go) with [`oracle/NAMETEXT`](../oracle/NAMETEXT); [`parameter_named_panic`](../fp/parameter_named_panic), [`parameter_named_print`](../fp/parameter_named_print) | **Closed** |
 
 ## Re-run Cases
 
@@ -78,7 +79,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**25 of 37 closed, 12 open.**
+**27 of 39 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -119,6 +120,8 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`wrapped_realm_invariant`](../fp/wrapped_realm_invariant) | Closed | `FAILS` | A realm invariant wrapped over two lines used to lose its second line; total==7 asserted, VM 1 |
 | [`map_interface_key_skips_box`](../fp/map_interface_key_skips_box) | Closed | `REFUSED` | A map with an interface key skips the pointer type-tag box; m[t]==2 asserted, VM false |
 | [`range_map_subject_reassigned`](../fp/range_map_subject_reassigned) | **Open** | `ERROR` | A range over p.M whose body reassigns p.M is rejected only because the generated invariant is ill-formed; result==100 asserted, VM 1 |
+| [`parameter_named_panic`](../fp/parameter_named_panic) | Closed | `FAILS` | A parameter named panic is called, not the built-in; result==42 is asserted, VM 1 |
+| [`parameter_named_print`](../fp/parameter_named_print) | Closed | `FAILS` | A parameter named print may write what it is handed; result==1 is asserted, VM 7 |
 <!-- fp-list:end -->
 
 ---

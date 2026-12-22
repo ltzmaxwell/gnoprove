@@ -384,7 +384,7 @@ func (t *translator) exprAliasesGlobal(e gnolang.Expr) bool {
 		if t.ti != nil && t.ti.denotesType(x.Func.GetSpan()) && len(x.Args) == 1 {
 			return t.exprAliasesGlobal(x.Args[0])
 		}
-		if nm, ok := x.Func.(*gnolang.NameExpr); ok && nm.Name == "append" && len(x.Args) > 0 {
+		if t.ti.builtin(x.Func) == "append" && len(x.Args) > 0 {
 			return t.exprAliasesGlobal(x.Args[0])
 		}
 		if len(t.fnRetGlobals) > 0 {
@@ -1178,8 +1178,7 @@ func (t *translator) fnResultMayHoldRealm(fd *gnolang.FuncDecl, idx int, tainted
 		if len(call.Args) == 1 && ti.denotesType(call.Func.GetSpan()) {
 			return typeCanHoldRealm(resTyp, map[types.Type]bool{}) && exprHasRealm(call.Args[0])
 		}
-		if nm, ok := call.Func.(*gnolang.NameExpr); ok && nm.Name == "append" &&
-			(ti.pkg == nil || ti.pkg.Scope().Lookup("append") == nil) && !ti.isLocalVar(nm.GetSpan()) {
+		if ti.builtin(call.Func) == "append" {
 			for _, a := range call.Args {
 				if exprHasRealm(a) {
 					return true
@@ -1496,8 +1495,7 @@ func (t *translator) realmValueIn(e gnolang.Expr) gnolang.Expr {
 	case *gnolang.CallExpr:
 		// append writes its values into the slice, which outlives the
 		// frame when the slice is package state.
-		if nm, ok := x.Func.(*gnolang.NameExpr); ok && nm.Name == "append" &&
-			t.ti.pkg.Scope().Lookup(string(nm.Name)) == nil && !t.ti.isLocalVar(nm.GetSpan()) {
+		if t.ti.builtin(x.Func) == "append" {
 			for i := 0; i < len(x.Args); i++ {
 				if v := t.realmValueIn(x.Args[i]); v != nil {
 					return v
@@ -1649,13 +1647,9 @@ func (t *translator) refusePersistCallArgs(call *gnolang.CallExpr) bool {
 	if t.ti == nil {
 		return false
 	}
-	if nm, ok := call.Func.(*gnolang.NameExpr); ok {
-		if !t.declared[string(nm.Name)] && !t.ti.isGlobal(nm.GetSpan()) && !t.ti.isLocalVar(nm.GetSpan()) {
-			switch nm.Name {
-			case "cross", "append", "copy", "len", "cap", "delete", "print", "println", "panic", "istypednil", "revive", "new", "make":
-				return false
-			}
-		}
+	switch t.ti.builtin(call.Func) {
+	case "cross", "append", "copy", "len", "cap", "delete", "print", "println", "panic", "istypednil", "revive", "new", "make":
+		return false
 	}
 	sig, ok := nonNilRaw(t.ti.at(call.Func.GetSpan())).Underlying().(*types.Signature)
 	var recvExpr gnolang.Expr
@@ -1829,7 +1823,7 @@ func (t *translator) fnMayPersist(fd *gnolang.FuncDecl, writeThroughRef bool, se
 		case *gnolang.KeyValueExpr:
 			return exprReachesGlobal(x.Key) || exprReachesGlobal(x.Value)
 		case *gnolang.CallExpr:
-			if nm, ok := x.Func.(*gnolang.NameExpr); ok && (nm.Name == "len" || nm.Name == "cap") {
+			if b := ti.builtin(x.Func); b == "len" || b == "cap" {
 				return false
 			}
 			if exprReachesGlobal(x.Func) {
@@ -1963,18 +1957,14 @@ func (t *translator) fnMayPersist(fd *gnolang.FuncDecl, writeThroughRef bool, se
 			}
 		case *gnolang.CallExpr:
 			if nm, ok := x.Func.(*gnolang.NameExpr); ok {
-				isShadowed := t.ptFuncs[ident(string(nm.Name))] != nil || t.declared[string(nm.Name)] ||
-					(ti != nil && (ti.isLocalVar(nm.GetSpan()) || ti.isGlobal(nm.GetSpan())))
-				if !isShadowed {
-					switch nm.Name {
-					case "len", "cap", "new", "make", "print", "println", "panic":
-						return
-					case "append", "copy", "delete", "clear":
-						if writeThroughRef || (len(x.Args) > 0 && (hitsGlobal(x.Args[0]) || exprReachesGlobal(x.Args[0]))) {
-							may = true
-						}
-						return
+				switch ti.builtin(nm) {
+				case "len", "cap", "new", "make", "print", "println", "panic":
+					return
+				case "append", "copy", "delete", "clear":
+					if writeThroughRef || (len(x.Args) > 0 && (hitsGlobal(x.Args[0]) || exprReachesGlobal(x.Args[0]))) {
+						may = true
 					}
+					return
 				}
 				if sub := t.ptFuncs[ident(string(nm.Name))]; sub != nil && (ti == nil || !ti.isLocalVar(nm.GetSpan()) && !ti.isGlobal(nm.GetSpan())) {
 					subWriteRef := writeThroughRef

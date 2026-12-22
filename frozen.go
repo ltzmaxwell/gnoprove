@@ -269,7 +269,7 @@ func (t *translator) exprFromPState(e gnolang.Expr) bool {
 	case *gnolang.CallExpr:
 		if fn := t.calleeFunc(x); fn != nil && fn.Pkg() != nil {
 			p := fn.Pkg().Path()
-			if !isRealmPath(p) && strings.Contains(p, "/p/") && funcReturnsPStateSlotAST(t.ti.impAST, fn, 0, map[string]bool{}) {
+			if !isRealmPath(p) && strings.Contains(p, "/p/") && t.ti.funcReturnsPStateSlotAST(fn, 0, map[string]bool{}) {
 				return true
 			}
 		}
@@ -289,8 +289,8 @@ func (t *translator) exprFromPState(e gnolang.Expr) bool {
 
 // funcReturnsPStateAST reports whether /p/ function fn may return a reference
 // into frozen /p/ package state in any return position.
-func funcReturnsPStateAST(impAST map[string][]*ast.File, fn *types.Func, seen map[string]bool) bool {
-	return funcReturnsPStateSlotAST(impAST, fn, -1, seen)
+func (ti *typeIndex) funcReturnsPStateAST(fn *types.Func, seen map[string]bool) bool {
+	return ti.funcReturnsPStateSlotAST(fn, -1, seen)
 }
 
 // funcReturnsPStateSlotAST reports whether /p/ function fn may return a
@@ -298,7 +298,7 @@ func funcReturnsPStateAST(impAST map[string][]*ast.File, fn *types.Func, seen ma
 // return position when slot < 0). Fresh constructors that only touch package
 // sentinel vars on an error return slot (e.g. `return nil, ErrExists` vs
 // `return freshObj, nil`) do not taint slot 0.
-func funcReturnsPStateSlotAST(impAST map[string][]*ast.File, fn *types.Func, slot int, seen map[string]bool) bool {
+func (ti *typeIndex) funcReturnsPStateSlotAST(fn *types.Func, slot int, seen map[string]bool) bool {
 	if fn == nil || fn.Pkg() == nil {
 		return false
 	}
@@ -307,7 +307,7 @@ func funcReturnsPStateSlotAST(impAST map[string][]*ast.File, fn *types.Func, slo
 		return false
 	}
 	seen[key] = true
-	files := impAST[fn.Pkg().Path()]
+	files := ti.impAST[fn.Pkg().Path()]
 	if len(files) == 0 {
 		return false
 	}
@@ -324,29 +324,6 @@ func funcReturnsPStateSlotAST(impAST map[string][]*ast.File, fn *types.Func, slo
 	}
 	impMap := pkgImportMap(files, fn.Pkg())
 	sh := fieldListNames(root.Recv, root.Type.Params, root.Type.Results)
-	localShadow := map[string]bool{}
-	for k := range sh {
-		localShadow[k] = true
-	}
-	ast.Inspect(root.Body, func(n ast.Node) bool {
-		switch x := n.(type) {
-		case *ast.AssignStmt:
-			if x.Tok == token.DEFINE {
-				for _, l := range x.Lhs {
-					if id, ok := l.(*ast.Ident); ok && id.Name != "_" {
-						localShadow[id.Name] = true
-					}
-				}
-			}
-		case *ast.ValueSpec:
-			for _, id := range x.Names {
-				if id != nil && id.Name != "_" {
-					localShadow[id.Name] = true
-				}
-			}
-		}
-		return true
-	})
 	activeVars := subtractMap(vars, sh)
 	aliases := map[string]bool{}
 	var exprReachesPStateSlot func(e ast.Expr, callSlot int) bool
@@ -358,7 +335,7 @@ func funcReturnsPStateSlotAST(impAST map[string][]*ast.File, fn *types.Func, slo
 			if id, ok := call.Fun.(*ast.Ident); ok {
 				if sub := fn.Pkg().Scope().Lookup(id.Name); sub != nil {
 					if sf, ok := sub.(*types.Func); ok {
-						if funcReturnsPStateSlotAST(impAST, sf, callSlot, seen) {
+						if ti.funcReturnsPStateSlotAST(sf, callSlot, seen) {
 							return true
 						}
 						for _, a := range call.Args {
@@ -373,7 +350,7 @@ func funcReturnsPStateSlotAST(impAST map[string][]*ast.File, fn *types.Func, slo
 				if id, ok := sel.X.(*ast.Ident); ok {
 					if imp := impMap[id.Name]; imp != nil && strings.Contains(imp.Path(), "/p/") {
 						if sf, ok := imp.Scope().Lookup(sel.Sel.Name).(*types.Func); ok {
-							if funcReturnsPStateSlotAST(impAST, sf, callSlot, seen) {
+							if ti.funcReturnsPStateSlotAST(sf, callSlot, seen) {
 								return true
 							}
 							for _, a := range call.Args {
@@ -401,12 +378,12 @@ func funcReturnsPStateSlotAST(impAST map[string][]*ast.File, fn *types.Func, slo
 			case *ast.CallExpr:
 				if id, ok := x.Fun.(*ast.Ident); ok {
 					if sub := fn.Pkg().Scope().Lookup(id.Name); sub != nil {
-						if sf, ok := sub.(*types.Func); ok && funcReturnsPStateSlotAST(impAST, sf, 0, seen) {
+						if sf, ok := sub.(*types.Func); ok && ti.funcReturnsPStateSlotAST(sf, 0, seen) {
 							hit = true
 							return false
 						}
-					} else if !localShadow[id.Name] {
-						switch id.Name {
+					} else {
+						switch ti.builtinAST(id) {
 						case "make", "new", "len", "cap", "append", "copy", "min", "max", "panic":
 							return true
 						}
@@ -415,7 +392,7 @@ func funcReturnsPStateSlotAST(impAST map[string][]*ast.File, fn *types.Func, slo
 					if id, ok := sel.X.(*ast.Ident); ok {
 						if imp := impMap[id.Name]; imp != nil && strings.Contains(imp.Path(), "/p/") {
 							if sf, ok := imp.Scope().Lookup(sel.Sel.Name).(*types.Func); ok {
-								if funcReturnsPStateSlotAST(impAST, sf, 0, seen) {
+								if ti.funcReturnsPStateSlotAST(sf, 0, seen) {
 									hit = true
 									return false
 								}
@@ -594,7 +571,7 @@ func (t *translator) funcWritesParam(pkg *types.Package, fd *ast.FuncDecl, param
 	if rootName == "" || rootName == "_" {
 		return false
 	}
-	aliases := collectFrozenAliases(fd.Body, map[string]bool{rootName: true})
+	aliases := t.ti.collectFrozenAliases(fd.Body, map[string]bool{rootName: true})
 	var skipValStruct map[string]types.Type
 	if valStructTyp != nil {
 		skipValStruct = map[string]types.Type{rootName: valStructTyp}
@@ -610,14 +587,14 @@ func (t *translator) funcLitWritesParam(pkg *types.Package, fl *ast.FuncLit, par
 	if !ok || pname == "" || pname == "_" {
 		return false
 	}
-	aliases := collectFrozenAliases(fl.Body, map[string]bool{pname: true})
+	aliases := t.ti.collectFrozenAliases(fl.Body, map[string]bool{pname: true})
 	return t.blockWritesThrough(pkg, fl.Body, nil, aliases, nil, funcs, methods, impMap, seen)
 }
 
 // collectFrozenAliases computes local variables assigned from roots (directly
 // or through field/index/deref/address-of/slice/type-assert/composite/call),
 // including across closure bodies.
-func collectFrozenAliases(body *ast.BlockStmt, roots map[string]bool) map[string]bool {
+func (ti *typeIndex) collectFrozenAliases(body *ast.BlockStmt, roots map[string]bool) map[string]bool {
 	aliases := map[string]bool{}
 	for k := range roots {
 		aliases[k] = true
@@ -630,7 +607,7 @@ func collectFrozenAliases(body *ast.BlockStmt, roots map[string]bool) map[string
 			case *ast.AssignStmt:
 				if len(x.Lhs) == len(x.Rhs) {
 					for i, r := range x.Rhs {
-						if !rootedAt(r, aliases, true) {
+						if !ti.rootedAt(r, aliases, true) {
 							continue
 						}
 						if id, ok := x.Lhs[i].(*ast.Ident); ok && id.Name != "_" && !aliases[id.Name] {
@@ -638,7 +615,7 @@ func collectFrozenAliases(body *ast.BlockStmt, roots map[string]bool) map[string
 							changed = true
 						}
 					}
-				} else if len(x.Rhs) == 1 && rootedAt(x.Rhs[0], aliases, true) {
+				} else if len(x.Rhs) == 1 && ti.rootedAt(x.Rhs[0], aliases, true) {
 					for _, l := range x.Lhs {
 						if id, ok := l.(*ast.Ident); ok && id.Name != "_" && !aliases[id.Name] {
 							aliases[id.Name] = true
@@ -649,7 +626,7 @@ func collectFrozenAliases(body *ast.BlockStmt, roots map[string]bool) map[string
 			case *ast.ValueSpec:
 				if len(x.Names) == len(x.Values) {
 					for i, r := range x.Values {
-						if rootedAt(r, aliases, true) {
+						if ti.rootedAt(r, aliases, true) {
 							id := x.Names[i]
 							if id.Name != "_" && !aliases[id.Name] {
 								aliases[id.Name] = true
@@ -657,7 +634,7 @@ func collectFrozenAliases(body *ast.BlockStmt, roots map[string]bool) map[string
 							}
 						}
 					}
-				} else if len(x.Values) == 1 && rootedAt(x.Values[0], aliases, true) {
+				} else if len(x.Values) == 1 && ti.rootedAt(x.Values[0], aliases, true) {
 					for _, id := range x.Names {
 						if id.Name != "_" && !aliases[id.Name] {
 							aliases[id.Name] = true
@@ -666,7 +643,7 @@ func collectFrozenAliases(body *ast.BlockStmt, roots map[string]bool) map[string
 					}
 				}
 			case *ast.RangeStmt:
-				if rootedAt(x.X, aliases, true) {
+				if ti.rootedAt(x.X, aliases, true) {
 					for _, tgt := range []ast.Expr{x.Key, x.Value} {
 						if id, ok := tgt.(*ast.Ident); ok && id.Name != "_" && !aliases[id.Name] {
 							aliases[id.Name] = true
@@ -704,7 +681,7 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 		return false
 	}
 	writesExpr := func(e ast.Expr) bool {
-		if len(directVars) > 0 && rootedAt(e, directVars, true) {
+		if len(directVars) > 0 && t.ti.rootedAt(e, directVars, true) {
 			return true
 		}
 		if len(skipValStruct) > 0 {
@@ -718,40 +695,19 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 				}
 			}
 		}
-		return rootedAt(e, aliases, false)
+		return t.ti.rootedAt(e, aliases, false)
 	}
 	reaches := func(e ast.Expr) bool {
-		return (len(directVars) > 0 && rootedAt(e, directVars, true)) || rootedAt(e, aliases, true)
+		return (len(directVars) > 0 && t.ti.rootedAt(e, directVars, true)) || t.ti.rootedAt(e, aliases, true)
 	}
 	// Collect function literals defined inside body and package-level var
 	// initializers so indirect invocations (local or package-var closure,
 	// struct-held closure, etc.) passing a tracked arg are checked.
 	var bodyLits []*ast.FuncLit
-	localShadow := map[string]bool{}
-	for k := range directVars {
-		localShadow[k] = true
-	}
-	for k := range aliases {
-		localShadow[k] = true
-	}
 	ast.Inspect(body, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.FuncLit:
 			bodyLits = append(bodyLits, x)
-		case *ast.AssignStmt:
-			if x.Tok == token.DEFINE {
-				for _, l := range x.Lhs {
-					if id, ok := l.(*ast.Ident); ok && id.Name != "_" {
-						localShadow[id.Name] = true
-					}
-				}
-			}
-		case *ast.ValueSpec:
-			for _, id := range x.Names {
-				if id != nil && id.Name != "_" {
-					localShadow[id.Name] = true
-				}
-			}
 		}
 		return true
 	})
@@ -810,7 +766,7 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 				return true
 			}
 			if id, ok := x.Fun.(*ast.Ident); ok {
-				if callee := funcs[id.Name]; callee != nil {
+				if callee := t.ti.ownDecl(id, funcs); callee != nil {
 					for i, a := range x.Args {
 						if reaches(a) && t.funcWritesParam(pkg, callee, i, nil, funcs, methods, impMap, seen) {
 							found = true
@@ -819,18 +775,15 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 					}
 					return true
 				}
-				pkgShadow := pkg != nil && pkg.Scope().Lookup(id.Name) != nil
-				if !localShadow[id.Name] && !pkgShadow {
-					switch id.Name {
-					case "len", "cap":
-						return true
-					case "delete", "copy", "clear", "append":
-						if len(x.Args) > 0 && reaches(x.Args[0]) {
-							found = true
-							return false
-						}
-						return true
+				switch t.ti.builtinAST(id) {
+				case "len", "cap":
+					return true
+				case "delete", "copy", "clear", "append":
+					if len(x.Args) > 0 && reaches(x.Args[0]) {
+						found = true
+						return false
 					}
+					return true
 				}
 				// Indirect call through local closure variable (`fn(b)`).
 				for i, a := range x.Args {
@@ -1169,13 +1122,13 @@ func (t *translator) bodyWritesCross(fd *ast.FuncDecl, pkg *types.Package, vars 
 		}
 		return true
 	})
-	aliases := collectFrozenAliases(fd.Body, seedAliases)
+	aliases := t.ti.collectFrozenAliases(fd.Body, seedAliases)
 	if t.blockWritesThrough(pkg, fd.Body, activeVars, aliases, nil, funcs, methods, impMap, map[string]bool{}) {
 		return true
 	}
 	found := false
 	reachesLocal := func(e ast.Expr) bool {
-		return isImportedPState(e) || writesPkgVar(e, activeVars) || writesPkgVar(e, aliases) || exprContainsAny(e, activeVars, aliases)
+		return isImportedPState(e) || t.ti.writesPkgVar(e, activeVars) || t.ti.writesPkgVar(e, aliases) || t.ti.exprContainsAny(e, activeVars, aliases)
 	}
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
 		if found || n == nil {
@@ -1213,14 +1166,14 @@ func (t *translator) bodyWritesCross(fd *ast.FuncDecl, pkg *types.Package, vars 
 					}
 				}
 			} else if id, ok := x.Fun.(*ast.Ident); ok {
-				switch id.Name {
+				switch t.ti.builtinAST(id) {
 				case "delete", "copy", "clear", "append":
 					if len(x.Args) > 0 && isImportedPState(x.Args[0]) {
 						found = true
 						return false
 					}
 				default:
-					if callee := funcs[id.Name]; callee != nil {
+					if callee := t.ti.ownDecl(id, funcs); callee != nil {
 						for i, a := range x.Args {
 							if isImportedPState(a) && t.funcWritesParam(pkg, callee, i, nil, funcs, methods, impMap, map[string]bool{}) {
 								found = true
@@ -1280,7 +1233,7 @@ func (t *translator) bodyWritesCross(fd *ast.FuncDecl, pkg *types.Package, vars 
 					}
 				}
 			}
-			for _, callee := range calleeDecls(x, funcs, methods) {
+			for _, callee := range t.ti.calleeDecls(x, funcs, methods) {
 				if callee != nil && !seen[callee] {
 					seen[callee] = true
 					if callee.Body != nil && t.bodyWritesCross(callee, pkg, vars, funcs, methods, impMap, seen, seenPkgFn) {
@@ -1305,7 +1258,7 @@ func (t *translator) bodyWritesCross(fd *ast.FuncDecl, pkg *types.Package, vars 
 					}
 					return false
 				}
-				if id, ok := x.Fun.(*ast.Ident); ok && !sh[id.Name] && funcs[id.Name] == nil && vars[id.Name] {
+				if id, ok := x.Fun.(*ast.Ident); ok && !sh[id.Name] && t.ti.ownDecl(id, funcs) == nil && vars[id.Name] {
 					if checkLits(varLits[id.Name]) {
 						found = true
 						return false
@@ -1338,7 +1291,7 @@ func (t *translator) bodyWritesCross(fd *ast.FuncDecl, pkg *types.Package, vars 
 }
 
 // exprContainsAny reports whether any identifier in e is in a or b.
-func exprContainsAny(e ast.Expr, a, b map[string]bool) bool {
+func (ti *typeIndex) exprContainsAny(e ast.Expr, a, b map[string]bool) bool {
 	if e == nil {
 		return false
 	}
@@ -1374,7 +1327,7 @@ func (t *translator) importedPStateOfExpr(e ast.Expr, impMap map[string]*types.P
 							return imp
 						case *types.Func:
 							if !isRealmPath(imp.Path()) && strings.Contains(imp.Path(), "/p/") &&
-								funcReturnsPStateAST(t.ti.impAST, o, map[string]bool{}) {
+								t.ti.funcReturnsPStateAST(o, map[string]bool{}) {
 								return imp
 							}
 							return nil
@@ -1419,51 +1372,51 @@ func (t *translator) importedPStateOfExpr(e ast.Expr, impMap map[string]*types.P
 
 // writesPkgVar: the expression names a package variable or reaches a write
 // through one (a field, an element, or the pointer it holds).
-func writesPkgVar(e ast.Expr, vars map[string]bool) bool {
-	return rootedAt(e, vars, true)
+func (ti *typeIndex) writesPkgVar(e ast.Expr, vars map[string]bool) bool {
+	return ti.rootedAt(e, vars, true)
 }
 
 // rootedAt reports whether e is a name in names, or a field, element,
 // pointee, composite, or call rooted at one; bare says whether the name itself counts.
-func rootedAt(e ast.Expr, names map[string]bool, bare bool) bool {
+func (ti *typeIndex) rootedAt(e ast.Expr, names map[string]bool, bare bool) bool {
 	switch x := e.(type) {
 	case *ast.Ident:
 		return bare && names[x.Name]
 	case *ast.SelectorExpr:
-		return rootedAt(x.X, names, true)
+		return ti.rootedAt(x.X, names, true)
 	case *ast.StarExpr:
-		return rootedAt(x.X, names, true)
+		return ti.rootedAt(x.X, names, true)
 	case *ast.IndexExpr:
-		return rootedAt(x.X, names, true)
+		return ti.rootedAt(x.X, names, true)
 	case *ast.IndexListExpr:
-		return rootedAt(x.X, names, true)
+		return ti.rootedAt(x.X, names, true)
 	case *ast.SliceExpr:
-		return rootedAt(x.X, names, true)
+		return ti.rootedAt(x.X, names, true)
 	case *ast.TypeAssertExpr:
-		return rootedAt(x.X, names, true)
+		return ti.rootedAt(x.X, names, true)
 	case *ast.UnaryExpr:
 		if x.Op == token.AND {
-			return rootedAt(x.X, names, true)
+			return ti.rootedAt(x.X, names, true)
 		}
 	case *ast.ParenExpr:
-		return rootedAt(x.X, names, bare)
+		return ti.rootedAt(x.X, names, bare)
 	case *ast.CompositeLit:
 		for _, elt := range x.Elts {
-			if rootedAt(elt, names, true) {
+			if ti.rootedAt(elt, names, true) {
 				return true
 			}
 		}
 	case *ast.KeyValueExpr:
-		return rootedAt(x.Key, names, true) || rootedAt(x.Value, names, true)
+		return ti.rootedAt(x.Key, names, true) || ti.rootedAt(x.Value, names, true)
 	case *ast.CallExpr:
-		if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "len" || id.Name == "cap") {
+		if b := ti.builtinAST(x.Fun); b == "len" || b == "cap" {
 			return false
 		}
-		if rootedAt(x.Fun, names, true) {
+		if ti.rootedAt(x.Fun, names, true) {
 			return true
 		}
 		for _, a := range x.Args {
-			if rootedAt(a, names, true) {
+			if ti.rootedAt(a, names, true) {
 				return true
 			}
 		}
@@ -1472,10 +1425,10 @@ func rootedAt(e ast.Expr, names map[string]bool, bare bool) bool {
 }
 
 // calleeDecls returns all package-local functions or methods a call may reach.
-func calleeDecls(call *ast.CallExpr, funcs map[string]*ast.FuncDecl, methods map[string][]*ast.FuncDecl) []*ast.FuncDecl {
+func (ti *typeIndex) calleeDecls(call *ast.CallExpr, funcs map[string]*ast.FuncDecl, methods map[string][]*ast.FuncDecl) []*ast.FuncDecl {
 	switch fn := call.Fun.(type) {
 	case *ast.Ident:
-		if fd := funcs[fn.Name]; fd != nil {
+		if fd := ti.ownDecl(fn, funcs); fd != nil {
 			return []*ast.FuncDecl{fd}
 		}
 	case *ast.SelectorExpr:

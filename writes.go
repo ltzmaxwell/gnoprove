@@ -1013,8 +1013,20 @@ func (t *translator) launderASTs(pkg string) []*ast.File {
 	if files, ok := t.launderAST[pkg]; ok {
 		return files
 	}
-	paths := t.launderSources(pkg)
 	var files []*ast.File
+	// The importer's own files, whose names it resolved (builtinAST).
+	if t.ti != nil {
+		for _, f := range t.ti.impAST[pkg] {
+			if !t.ti.shimFiles[f] {
+				files = append(files, f)
+			}
+		}
+	}
+	if len(files) > 0 {
+		t.launderAST[pkg] = files
+		return files
+	}
+	paths := t.launderSources(pkg)
 	for _, path := range paths {
 		src, err := os.ReadFile(path)
 		if err != nil {
@@ -1077,7 +1089,7 @@ func (t *translator) scanClosureWritesThrough(f *types.Func, param int, seen map
 // literal (or a local function value / named return holding one, or a helper
 // call returning one) whose body writes through name or any local alias of it.
 func (t *translator) launderClosureReturn(files []*ast.File, body *ast.BlockStmt, ft *ast.FuncType, name, pkg string, seen map[string]bool, depth int) bool {
-	_, aliases := launderCollectAliases(body, ft, name)
+	_, aliases := t.ti.launderCollectAliases(body, ft, name)
 	namedRets := []string{}
 	if ft != nil && ft.Results != nil {
 		for _, f := range ft.Results.List {
@@ -1201,17 +1213,17 @@ func (t *translator) launderClosureValue(e ast.Expr, aliases map[string]bool, fi
 		}
 	case *ast.CallExpr:
 		if id, ok := x.Fun.(*ast.Ident); ok {
-			callee := launderOwnFunc(files, id.Name)
+			callee := t.ti.launderOwnFunc(files, id)
 			if callee == nil {
 				for _, a := range x.Args {
-					if launderRootedAny(a, aliases) {
+					if t.ti.launderRootedAny(a, aliases) {
 						return true
 					}
 				}
 				return false
 			}
 			for i, a := range x.Args {
-				if launderRootedAny(a, aliases) {
+				if t.ti.launderRootedAny(a, aliases) {
 					if t.launderScanClosureDecl(files, callee, pkg, i, seen, depth) {
 						return true
 					}
@@ -1221,7 +1233,7 @@ func (t *translator) launderClosureValue(e ast.Expr, aliases map[string]bool, fi
 		}
 		if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
 			ms := launderOwnMethods(files, sel.Sel.Name)
-			if launderRootedAny(sel.X, aliases) {
+			if t.ti.launderRootedAny(sel.X, aliases) {
 				if len(ms) == 0 {
 					return true
 				}
@@ -1232,7 +1244,7 @@ func (t *translator) launderClosureValue(e ast.Expr, aliases map[string]bool, fi
 				}
 			}
 			for i, a := range x.Args {
-				if !launderRootedAny(a, aliases) {
+				if !t.ti.launderRootedAny(a, aliases) {
 					continue
 				}
 				if len(ms) == 0 {
@@ -1391,7 +1403,7 @@ func launderTypeName(e ast.Expr) string {
 // launderCollectAliases collects local variable declarations (including
 // function parameters and named results from ft) and propagates local aliases
 // derived from name via :=, =, var, type assertion, or range.
-func launderCollectAliases(body *ast.BlockStmt, ft *ast.FuncType, name string) (map[string]bool, map[string]bool) {
+func (ti *typeIndex) launderCollectAliases(body *ast.BlockStmt, ft *ast.FuncType, name string) (map[string]bool, map[string]bool) {
 	localDecls := map[string]bool{name: true}
 	if ft != nil {
 		for _, fl := range []*ast.FieldList{ft.Params, ft.Results} {
@@ -1451,7 +1463,7 @@ func launderCollectAliases(body *ast.BlockStmt, ft *ast.FuncType, name string) (
 			case *ast.AssignStmt:
 				if len(x.Lhs) == len(x.Rhs) {
 					for i, r := range x.Rhs {
-						if !launderRootedAny(r, aliases) {
+						if !ti.launderRootedAny(r, aliases) {
 							continue
 						}
 						if id, ok := x.Lhs[i].(*ast.Ident); ok && id.Name != "_" && localDecls[id.Name] && !aliases[id.Name] {
@@ -1459,7 +1471,7 @@ func launderCollectAliases(body *ast.BlockStmt, ft *ast.FuncType, name string) (
 							changed = true
 						}
 					}
-				} else if len(x.Rhs) == 1 && launderRootedAny(x.Rhs[0], aliases) {
+				} else if len(x.Rhs) == 1 && ti.launderRootedAny(x.Rhs[0], aliases) {
 					// Multi-return (`_, p := pair(o)`), comma-ok type assertion, or map lookup.
 					for _, l := range x.Lhs {
 						if id, ok := l.(*ast.Ident); ok && id.Name != "_" && localDecls[id.Name] && !aliases[id.Name] {
@@ -1471,7 +1483,7 @@ func launderCollectAliases(body *ast.BlockStmt, ft *ast.FuncType, name string) (
 			case *ast.ValueSpec:
 				if len(x.Names) == len(x.Values) {
 					for i, r := range x.Values {
-						if launderRootedAny(r, aliases) {
+						if ti.launderRootedAny(r, aliases) {
 							id := x.Names[i]
 							if id.Name != "_" && !aliases[id.Name] {
 								aliases[id.Name] = true
@@ -1479,7 +1491,7 @@ func launderCollectAliases(body *ast.BlockStmt, ft *ast.FuncType, name string) (
 							}
 						}
 					}
-				} else if len(x.Values) == 1 && launderRootedAny(x.Values[0], aliases) {
+				} else if len(x.Values) == 1 && ti.launderRootedAny(x.Values[0], aliases) {
 					for _, id := range x.Names {
 						if id.Name != "_" && !aliases[id.Name] {
 							aliases[id.Name] = true
@@ -1488,7 +1500,7 @@ func launderCollectAliases(body *ast.BlockStmt, ft *ast.FuncType, name string) (
 					}
 				}
 			case *ast.RangeStmt:
-				if launderRootedAny(x.X, aliases) {
+				if ti.launderRootedAny(x.X, aliases) {
 					for _, tgt := range []ast.Expr{x.Key, x.Value} {
 						if id, ok := tgt.(*ast.Ident); ok && id.Name != "_" && localDecls[id.Name] && !aliases[id.Name] {
 							aliases[id.Name] = true
@@ -1511,7 +1523,7 @@ func (t *translator) launderBodyWrites(files []*ast.File, body *ast.BlockStmt, f
 	if body == nil || depth > 8 {
 		return depth > 8
 	}
-	localDecls, aliases := launderCollectAliases(body, ft, name)
+	localDecls, aliases := t.ti.launderCollectAliases(body, ft, name)
 	// Record declared AST types for receiver/parameters so method calls on an
 	// imported or interface receiver cannot be shadowed by an unrelated local
 	// type's no-op method of the same name.
@@ -1655,7 +1667,7 @@ func (t *translator) launderBodyWrites(files []*ast.File, body *ast.BlockStmt, f
 		switch x := n.(type) {
 		case *ast.AssignStmt:
 			for _, l := range x.Lhs {
-				if launderRootedAny(l, aliases) {
+				if t.ti.launderRootedAny(l, aliases) {
 					// Reassigning a bare local alias variable itself (`p = nil`)
 					// is not a write through the object; writing a field/index/deref
 					// (`p.X = 1`, `p[0] = 1`, `*p = 1`) is.
@@ -1666,7 +1678,7 @@ func (t *translator) launderBodyWrites(files []*ast.File, body *ast.BlockStmt, f
 				}
 			}
 			for _, r := range x.Rhs {
-				if launderAliasOfAny(r, aliases) || isWritingClosure(r) {
+				if t.ti.launderAliasOfAny(r, aliases) || isWritingClosure(r) {
 					for _, l := range x.Lhs {
 						switch lv := l.(type) {
 						case *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr:
@@ -1682,7 +1694,7 @@ func (t *translator) launderBodyWrites(files []*ast.File, body *ast.BlockStmt, f
 				}
 			}
 		case *ast.IncDecStmt:
-			if launderRootedAny(x.X, aliases) {
+			if t.ti.launderRootedAny(x.X, aliases) {
 				if _, bare := x.X.(*ast.Ident); !bare {
 					writes = true
 				}
@@ -1690,7 +1702,7 @@ func (t *translator) launderBodyWrites(files []*ast.File, body *ast.BlockStmt, f
 		case *ast.RangeStmt:
 			if x.Tok == token.ASSIGN {
 				for _, e := range []ast.Expr{x.Key, x.Value} {
-					if e != nil && launderRootedAny(e, aliases) {
+					if e != nil && t.ti.launderRootedAny(e, aliases) {
 						if _, bare := e.(*ast.Ident); !bare {
 							writes = true
 							return false
@@ -1699,7 +1711,7 @@ func (t *translator) launderBodyWrites(files []*ast.File, body *ast.BlockStmt, f
 				}
 			}
 		case *ast.SendStmt:
-			if launderRootedAny(x.Value, aliases) || isWritingClosure(x.Value) {
+			if t.ti.launderRootedAny(x.Value, aliases) || isWritingClosure(x.Value) {
 				writes = true
 			}
 		case *ast.FuncLit:
@@ -1818,7 +1830,7 @@ func (t *translator) launderCallWrites(files []*ast.File, x *ast.CallExpr, name,
 			return true
 		}
 		for i, a := range x.Args {
-			if launderRooted(a, name) {
+			if t.ti.launderRooted(a, name) {
 				if lit.Type == nil {
 					return true
 				}
@@ -1834,32 +1846,32 @@ func (t *translator) launderCallWrites(files []*ast.File, x *ast.CallExpr, name,
 		return false
 	}
 	if id, ok := x.Fun.(*ast.Ident); ok {
-		callee := launderOwnFunc(files, id.Name)
+		callee := t.ti.launderOwnFunc(files, id)
 		if callee == nil {
-			switch id.Name {
+			switch t.ti.builtinAST(id) {
 			case "len", "cap":
 				return false // reads the header, writes nothing
 			case "delete", "clear":
-				return len(x.Args) > 0 && launderRooted(x.Args[0], name)
+				return len(x.Args) > 0 && t.ti.launderRooted(x.Args[0], name)
 			case "copy":
-				return len(x.Args) > 0 && launderRooted(x.Args[0], name)
+				return len(x.Args) > 0 && t.ti.launderRooted(x.Args[0], name)
 			case "append":
 				for _, a := range x.Args {
-					if launderRooted(a, name) {
+					if t.ti.launderRooted(a, name) {
 						return true // spare capacity writes the array
 					}
 				}
 				return false
 			}
 			for _, a := range x.Args {
-				if launderRooted(a, name) {
+				if t.ti.launderRooted(a, name) {
 					return true // an unknown function may write what it is handed
 				}
 			}
 			return false
 		}
 		for i, a := range x.Args {
-			if launderRooted(a, name) {
+			if t.ti.launderRooted(a, name) {
 				if t.launderScanDecl(files, callee, pkg, i, seen, depth) {
 					return true
 				}
@@ -1868,7 +1880,7 @@ func (t *translator) launderCallWrites(files []*ast.File, x *ast.CallExpr, name,
 		return false
 	}
 	if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
-		if launderRooted(sel.X, name) {
+		if t.ti.launderRooted(sel.X, name) {
 			// Match only the method declared on sel.X's own local concrete
 			// receiver type so an unrelated local no-op (e.g. Dummy.Set)
 			// cannot shadow an imported type's writing method (mslib2.Box.Set).
@@ -1893,7 +1905,7 @@ func (t *translator) launderCallWrites(files []*ast.File, x *ast.CallExpr, name,
 		}
 	}
 	for _, a := range x.Args {
-		if launderRooted(a, name) {
+		if t.ti.launderRooted(a, name) {
 			return true
 		}
 	}
@@ -1926,14 +1938,19 @@ func (t *translator) launderScanDecl(files []*ast.File, fd *ast.FuncDecl, pkg st
 	return t.launderBodyWrites(files, fd.Body, fd.Type, fd.Recv, name, pkg, seen, depth+1)
 }
 
-// launderOwnFunc finds a package-level function by name across all files of pkg.
-func launderOwnFunc(files []*ast.File, name string) *ast.FuncDecl {
+// launderOwnFunc is the package-level function id refers to, across all files of pkg.
+func (ti *typeIndex) launderOwnFunc(files []*ast.File, id *ast.Ident) *ast.FuncDecl {
+	if obj := ti.objectOf(id); obj != nil {
+		if _, ok := obj.(*types.Func); !ok {
+			return nil // a local or a variable took the function's name
+		}
+	}
 	for _, file := range files {
 		if file == nil {
 			continue
 		}
 		for _, d := range file.Decls {
-			if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name.Name == name {
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name.Name == id.Name {
 				return fd
 			}
 		}
@@ -1959,45 +1976,45 @@ func launderOwnMethods(files []*ast.File, name string) []*ast.FuncDecl {
 
 // launderRooted: e reads the object the variable names (through fields,
 // elements, dereference, reslice, address-of, type assertion, composites, or calls).
-func launderRooted(e ast.Expr, name string) bool {
+func (ti *typeIndex) launderRooted(e ast.Expr, name string) bool {
 	switch x := e.(type) {
 	case *ast.Ident:
 		return x.Name == name
 	case *ast.SelectorExpr:
-		return launderRooted(x.X, name)
+		return ti.launderRooted(x.X, name)
 	case *ast.IndexExpr:
-		return launderRooted(x.X, name)
+		return ti.launderRooted(x.X, name)
 	case *ast.IndexListExpr:
-		return launderRooted(x.X, name)
+		return ti.launderRooted(x.X, name)
 	case *ast.StarExpr:
-		return launderRooted(x.X, name)
+		return ti.launderRooted(x.X, name)
 	case *ast.SliceExpr:
-		return launderRooted(x.X, name)
+		return ti.launderRooted(x.X, name)
 	case *ast.ParenExpr:
-		return launderRooted(x.X, name)
+		return ti.launderRooted(x.X, name)
 	case *ast.TypeAssertExpr:
-		return launderRooted(x.X, name)
+		return ti.launderRooted(x.X, name)
 	case *ast.UnaryExpr:
 		if x.Op == token.AND {
-			return launderRooted(x.X, name)
+			return ti.launderRooted(x.X, name)
 		}
 	case *ast.CompositeLit:
 		for _, elt := range x.Elts {
-			if launderRooted(elt, name) {
+			if ti.launderRooted(elt, name) {
 				return true
 			}
 		}
 	case *ast.KeyValueExpr:
-		return launderRooted(x.Key, name) || launderRooted(x.Value, name)
+		return ti.launderRooted(x.Key, name) || ti.launderRooted(x.Value, name)
 	case *ast.CallExpr:
-		if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "len" || id.Name == "cap") {
+		if b := ti.builtinAST(x.Fun); b == "len" || b == "cap" {
 			return false
 		}
-		if launderRooted(x.Fun, name) {
+		if ti.launderRooted(x.Fun, name) {
 			return true
 		}
 		for _, a := range x.Args {
-			if launderRooted(a, name) {
+			if ti.launderRooted(a, name) {
 				return true
 			}
 		}
@@ -2005,9 +2022,9 @@ func launderRooted(e ast.Expr, name string) bool {
 	return false
 }
 
-func launderRootedAny(e ast.Expr, names map[string]bool) bool {
+func (ti *typeIndex) launderRootedAny(e ast.Expr, names map[string]bool) bool {
 	for n := range names {
-		if launderRooted(e, n) {
+		if ti.launderRooted(e, n) {
 			return true
 		}
 	}
@@ -2016,34 +2033,34 @@ func launderRootedAny(e ast.Expr, names map[string]bool) bool {
 
 // launderAliasOfAny reports whether e directly aliases a mutable reference in
 // names (itself, type-asserted, resliced, address-taken, composite-wrapped, or converted).
-func launderAliasOfAny(e ast.Expr, names map[string]bool) bool {
+func (ti *typeIndex) launderAliasOfAny(e ast.Expr, names map[string]bool) bool {
 	switch x := e.(type) {
 	case *ast.Ident:
 		return names[x.Name]
 	case *ast.ParenExpr:
-		return launderAliasOfAny(x.X, names)
+		return ti.launderAliasOfAny(x.X, names)
 	case *ast.TypeAssertExpr:
-		return launderAliasOfAny(x.X, names)
+		return ti.launderAliasOfAny(x.X, names)
 	case *ast.SliceExpr:
-		return launderAliasOfAny(x.X, names)
+		return ti.launderAliasOfAny(x.X, names)
 	case *ast.UnaryExpr:
 		if x.Op == token.AND {
-			return launderRootedAny(x.X, names)
+			return ti.launderRootedAny(x.X, names)
 		}
 	case *ast.CompositeLit:
 		for _, elt := range x.Elts {
-			if launderAliasOfAny(elt, names) {
+			if ti.launderAliasOfAny(elt, names) {
 				return true
 			}
 		}
 	case *ast.KeyValueExpr:
-		return launderAliasOfAny(x.Key, names) || launderAliasOfAny(x.Value, names)
+		return ti.launderAliasOfAny(x.Key, names) || ti.launderAliasOfAny(x.Value, names)
 	case *ast.CallExpr:
-		if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "len" || id.Name == "cap") {
+		if b := ti.builtinAST(x.Fun); b == "len" || b == "cap" {
 			return false
 		}
 		for _, a := range x.Args {
-			if launderAliasOfAny(a, names) {
+			if ti.launderAliasOfAny(a, names) {
 				return true
 			}
 		}

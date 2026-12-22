@@ -63,6 +63,12 @@ func constantText(v constant.Value) string {
 
 func (s *specTrans) ident(x *ast.Ident) string {
 	switch x.Name {
+	case "nil", "true", "false":
+		if !s.builtinName(x.Name) {
+			return s.fail("the program declares its own %s, so a contract cannot use that name", x.Name)
+		}
+	}
+	switch x.Name {
 	case "nil":
 		return "null"
 	case "true", "false":

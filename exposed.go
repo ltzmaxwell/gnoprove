@@ -427,9 +427,8 @@ func (t *translator) ownCalleeMayEscapePtr(call *gnolang.CallExpr) bool {
 					}
 				}
 			case *gnolang.CallExpr:
-				if nm, ok := x.Func.(*gnolang.NameExpr); ok &&
-					!t.declared[string(nm.Name)] && !t.ti.isGlobal(nm.GetSpan()) && !t.ti.isLocalVar(nm.GetSpan()) &&
-					(nm.Name == "len" || nm.Name == "cap" || nm.Name == "panic" || nm.Name == "min" || nm.Name == "max") {
+				switch t.ti.builtin(x.Func) {
+				case "len", "cap", "panic", "min", "max":
 					return n, gnolang.TRANS_CONTINUE
 				}
 				if sub := findDecl(x); sub != nil {
