@@ -1212,7 +1212,7 @@ func (t *translator) lendEnv(call *gnolang.CallExpr, name string, args []string,
 		if t.lendKind == nil {
 			t.lendKind = map[int]lendKind{}
 		}
-		t.lendKind[n] = lendKind{runLit: runLit, re: re, stub: strings.Contains(t.extern[name], "promises nothing")}
+		t.lendKind[n] = lendKind{runLit: runLit, re: re, stub: strings.Contains(t.extern[name], "promises nothing"), call: call}
 	}
 	if !ok {
 		return

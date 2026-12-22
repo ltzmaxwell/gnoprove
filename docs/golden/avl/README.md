@@ -21,11 +21,13 @@ and no extra specification module: the three ghost helpers `heightFits`,
 not Gno code.
 
 The certificate `certificate.json` says `verdict: PARTIAL`; its summary is
-`20 of 20 functions proved on 17 premises assumed that nothing checks; vacuity
-PASS/PASS; an excerpt of gno.land/p/nt/avl/v0, not the package`. It is
+`20 of 20 functions proved on 180 raw Viper blocks (outside GnoVM core), 17
+premises assumed that nothing checks; vacuity PASS/PASS; an excerpt of gno.land/p/nt/avl/v0, not the package`. It is
 `PARTIAL` rather than `PROVED` because it covers an excerpt, not the package:
 the summary names the seventeen separation premises, and `assumed`, `notCovered`
-and `refused` are empty. Its vacuity fields are `contracts: PASS`,
+and `refused` are empty. The 180 raw blocks are hints written in Viper inside the
+source (170 are `assert`): the prover checks each one, and none is an `assume`
+or `inhale`. Its vacuity fields are `contracts: PASS`,
 `bodies: PASS`, `vacuous: []`, `unread: []`. The model caveats are the tool's
 four: the generated Viper is a model of Gno; realms, gas and persistence are
 not modelled; a proof is only as good as its specification; and this source

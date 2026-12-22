@@ -461,13 +461,13 @@ adt chain_Coin_v {
   chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
 }
 
-// anonfbef5b9251d8547f, an anonymous struct, keyed by its fields
-adt anonfbef5b9251d8547f_v {
-  anonfbef5b9251d8547f_v_mk(anonfbef5b9251d8547f_v_Name: Seq[Int], anonfbef5b9251d8547f_v_Address: Seq[Int])
+// anonf85ac643b4babd34, an anonymous struct, keyed by its fields
+adt anonf85ac643b4babd34_v {
+  anonf85ac643b4babd34_v_mk(anonf85ac643b4babd34_v_Name: Seq[Int], anonf85ac643b4babd34_v_Address: Seq[Int])
 }
 
 // Elements of a slice of struct values: a value, so not a Ref.
-field elem_anonfbef5b9251d8547f_v: anonfbef5b9251d8547f_v
+field elem_anonf85ac643b4babd34_v: anonf85ac643b4babd34_v
 
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
@@ -476,14 +476,14 @@ predicate ClosureEnv(fval: Ref) {
 
 // ---- Gno builtins, modelled ----
 
-// viewanonfbef5b9251d8547f_v is the contents of a slice of anonfbef5b9251d8547f_v, as a sequence.
-function viewanonfbef5b9251d8547f_v(s: Ref): Seq[anonfbef5b9251d8547f_v]
+// viewanonf85ac643b4babd34_v is the contents of a slice of anonf85ac643b4babd34_v, as a sequence.
+function viewanonf85ac643b4babd34_v(s: Ref): Seq[anonf85ac643b4babd34_v]
   requires acc(s.slice_arr, wildcard) && acc(s.slice_off, wildcard) && acc(s.slice_len, wildcard)
   requires forall k: Int :: { aloc(s.slice_arr, k) } s.slice_off <= k && k < s.slice_off + s.slice_len ==>
-             acc(aloc(s.slice_arr, k).elem_anonfbef5b9251d8547f_v, 1/4)
+             acc(aloc(s.slice_arr, k).elem_anonf85ac643b4babd34_v, 1/4)
   ensures  |result| == (s.slice_len > 0 ? s.slice_len : 0)
   ensures  forall k: Int :: { result[k] } 0 <= k && k < s.slice_len ==>
-             result[k] == aloc(s.slice_arr, s.slice_off + k).elem_anonfbef5b9251d8547f_v
+             result[k] == aloc(s.slice_arr, s.slice_off + k).elem_anonf85ac643b4babd34_v
 
 // a 7-byte string constant
 function strLit_bea01422b5f77185(): Seq[Int]
@@ -1001,11 +1001,11 @@ method slot_reentry()
 
 method IsPaused() returns (res0: Bool)
   requires acc(globals().glob_paused, 1/2) && acc(globals().glob_preRegisteredUsers, 1/2)
-  requires acc(globals().glob_preRegisteredUsers.slice_arr) && acc(globals().glob_preRegisteredUsers.slice_off) && acc(globals().glob_preRegisteredUsers.slice_len) && acc(globals().glob_preRegisteredUsers.slice_cap) && globals().glob_preRegisteredUsers.slice_off >= 0 && 0 <= globals().glob_preRegisteredUsers.slice_len && globals().glob_preRegisteredUsers.slice_len <= globals().glob_preRegisteredUsers.slice_cap && (forall q3: Int :: { aloc(globals().glob_preRegisteredUsers.slice_arr, q3) } globals().glob_preRegisteredUsers.slice_off <= q3 && q3 < globals().glob_preRegisteredUsers.slice_off + globals().glob_preRegisteredUsers.slice_cap ==> acc(aloc(globals().glob_preRegisteredUsers.slice_arr, q3).elem_anonfbef5b9251d8547f_v)) && globals().glob_preRegisteredUsers.slice_len <= globals().glob_preRegisteredUsers.slice_cap
-  requires (forall i: Int, j: Int :: {viewanonfbef5b9251d8547f_v(globals().glob_preRegisteredUsers)[i], viewanonfbef5b9251d8547f_v(globals().glob_preRegisteredUsers)[j]} (0 <= i && i < |viewanonfbef5b9251d8547f_v(globals().glob_preRegisteredUsers)| ==> (0 <= j && j < |viewanonfbef5b9251d8547f_v(globals().glob_preRegisteredUsers)| && i < j ==> viewanonfbef5b9251d8547f_v(globals().glob_preRegisteredUsers)[i].anonfbef5b9251d8547f_v_Name != viewanonfbef5b9251d8547f_v(globals().glob_preRegisteredUsers)[j].anonfbef5b9251d8547f_v_Name)))
+  requires acc(globals().glob_preRegisteredUsers.slice_arr) && acc(globals().glob_preRegisteredUsers.slice_off) && acc(globals().glob_preRegisteredUsers.slice_len) && acc(globals().glob_preRegisteredUsers.slice_cap) && globals().glob_preRegisteredUsers.slice_off >= 0 && 0 <= globals().glob_preRegisteredUsers.slice_len && globals().glob_preRegisteredUsers.slice_len <= globals().glob_preRegisteredUsers.slice_cap && (forall q3: Int :: { aloc(globals().glob_preRegisteredUsers.slice_arr, q3) } globals().glob_preRegisteredUsers.slice_off <= q3 && q3 < globals().glob_preRegisteredUsers.slice_off + globals().glob_preRegisteredUsers.slice_cap ==> acc(aloc(globals().glob_preRegisteredUsers.slice_arr, q3).elem_anonf85ac643b4babd34_v)) && globals().glob_preRegisteredUsers.slice_len <= globals().glob_preRegisteredUsers.slice_cap
+  requires (forall i: Int, j: Int :: {viewanonf85ac643b4babd34_v(globals().glob_preRegisteredUsers)[i], viewanonf85ac643b4babd34_v(globals().glob_preRegisteredUsers)[j]} (0 <= i && i < |viewanonf85ac643b4babd34_v(globals().glob_preRegisteredUsers)| ==> (0 <= j && j < |viewanonf85ac643b4babd34_v(globals().glob_preRegisteredUsers)| && i < j ==> viewanonf85ac643b4babd34_v(globals().glob_preRegisteredUsers)[i].anonf85ac643b4babd34_v_Name != viewanonf85ac643b4babd34_v(globals().glob_preRegisteredUsers)[j].anonf85ac643b4babd34_v_Name)))
   ensures acc(globals().glob_paused, 1/2) && acc(globals().glob_preRegisteredUsers, 1/2)
-  ensures acc(globals().glob_preRegisteredUsers.slice_arr) && acc(globals().glob_preRegisteredUsers.slice_off) && acc(globals().glob_preRegisteredUsers.slice_len) && acc(globals().glob_preRegisteredUsers.slice_cap) && globals().glob_preRegisteredUsers.slice_off >= 0 && 0 <= globals().glob_preRegisteredUsers.slice_len && globals().glob_preRegisteredUsers.slice_len <= globals().glob_preRegisteredUsers.slice_cap && (forall q4: Int :: { aloc(globals().glob_preRegisteredUsers.slice_arr, q4) } globals().glob_preRegisteredUsers.slice_off <= q4 && q4 < globals().glob_preRegisteredUsers.slice_off + globals().glob_preRegisteredUsers.slice_cap ==> acc(aloc(globals().glob_preRegisteredUsers.slice_arr, q4).elem_anonfbef5b9251d8547f_v)) && globals().glob_preRegisteredUsers.slice_len <= globals().glob_preRegisteredUsers.slice_cap
-  ensures (forall i: Int, j: Int :: {viewanonfbef5b9251d8547f_v(globals().glob_preRegisteredUsers)[i], viewanonfbef5b9251d8547f_v(globals().glob_preRegisteredUsers)[j]} (0 <= i && i < |viewanonfbef5b9251d8547f_v(globals().glob_preRegisteredUsers)| ==> (0 <= j && j < |viewanonfbef5b9251d8547f_v(globals().glob_preRegisteredUsers)| && i < j ==> viewanonfbef5b9251d8547f_v(globals().glob_preRegisteredUsers)[i].anonfbef5b9251d8547f_v_Name != viewanonfbef5b9251d8547f_v(globals().glob_preRegisteredUsers)[j].anonfbef5b9251d8547f_v_Name)))
+  ensures acc(globals().glob_preRegisteredUsers.slice_arr) && acc(globals().glob_preRegisteredUsers.slice_off) && acc(globals().glob_preRegisteredUsers.slice_len) && acc(globals().glob_preRegisteredUsers.slice_cap) && globals().glob_preRegisteredUsers.slice_off >= 0 && 0 <= globals().glob_preRegisteredUsers.slice_len && globals().glob_preRegisteredUsers.slice_len <= globals().glob_preRegisteredUsers.slice_cap && (forall q4: Int :: { aloc(globals().glob_preRegisteredUsers.slice_arr, q4) } globals().glob_preRegisteredUsers.slice_off <= q4 && q4 < globals().glob_preRegisteredUsers.slice_off + globals().glob_preRegisteredUsers.slice_cap ==> acc(aloc(globals().glob_preRegisteredUsers.slice_arr, q4).elem_anonf85ac643b4babd34_v)) && globals().glob_preRegisteredUsers.slice_len <= globals().glob_preRegisteredUsers.slice_cap
+  ensures (forall i: Int, j: Int :: {viewanonf85ac643b4babd34_v(globals().glob_preRegisteredUsers)[i], viewanonf85ac643b4babd34_v(globals().glob_preRegisteredUsers)[j]} (0 <= i && i < |viewanonf85ac643b4babd34_v(globals().glob_preRegisteredUsers)| ==> (0 <= j && j < |viewanonf85ac643b4babd34_v(globals().glob_preRegisteredUsers)| && i < j ==> viewanonf85ac643b4babd34_v(globals().glob_preRegisteredUsers)[i].anonf85ac643b4babd34_v_Name != viewanonf85ac643b4babd34_v(globals().glob_preRegisteredUsers)[j].anonf85ac643b4babd34_v_Name)))
 {
   res0 := globals().glob_paused
 }

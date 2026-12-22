@@ -311,16 +311,12 @@ method Wallet_Execute(v: Ref, a0: Int, rlm: Ref, token: Ref, to: Seq[Int], n: In
   ensures !(globals().glob_executing) && acc(v.Wallet_total) && v.Wallet_total == n
 {
   var tmp0: Ref
-  var tmp3: Perm
   var held1: Perm
   var held2: Perm
   inhale perm(v.Wallet_total) > none ==> inI64(v.Wallet_total)
   inhale inI64(a0)
   inhale inI64(n)
-  tmp3 := perm(v.Wallet_total)
-  exhale acc(v.Wallet_total, tmp3) // v's address left the frame: a re-entry may write it
   tmp0 := Wallet_pay(v, 0, rlm, token, to, n)
-  inhale acc(v.Wallet_total, tmp3)
   slot_reentry()
   held1 := perm(v.Wallet_total)
   exhale acc(v.Wallet_total, held1) // opaque call: only private locals keep their facts
@@ -340,9 +336,9 @@ method Wallet_pay(w: Ref, a0: Int, rlm: Ref, token: Ref, to: Seq[Int], n: Int) r
   ensures acc(globals().glob_executing)
   ensures !(globals().glob_executing) && acc(w.Wallet_total) && w.Wallet_total == n
 {
-  var tmp4: Ref
+  var tmp3: Ref
+  var held4: Perm
   var held5: Perm
-  var held6: Perm
   var err: Ref
   inhale perm(w.Wallet_total) > none ==> inI64(w.Wallet_total)
   inhale inI64(a0)
@@ -350,18 +346,18 @@ method Wallet_pay(w: Ref, a0: Int, rlm: Ref, token: Ref, to: Seq[Int], n: Int) r
   globals().glob_executing := true
   w.Wallet_total := n
   assert globals().glob_executing // noreentry latch must be held across dynamic call
-  tmp4 := grc20_Teller_Transfer(token, 0, rlm, to, n)
+  tmp3 := grc20_Teller_Transfer(token, 0, rlm, to, n)
   slot_reentry()
-  held5 := perm(w.Wallet_total)
-  exhale acc(w.Wallet_total, held5) // opaque call: only private locals keep their facts
-  inhale acc(w.Wallet_total, held5)
-  held6 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held6) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_executing, held6)
+  held4 := perm(w.Wallet_total)
+  exhale acc(w.Wallet_total, held4) // opaque call: only private locals keep their facts
+  inhale acc(w.Wallet_total, held4)
+  held5 := perm(globals().glob_executing)
+  exhale acc(globals().glob_executing, held5) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_executing, held5)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  err := tmp4
+  err := tmp3
   globals().glob_executing := false
   res0 := err
 }

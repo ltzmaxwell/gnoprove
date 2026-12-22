@@ -319,9 +319,9 @@ adt anon53d2d922bea87962_v {
   anon53d2d922bea87962_v_mk(anon53d2d922bea87962_v_keys: Ref, anon53d2d922bea87962_v_children: Ref, anon53d2d922bea87962_v_sizes: Ref)
 }
 
-// anon8c735b6b30a7b7ef, an anonymous struct, keyed by its fields
-adt anon8c735b6b30a7b7ef_v {
-  anon8c735b6b30a7b7ef_v_mk(anon8c735b6b30a7b7ef_v_keys: Ref, anon8c735b6b30a7b7ef_v_values: Ref)
+// anon68b515f386177b82, an anonymous struct, keyed by its fields
+adt anon68b515f386177b82_v {
+  anon68b515f386177b82_v_mk(anon68b515f386177b82_v_keys: Ref, anon68b515f386177b82_v_values: Ref)
 }
 
 // anon2ab94c236a2eb6f5, an anonymous struct, keyed by its fields
@@ -481,9 +481,9 @@ field anon9cb97892cf654162_childIdx: Int
 field anon53d2d922bea87962_keys: Ref
 field anon53d2d922bea87962_children: Ref
 field anon53d2d922bea87962_sizes: Ref
-// *anon8c735b6b30a7b7ef, declared outside this file: its heap fields
-field anon8c735b6b30a7b7ef_keys: Ref
-field anon8c735b6b30a7b7ef_values: Ref
+// *anon68b515f386177b82, declared outside this file: its heap fields
+field anon68b515f386177b82_keys: Ref
+field anon68b515f386177b82_values: Ref
 // *anon2ab94c236a2eb6f5, declared outside this file: its heap fields
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
@@ -507,10 +507,10 @@ method newLeafNode(fanout: Int) returns (res0: Ref)
   tmp2.slice_cap := fanout
   inhale 0 <= tmp2.slice_len && tmp2.slice_len <= tmp2.slice_cap
   inhale forall q3: Int :: { aloc(tmp2.slice_arr, q3) } 0 <= q3 && q3 < fanout ==> acc(aloc(tmp2.slice_arr, q3).elem_Ref)
-  tmp4 := new(anon8c735b6b30a7b7ef_keys, anon8c735b6b30a7b7ef_values)
+  tmp4 := new(anon68b515f386177b82_keys, anon68b515f386177b82_values)
   inhale typeOf(tmp4) == 1
-  tmp4.anon8c735b6b30a7b7ef_keys := tmp0
-  tmp4.anon8c735b6b30a7b7ef_values := tmp2
+  tmp4.anon68b515f386177b82_keys := tmp0
+  tmp4.anon68b515f386177b82_values := tmp2
   res0 := tmp4
 }
 
@@ -521,13 +521,13 @@ method leafNode_isLeaf(n: Ref) returns (res0: Bool)
 
 method leafNode_nodeSize(n: Ref) returns (res0: Int)
 {
-  inhale 0 <= n.anon8c735b6b30a7b7ef_keys.slice_len && n.anon8c735b6b30a7b7ef_keys.slice_len <= 9223372036854775807
-  res0 := n.anon8c735b6b30a7b7ef_keys.slice_len
+  inhale 0 <= n.anon68b515f386177b82_keys.slice_len && n.anon68b515f386177b82_keys.slice_len <= 9223372036854775807
+  res0 := n.anon68b515f386177b82_keys.slice_len
 }
 
 method leafNode_minKey(n: Ref) returns (res0: Seq[Int])
 {
-  res0 := aloc(n.anon8c735b6b30a7b7ef_keys.slice_arr, n.anon8c735b6b30a7b7ef_keys.slice_off + 0).elem_Str
+  res0 := aloc(n.anon68b515f386177b82_keys.slice_arr, n.anon68b515f386177b82_keys.slice_off + 0).elem_Str
 }
 
 method leafNode_find(n: Ref, key: Seq[Int]) returns (res0: Int, res1: Bool)
@@ -538,21 +538,21 @@ method leafNode_find(n: Ref, key: Seq[Int]) returns (res0: Int, res1: Bool)
   var hi: Int
   var mid: Int
   tmp5 := 0
-  inhale 0 <= n.anon8c735b6b30a7b7ef_keys.slice_len && n.anon8c735b6b30a7b7ef_keys.slice_len <= 9223372036854775807
-  tmp6 := n.anon8c735b6b30a7b7ef_keys.slice_len
+  inhale 0 <= n.anon68b515f386177b82_keys.slice_len && n.anon68b515f386177b82_keys.slice_len <= 9223372036854775807
+  tmp6 := n.anon68b515f386177b82_keys.slice_len
   lo := tmp5
   hi := tmp6
   while ((lo < hi))
   {
     mid := wrapI64((lo + (2 == -1 ? wrapI64(-(wrapI64((hi - lo)))) : gnoQuo(wrapI64((hi - lo)), 2))))
-    if (strLt(aloc(n.anon8c735b6b30a7b7ef_keys.slice_arr, n.anon8c735b6b30a7b7ef_keys.slice_off + mid).elem_Str, key)) {
+    if (strLt(aloc(n.anon68b515f386177b82_keys.slice_arr, n.anon68b515f386177b82_keys.slice_off + mid).elem_Str, key)) {
       lo := wrapI64((mid + 1))
     } else {
       hi := mid
     }
   }
-  inhale 0 <= n.anon8c735b6b30a7b7ef_keys.slice_len && n.anon8c735b6b30a7b7ef_keys.slice_len <= 9223372036854775807
-  if (((lo < n.anon8c735b6b30a7b7ef_keys.slice_len) && (aloc(n.anon8c735b6b30a7b7ef_keys.slice_arr, n.anon8c735b6b30a7b7ef_keys.slice_off + lo).elem_Str == key))) {
+  inhale 0 <= n.anon68b515f386177b82_keys.slice_len && n.anon68b515f386177b82_keys.slice_len <= 9223372036854775807
+  if (((lo < n.anon68b515f386177b82_keys.slice_len) && (aloc(n.anon68b515f386177b82_keys.slice_arr, n.anon68b515f386177b82_keys.slice_off + lo).elem_Str == key))) {
     res0 := lo
     res1 := true
     goto ret_end
@@ -575,34 +575,34 @@ method leafNode_insertAt(n: Ref, pos: Int, key: Seq[Int], value: Ref)
   var tmp13: Ref
   var tmp14: Int
   inhale inI64(pos)
-  tmp7 := appendStr(n.anon8c735b6b30a7b7ef_keys, Seq[Int]())
-  n.anon8c735b6b30a7b7ef_keys := tmp7
+  tmp7 := appendStr(n.anon68b515f386177b82_keys, Seq[Int]())
+  n.anon68b515f386177b82_keys := tmp7
   tmp8 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp8.slice_arr := n.anon8c735b6b30a7b7ef_keys.slice_arr
-  tmp8.slice_off := n.anon8c735b6b30a7b7ef_keys.slice_off + wrapI64((pos + 1))
-  tmp8.slice_len := n.anon8c735b6b30a7b7ef_keys.slice_len - wrapI64((pos + 1))
-  tmp8.slice_cap := n.anon8c735b6b30a7b7ef_keys.slice_cap - wrapI64((pos + 1))
+  tmp8.slice_arr := n.anon68b515f386177b82_keys.slice_arr
+  tmp8.slice_off := n.anon68b515f386177b82_keys.slice_off + wrapI64((pos + 1))
+  tmp8.slice_len := n.anon68b515f386177b82_keys.slice_len - wrapI64((pos + 1))
+  tmp8.slice_cap := n.anon68b515f386177b82_keys.slice_cap - wrapI64((pos + 1))
   tmp9 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp9.slice_arr := n.anon8c735b6b30a7b7ef_keys.slice_arr
-  tmp9.slice_off := n.anon8c735b6b30a7b7ef_keys.slice_off + pos
-  tmp9.slice_len := n.anon8c735b6b30a7b7ef_keys.slice_len - pos
-  tmp9.slice_cap := n.anon8c735b6b30a7b7ef_keys.slice_cap - pos
+  tmp9.slice_arr := n.anon68b515f386177b82_keys.slice_arr
+  tmp9.slice_off := n.anon68b515f386177b82_keys.slice_off + pos
+  tmp9.slice_len := n.anon68b515f386177b82_keys.slice_len - pos
+  tmp9.slice_cap := n.anon68b515f386177b82_keys.slice_cap - pos
   tmp10 := copyStr(tmp8, tmp9)
-  aloc(n.anon8c735b6b30a7b7ef_keys.slice_arr, n.anon8c735b6b30a7b7ef_keys.slice_off + pos).elem_Str := key
-  tmp11 := appendRef(n.anon8c735b6b30a7b7ef_values, null)
-  n.anon8c735b6b30a7b7ef_values := tmp11
+  aloc(n.anon68b515f386177b82_keys.slice_arr, n.anon68b515f386177b82_keys.slice_off + pos).elem_Str := key
+  tmp11 := appendRef(n.anon68b515f386177b82_values, null)
+  n.anon68b515f386177b82_values := tmp11
   tmp12 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp12.slice_arr := n.anon8c735b6b30a7b7ef_values.slice_arr
-  tmp12.slice_off := n.anon8c735b6b30a7b7ef_values.slice_off + wrapI64((pos + 1))
-  tmp12.slice_len := n.anon8c735b6b30a7b7ef_values.slice_len - wrapI64((pos + 1))
-  tmp12.slice_cap := n.anon8c735b6b30a7b7ef_values.slice_cap - wrapI64((pos + 1))
+  tmp12.slice_arr := n.anon68b515f386177b82_values.slice_arr
+  tmp12.slice_off := n.anon68b515f386177b82_values.slice_off + wrapI64((pos + 1))
+  tmp12.slice_len := n.anon68b515f386177b82_values.slice_len - wrapI64((pos + 1))
+  tmp12.slice_cap := n.anon68b515f386177b82_values.slice_cap - wrapI64((pos + 1))
   tmp13 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp13.slice_arr := n.anon8c735b6b30a7b7ef_values.slice_arr
-  tmp13.slice_off := n.anon8c735b6b30a7b7ef_values.slice_off + pos
-  tmp13.slice_len := n.anon8c735b6b30a7b7ef_values.slice_len - pos
-  tmp13.slice_cap := n.anon8c735b6b30a7b7ef_values.slice_cap - pos
+  tmp13.slice_arr := n.anon68b515f386177b82_values.slice_arr
+  tmp13.slice_off := n.anon68b515f386177b82_values.slice_off + pos
+  tmp13.slice_len := n.anon68b515f386177b82_values.slice_len - pos
+  tmp13.slice_cap := n.anon68b515f386177b82_values.slice_cap - pos
   tmp14 := copyRef(tmp12, tmp13)
-  aloc(n.anon8c735b6b30a7b7ef_values.slice_arr, n.anon8c735b6b30a7b7ef_values.slice_off + pos).elem_Ref := value
+  aloc(n.anon68b515f386177b82_values.slice_arr, n.anon68b515f386177b82_values.slice_off + pos).elem_Ref := value
 }
 
 method leafNode_removeAt(n: Ref, pos: Int) returns (res0: Seq[Int], res1: Ref)
@@ -618,48 +618,48 @@ method leafNode_removeAt(n: Ref, pos: Int) returns (res0: Seq[Int], res1: Ref)
   var tmp21: Int
   var tmp22: Ref
   inhale inI64(pos)
-  key := aloc(n.anon8c735b6b30a7b7ef_keys.slice_arr, n.anon8c735b6b30a7b7ef_keys.slice_off + pos).elem_Str
-  value := aloc(n.anon8c735b6b30a7b7ef_values.slice_arr, n.anon8c735b6b30a7b7ef_values.slice_off + pos).elem_Ref
+  key := aloc(n.anon68b515f386177b82_keys.slice_arr, n.anon68b515f386177b82_keys.slice_off + pos).elem_Str
+  value := aloc(n.anon68b515f386177b82_values.slice_arr, n.anon68b515f386177b82_values.slice_off + pos).elem_Ref
   tmp15 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp15.slice_arr := n.anon8c735b6b30a7b7ef_keys.slice_arr
-  tmp15.slice_off := n.anon8c735b6b30a7b7ef_keys.slice_off + pos
-  tmp15.slice_len := n.anon8c735b6b30a7b7ef_keys.slice_len - pos
-  tmp15.slice_cap := n.anon8c735b6b30a7b7ef_keys.slice_cap - pos
+  tmp15.slice_arr := n.anon68b515f386177b82_keys.slice_arr
+  tmp15.slice_off := n.anon68b515f386177b82_keys.slice_off + pos
+  tmp15.slice_len := n.anon68b515f386177b82_keys.slice_len - pos
+  tmp15.slice_cap := n.anon68b515f386177b82_keys.slice_cap - pos
   tmp16 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp16.slice_arr := n.anon8c735b6b30a7b7ef_keys.slice_arr
-  tmp16.slice_off := n.anon8c735b6b30a7b7ef_keys.slice_off + wrapI64((pos + 1))
-  tmp16.slice_len := n.anon8c735b6b30a7b7ef_keys.slice_len - wrapI64((pos + 1))
-  tmp16.slice_cap := n.anon8c735b6b30a7b7ef_keys.slice_cap - wrapI64((pos + 1))
+  tmp16.slice_arr := n.anon68b515f386177b82_keys.slice_arr
+  tmp16.slice_off := n.anon68b515f386177b82_keys.slice_off + wrapI64((pos + 1))
+  tmp16.slice_len := n.anon68b515f386177b82_keys.slice_len - wrapI64((pos + 1))
+  tmp16.slice_cap := n.anon68b515f386177b82_keys.slice_cap - wrapI64((pos + 1))
   tmp17 := copyStr(tmp15, tmp16)
-  inhale 0 <= n.anon8c735b6b30a7b7ef_keys.slice_len && n.anon8c735b6b30a7b7ef_keys.slice_len <= 9223372036854775807
-  aloc(n.anon8c735b6b30a7b7ef_keys.slice_arr, n.anon8c735b6b30a7b7ef_keys.slice_off + wrapI64((n.anon8c735b6b30a7b7ef_keys.slice_len - 1))).elem_Str := Seq[Int]()
-  inhale 0 <= n.anon8c735b6b30a7b7ef_keys.slice_len && n.anon8c735b6b30a7b7ef_keys.slice_len <= 9223372036854775807
+  inhale 0 <= n.anon68b515f386177b82_keys.slice_len && n.anon68b515f386177b82_keys.slice_len <= 9223372036854775807
+  aloc(n.anon68b515f386177b82_keys.slice_arr, n.anon68b515f386177b82_keys.slice_off + wrapI64((n.anon68b515f386177b82_keys.slice_len - 1))).elem_Str := Seq[Int]()
+  inhale 0 <= n.anon68b515f386177b82_keys.slice_len && n.anon68b515f386177b82_keys.slice_len <= 9223372036854775807
   tmp18 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp18.slice_arr := n.anon8c735b6b30a7b7ef_keys.slice_arr
-  tmp18.slice_off := n.anon8c735b6b30a7b7ef_keys.slice_off + 0
-  tmp18.slice_len := wrapI64((n.anon8c735b6b30a7b7ef_keys.slice_len - 1)) - 0
-  tmp18.slice_cap := n.anon8c735b6b30a7b7ef_keys.slice_cap - 0
-  n.anon8c735b6b30a7b7ef_keys := tmp18
+  tmp18.slice_arr := n.anon68b515f386177b82_keys.slice_arr
+  tmp18.slice_off := n.anon68b515f386177b82_keys.slice_off + 0
+  tmp18.slice_len := wrapI64((n.anon68b515f386177b82_keys.slice_len - 1)) - 0
+  tmp18.slice_cap := n.anon68b515f386177b82_keys.slice_cap - 0
+  n.anon68b515f386177b82_keys := tmp18
   tmp19 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp19.slice_arr := n.anon8c735b6b30a7b7ef_values.slice_arr
-  tmp19.slice_off := n.anon8c735b6b30a7b7ef_values.slice_off + pos
-  tmp19.slice_len := n.anon8c735b6b30a7b7ef_values.slice_len - pos
-  tmp19.slice_cap := n.anon8c735b6b30a7b7ef_values.slice_cap - pos
+  tmp19.slice_arr := n.anon68b515f386177b82_values.slice_arr
+  tmp19.slice_off := n.anon68b515f386177b82_values.slice_off + pos
+  tmp19.slice_len := n.anon68b515f386177b82_values.slice_len - pos
+  tmp19.slice_cap := n.anon68b515f386177b82_values.slice_cap - pos
   tmp20 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp20.slice_arr := n.anon8c735b6b30a7b7ef_values.slice_arr
-  tmp20.slice_off := n.anon8c735b6b30a7b7ef_values.slice_off + wrapI64((pos + 1))
-  tmp20.slice_len := n.anon8c735b6b30a7b7ef_values.slice_len - wrapI64((pos + 1))
-  tmp20.slice_cap := n.anon8c735b6b30a7b7ef_values.slice_cap - wrapI64((pos + 1))
+  tmp20.slice_arr := n.anon68b515f386177b82_values.slice_arr
+  tmp20.slice_off := n.anon68b515f386177b82_values.slice_off + wrapI64((pos + 1))
+  tmp20.slice_len := n.anon68b515f386177b82_values.slice_len - wrapI64((pos + 1))
+  tmp20.slice_cap := n.anon68b515f386177b82_values.slice_cap - wrapI64((pos + 1))
   tmp21 := copyRef(tmp19, tmp20)
-  inhale 0 <= n.anon8c735b6b30a7b7ef_values.slice_len && n.anon8c735b6b30a7b7ef_values.slice_len <= 9223372036854775807
-  aloc(n.anon8c735b6b30a7b7ef_values.slice_arr, n.anon8c735b6b30a7b7ef_values.slice_off + wrapI64((n.anon8c735b6b30a7b7ef_values.slice_len - 1))).elem_Ref := null
-  inhale 0 <= n.anon8c735b6b30a7b7ef_values.slice_len && n.anon8c735b6b30a7b7ef_values.slice_len <= 9223372036854775807
+  inhale 0 <= n.anon68b515f386177b82_values.slice_len && n.anon68b515f386177b82_values.slice_len <= 9223372036854775807
+  aloc(n.anon68b515f386177b82_values.slice_arr, n.anon68b515f386177b82_values.slice_off + wrapI64((n.anon68b515f386177b82_values.slice_len - 1))).elem_Ref := null
+  inhale 0 <= n.anon68b515f386177b82_values.slice_len && n.anon68b515f386177b82_values.slice_len <= 9223372036854775807
   tmp22 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp22.slice_arr := n.anon8c735b6b30a7b7ef_values.slice_arr
-  tmp22.slice_off := n.anon8c735b6b30a7b7ef_values.slice_off + 0
-  tmp22.slice_len := wrapI64((n.anon8c735b6b30a7b7ef_values.slice_len - 1)) - 0
-  tmp22.slice_cap := n.anon8c735b6b30a7b7ef_values.slice_cap - 0
-  n.anon8c735b6b30a7b7ef_values := tmp22
+  tmp22.slice_arr := n.anon68b515f386177b82_values.slice_arr
+  tmp22.slice_off := n.anon68b515f386177b82_values.slice_off + 0
+  tmp22.slice_len := wrapI64((n.anon68b515f386177b82_values.slice_len - 1)) - 0
+  tmp22.slice_cap := n.anon68b515f386177b82_values.slice_cap - 0
+  n.anon68b515f386177b82_values := tmp22
   res0 := key
   res1 := value
 }

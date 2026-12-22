@@ -457,6 +457,11 @@ type translator struct {
 	opaqueSet  map[string]string // own functions reaching an opaque call, with why (opaque.go)
 	ownBodies  map[string]bool   // Viper names of the functions this translation walks
 
+	// the statement each call and selector sits in, and whether the body
+	// has no loop, goto, defer or literal (exposed.go, leftBefore)
+	stmtOf   map[gnolang.Expr]gnolang.Span
+	straight bool
+
 	fieldShapes map[string]shapeFields // owner -> its heap fields' shape (T298)
 	// T235r2: a named struct type some file selects a field on is not sealed;
 	// a Viper name two foreign functions share is refused; a ghost contract
@@ -3071,7 +3076,7 @@ func (t *translator) ifaceEq(lt, rt types.Type, l, r string, span gnolang.Span) 
 	}
 	for i := len(cands) - 1; i >= 0; i-- {
 		c := cands[i]
-		k := types.TypeString(c, nil)
+		k := identityTypeString(c)
 		tag, unbox := t.dynUnbox(c)
 		pe, ok := "", false
 		if unbox != "" && !t.eqStack[k] {
@@ -3235,7 +3240,7 @@ func (t *translator) modeledSet() map[string]types.Type {
 		if bt, ok := c.(*types.Basic); ok && bt.Info()&types.IsUntyped != 0 {
 			c = types.Default(bt)
 		}
-		all[types.TypeString(c, nil)] = c
+		all[identityTypeString(c)] = c
 	}
 	add(types.Typ[types.Float64])
 	add(types.Typ[types.Float32])

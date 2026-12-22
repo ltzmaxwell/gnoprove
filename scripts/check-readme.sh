@@ -193,22 +193,6 @@ for line in audit.splitlines():
 
 tot_pkgs = tot_p + tot_r
 
-# Derive Viper methods per wave and per package directly from examples/waveN/REPORT.md.
-wave_viper = {}
-pkg_viper = {}
-for w in sorted(wave_rows):
-    rep = open(f"examples/wave{w}/REPORT.md").read()
-    vm = 0
-    for line in rep.splitlines():
-        if line.startswith("| `"):
-            cols = [c.strip() for c in line.strip("|").split("|")]
-            p_name = cols[0].strip("`")
-            n_vm = int(cols[2])
-            pkg_viper[p_name] = n_vm
-            vm += n_vm
-    wave_viper[w] = vm
-tot_viper = sum(wave_viper.values())
-
 # Check README corpus attribution + Overview & Wave 1..7 headline counts.
 if "examples/gno.land/{p,r}" not in readme:
     err(f"{readme_path}: missing corpus attribution `examples/gno.land/{{p,r}}`")
@@ -217,50 +201,23 @@ want_overview = f"**{speclist_n} GnoVM-oracle-verified specification modules** (
 if want_overview not in readme:
     err(f"{readme_path}: Overview module count disagrees with -speclist (want: {want_overview})")
 
-want_wave_ov = (
-    f"across {tot_pkgs} unmodified upstream `gnolang/gno` packages & realms "
-    f"(`examples/gno.land/{{p,r}}` at `GNO_COMMIT`: {tot_ann} annotated / {tot_src} source functions / {tot_viper} Viper methods — "
-    f"mechanically audited into {tier_counts[1]} Tier 1, {tier_counts[2]} Tier 2, and {tier_counts[3]} Tier 3 suites"
-)
-if want_wave_ov not in readme:
-    err(f"{readme_path}: Overview wave summary disagrees with scripts/audit_tiers.go + REPORT.md (want: {want_wave_ov})")
-
-want_hdr = f"## Verified Upstream `gnolang/gno` Corpus (`examples/gno.land/{{p,r}}`) — {tot_pkgs} Packages & Realms ({tot_ann} Annotated / {tot_src} Source Functions / {tot_viper} Viper Methods)"
-if want_hdr not in readme:
-    err(f"{readme_path}: Wave section heading disagrees with audit_tiers.go + REPORT.md (want: {want_hdr})")
-
-for t, label in [(1, "Tier 1 — Functional / Conservation / Access-Control"),
-                 (2, "Tier 2 — Mixed, Shape, Nil-Safety, Bounds & Framing"),
-                 (3, "Tier 3 — Smoke / `ensures true`")]:
-    tok = f"**{label} ({tier_counts[t]} pkgs):**"
-    if tok not in readme:
-        err(f"{readme_path}: missing or drifted tier count {tok}")
-
-want_t3_detail = f"`{tot_true}` of `{tot_ann}` annotated functions across all {tot_pkgs} specs carry only `ensures true`; total across all {tot_ann} annotated functions: `{tot_func}` functional, `{tot_frame}` framing/shape-only, `{tot_true}` `ensures true`, spanning `{tot_clauses}` `ensures` clauses"
-if want_t3_detail not in readme:
-    err(f"{readme_path}: Tier 3 breakdown disagrees with audit_tiers.go (want: {want_t3_detail})")
-
-# Check every row of the Wave 1..7 table in README.md.
-for w in range(1, 8):
-    d = wave_rows[w]
-    pat = rf"\| \[Wave {w}\]\(examples/wave{w}/README\.md\) \| {d['targets']} \| {d['p']} \| {d['r']} \| {d['src']} \({d['ann']}\) \| {wave_viper[w]} \|"
-    if not re.search(pat, readme):
-        err(f"{readme_path}: Wave {w} table row disagrees with audit_tiers.go + REPORT.md (want {d['targets']} | {d['p']} | {d['r']} | {d['src']} ({d['ann']}) | {wave_viper[w]})")
-
-tot_pat = rf"\| \*\*Total\*\* \| \*\*{tot_pkgs}\*\* \| \*\*{tot_p}\*\* \| \*\*{tot_r}\*\* \| \*\*{tot_src} \({tot_ann}\)\*\* \| \*\*{tot_viper}\*\* \| \*\*{tier_counts[1]} Tier 1 · {tier_counts[2]} Tier 2 · {tier_counts[3]} Tier 3\*\*"
-if not re.search(tot_pat, readme):
-    err(f"{readme_path}: Wave Total row disagrees with audit_tiers.go + REPORT.md")
-
-# Check inline per-package highlight counts in README.md.
 for tok in (
+    f"rules files for {tot_pkgs} unmodified upstream `gnolang/gno` packages & realms** (`examples/gno.land/{{p,r}}` at `GNO_COMMIT`: {tot_ann} annotated / {tot_src} source functions;",
+    f"## Rules for {tot_pkgs} Upstream `gnolang/gno` Packages",
+    f"**Tier 1 — Functional ({tier_counts[1]} pkgs):**",
+    f"**Tier 2 — Mixed ({tier_counts[2]} pkgs):**",
+    f"**Tier 3 — Smoke ({tier_counts[3]} pkgs):**",
+    f"Across all {tot_pkgs}: `{tot_func}` functional, `{tot_frame}` framing/shape-only, `{tot_true}` `ensures true`, of `{tot_ann}` annotated functions.",
     f"`p/nt/fixed/v0` ({pkg_stats['p/nt/fixed/v0']['func']} functional + {pkg_stats['p/nt/fixed/v0']['true']} `ensures true` helpers)",
-    f"**`p/nt/grc20/v0`** ({pkg_stats['p/nt/grc20/v0']['src']} source / {pkg_viper['p/nt/grc20/v0']} Viper methods",
-    f"**`r/sys/namereg/v0`** ({pkg_stats['r/sys/namereg/v0']['src']} source / {pkg_stats['r/sys/namereg/v0']['ann']} ann",
-    f"**`p/onbloc/int256/v0`** ({pkg_stats['p/onbloc/int256/v0']['src']} source",
-    f"**`r/gnoland/blog`** ({pkg_stats['r/gnoland/blog']['src']} source",
+    f"| **Total** | **{tot_pkgs}** | **{tot_p}** | **{tot_r}** | **{tot_src} ({tot_ann})** |",
 ):
     if tok not in readme:
-        err(f"{readme_path}: inline highlight count drifted (want substring: {tok})")
+        err(f"{readme_path}: disagrees with scripts/audit_tiers.go (want: {tok})")
+
+for w, d in sorted(wave_rows.items()):
+    want = f"| [Wave {w}](examples/wave{w}/README.md) | {d['targets']} | {d['p']} | {d['r']} | {d['src']} ({d['ann']}) |"
+    if want not in readme:
+        err(f"{readme_path}: Wave {w} row disagrees with audit_tiers.go (want: {want})")
 
 # 2. Check Lean 4 public theorem counts in examples/lean-spike/*.lean.
 for fname in ("Interrealm6495.lean", "InterrealmV3_6580.lean", "OriginSendBankerPin.lean"):
@@ -305,8 +262,11 @@ if wt_w2 not in wt:
     err(f"docs/wave-tiers.md: Wave 1-7 clause breakdown disagrees with audit_tiers.go (want: {wt_w2})")
 
 if bad == 0:
-    print(f"README.md verified: {speclist_n} speclib modules, {realm_oracles_n} realm oracles, {tot_pkgs} wave pkgs ({tot_src} src / {tot_ann} ann / {tot_viper} Viper, {tier_counts[1]}/{tier_counts[2]}/{tier_counts[3]} tiers), 3 Lean suites, 6 golden suites.")
+    print(f"README.md verified: {speclist_n} speclib modules, {realm_oracles_n} realm oracles, {tot_pkgs} wave pkgs ({tot_src} src / {tot_ann} ann, {tier_counts[1]}/{tier_counts[2]}/{tier_counts[3]} tiers), 3 Lean suites, 6 golden suites.")
 sys.exit(1 if bad else 0)
 PY
+
+# Which packages prove today, in README.md, docs/wave-tiers.md and each wave page.
+README_FILE="$README_TARGET" python3 scripts/wave_status.py -check || fail=1
 
 [ "$fail" = 0 ] && echo "README matches." || exit 1

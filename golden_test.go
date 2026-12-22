@@ -100,11 +100,11 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/gnoland/blog/v0/blog.gno":                            4,    // a contract-less call may write through an interface/any argument; Blog_Render value receiver (FP-21)
 		"corpus/gno.land/p/gnoland/boards/exts/hub/v0/comment.gno":              5,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/gnoland/boards/exts/hub/v0/thread.gno":               6,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/gnoland/boards/exts/permissions/v0/permissions.gno":  46,   // opaque + non-pure method calls + R11 closure/escape checks
-		"corpus/gno.land/p/gnoland/boards/v0/post_storage.gno":                  9,   // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/gnoland/boards/v0/reply.gno":                         11,   // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/gnoland/boards/v0/storage.gno":                       21,   // opaque args + assumed ensures below param field + R12 C-06 loop slice havoc
-		"corpus/gno.land/p/gnoland/boards/v0/thread.gno":                        22,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/gnoland/boards/exts/permissions/v0/permissions.gno":  45,   // opaque + non-pure method calls + R11 closure/escape checks
+		"corpus/gno.land/p/gnoland/boards/v0/post_storage.gno":                  4,   // any and interface{} are one type (FP-47): forgotten whole, not refused
+		"corpus/gno.land/p/gnoland/boards/v0/reply.gno":                         0,   // any and interface{} are one type (FP-47): forgotten whole, not refused
+		"corpus/gno.land/p/gnoland/boards/v0/storage.gno":                       9,   // any and interface{} are one type (FP-47): forgotten whole, not refused
+		"corpus/gno.land/p/gnoland/boards/v0/thread.gno":                        2,   // any and interface{} are one type (FP-47): forgotten whole, not refused
 		"corpus/gno.land/p/jaekwon/allowancesender/v0/allowancesender.gno":      6,    // opaque args + chain.Coins copy mutation (R2-2)
 		"corpus/gno.land/p/jefft0/avlhelpers/v0/avlhelpers.gno":                 5,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/jeronimoalbi/expect/v0/boolean.gno":                  0,    // a contract-less call may write through an interface/any argument
@@ -357,9 +357,9 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/demo/gnorkle/storage/simple/v0/storage.gno":          0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/gnoland/boards/exts/hub/v0/board.gno":                4,    // T228: opaque-call forget refusals; T232 adds two reach duplicates
 		"corpus/gno.land/p/gnoland/boards/v0/board.gno":                         0,    // T228: opaque-call forget refusals
-		"corpus/gno.land/p/gnoland/boards/v0/flag_storage.gno":                  4,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/gnoland/boards/v0/flag_storage.gno":                  2,    // any and interface{} are one type (FP-47): forgotten whole, not refused
 		"corpus/gno.land/p/gnoland/boards/v0/post.gno":                          1,    // non-pure SummaryOf in spec (R9-3 F-11B)
-		"corpus/gno.land/p/gnoland/boards/v0/repost_storage.gno":                6,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/gnoland/boards/v0/repost_storage.gno":                0,    // any and interface{} are one type (FP-47): forgotten whole, not refused
 		"corpus/gno.land/p/jeronimoalbi/mdform/v0/mdform.gno":                   0,   // T228: opaque-call forget refusals
 		"corpus/gno.land/p/moul/dynreplacer/v0/dynreplacer.gno":                 1,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/moul/realmpath/v0/realmpath.gno":                     1,    // non-pure PathParts in spec (R9-3 F-11B)

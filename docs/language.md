@@ -461,7 +461,9 @@ field; a called method value runs its method on the receiver it carries; a libra
 arguments; a test walks every fixture and `testdata/real` file and fails on
 any expression, argument, map key or callback the walker did not wire. Exits: an entry's results, an exported
 variable, an argument of a realm or dynamic call, and from a frame a literal's captures, `&x` and a method value's
-receiver handed out. Every object an exit reaches is exposed, through any field or content of a `/p/` or unnamed
+receiver handed out. A method call hands its receiver out unless the body only reads plain values through it. In a
+body with no loop, `goto`, `defer` or literal, a receiver handed out in a later statement is still kept at an earlier
+call. Every object an exit reaches is exposed, through any field or content of a `/p/` or unnamed
 object and through the exported fields of the realm's own types; an exposed own object is also the receiver of its
 type's exported methods (borrow rule #1: they run under the realm for the holder), and a held function value or
 literal is called by the holder, so its results (and a literal's captures) are exits, to a fixpoint. One `EXPOSED` line

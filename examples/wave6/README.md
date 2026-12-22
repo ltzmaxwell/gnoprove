@@ -1,44 +1,31 @@
-# Wave 6 — Zero-Edit Formal Verification of 10 More Upstream `gnolang/gno` Packages & Realms (60 Cumulative)
+# Wave 6: Rules for 10 Upstream `gnolang/gno` Packages
 
-Wave 6 extends zero-edit sidecar formal verification to **10 additional unique unmodified upstream `gnolang/gno` packages & realms** (**6 `p/` libraries + 4 `r/` realms**, **98 functions/items**), pushing cumulative coverage across Waves 1–6 to **60 unique unmodified upstream packages & realms (511 verified functions, 0 findings)**.
+10 packages from `examples/gno.land/{p,r}`, with no source line changed. Each has a rules file
+in [`specs/`](./specs/), and [`gnoprove.toml`](./gnoprove.toml) runs them all with `-strict-ai`,
+`-vacuity` and `-auto-fold`. [`REPORT.md`](./REPORT.md) is the last measured run.
 
-Wave 6 is highlighted by **100% full-package verification of the complete GRC721 extension suite and the official gno.land Blog realm**:
-- **`gno.land/r/gnoland/blog` (all 25 functions & admin/mod/comment workflows)** — complete moderator/commenter B+Tree RBAC (`AdminAddModerator`, `AdminRemoveModerator`, `ModAddCommenter`, `ModDelCommenter`, `ModAddPost`, `ModEditPost`, `ModRemovePost`, `ModDelComment`, `AddComment`), pause guard (`AdminSetInPause`, `assertNotInPause`), governance proposal builder (`NewPostProposalRequest`), and blog rendering (`Render`, `RenderLastPostsWidget`, `PostExists`).
-- **Complete `gno.land/p/nt/grc721` extension suite (42 verified functions across 3 packages):**
-  - `p/nt/grc721/royalty/v0` (16 functions) — EIP-2981 royalty calculation (`0 <= royaltyAmount <= salePrice`), default & per-token overrides (`SetDefaultRoyalty`, `SetTokenRoyalty`, `DeleteDefaultRoyalty`, `DeleteTokenRoyalty`, `OnBurn`), bps cap validation (`0 <= bps <= maxBps <= FeeDenominator`).
-  - `p/nt/grc721/metadata/v0` (11 functions) — per-token URI and structured `Data` metadata storage, lookups (`TokenURI`, `TokenMetadata`, `HasTokenURI`, `HasMetadata`), and burn cleanup (`OnBurn`).
-  - `p/nt/grc721/enumerable/v0` (15 functions) — global & per-owner token index arrays (`TotalSupply`, `TokenByIndex`, `TokenOfOwnerByIndex`, `OnMint`, `OnTransfer`, `OnBurn`, `addToAll`, `removeFromAll`, `addToOwner`, `removeFromOwner`).
+<!-- wave-status:begin -->
+**5 of 10 prove today.** Not proved: `r/gnoland/blog` (`strict_ai_rejected`), `r/tests/vm/crossrealm_f` (`failed`), `p/nt/grc721/royalty/v0` (`failed`), `p/nt/grc721/metadata/v0` (`failed`), `p/nt/grc721/enumerable/v0` (`failed`).
 
-Every target is checked verbatim against unmodified upstream `$GNOROOT` sources under Silicon with `-strict-ai`, `-vacuity`, and `-auto-fold`.
+Why: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
+<!-- wave-status:end -->
 
-## Wave 6 Scoreboard
+## Scoreboard
 
-| # | Target | Kind | Functions | Verdict | Key Properties Proved |
-| ---: | --- | :---: | ---: | :---: | --- |
-| 1 | `r/gnoland/blog` | `r/` | 25 | ✅ `verified` | Full official blog realm: `bptree.NewBPTree32` moderator/commenter RBAC, `AdminSetAdminAddr`, `AdminSetInPause`, `assertNotInPause`, `ModAddPost`/`ModEditPost`/`ModRemovePost`/`ModDelComment`, `AddComment`, `NewPostProposalRequest`, `Render`, `RenderLastPostsWidget` |
-| 2 | `r/tests/vm/crossrealm_f` | `r/` | 5 | ✅ `verified` | Cross-realm entry collection (`NewEntry`, `Add`, `Remove`, `Get`, `Len`) with realm ownership (`owned(entries)`) and length transitions |
-| 3 | `r/tests/issue5736_bar` | `r/` | 1 | ✅ `verified` | Cross-realm `uint256` caller fixture (`Call` → `issue5736_common.DoLsh`) |
-| 4 | `r/tests/vm/test20` | `r/` | 1 | ✅ `verified` | Token initialization and cross-realm `grc20reg.Register` (`init`) |
-| 5 | `p/nt/grc721/royalty/v0` | `p/` | 16 | ✅ `verified` | EIP-2981 NFT royalty extension: `NewRoyalty` bps range, `RoyaltyInfo` `0 <= fee <= salePrice`, `resolve` override precedence, `SetDefaultRoyalty`/`SetTokenRoyalty`, `Delete*`, `OnBurn` cleanup |
-| 6 | `p/nt/grc721/metadata/v0` | `p/` | 11 | ✅ `verified` | GRC721 metadata extension: `NewMetadata`, `TokenURI`, `TokenMetadata` (`Data` struct-value unboxing), `HasTokenURI`, `HasMetadata`, `SetTokenURI`, `SetTokenMetadata`, `OnBurn` cleanup |
-| 7 | `p/nt/grc721/enumerable/v0` | `p/` | 15 | ✅ `verified` | GRC721 enumerable extension: `NewEnumerable`, `TotalSupply == len(allTokens)`, `TokenByIndex` bounds, `TokenOfOwnerByIndex`, `OnMint`/`OnTransfer`/`OnBurn`, `addToAll`/`removeFromAll`, `addToOwner`/`removeFromOwner` |
-| 8 | `p/leon/coinsort/v0` | `p/` | 8 | ✅ `verified` | Coin sorting library (`ByAmount` & `customSorter` `Len`/`Swap`/`Less`, `SortByBalance`, `SortBy` with `sort.Sort`) |
-| 9 | `p/moul/mdtable/v0` | `p/` | 2 | ✅ `verified` | Markdown table builder: `(*Table).Append` length increment and `(Table).String` empty-table invariant |
-| 10 | `p/demo/tests/launderattack/v0` | `p/` | 14 | ✅ `verified` | All 14 cross-package field-write, type-punning (`Convert`), slice/interface/closure mutator fixtures |
+The last column says what each rules file promises. The promise is proved only on ✅ rows.
 
-**Wave 6 Total:** **10/10 targets verified (6 `p/` + 4 `r/`), 98 functions/items, 0 findings.**
-
-## Cumulative Scoreboard (Waves 1–6)
-
-| Wave | Targets | `p/` Libraries | `r/` Realms | Functions Verified | Findings |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Wave 1 (`examples/wave1`) | 10 | 7 | 3 | 74 | 0 |
-| Wave 2 (`examples/wave2`) | 10 | 6 | 4 | 81 | 0 |
-| Wave 3 (`examples/wave3`) | 10 | 6 | 4 | 53 | 0 |
-| Wave 4 (`examples/wave4`) | 10 | 5 | 5 | 111 | 0 |
-| Wave 5 (`examples/wave5`) | 10 | 3 | 7 | 94 | 0 |
-| **Wave 6 (`examples/wave6`)** | **10** | **6** | **4** | **98** | **0** |
-| **Cumulative Total** | **60** | **33** | **27** | **511** | **0** |
+| # | Package | Verdict today | What the rules promise |
+| ---: | --- | --- | --- |
+| 1 | `r/gnoland/blog` | ❌ `strict_ai_rejected` | Full official blog realm: `bptree.NewBPTree32` moderator/commenter RBAC, `AdminSetAdminAddr`, `AdminSetInPause`, `assertNotInPause`, `ModAddPost`/`ModEditPost`/`ModRemovePost`/`ModDelComment`, `AddComment`, `NewPostProposalRequest`, `Render`, `RenderLastPostsWidget` |
+| 2 | `r/tests/vm/crossrealm_f` | ❌ `failed` | Cross-realm entry collection (`NewEntry`, `Add`, `Remove`, `Get`, `Len`) with realm ownership (`owned(entries)`) and length transitions |
+| 3 | `r/tests/issue5736_bar` | ✅ `experimental_pass` | Cross-realm `uint256` caller fixture (`Call` → `issue5736_common.DoLsh`) |
+| 4 | `r/tests/vm/test20` | ✅ `experimental_pass` | Token initialization and cross-realm `grc20reg.Register` (`init`) |
+| 5 | `p/nt/grc721/royalty/v0` | ❌ `failed` | EIP-2981 NFT royalty extension: `NewRoyalty` bps range, `RoyaltyInfo` `0 <= fee <= salePrice`, `resolve` override precedence, `SetDefaultRoyalty`/`SetTokenRoyalty`, `Delete*`, `OnBurn` cleanup |
+| 6 | `p/nt/grc721/metadata/v0` | ❌ `failed` | GRC721 metadata extension: `NewMetadata`, `TokenURI`, `TokenMetadata` (`Data` struct-value unboxing), `HasTokenURI`, `HasMetadata`, `SetTokenURI`, `SetTokenMetadata`, `OnBurn` cleanup |
+| 7 | `p/nt/grc721/enumerable/v0` | ❌ `failed` | GRC721 enumerable extension: `NewEnumerable`, `TotalSupply == len(allTokens)`, `TokenByIndex` bounds, `TokenOfOwnerByIndex`, `OnMint`/`OnTransfer`/`OnBurn`, `addToAll`/`removeFromAll`, `addToOwner`/`removeFromOwner` |
+| 8 | `p/leon/coinsort/v0` | ✅ `experimental_pass` | Coin sorting library (`ByAmount` & `customSorter` `Len`/`Swap`/`Less`, `SortByBalance`, `SortBy` with `sort.Sort`) |
+| 9 | `p/moul/mdtable/v0` | ✅ `experimental_pass` | Markdown table builder: `(*Table).Append` length increment and `(Table).String` empty-table invariant |
+| 10 | `p/demo/tests/launderattack/v0` | ✅ `experimental_pass` | All 14 cross-package field-write, type-punning (`Convert`), slice/interface/closure mutator fixtures |
 
 ## Wave 6 Product & Speclib Upgrades
 

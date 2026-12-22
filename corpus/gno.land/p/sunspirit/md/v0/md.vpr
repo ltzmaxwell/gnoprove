@@ -692,27 +692,6 @@ function strLit_5ccf0c72404d5239(): Seq[Int]
   ensures result[4] == 96
   ensures result[5] == 96
 
-// A forget's held amounts, snapshotted per execution: the axiom makes
-// each one a non-negative permission, as a held one is.
-domain OpqP {
-  function opqP_opq_l35(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l35(sk, i) } opqP_opq_l35(sk, i) >= none }
-  function opqP_opq_l41(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l41(sk, i) } opqP_opq_l41(sk, i) >= none }
-  function opqP_opq_l61(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l61(sk, i) } opqP_opq_l61(sk, i) >= none }
-  function opqP_opq_l67(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l67(sk, i) } opqP_opq_l67(sk, i) >= none }
-  function opqP_opq_l87(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l87(sk, i) } opqP_opq_l87(sk, i) >= none }
-  function opqP_opq_l93(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l93(sk, i) } opqP_opq_l93(sk, i) >= none }
-  function opqP_opq_l114(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l114(sk, i) } opqP_opq_l114(sk, i) >= none }
-  function opqP_opq_l120(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l120(sk, i) } opqP_opq_l120(sk, i) >= none }
-}
-
 // ---- declared outside this package ----
 // ufmt_Sprintf_2, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprintf_2(a0: Seq[Int], a1: Ref)
@@ -851,20 +830,6 @@ method BulletList(items: Ref) returns (res0: Seq[Int])
   var tmp22: Perm
   var item: Seq[Int]
   var tmp24: Seq[Int]
-  var tmp28: Perm
-  var tmp29: Perm
-  var opqh30: Ref
-  var opqh31: Int
-  var opqh32: Int
-  var opqh33: Int
-  var opqg34: Bool
-  var opqs35: Ref
-  var opqh36: Ref
-  var opqh37: Int
-  var opqh38: Int
-  var opqh39: Int
-  var opqg40: Bool
-  var opqs41: Ref
   var tmp25: Int
   var tmp26: Ref
   var tmp27: Seq[Int]
@@ -897,75 +862,7 @@ method BulletList(items: Ref) returns (res0: Seq[Int])
   {
     item := aloc(tmp17.slice_arr, tmp17.slice_off + i_range).elem_Str
     inhale 0 <= tmp18 && tmp18 <= 9223372036854775807
-    tmp28 := perm(sb_c.strings_Builder_addr)
-    exhale acc(sb_c.strings_Builder_addr, tmp28) // sb's address left the frame: a re-entry may write it
-    tmp29 := perm(sb_c.strings_Builder_buf)
-    exhale acc(sb_c.strings_Builder_buf, tmp29) // sb's address left the frame: a re-entry may write it
     tmp24 := ufmt_Sprintf_2(strLit_8b67c413364adb52(), boxStr(item))
-    inhale acc(sb_c.strings_Builder_addr, tmp28)
-    inhale acc(sb_c.strings_Builder_buf, tmp29)
-    if (sb_c != null && perm(sb_c.strings_Builder_buf) > none && sb_c.strings_Builder_buf != null) {
-      if (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none) {
-        opqg34 := true
-        opqh30 := sb_c.strings_Builder_buf.slice_arr
-        opqh31 := sb_c.strings_Builder_buf.slice_off
-        opqh32 := sb_c.strings_Builder_buf.slice_len
-        opqh33 := sb_c.strings_Builder_buf.slice_cap
-      } else {
-        opqg34 := false
-        opqh30 := null
-        opqh31 := 0
-        opqh32 := 0
-        opqh33 := 0
-      }
-    } else {
-      opqg34 := false
-      opqh30 := null
-      opqh31 := 0
-      opqh32 := 0
-      opqh33 := 0
-    }
-    opqs35 := new()
-    if (opqg34) {
-      inhale (opqh30 != null ==> ((forall hq0: Int :: { aloc(opqh30, hq0) } opqh31 <= hq0 && hq0 < opqh31 + opqh33 ==> opqP_opq_l35(opqs35, hq0) == perm(aloc(opqh30, hq0).elem_Int))))
-      label opq_l35 // an escaped receiver or address left the frame: a re-entry may write it
-      exhale (opqh30 != null ==> ((forall hq0: Int :: { aloc(opqh30, hq0) } opqh31 <= hq0 && hq0 < opqh31 + opqh33 ==> acc(aloc(opqh30, hq0).elem_Int, opqP_opq_l35(opqs35, hq0))))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (opqh30 != null ==> ((forall hq0: Int :: { aloc(opqh30, hq0) } opqh31 <= hq0 && hq0 < opqh31 + opqh33 ==> acc(aloc(opqh30, hq0).elem_Int, opqP_opq_l35(opqs35, hq0)))))
-    } else {
-      exhale (sb_c.strings_Builder_buf != null ==> (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none ==> (forall hq0: Int :: { aloc(sb_c.strings_Builder_buf.slice_arr, hq0) } sb_c.strings_Builder_buf.slice_off <= hq0 && hq0 < sb_c.strings_Builder_buf.slice_off + sb_c.strings_Builder_buf.slice_cap ==> acc(aloc(sb_c.strings_Builder_buf.slice_arr, hq0).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (sb_c.strings_Builder_buf != null ==> (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none ==> (forall hq0: Int :: { aloc(sb_c.strings_Builder_buf.slice_arr, hq0) } sb_c.strings_Builder_buf.slice_off <= hq0 && hq0 < sb_c.strings_Builder_buf.slice_off + sb_c.strings_Builder_buf.slice_cap ==> acc(aloc(sb_c.strings_Builder_buf.slice_arr, hq0).elem_Int))))
-    }
-    if (sb_c != null && perm(sb_c.strings_Builder_buf) > none && sb_c.strings_Builder_buf != null) {
-      if (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none) {
-        opqg40 := true
-        opqh36 := sb_c.strings_Builder_buf.slice_arr
-        opqh37 := sb_c.strings_Builder_buf.slice_off
-        opqh38 := sb_c.strings_Builder_buf.slice_len
-        opqh39 := sb_c.strings_Builder_buf.slice_cap
-      } else {
-        opqg40 := false
-        opqh36 := null
-        opqh37 := 0
-        opqh38 := 0
-        opqh39 := 0
-      }
-    } else {
-      opqg40 := false
-      opqh36 := null
-      opqh37 := 0
-      opqh38 := 0
-      opqh39 := 0
-    }
-    opqs41 := new()
-    if (opqg40) {
-      inhale (opqh36 != null ==> ((forall hq1: Int :: { aloc(opqh36, hq1) } opqh37 <= hq1 && hq1 < opqh37 + opqh39 ==> opqP_opq_l41(opqs41, hq1) == perm(aloc(opqh36, hq1).elem_Int))))
-      label opq_l41 // an escaped receiver or address left the frame: a re-entry may write it
-      exhale (opqh36 != null ==> ((forall hq1: Int :: { aloc(opqh36, hq1) } opqh37 <= hq1 && hq1 < opqh37 + opqh39 ==> acc(aloc(opqh36, hq1).elem_Int, opqP_opq_l41(opqs41, hq1))))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (opqh36 != null ==> ((forall hq1: Int :: { aloc(opqh36, hq1) } opqh37 <= hq1 && hq1 < opqh37 + opqh39 ==> acc(aloc(opqh36, hq1).elem_Int, opqP_opq_l41(opqs41, hq1)))))
-    } else {
-      exhale (sb_c.strings_Builder_buf != null ==> (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none ==> (forall hq1: Int :: { aloc(sb_c.strings_Builder_buf.slice_arr, hq1) } sb_c.strings_Builder_buf.slice_off <= hq1 && hq1 < sb_c.strings_Builder_buf.slice_off + sb_c.strings_Builder_buf.slice_cap ==> acc(aloc(sb_c.strings_Builder_buf.slice_arr, hq1).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (sb_c.strings_Builder_buf != null ==> (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none ==> (forall hq1: Int :: { aloc(sb_c.strings_Builder_buf.slice_arr, hq1) } sb_c.strings_Builder_buf.slice_off <= hq1 && hq1 < sb_c.strings_Builder_buf.slice_off + sb_c.strings_Builder_buf.slice_cap ==> acc(aloc(sb_c.strings_Builder_buf.slice_arr, hq1).elem_Int))))
-    }
     tmp25, tmp26 := strings_Builder_WriteString(sb_c, tmp24)
     i_range := i_range + 1
   }
@@ -978,136 +875,54 @@ method OrderedList(items: Ref) returns (res0: Seq[Int])
   ensures (items.slice_len == 0 ==> res0 == Seq[Int]())
 {
   var sb_c: Ref
-  var tmp42: Ref
-  var tmp43: Ref
-  var tmp44: Int
+  var tmp28: Ref
+  var tmp29: Ref
+  var tmp30: Int
   var i: Int
-  var tmp45: Perm
-  var tmp46: Perm
-  var tmp47: Perm
-  var tmp48: Perm
+  var tmp31: Perm
+  var tmp32: Perm
+  var tmp33: Perm
+  var tmp34: Perm
   var item: Seq[Int]
-  var tmp50: Seq[Int]
-  var tmp54: Perm
-  var tmp55: Perm
-  var opqh56: Ref
-  var opqh57: Int
-  var opqh58: Int
-  var opqh59: Int
-  var opqg60: Bool
-  var opqs61: Ref
-  var opqh62: Ref
-  var opqh63: Int
-  var opqh64: Int
-  var opqh65: Int
-  var opqg66: Bool
-  var opqs67: Ref
-  var tmp51: Int
-  var tmp52: Ref
-  var tmp53: Seq[Int]
+  var tmp36: Seq[Int]
+  var tmp37: Int
+  var tmp38: Ref
+  var tmp39: Seq[Int]
   sb_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(sb_c) == 2
   sb_c.strings_Builder_addr := null
-  tmp42 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp42.slice_off := 0
-  tmp42.slice_len := 0
-  tmp42.slice_cap := 0
-  inhale isNilSlice(tmp42)
-  sb_c.strings_Builder_buf := tmp42
-  tmp43 := items
-  tmp44 := tmp43.slice_len
-  inhale 0 <= tmp44 && tmp44 <= 9223372036854775807
+  tmp28 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp28.slice_off := 0
+  tmp28.slice_len := 0
+  tmp28.slice_cap := 0
+  inhale isNilSlice(tmp28)
+  sb_c.strings_Builder_buf := tmp28
+  tmp29 := items
+  tmp30 := tmp29.slice_len
+  inhale 0 <= tmp30 && tmp30 <= 9223372036854775807
   i := 0
-  tmp45 := perm(tmp43.slice_arr)
-  tmp46 := perm(tmp43.slice_off)
-  tmp47 := perm(tmp43.slice_len)
-  tmp48 := perm(tmp43.slice_cap)
-  while (i < tmp44)
-    invariant tmp45 >= none && acc(tmp43.slice_arr, tmp45)
-    invariant tmp46 >= none && acc(tmp43.slice_off, tmp46)
-    invariant tmp47 >= none && acc(tmp43.slice_len, tmp47)
-    invariant tmp48 >= none && acc(tmp43.slice_cap, tmp48)
-    invariant tmp43.slice_off >= 0 && 0 <= tmp43.slice_len && tmp43.slice_len <= tmp43.slice_cap
-    invariant forall q49: Int :: { aloc(tmp43.slice_arr, q49) } tmp43.slice_off <= q49 && q49 < tmp43.slice_off + tmp43.slice_cap ==> acc(aloc(tmp43.slice_arr, q49).elem_Str, tmp45)
-    invariant tmp44 == tmp43.slice_len
+  tmp31 := perm(tmp29.slice_arr)
+  tmp32 := perm(tmp29.slice_off)
+  tmp33 := perm(tmp29.slice_len)
+  tmp34 := perm(tmp29.slice_cap)
+  while (i < tmp30)
+    invariant tmp31 >= none && acc(tmp29.slice_arr, tmp31)
+    invariant tmp32 >= none && acc(tmp29.slice_off, tmp32)
+    invariant tmp33 >= none && acc(tmp29.slice_len, tmp33)
+    invariant tmp34 >= none && acc(tmp29.slice_cap, tmp34)
+    invariant tmp29.slice_off >= 0 && 0 <= tmp29.slice_len && tmp29.slice_len <= tmp29.slice_cap
+    invariant forall q35: Int :: { aloc(tmp29.slice_arr, q35) } tmp29.slice_off <= q35 && q35 < tmp29.slice_off + tmp29.slice_cap ==> acc(aloc(tmp29.slice_arr, q35).elem_Str, tmp31)
+    invariant tmp30 == tmp29.slice_len
     invariant 0 <= i
   {
-    item := aloc(tmp43.slice_arr, tmp43.slice_off + i).elem_Str
-    inhale 0 <= tmp44 && tmp44 <= 9223372036854775807
-    tmp54 := perm(sb_c.strings_Builder_addr)
-    exhale acc(sb_c.strings_Builder_addr, tmp54) // sb's address left the frame: a re-entry may write it
-    tmp55 := perm(sb_c.strings_Builder_buf)
-    exhale acc(sb_c.strings_Builder_buf, tmp55) // sb's address left the frame: a re-entry may write it
-    tmp50 := ufmt_Sprintf_3(strLit_208aeff7fc0e6708(), boxInt(wrapI64((i + 1))), boxStr(item))
-    inhale acc(sb_c.strings_Builder_addr, tmp54)
-    inhale acc(sb_c.strings_Builder_buf, tmp55)
-    if (sb_c != null && perm(sb_c.strings_Builder_buf) > none && sb_c.strings_Builder_buf != null) {
-      if (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none) {
-        opqg60 := true
-        opqh56 := sb_c.strings_Builder_buf.slice_arr
-        opqh57 := sb_c.strings_Builder_buf.slice_off
-        opqh58 := sb_c.strings_Builder_buf.slice_len
-        opqh59 := sb_c.strings_Builder_buf.slice_cap
-      } else {
-        opqg60 := false
-        opqh56 := null
-        opqh57 := 0
-        opqh58 := 0
-        opqh59 := 0
-      }
-    } else {
-      opqg60 := false
-      opqh56 := null
-      opqh57 := 0
-      opqh58 := 0
-      opqh59 := 0
-    }
-    opqs61 := new()
-    if (opqg60) {
-      inhale (opqh56 != null ==> ((forall hq2: Int :: { aloc(opqh56, hq2) } opqh57 <= hq2 && hq2 < opqh57 + opqh59 ==> opqP_opq_l61(opqs61, hq2) == perm(aloc(opqh56, hq2).elem_Int))))
-      label opq_l61 // an escaped receiver or address left the frame: a re-entry may write it
-      exhale (opqh56 != null ==> ((forall hq2: Int :: { aloc(opqh56, hq2) } opqh57 <= hq2 && hq2 < opqh57 + opqh59 ==> acc(aloc(opqh56, hq2).elem_Int, opqP_opq_l61(opqs61, hq2))))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (opqh56 != null ==> ((forall hq2: Int :: { aloc(opqh56, hq2) } opqh57 <= hq2 && hq2 < opqh57 + opqh59 ==> acc(aloc(opqh56, hq2).elem_Int, opqP_opq_l61(opqs61, hq2)))))
-    } else {
-      exhale (sb_c.strings_Builder_buf != null ==> (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none ==> (forall hq2: Int :: { aloc(sb_c.strings_Builder_buf.slice_arr, hq2) } sb_c.strings_Builder_buf.slice_off <= hq2 && hq2 < sb_c.strings_Builder_buf.slice_off + sb_c.strings_Builder_buf.slice_cap ==> acc(aloc(sb_c.strings_Builder_buf.slice_arr, hq2).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (sb_c.strings_Builder_buf != null ==> (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none ==> (forall hq2: Int :: { aloc(sb_c.strings_Builder_buf.slice_arr, hq2) } sb_c.strings_Builder_buf.slice_off <= hq2 && hq2 < sb_c.strings_Builder_buf.slice_off + sb_c.strings_Builder_buf.slice_cap ==> acc(aloc(sb_c.strings_Builder_buf.slice_arr, hq2).elem_Int))))
-    }
-    if (sb_c != null && perm(sb_c.strings_Builder_buf) > none && sb_c.strings_Builder_buf != null) {
-      if (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none) {
-        opqg66 := true
-        opqh62 := sb_c.strings_Builder_buf.slice_arr
-        opqh63 := sb_c.strings_Builder_buf.slice_off
-        opqh64 := sb_c.strings_Builder_buf.slice_len
-        opqh65 := sb_c.strings_Builder_buf.slice_cap
-      } else {
-        opqg66 := false
-        opqh62 := null
-        opqh63 := 0
-        opqh64 := 0
-        opqh65 := 0
-      }
-    } else {
-      opqg66 := false
-      opqh62 := null
-      opqh63 := 0
-      opqh64 := 0
-      opqh65 := 0
-    }
-    opqs67 := new()
-    if (opqg66) {
-      inhale (opqh62 != null ==> ((forall hq3: Int :: { aloc(opqh62, hq3) } opqh63 <= hq3 && hq3 < opqh63 + opqh65 ==> opqP_opq_l67(opqs67, hq3) == perm(aloc(opqh62, hq3).elem_Int))))
-      label opq_l67 // an escaped receiver or address left the frame: a re-entry may write it
-      exhale (opqh62 != null ==> ((forall hq3: Int :: { aloc(opqh62, hq3) } opqh63 <= hq3 && hq3 < opqh63 + opqh65 ==> acc(aloc(opqh62, hq3).elem_Int, opqP_opq_l67(opqs67, hq3))))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (opqh62 != null ==> ((forall hq3: Int :: { aloc(opqh62, hq3) } opqh63 <= hq3 && hq3 < opqh63 + opqh65 ==> acc(aloc(opqh62, hq3).elem_Int, opqP_opq_l67(opqs67, hq3)))))
-    } else {
-      exhale (sb_c.strings_Builder_buf != null ==> (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none ==> (forall hq3: Int :: { aloc(sb_c.strings_Builder_buf.slice_arr, hq3) } sb_c.strings_Builder_buf.slice_off <= hq3 && hq3 < sb_c.strings_Builder_buf.slice_off + sb_c.strings_Builder_buf.slice_cap ==> acc(aloc(sb_c.strings_Builder_buf.slice_arr, hq3).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (sb_c.strings_Builder_buf != null ==> (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none ==> (forall hq3: Int :: { aloc(sb_c.strings_Builder_buf.slice_arr, hq3) } sb_c.strings_Builder_buf.slice_off <= hq3 && hq3 < sb_c.strings_Builder_buf.slice_off + sb_c.strings_Builder_buf.slice_cap ==> acc(aloc(sb_c.strings_Builder_buf.slice_arr, hq3).elem_Int))))
-    }
-    tmp51, tmp52 := strings_Builder_WriteString(sb_c, tmp50)
+    item := aloc(tmp29.slice_arr, tmp29.slice_off + i).elem_Str
+    inhale 0 <= tmp30 && tmp30 <= 9223372036854775807
+    tmp36 := ufmt_Sprintf_3(strLit_208aeff7fc0e6708(), boxInt(wrapI64((i + 1))), boxStr(item))
+    tmp37, tmp38 := strings_Builder_WriteString(sb_c, tmp36)
     i := i + 1
   }
-  tmp53 := strings_Builder_String(sb_c)
-  res0 := tmp53
+  tmp39 := strings_Builder_String(sb_c)
+  res0 := tmp39
 }
 
 method TodoList(items: Ref, done: Ref) returns (res0: Seq[Int])
@@ -1117,305 +932,141 @@ method TodoList(items: Ref, done: Ref) returns (res0: Seq[Int])
   ensures (items.slice_len == 0 ==> res0 == Seq[Int]())
 {
   var sb_c: Ref
-  var tmp68: Ref
-  var tmp69: Ref
-  var tmp70: Int
+  var tmp40: Ref
+  var tmp41: Ref
+  var tmp42: Int
   var i: Int
-  var tmp71: Perm
-  var tmp72: Perm
-  var tmp73: Perm
-  var tmp74: Perm
+  var tmp43: Perm
+  var tmp44: Perm
+  var tmp45: Perm
+  var tmp46: Perm
   var item: Seq[Int]
   var checkbox: Seq[Int]
-  var tmp76: Seq[Int]
-  var tmp80: Perm
-  var tmp81: Perm
-  var opqh82: Ref
-  var opqh83: Int
-  var opqh84: Int
-  var opqh85: Int
-  var opqg86: Bool
-  var opqs87: Ref
-  var opqh88: Ref
-  var opqh89: Int
-  var opqh90: Int
-  var opqh91: Int
-  var opqg92: Bool
-  var opqs93: Ref
-  var tmp77: Int
-  var tmp78: Ref
-  var tmp79: Seq[Int]
+  var tmp48: Seq[Int]
+  var tmp49: Int
+  var tmp50: Ref
+  var tmp51: Seq[Int]
   sb_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(sb_c) == 2
   sb_c.strings_Builder_addr := null
-  tmp68 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp68.slice_off := 0
-  tmp68.slice_len := 0
-  tmp68.slice_cap := 0
-  inhale isNilSlice(tmp68)
-  sb_c.strings_Builder_buf := tmp68
-  tmp69 := items
-  tmp70 := tmp69.slice_len
-  inhale 0 <= tmp70 && tmp70 <= 9223372036854775807
+  tmp40 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp40.slice_off := 0
+  tmp40.slice_len := 0
+  tmp40.slice_cap := 0
+  inhale isNilSlice(tmp40)
+  sb_c.strings_Builder_buf := tmp40
+  tmp41 := items
+  tmp42 := tmp41.slice_len
+  inhale 0 <= tmp42 && tmp42 <= 9223372036854775807
   i := 0
-  tmp71 := perm(tmp69.slice_arr)
-  tmp72 := perm(tmp69.slice_off)
-  tmp73 := perm(tmp69.slice_len)
-  tmp74 := perm(tmp69.slice_cap)
-  while (i < tmp70)
-    invariant tmp71 >= none && acc(tmp69.slice_arr, tmp71)
-    invariant tmp72 >= none && acc(tmp69.slice_off, tmp72)
-    invariant tmp73 >= none && acc(tmp69.slice_len, tmp73)
-    invariant tmp74 >= none && acc(tmp69.slice_cap, tmp74)
-    invariant tmp69.slice_off >= 0 && 0 <= tmp69.slice_len && tmp69.slice_len <= tmp69.slice_cap
-    invariant forall q75: Int :: { aloc(tmp69.slice_arr, q75) } tmp69.slice_off <= q75 && q75 < tmp69.slice_off + tmp69.slice_cap ==> acc(aloc(tmp69.slice_arr, q75).elem_Str, tmp71)
-    invariant tmp70 == tmp69.slice_len
+  tmp43 := perm(tmp41.slice_arr)
+  tmp44 := perm(tmp41.slice_off)
+  tmp45 := perm(tmp41.slice_len)
+  tmp46 := perm(tmp41.slice_cap)
+  while (i < tmp42)
+    invariant tmp43 >= none && acc(tmp41.slice_arr, tmp43)
+    invariant tmp44 >= none && acc(tmp41.slice_off, tmp44)
+    invariant tmp45 >= none && acc(tmp41.slice_len, tmp45)
+    invariant tmp46 >= none && acc(tmp41.slice_cap, tmp46)
+    invariant tmp41.slice_off >= 0 && 0 <= tmp41.slice_len && tmp41.slice_len <= tmp41.slice_cap
+    invariant forall q47: Int :: { aloc(tmp41.slice_arr, q47) } tmp41.slice_off <= q47 && q47 < tmp41.slice_off + tmp41.slice_cap ==> acc(aloc(tmp41.slice_arr, q47).elem_Str, tmp43)
+    invariant tmp42 == tmp41.slice_len
     invariant 0 <= i
   {
-    item := aloc(tmp69.slice_arr, tmp69.slice_off + i).elem_Str
-    inhale 0 <= tmp70 && tmp70 <= 9223372036854775807
+    item := aloc(tmp41.slice_arr, tmp41.slice_off + i).elem_Str
+    inhale 0 <= tmp42 && tmp42 <= 9223372036854775807
     checkbox := Seq(32)
     if (aloc(done.slice_arr, done.slice_off + i).elem_Bool) {
       checkbox := Seq(120)
     }
-    tmp80 := perm(sb_c.strings_Builder_addr)
-    exhale acc(sb_c.strings_Builder_addr, tmp80) // sb's address left the frame: a re-entry may write it
-    tmp81 := perm(sb_c.strings_Builder_buf)
-    exhale acc(sb_c.strings_Builder_buf, tmp81) // sb's address left the frame: a re-entry may write it
-    tmp76 := ufmt_Sprintf_3(strLit_fd60197bbcc32152(), boxStr(checkbox), boxStr(item))
-    inhale acc(sb_c.strings_Builder_addr, tmp80)
-    inhale acc(sb_c.strings_Builder_buf, tmp81)
-    if (sb_c != null && perm(sb_c.strings_Builder_buf) > none && sb_c.strings_Builder_buf != null) {
-      if (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none) {
-        opqg86 := true
-        opqh82 := sb_c.strings_Builder_buf.slice_arr
-        opqh83 := sb_c.strings_Builder_buf.slice_off
-        opqh84 := sb_c.strings_Builder_buf.slice_len
-        opqh85 := sb_c.strings_Builder_buf.slice_cap
-      } else {
-        opqg86 := false
-        opqh82 := null
-        opqh83 := 0
-        opqh84 := 0
-        opqh85 := 0
-      }
-    } else {
-      opqg86 := false
-      opqh82 := null
-      opqh83 := 0
-      opqh84 := 0
-      opqh85 := 0
-    }
-    opqs87 := new()
-    if (opqg86) {
-      inhale (opqh82 != null ==> ((forall hq4: Int :: { aloc(opqh82, hq4) } opqh83 <= hq4 && hq4 < opqh83 + opqh85 ==> opqP_opq_l87(opqs87, hq4) == perm(aloc(opqh82, hq4).elem_Int))))
-      label opq_l87 // an escaped receiver or address left the frame: a re-entry may write it
-      exhale (opqh82 != null ==> ((forall hq4: Int :: { aloc(opqh82, hq4) } opqh83 <= hq4 && hq4 < opqh83 + opqh85 ==> acc(aloc(opqh82, hq4).elem_Int, opqP_opq_l87(opqs87, hq4))))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (opqh82 != null ==> ((forall hq4: Int :: { aloc(opqh82, hq4) } opqh83 <= hq4 && hq4 < opqh83 + opqh85 ==> acc(aloc(opqh82, hq4).elem_Int, opqP_opq_l87(opqs87, hq4)))))
-    } else {
-      exhale (sb_c.strings_Builder_buf != null ==> (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none ==> (forall hq4: Int :: { aloc(sb_c.strings_Builder_buf.slice_arr, hq4) } sb_c.strings_Builder_buf.slice_off <= hq4 && hq4 < sb_c.strings_Builder_buf.slice_off + sb_c.strings_Builder_buf.slice_cap ==> acc(aloc(sb_c.strings_Builder_buf.slice_arr, hq4).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (sb_c.strings_Builder_buf != null ==> (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none ==> (forall hq4: Int :: { aloc(sb_c.strings_Builder_buf.slice_arr, hq4) } sb_c.strings_Builder_buf.slice_off <= hq4 && hq4 < sb_c.strings_Builder_buf.slice_off + sb_c.strings_Builder_buf.slice_cap ==> acc(aloc(sb_c.strings_Builder_buf.slice_arr, hq4).elem_Int))))
-    }
-    if (sb_c != null && perm(sb_c.strings_Builder_buf) > none && sb_c.strings_Builder_buf != null) {
-      if (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none) {
-        opqg92 := true
-        opqh88 := sb_c.strings_Builder_buf.slice_arr
-        opqh89 := sb_c.strings_Builder_buf.slice_off
-        opqh90 := sb_c.strings_Builder_buf.slice_len
-        opqh91 := sb_c.strings_Builder_buf.slice_cap
-      } else {
-        opqg92 := false
-        opqh88 := null
-        opqh89 := 0
-        opqh90 := 0
-        opqh91 := 0
-      }
-    } else {
-      opqg92 := false
-      opqh88 := null
-      opqh89 := 0
-      opqh90 := 0
-      opqh91 := 0
-    }
-    opqs93 := new()
-    if (opqg92) {
-      inhale (opqh88 != null ==> ((forall hq5: Int :: { aloc(opqh88, hq5) } opqh89 <= hq5 && hq5 < opqh89 + opqh91 ==> opqP_opq_l93(opqs93, hq5) == perm(aloc(opqh88, hq5).elem_Int))))
-      label opq_l93 // an escaped receiver or address left the frame: a re-entry may write it
-      exhale (opqh88 != null ==> ((forall hq5: Int :: { aloc(opqh88, hq5) } opqh89 <= hq5 && hq5 < opqh89 + opqh91 ==> acc(aloc(opqh88, hq5).elem_Int, opqP_opq_l93(opqs93, hq5))))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (opqh88 != null ==> ((forall hq5: Int :: { aloc(opqh88, hq5) } opqh89 <= hq5 && hq5 < opqh89 + opqh91 ==> acc(aloc(opqh88, hq5).elem_Int, opqP_opq_l93(opqs93, hq5)))))
-    } else {
-      exhale (sb_c.strings_Builder_buf != null ==> (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none ==> (forall hq5: Int :: { aloc(sb_c.strings_Builder_buf.slice_arr, hq5) } sb_c.strings_Builder_buf.slice_off <= hq5 && hq5 < sb_c.strings_Builder_buf.slice_off + sb_c.strings_Builder_buf.slice_cap ==> acc(aloc(sb_c.strings_Builder_buf.slice_arr, hq5).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (sb_c.strings_Builder_buf != null ==> (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none ==> (forall hq5: Int :: { aloc(sb_c.strings_Builder_buf.slice_arr, hq5) } sb_c.strings_Builder_buf.slice_off <= hq5 && hq5 < sb_c.strings_Builder_buf.slice_off + sb_c.strings_Builder_buf.slice_cap ==> acc(aloc(sb_c.strings_Builder_buf.slice_arr, hq5).elem_Int))))
-    }
-    tmp77, tmp78 := strings_Builder_WriteString(sb_c, tmp76)
+    tmp48 := ufmt_Sprintf_3(strLit_fd60197bbcc32152(), boxStr(checkbox), boxStr(item))
+    tmp49, tmp50 := strings_Builder_WriteString(sb_c, tmp48)
     i := i + 1
   }
-  tmp79 := strings_Builder_String(sb_c)
-  res0 := tmp79
+  tmp51 := strings_Builder_String(sb_c)
+  res0 := tmp51
 }
 
 method Blockquote(text: Seq[Int]) returns (res0: Seq[Int])
   ensures (|text| == 0 ==> res0 == Seq(62, 32, 10))
 {
-  var tmp94: Ref
+  var tmp52: Ref
   var lines: Ref
   var sb_c: Ref
-  var tmp95: Ref
-  var tmp96: Ref
-  var tmp97: Int
+  var tmp53: Ref
+  var tmp54: Ref
+  var tmp55: Int
   var i_range: Int
-  var tmp98: Perm
-  var tmp99: Perm
-  var tmp100: Perm
-  var tmp101: Perm
+  var tmp56: Perm
+  var tmp57: Perm
+  var tmp58: Perm
+  var tmp59: Perm
   var line: Seq[Int]
-  var tmp103: Seq[Int]
-  var tmp107: Perm
-  var tmp108: Perm
-  var opqh109: Ref
-  var opqh110: Int
-  var opqh111: Int
-  var opqh112: Int
-  var opqg113: Bool
-  var opqs114: Ref
-  var opqh115: Ref
-  var opqh116: Int
-  var opqh117: Int
-  var opqh118: Int
-  var opqg119: Bool
-  var opqs120: Ref
-  var tmp104: Int
-  var tmp105: Ref
-  var tmp106: Seq[Int]
-  tmp94 := strings_Split(text, Seq(10))
-  lines := tmp94
+  var tmp61: Seq[Int]
+  var tmp62: Int
+  var tmp63: Ref
+  var tmp64: Seq[Int]
+  tmp52 := strings_Split(text, Seq(10))
+  lines := tmp52
   sb_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(sb_c) == 2
   sb_c.strings_Builder_addr := null
-  tmp95 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp95.slice_off := 0
-  tmp95.slice_len := 0
-  tmp95.slice_cap := 0
-  inhale isNilSlice(tmp95)
-  sb_c.strings_Builder_buf := tmp95
-  tmp96 := lines
-  tmp97 := tmp96.slice_len
-  inhale 0 <= tmp97 && tmp97 <= 9223372036854775807
+  tmp53 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp53.slice_off := 0
+  tmp53.slice_len := 0
+  tmp53.slice_cap := 0
+  inhale isNilSlice(tmp53)
+  sb_c.strings_Builder_buf := tmp53
+  tmp54 := lines
+  tmp55 := tmp54.slice_len
+  inhale 0 <= tmp55 && tmp55 <= 9223372036854775807
   i_range := 0
-  tmp98 := perm(tmp96.slice_arr)
-  tmp99 := perm(tmp96.slice_off)
-  tmp100 := perm(tmp96.slice_len)
-  tmp101 := perm(tmp96.slice_cap)
-  while (i_range < tmp97)
-    invariant tmp98 >= none && acc(tmp96.slice_arr, tmp98)
-    invariant tmp99 >= none && acc(tmp96.slice_off, tmp99)
-    invariant tmp100 >= none && acc(tmp96.slice_len, tmp100)
-    invariant tmp101 >= none && acc(tmp96.slice_cap, tmp101)
-    invariant tmp96.slice_off >= 0 && 0 <= tmp96.slice_len && tmp96.slice_len <= tmp96.slice_cap
-    invariant forall q102: Int :: { aloc(tmp96.slice_arr, q102) } tmp96.slice_off <= q102 && q102 < tmp96.slice_off + tmp96.slice_cap ==> acc(aloc(tmp96.slice_arr, q102).elem_Str, tmp98)
-    invariant tmp97 == tmp96.slice_len
+  tmp56 := perm(tmp54.slice_arr)
+  tmp57 := perm(tmp54.slice_off)
+  tmp58 := perm(tmp54.slice_len)
+  tmp59 := perm(tmp54.slice_cap)
+  while (i_range < tmp55)
+    invariant tmp56 >= none && acc(tmp54.slice_arr, tmp56)
+    invariant tmp57 >= none && acc(tmp54.slice_off, tmp57)
+    invariant tmp58 >= none && acc(tmp54.slice_len, tmp58)
+    invariant tmp59 >= none && acc(tmp54.slice_cap, tmp59)
+    invariant tmp54.slice_off >= 0 && 0 <= tmp54.slice_len && tmp54.slice_len <= tmp54.slice_cap
+    invariant forall q60: Int :: { aloc(tmp54.slice_arr, q60) } tmp54.slice_off <= q60 && q60 < tmp54.slice_off + tmp54.slice_cap ==> acc(aloc(tmp54.slice_arr, q60).elem_Str, tmp56)
+    invariant tmp55 == tmp54.slice_len
     invariant 0 <= i_range
   {
-    line := aloc(tmp96.slice_arr, tmp96.slice_off + i_range).elem_Str
-    inhale 0 <= tmp97 && tmp97 <= 9223372036854775807
-    tmp107 := perm(sb_c.strings_Builder_addr)
-    exhale acc(sb_c.strings_Builder_addr, tmp107) // sb's address left the frame: a re-entry may write it
-    tmp108 := perm(sb_c.strings_Builder_buf)
-    exhale acc(sb_c.strings_Builder_buf, tmp108) // sb's address left the frame: a re-entry may write it
-    tmp103 := ufmt_Sprintf_2(strLit_6bfec024eb9a14ab(), boxStr(line))
-    inhale acc(sb_c.strings_Builder_addr, tmp107)
-    inhale acc(sb_c.strings_Builder_buf, tmp108)
-    if (sb_c != null && perm(sb_c.strings_Builder_buf) > none && sb_c.strings_Builder_buf != null) {
-      if (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none) {
-        opqg113 := true
-        opqh109 := sb_c.strings_Builder_buf.slice_arr
-        opqh110 := sb_c.strings_Builder_buf.slice_off
-        opqh111 := sb_c.strings_Builder_buf.slice_len
-        opqh112 := sb_c.strings_Builder_buf.slice_cap
-      } else {
-        opqg113 := false
-        opqh109 := null
-        opqh110 := 0
-        opqh111 := 0
-        opqh112 := 0
-      }
-    } else {
-      opqg113 := false
-      opqh109 := null
-      opqh110 := 0
-      opqh111 := 0
-      opqh112 := 0
-    }
-    opqs114 := new()
-    if (opqg113) {
-      inhale (opqh109 != null ==> ((forall hq6: Int :: { aloc(opqh109, hq6) } opqh110 <= hq6 && hq6 < opqh110 + opqh112 ==> opqP_opq_l114(opqs114, hq6) == perm(aloc(opqh109, hq6).elem_Int))))
-      label opq_l114 // an escaped receiver or address left the frame: a re-entry may write it
-      exhale (opqh109 != null ==> ((forall hq6: Int :: { aloc(opqh109, hq6) } opqh110 <= hq6 && hq6 < opqh110 + opqh112 ==> acc(aloc(opqh109, hq6).elem_Int, opqP_opq_l114(opqs114, hq6))))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (opqh109 != null ==> ((forall hq6: Int :: { aloc(opqh109, hq6) } opqh110 <= hq6 && hq6 < opqh110 + opqh112 ==> acc(aloc(opqh109, hq6).elem_Int, opqP_opq_l114(opqs114, hq6)))))
-    } else {
-      exhale (sb_c.strings_Builder_buf != null ==> (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none ==> (forall hq6: Int :: { aloc(sb_c.strings_Builder_buf.slice_arr, hq6) } sb_c.strings_Builder_buf.slice_off <= hq6 && hq6 < sb_c.strings_Builder_buf.slice_off + sb_c.strings_Builder_buf.slice_cap ==> acc(aloc(sb_c.strings_Builder_buf.slice_arr, hq6).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (sb_c.strings_Builder_buf != null ==> (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none ==> (forall hq6: Int :: { aloc(sb_c.strings_Builder_buf.slice_arr, hq6) } sb_c.strings_Builder_buf.slice_off <= hq6 && hq6 < sb_c.strings_Builder_buf.slice_off + sb_c.strings_Builder_buf.slice_cap ==> acc(aloc(sb_c.strings_Builder_buf.slice_arr, hq6).elem_Int))))
-    }
-    if (sb_c != null && perm(sb_c.strings_Builder_buf) > none && sb_c.strings_Builder_buf != null) {
-      if (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none) {
-        opqg119 := true
-        opqh115 := sb_c.strings_Builder_buf.slice_arr
-        opqh116 := sb_c.strings_Builder_buf.slice_off
-        opqh117 := sb_c.strings_Builder_buf.slice_len
-        opqh118 := sb_c.strings_Builder_buf.slice_cap
-      } else {
-        opqg119 := false
-        opqh115 := null
-        opqh116 := 0
-        opqh117 := 0
-        opqh118 := 0
-      }
-    } else {
-      opqg119 := false
-      opqh115 := null
-      opqh116 := 0
-      opqh117 := 0
-      opqh118 := 0
-    }
-    opqs120 := new()
-    if (opqg119) {
-      inhale (opqh115 != null ==> ((forall hq7: Int :: { aloc(opqh115, hq7) } opqh116 <= hq7 && hq7 < opqh116 + opqh118 ==> opqP_opq_l120(opqs120, hq7) == perm(aloc(opqh115, hq7).elem_Int))))
-      label opq_l120 // an escaped receiver or address left the frame: a re-entry may write it
-      exhale (opqh115 != null ==> ((forall hq7: Int :: { aloc(opqh115, hq7) } opqh116 <= hq7 && hq7 < opqh116 + opqh118 ==> acc(aloc(opqh115, hq7).elem_Int, opqP_opq_l120(opqs120, hq7))))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (opqh115 != null ==> ((forall hq7: Int :: { aloc(opqh115, hq7) } opqh116 <= hq7 && hq7 < opqh116 + opqh118 ==> acc(aloc(opqh115, hq7).elem_Int, opqP_opq_l120(opqs120, hq7)))))
-    } else {
-      exhale (sb_c.strings_Builder_buf != null ==> (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none ==> (forall hq7: Int :: { aloc(sb_c.strings_Builder_buf.slice_arr, hq7) } sb_c.strings_Builder_buf.slice_off <= hq7 && hq7 < sb_c.strings_Builder_buf.slice_off + sb_c.strings_Builder_buf.slice_cap ==> acc(aloc(sb_c.strings_Builder_buf.slice_arr, hq7).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
-      inhale (sb_c.strings_Builder_buf != null ==> (perm(sb_c.strings_Builder_buf.slice_arr) > none && perm(sb_c.strings_Builder_buf.slice_off) > none && perm(sb_c.strings_Builder_buf.slice_len) > none && perm(sb_c.strings_Builder_buf.slice_cap) > none ==> (forall hq7: Int :: { aloc(sb_c.strings_Builder_buf.slice_arr, hq7) } sb_c.strings_Builder_buf.slice_off <= hq7 && hq7 < sb_c.strings_Builder_buf.slice_off + sb_c.strings_Builder_buf.slice_cap ==> acc(aloc(sb_c.strings_Builder_buf.slice_arr, hq7).elem_Int))))
-    }
-    tmp104, tmp105 := strings_Builder_WriteString(sb_c, tmp103)
+    line := aloc(tmp54.slice_arr, tmp54.slice_off + i_range).elem_Str
+    inhale 0 <= tmp55 && tmp55 <= 9223372036854775807
+    tmp61 := ufmt_Sprintf_2(strLit_6bfec024eb9a14ab(), boxStr(line))
+    tmp62, tmp63 := strings_Builder_WriteString(sb_c, tmp61)
     i_range := i_range + 1
   }
-  tmp106 := strings_Builder_String(sb_c)
-  res0 := tmp106
+  tmp64 := strings_Builder_String(sb_c)
+  res0 := tmp64
 }
 
 method InlineCode(code: Seq[Int]) returns (res0: Seq[Int])
   ensures res0 == ((Seq(96) ++ code) ++ Seq(96))
 {
-  var tmp121: Seq[Int]
-  tmp121 := ufmt_Sprintf_2(Seq(96, 37, 115, 96), boxStr(code))
-  res0 := tmp121
+  var tmp65: Seq[Int]
+  tmp65 := ufmt_Sprintf_2(Seq(96, 37, 115, 96), boxStr(code))
+  res0 := tmp65
 }
 
 method CodeBlock(content: Seq[Int]) returns (res0: Seq[Int])
   ensures res0 == ((Seq(96, 96, 96, 10) ++ content) ++ Seq(10, 96, 96, 96))
 {
-  var tmp122: Seq[Int]
-  tmp122 := ufmt_Sprintf_2(strLit_8575ee419b561435(), boxStr(content))
-  res0 := tmp122
+  var tmp66: Seq[Int]
+  tmp66 := ufmt_Sprintf_2(strLit_8575ee419b561435(), boxStr(content))
+  res0 := tmp66
 }
 
 method LanguageCodeBlock(language: Seq[Int], content: Seq[Int]) returns (res0: Seq[Int])
   ensures res0 == ((((Seq(96, 96, 96) ++ language) ++ Seq(10)) ++ content) ++ Seq(10, 96, 96, 96))
 {
-  var tmp123: Seq[Int]
-  tmp123 := ufmt_Sprintf_3(strLit_03b548c06b25786d(), boxStr(language), boxStr(content))
-  res0 := tmp123
+  var tmp67: Seq[Int]
+  tmp67 := ufmt_Sprintf_3(strLit_03b548c06b25786d(), boxStr(language), boxStr(content))
+  res0 := tmp67
 }
 
 method LineBreak(count: Int) returns (res0: Seq[Int])
@@ -1440,50 +1091,50 @@ method HorizontalRule() returns (res0: Seq[Int])
 method Link(text: Seq[Int], url: Seq[Int]) returns (res0: Seq[Int])
   ensures res0 == ((((Seq(91) ++ text) ++ Seq(93, 40)) ++ url) ++ Seq(41))
 {
-  var tmp124: Seq[Int]
-  tmp124 := ufmt_Sprintf_3(strLit_74e2d78045be4f22(), boxStr(text), boxStr(url))
-  res0 := tmp124
+  var tmp68: Seq[Int]
+  tmp68 := ufmt_Sprintf_3(strLit_74e2d78045be4f22(), boxStr(text), boxStr(url))
+  res0 := tmp68
 }
 
 method Image(altText: Seq[Int], url: Seq[Int]) returns (res0: Seq[Int])
   ensures res0 == ((((Seq(33, 91) ++ altText) ++ Seq(93, 40)) ++ url) ++ Seq(41))
 {
-  var tmp125: Seq[Int]
-  tmp125 := ufmt_Sprintf_3(strLit_eddb0d3aa281f413(), boxStr(altText), boxStr(url))
-  res0 := tmp125
+  var tmp69: Seq[Int]
+  tmp69 := ufmt_Sprintf_3(strLit_eddb0d3aa281f413(), boxStr(altText), boxStr(url))
+  res0 := tmp69
 }
 
 method Footnote(reference: Seq[Int], text: Seq[Int]) returns (res0: Seq[Int])
   ensures res0 == (((Seq(91) ++ reference) ++ Seq(93, 58, 32)) ++ text)
 {
-  var tmp126: Seq[Int]
-  tmp126 := ufmt_Sprintf_3(strLit_b74f171535a19fff(), boxStr(reference), boxStr(text))
-  res0 := tmp126
+  var tmp70: Seq[Int]
+  tmp70 := ufmt_Sprintf_3(strLit_b74f171535a19fff(), boxStr(reference), boxStr(text))
+  res0 := tmp70
 }
 
 method Paragraph(content: Seq[Int]) returns (res0: Seq[Int])
   ensures res0 == (content ++ Seq(10))
 {
-  var tmp127: Seq[Int]
-  tmp127 := ufmt_Sprintf_2(Seq(37, 115, 10), boxStr(content))
-  res0 := tmp127
+  var tmp71: Seq[Int]
+  tmp71 := ufmt_Sprintf_2(Seq(37, 115, 10), boxStr(content))
+  res0 := tmp71
 }
 
 method Table(table: Ref) returns (res0: Seq[Int])
 {
-  var tmp128: Seq[Int]
-  tmp128 := MdTable_String(table)
+  var tmp72: Seq[Int]
+  tmp72 := MdTable_String(table)
   slot_reentry()
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  res0 := tmp128
+  res0 := tmp72
 }
 
 method EscapeMarkdown(text: Seq[Int]) returns (res0: Seq[Int])
   ensures res0 == ((Seq(96, 96) ++ text) ++ Seq(96, 96))
 {
-  var tmp129: Seq[Int]
-  tmp129 := ufmt_Sprintf_2(strLit_5ccf0c72404d5239(), boxStr(text))
-  res0 := tmp129
+  var tmp73: Seq[Int]
+  tmp73 := ufmt_Sprintf_2(strLit_5ccf0c72404d5239(), boxStr(text))
+  res0 := tmp73
 }

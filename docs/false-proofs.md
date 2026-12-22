@@ -69,6 +69,57 @@
 | **FP-44** | **Same-shape pointer conversion `(*B)(p)` bypassing `immutableStructField` & external-writability checks** | `immutableStructField`, `externallyWritableStructField`, and `externallyWritableStructLoc` checked `externallyAddressableStruct`/`outsidersHold` only for the canonical struct name `a`, ignoring an externally addressable same-shape sibling `B` (confirmed mutable in `/p/` packages on real GnoVM `bin/gno` via `*q = *Make(99)`). | Check all same-shape sibling struct names (`sameShapeStructNames`) across `externallyWritableStructField`, `externallyWritableStructLoc`, and `immutableStructField` (`reentrancy.go`). | [`TestBlindAuditR8_J5_SameShapePointerConversionExposedInvariantAndImmutable`](../blind_audit_r8_test.go) | **Closed** |
 | **FP-45** | **`unaliasedGlobal` omitting `!v.Exported()` for reference-typed globals** | `unaliasedGlobal` assumed exported pointer/map globals `G1` and `G2` were distinct whenever `!t.globalShare[name]`, letting `requires owns(G1.X) && owns(G2.X)` pass without refusal or separation premise. | Require `!v.Exported() && !t.globalShare[name]` for reference-typed globals in `unaliasedGlobal` (`globalias.go`). | [`TestBlindAuditR8_J6_ExportedPointerGlobalsNotAssumedDistinct`](../blind_audit_r8_test.go) | **Closed** |
 | **FP-46** | **`paramAliasPremises` dropping user parameters matching `\bq\d+\b`** | `paramAliasPremises` skipped any grant whose receiver matched `quantRe` (`\bq\d+\b`), silently dropping separation premises for non-pointer user parameters named `q0`/`q1` (such as `Bad(m, q1 map[int]int)`). | Replace the `quantRe` heuristic with an explicit `quant bool` field on `globalGrant` set only when a grant's receiver references a `forall`-bound variable parsed from the clause (`globalias.go`). | [`TestBlindAuditR8_J7_ParamNamedQ1NotDroppedByParamAliasPremises`](../blind_audit_r8_test.go) | **Closed** |
+| **FP-47** | **One type, two spellings: `byte`/`uint8`, `rune`/`int32`, `any`/`interface{}`** | The type tag of a value in an interface was keyed on the printed type, so `*byte` and `*uint8` (also inside slices, arrays, maps, functions, structs and interfaces) got two tags where Gno has one type, proving `any((*byte)(nil)) != any((*uint8)(nil))`. | `identityTypeString` (`types.go`) is the one spelling of a type's identity: aliases and basic types resolved, parameter names dropped, at every depth. Tags, equality sets, reach paths and call targets all key on it. | [`TestTypeIdentityResolvesByteAndRune`](../typeident_test.go), [`TestTypeIdentityFalseClaimsRejected`](../typeident_test.go) | **Closed** |
+
+## Re-run Cases
+
+One row per case in [`fp/LIST`](../fp/LIST), which `sh scripts/fp-count.sh -check` re-proves
+and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the false claim
+and a VM test shows it is false. **Open** rows are not finished: see each row's note.
+
+<!-- fp-list:begin -->
+**25 of 37 closed, 12 open.**
+
+| Case | Status | Prover says | Note |
+| --- | --- | --- | --- |
+| [`append_any_skips_box`](../fp/append_any_skips_box) | Closed | `FAILS` | A pointer appended to []any skips the type-tag box; s[0]==s[1] is asserted, VM false |
+| [`byte_rune_one_type`](../fp/byte_rune_one_type) | Closed | `FAILS` | byte/uint8 and rune/int32 are one Gno type; any(*byte)!=any(*uint8) is asserted, VM false |
+| [`cell_name_collides_local`](../fp/cell_name_collides_local) | Closed | `FAILS` | The cell a_c of an address-taken local equals a program local a_c; result==2 is asserted, VM 1 |
+| [`crossing_call_caller_cur`](../fp/crossing_call_caller_cur) | **Open** | `FAILS` | A crossing call gave the callee the caller's cur; VM oracles in oracle/, no gno test yet |
+| [`separation_premise_value_param`](../fp/separation_premise_value_param) | **Open** | `FAILS` | owns(*) on a struct value's pointer fields assumes they are disjoint; result==1 is asserted, VM 2 |
+| [`fnvalue_map_callback`](../fp/fnvalue_map_callback) | Closed | `FAILS` | A callback write through a map is forgotten; result==0 is asserted, VM 7 |
+| [`whole_global_field_twice`](../fp/whole_global_field_twice) | Closed | `REFUSED` | A global's field granted twice is refused, not mis-proved; result==7 is asserted, VM 1 |
+| [`owns_whole_global`](../fp/owns_whole_global) | Closed | `REFUSED` | owns(G) on a whole global has no location and is refused; result==7 is asserted, VM 1 |
+| [`pure_impossible_precondition`](../fp/pure_impossible_precondition) | **Open** | `REFUSED` | vacuity miss: a pure function's requires false is never probed, so its ensures is vacuously proved |
+| [`range_array_element_pointer`](../fp/range_array_element_pointer) | Closed | `FAILS` | A write through an element pointer is not seen by the range copy; result==3 is asserted, VM 9 |
+| [`range_array_element_write`](../fp/range_array_element_write) | Closed | `FAILS` | A write to a[2] is not seen by the range copy; result==9 is asserted, VM 3 |
+| [`range_array_subject_reassigned`](../fp/range_array_subject_reassigned) | Closed | `REFUSED` | A range over a reassigned array subject used to verify; result==10 is asserted, VM 1 |
+| [`range_named_pointer`](../fp/range_named_pointer) | Closed | `FAILS` | A dereferenced pointer range subject re-reads writes; result==9 is asserted, VM 3 |
+| [`range_subject_append`](../fp/range_subject_append) | Closed | `FAILS` | append during a range does not extend the iteration; result==6 is asserted, VM 3 |
+| [`range_subject_closure`](../fp/range_subject_closure) | Closed | `REFUSED` | A closure shrinks the range subject mid-loop; result==1 is asserted, VM 3 |
+| [`range_subject_reassigned`](../fp/range_subject_reassigned) | Closed | `FAILS` | The range subject p.S is re-read after reassignment; result==1 is asserted, VM 3 |
+| [`range_subject_shadowed`](../fp/range_subject_shadowed) | Closed | `FAILS` | A shadowed name inside the loop is not the range subject; result==1 is asserted, VM 3 |
+| [`realms_vacuous_nopanic`](../fp/realms_vacuous_nopanic) | **Open** | `REFUSED` | A vacuity miss: the nopanic-if condition is impossible, so the claim promises nothing; a panic alone does not disprove it |
+| [`refused_entry_reentry`](../fp/refused_entry_reentry) | Closed | `REFUSED` | A refused exported writer drops out of the re-entry set; g==0 is asserted, VM 7 |
+| [`separation_premise_package_global`](../fp/separation_premise_package_global) | Closed | `REFUSED` | A package-global holder gets no separation premise; result==1 is asserted, VM 2 |
+| [`wrapped_clause_nbsp`](../fp/wrapped_clause_nbsp) | **Open** | `ERROR` | A NBSP before a clause keeps raw mode and drops the line; fails only through INTERNAL, so never closes |
+| [`sibdirect_scalar_global`](../fp/sibdirect_scalar_global) | Closed | `FAILS` | A scalar package var written only by a sibling-file body; the whole package form now fails the claim (VM 7) |
+| [`string_literal_ghost_block`](../fp/string_literal_ghost_block) | **Open** | `VERIFIES` | A /*@raw*/ block inside a string literal is mis-scanned; over-refusal, fail-closed, no false proof |
+| [`ghost_g_suffix_collision`](../fp/ghost_g_suffix_collision) | **Open** | `FAILS` | ghostCollision compares after ident() renaming; a _g raw-Viper collision is not refused; no source witness |
+| [`realm_exported_any_caller`](../fp/realm_exported_any_caller) | **Open** | `FAILS` | -realms assumes the only caller of an exported realm function is the one in the directory; VM -1 |
+| [`opaque_call_not_forgotten`](../fp/opaque_call_not_forgotten) | Closed | `FAILS` | A local-interface method call does not forget what its pointer argument reaches; result==0 asserted, VM 7 |
+| [`grant_inhale_no_exhale`](../fp/grant_inhale_no_exhale) | **Open** | `ERROR` | grant: terms inhale a permission with no exhale; under --exhaleMode 1 ptr_ptr_ptr verified false; latent |
+| [`iface_errfld_mapkey`](../fp/iface_errfld_mapkey) | Closed | `REFUSED` | A map key with an interface part matches its NaN key under Viper ==; res==true is asserted, VM false |
+| [`owns_struct_value_separation`](../fp/owns_struct_value_separation) | Closed | `REFUSED` | owns(v) on a struct value grants full perms on its pointer fields; result==1 asserted, VM 2 |
+| [`cyclic_type_four_hops`](../fp/cyclic_type_four_hops) | Closed | `FAILS` | A write four L hops down a cyclic type is forgotten; result==1 asserted, VM 99 |
+| [`fnvalue_map_of_map`](../fp/fnvalue_map_of_map) | Closed | `FAILS` | A callback writing a map-of-map value is not forgotten; result==0 asserted, VM 1 |
+| [`fnvalue_slice_depth_three`](../fp/fnvalue_slice_depth_three) | **Open** | `ERROR` | Slice reach is one level deep; a [][][]int write leaks; result==0 asserted, VM 1 |
+| [`fnvalue_slice_pointer_slice_field`](../fp/fnvalue_slice_pointer_slice_field) | **Open** | `ERROR` | A []*S element's slice field reach is not forgotten; result==0 asserted, VM 1 |
+| [`fnvalue_slice_struct_pointer`](../fp/fnvalue_slice_struct_pointer) | Closed | `FAILS` | A []S element's pointer field is not forgotten; result==0 asserted, VM 1 |
+| [`wrapped_realm_invariant`](../fp/wrapped_realm_invariant) | Closed | `FAILS` | A realm invariant wrapped over two lines used to lose its second line; total==7 asserted, VM 1 |
+| [`map_interface_key_skips_box`](../fp/map_interface_key_skips_box) | Closed | `REFUSED` | A map with an interface key skips the pointer type-tag box; m[t]==2 asserted, VM false |
+| [`range_map_subject_reassigned`](../fp/range_map_subject_reassigned) | **Open** | `ERROR` | A range over p.M whose body reassigns p.M is rejected only because the generated invariant is ill-formed; result==100 asserted, VM 1 |
+<!-- fp-list:end -->
 
 ---
 

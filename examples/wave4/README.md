@@ -1,39 +1,33 @@
-# Wave 4 — Zero-Edit Formal Verification of 10 More Upstream `gnolang/gno` Packages & Realms
+# Wave 4: Rules for 10 Upstream `gnolang/gno` Packages
 
-Wave 4 extends zero-edit sidecar formal verification to **10 additional unmodified upstream `gnolang/gno` packages & realms** (a balanced **5 `p/` libraries + 5 `r/` realms**, **111 functions**), highlighted by **100% full-package verification of the official `gno.land/p/nt/grc20/v0` token standard (all 39 functions across `token.gno`, `tellers.gno`, `types.gno`, and `mock.gno`)** alongside production GovDAO bootstrap (`r/gov/dao/loader/v0`), Bech32 address encoding (`p/nt/testutils/v0`), AVL membership whitelists (`p/demo/gnorkle/agent/v0`), and inter-realm authority & `realm.Sub` crossing realms (`r/tests/vm/crossrealm_e`, `r/tests/vm/crossrealm_d`, `r/tests/vm/subhost`, `r/tests/vm/subtests`).
+10 packages from `examples/gno.land/{p,r}`, with no source line changed. Each has a rules file
+in [`specs/`](./specs/), and [`gnoprove.toml`](./gnoprove.toml) runs them all with `-strict-ai`,
+`-vacuity` and `-auto-fold`. [`REPORT.md`](./REPORT.md) is the last measured run.
 
-Every target is checked verbatim against unmodified upstream `$GNOROOT` sources under Silicon with `-strict-ai`, `-vacuity`, and `-auto-fold`.
+<!-- wave-status:begin -->
+**10 of 10 prove today.**
+<!-- wave-status:end -->
 
-## Wave 4 Scoreboard
+## Scoreboard
 
-| # | Target | Kind | Functions | Verdict (`-config -warm`) | Key Properties Proved |
-| ---: | --- | :---: | ---: | :---: | --- |
-| 1 | `p/demo/gnorkle/agent/v0` | `p/` | 5 | ✅ `experimental_pass` | Exact `avl/set` membership (`inSet`, `setSize`) and other-key frame preservation across `AddAddresses`, `RemoveAddress`, `ClearAddresses`, `HasAddress`, `HasDefinition` |
-| 2 | `r/gov/dao/loader/v0` | `r/` | 1 | ✅ `experimental_pass` | GovDAO v0 bootstrap `init()` via `dao.NewUpdateRequest` and `dao.UpdateImpl` |
-| 3 | `p/sunspirit/md/v0` | `p/` | 27 | ✅ `experimental_pass` | All 27 Markdown builder, list, quote, heading, image, link, and formatting functions |
-| 4 | `p/nt/testutils/v0` | `p/` | 7 | ✅ `experimental_pass` | Bech32 `TestAddress` encoding (`bech32/bech32`) and test helper utilities |
-| 5 | `p/nt/grc20/v0` | `p/` | 39 | ✅ `experimental_pass` | Full official GRC20 standard: `PrivateLedger` conservation invariants (`totalSupply == total(balances)`, `0 <= bal <= totalSupply`), exact `Transfer`/`Mint`/`Burn`/`Approve`/`SpendAllowance`/`TransferFrom`, `NewToken`, and `fnTeller` with verified `AccountFn` slot |
-| 6 | `r/tests/vm/crossrealm_e` | `r/` | 5 | ✅ `experimental_pass` | Ownership initialization (`balance == 1000`), `TransferOwnership`, and `TransferToken` balance decrement without int64 underflow |
-| 7 | `r/tests/vm/crossrealm_d` | `r/` | 6 | ✅ `experimental_pass` | Crossing/non-crossing state setters, overflow-guarded `DoubleCounter`, and realm-owned slice write (`owned(bz)`) in `MutateBytes` |
-| 8 | `r/tests/vm/subhost` | `r/` | 3 | ✅ `experimental_pass` | `realm.Sub` sub-identity crossing (`ActAsSub` → `Observe`) and `chain.SplitPkgSubPath` host extraction (`chain/subpath`) |
-| 9 | `r/tests/vm/subtests` | `r/` | 6 | ✅ `experimental_pass` | Inter-realm `CurrentRealm`, `PreviousRealm`, `AssertOriginCall`, `IsUser`, and `OriginSend().String()` (`std/chain`) |
-| 10 | `p/demo/tests/v0` | `p/` | 12 | ✅ `experimental_pass` | Cross-realm value/pointer mutation (`Modify`, `ModifyVal`, `clearField`, `init`, `ModifyTestRealmObject2a/b/c`) and realm/callback helpers |
+The last column says what each rules file promises. The promise is proved only on ✅ rows.
 
-**Wave 4 Total:** **10/10 targets (`5 p/ + 5 r/`), 111 Viper methods checked (`experimental_pass` under `-config -warm -report-md`), 0 findings.**
-
-## Cumulative Scoreboard (Waves 1–4)
-
-| Wave | Targets | `p/` Libraries | `r/` Realms | Functions Verified | Findings |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Wave 1 (`examples/wave1`) | 10 | 7 | 3 | 74 | 0 |
-| Wave 2 (`examples/wave2`) | 10 | 6 | 4 | 81 | 0 |
-| Wave 3 (`examples/wave3`) | 10 | 6 | 4 | 53 | 0 |
-| **Wave 4 (`examples/wave4`)** | **10** | **5** | **5** | **111** | **0** |
-| **Cumulative Total** | **40** | **24** | **16** | **319** | **0** |
+| # | Package | Verdict today | What the rules promise |
+| ---: | --- | --- | --- |
+| 1 | `p/demo/gnorkle/agent/v0` | ✅ `experimental_pass` | Exact `avl/set` membership (`inSet`, `setSize`) and other-key frame preservation across `AddAddresses`, `RemoveAddress`, `ClearAddresses`, `HasAddress`, `HasDefinition` |
+| 2 | `r/gov/dao/loader/v0` | ✅ `experimental_pass` | GovDAO v0 bootstrap `init()` via `dao.NewUpdateRequest` and `dao.UpdateImpl` |
+| 3 | `p/sunspirit/md/v0` | ✅ `experimental_pass` | All 27 Markdown builder, list, quote, heading, image, link, and formatting functions |
+| 4 | `p/nt/testutils/v0` | ✅ `experimental_pass` | Bech32 `TestAddress` encoding (`bech32/bech32`) and test helper utilities |
+| 5 | `p/nt/grc20/v0` | ✅ `experimental_pass` | Full official GRC20 standard: every function that writes a ledger, tellers included, keeps the books straight (`totalSupply == total(balances)`, `0 <= bal <= totalSupply`) if they were straight when it was called, and `NewToken` starts them so; exact `Transfer`/`Mint`/`Burn`/`Approve`/`SpendAllowance`/`TransferFrom`, `NewToken`, `guardHome` lets only the token's own realm use a caller teller, and `fnTeller` with verified `AccountFn` slot |
+| 6 | `r/tests/vm/crossrealm_e` | ✅ `experimental_pass` | Ownership initialization (`balance == 1000`), `TransferOwnership`, and `TransferToken` balance decrement without int64 underflow |
+| 7 | `r/tests/vm/crossrealm_d` | ✅ `experimental_pass` | Crossing/non-crossing state setters, overflow-guarded `DoubleCounter`, and realm-owned slice write (`owned(bz)`) in `MutateBytes` |
+| 8 | `r/tests/vm/subhost` | ✅ `experimental_pass` | `realm.Sub` sub-identity crossing (`ActAsSub` → `Observe`) and `chain.SplitPkgSubPath` host extraction (`chain/subpath`) |
+| 9 | `r/tests/vm/subtests` | ✅ `experimental_pass` | Inter-realm `CurrentRealm`, `PreviousRealm`, `AssertOriginCall`, `IsUser`, and `OriginSend().String()` (`std/chain`) |
+| 10 | `p/demo/tests/v0` | ✅ `experimental_pass` | Cross-realm value/pointer mutation (`Modify`, `ModifyVal`, `clearField`, `init`, `ModifyTestRealmObject2a/b/c`) and realm/callback helpers |
 
 ## Wave 4 Product & Speclib Upgrades
 
-1. **Sidecar `// @ slot` support (`sidecarspec.go`):** Sidecar `.spec.gno` files can now attach `// @ slot C` contracts to unexported struct fields and package-level variables without editing target `.gno` files (used to formally verify all 4 `fnTeller.accountFn` closures in `p/nt/grc20/v0`).
+1. **Sidecar `// @ slot` support (`sidecarspec.go`):** Sidecar `.spec.gno` files can now attach `// @ slot C` contracts to unexported struct fields and package-level variables without editing target `.gno` files (used by the rules for the 4 `fnTeller.accountFn` closures in `p/nt/grc20/v0`).
 2. **Sidecar Viper-keyword method matching (`sidecarspec.go`):** `astFuncDeclKey` now applies `ident`/`methodName` escaping identically to `translator.declName`, fixing sidecar attachment for methods whose names collide with Viper keywords (e.g., `Set`, `Seq`, `Map`).
 3. **Zero-value `avl.Tree` struct field initialization (`encoding.go`):** Value-typed `avl.Tree` fields inside zero-initialized struct literals (`&PrivateLedger{}`) now initialize via `avl_NewTree()` when an AVL model is active, matching Gno's `avl.NewTree() == &avl.Tree{}` semantics and preserving `Tree`/`SetTree`/`MapTree` empty-tree invariants.
 4. **Slice header ownership in `owned(s)` (`specexpr.go`):** Aligned `owned(s)` for slice arguments with T108's slice-header write-check (`rlm(s) == ctx` instead of the stale `rlm(s.slice_arr) == ctx`).

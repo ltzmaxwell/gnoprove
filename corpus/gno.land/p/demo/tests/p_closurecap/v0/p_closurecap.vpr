@@ -314,34 +314,30 @@ method Outer(inn: Ref, count: Int, fn: Ref) returns (res0: Bool)
   ensures (res0 ==> count > 0)
 {
   var stopped_c: Ref
-  var tmp2: Ref
-  var tmp5: Perm
+  var tmp1: Ref
+  var held2: Perm
   var held3: Perm
-  var held4: Perm
   inhale perm(inn.Inner_N) > none ==> inI64(inn.Inner_N)
   inhale inI64(count)
   stopped_c := new(ptr_Bool)
   stopped_c.ptr_Bool := false
-  tmp2 := new(lit1_env_fn, lit1_env_stopped)
-  inhale closureTag(tmp2) == 1
-  tmp2.lit1_env_fn := fn
-  tmp2.lit1_env_stopped := stopped_c
-  fold ClosureEnv(tmp2)
-  tmp5 := perm(inn.Inner_N)
-  exhale acc(inn.Inner_N, tmp5) // inn's address left the frame: a re-entry may write it
-  Inner_loop(inn, count, tmp2)
-  inhale acc(inn.Inner_N, tmp5)
+  tmp1 := new(lit1_env_fn, lit1_env_stopped)
+  inhale closureTag(tmp1) == 1
+  tmp1.lit1_env_fn := fn
+  tmp1.lit1_env_stopped := stopped_c
+  fold ClosureEnv(tmp1)
+  Inner_loop(inn, count, tmp1)
   slot_reentry()
-  held3 := perm(inn.Inner_N)
-  exhale acc(inn.Inner_N, held3) // opaque call: only private locals keep their facts
-  inhale acc(inn.Inner_N, held3)
-  held4 := perm(stopped_c.ptr_Bool)
-  exhale acc(stopped_c.ptr_Bool, held4) // opaque call: only private locals keep their facts
-  inhale acc(stopped_c.ptr_Bool, held4)
+  held2 := perm(inn.Inner_N)
+  exhale acc(inn.Inner_N, held2) // opaque call: only private locals keep their facts
+  inhale acc(inn.Inner_N, held2)
+  held3 := perm(stopped_c.ptr_Bool)
+  exhale acc(stopped_c.ptr_Bool, held3) // opaque call: only private locals keep their facts
+  inhale acc(stopped_c.ptr_Bool, held3)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp2)
+  unfold ClosureEnv(tmp1)
   res0 := stopped_c.ptr_Bool
 }
 
@@ -352,35 +348,35 @@ method Inner_loop(in_g: Ref, count: Int, cb: Ref)
 {
   var opq_via: Bool
   var i: Int
-  var tmp6: Bool
-  var held7: Perm
-  var held8: Perm
+  var tmp4: Bool
+  var held5: Perm
+  var held6: Perm
   inhale perm(in_g.Inner_N) > none ==> inI64(in_g.Inner_N)
   inhale inI64(count)
   opq_via := false
   i := 0
   while ((i < count))
   {
-    tmp6 := Stop_call(cb, i)
+    tmp4 := Stop_call(cb, i)
     slot_reentry()
-    if (tmp6) {
+    if (tmp4) {
       opq_via := true
       goto ret_end
     }
     i := wrapI64(i + 1)
   }
-  held7 := perm(in_g.Inner_N)
-  exhale acc(in_g.Inner_N, held7) // opaque call in a loop: only private locals keep their facts
-  inhale acc(in_g.Inner_N, held7)
+  held5 := perm(in_g.Inner_N)
+  exhale acc(in_g.Inner_N, held5) // opaque call in a loop: only private locals keep their facts
+  inhale acc(in_g.Inner_N, held5)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   opq_via := false
   label ret_end
   if (opq_via) {
-    held8 := perm(in_g.Inner_N)
-    exhale acc(in_g.Inner_N, held8) // opaque call in a loop: only private locals keep their facts
-    inhale acc(in_g.Inner_N, held8)
+    held6 := perm(in_g.Inner_N)
+    exhale acc(in_g.Inner_N, held6) // opaque call in a loop: only private locals keep their facts
+    inhale acc(in_g.Inner_N, held6)
     label opq_w3
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
@@ -391,15 +387,15 @@ method MakeCounter(start: Int) returns (res0: Ref)
   ensures res0 != null
 {
   var c_c: Ref
-  var tmp9: Ref
+  var tmp7: Ref
   inhale inI64(start)
   c_c := new(ptr_Int)
   c_c.ptr_Int := start
-  tmp9 := new(lit2_env_c)
-  inhale closureTag(tmp9) == 2
-  tmp9.lit2_env_c := c_c
-  fold ClosureEnv(tmp9)
-  res0 := tmp9
+  tmp7 := new(lit2_env_c)
+  inhale closureTag(tmp7) == 2
+  tmp7.lit2_env_c := c_c
+  fold ClosureEnv(tmp7)
+  res0 := tmp7
 }
 
 // a function literal, checked against Stop
@@ -408,11 +404,9 @@ method lit1(fval: Ref, i: Int) returns (res0: Bool)
   ensures  ClosureEnv(fval)
 {
   var tmp0: Bool
-  var tmp1: Ref
   unfold ClosureEnv(fval)
   inhale inI64(i)
-  tmp1 := fval.lit1_env_fn
-  tmp0 := Stop_call(tmp1, i)
+  tmp0 := Stop_call(fval.lit1_env_fn, i)
   slot_reentry()
   fval.lit1_env_stopped.ptr_Bool := tmp0
   res0 := fval.lit1_env_stopped.ptr_Bool

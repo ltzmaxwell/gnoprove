@@ -13,6 +13,8 @@ running [`scripts/bench-ci.sh`](../scripts/bench-ci.sh).
 - **Cold Docker image pull:** **4.8s**
 - **Method:** Cold runs (`-no-cache`), one prover container at a time, `-verify -vacuity`; peak memory sampled continuously from Docker container cgroup stats (`docker stats --no-stream` on active `gnoprove-*` containers, measuring the full Silicon JVM + Z3 container footprint rather than the Go CLI wrapper).
 
+These are the verdicts of commit `4c76e3c`, kept for the timings. On the current code the `gnoswap` row and both `gno-realms` rows do **not** prove ([GnoSwap](../examples/gnoswap/README.md#what-proves-today), [IBC](../examples/aib-ibc/README.md#what-proves-today)).
+
 | Target | Flags | Verdict | Viper lines | Wall time (cold) | Peak container RAM |
 | --- | --- | --- | ---: | ---: | ---: |
 | `docs/golden/ownable/ownable.gno` | inline | `verified 4 functions` | 355 | 27.2s | 415 MiB |

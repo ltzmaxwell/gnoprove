@@ -1060,7 +1060,7 @@ func (t *translator) box(value string, typ types.Type) string {
 		return value
 	}
 	if t.eqModeled(typ) {
-		k := types.TypeString(typ, nil)
+		k := identityTypeString(typ)
 		if t.ifaceBoxed == nil {
 			t.ifaceBoxed = map[string]bool{}
 		}
@@ -1144,7 +1144,7 @@ func (t *translator) nilBox(typ types.Type) string {
 	// The name keys on the type's identity spelling, whose qualifier is the
 	// package PATH: tagKey is not injective over types (*map[string]int and
 	// *map_string_int share one key). The tag below still keys on tagKey.
-	name := nilBoxName(nilBoxTypeString(typ))
+	name := nilBoxName(identityTypeString(typ))
 	if k := "nilbox " + name; t.extern[k] == "" {
 		t.extern[k] = fmt.Sprintf(`// a nil %s held by an interface: not nil, tagged apart from a live one
 domain NilBox_%s {
@@ -1198,7 +1198,7 @@ func (t *translator) basicBox(typ types.Type) string {
 	}
 	name = mangleType(name)
 	if d := t.extern["boxnamed "+name]; d != "" && !strings.HasPrefix(d, "// a "+key+" seen") {
-		name = "X" + strings.TrimPrefix(nilBoxName(nilBoxTypeString(typ)), "nilBox_")
+		name = "X" + strings.TrimPrefix(nilBoxName(identityTypeString(typ)), "nilBox_")
 	}
 	tag := t.tagOf(key)
 	if vt != "Flt" && tag > 0 {
@@ -1283,7 +1283,7 @@ func (t *translator) generalArrBox(typ types.Type) string {
 	}
 	name := "arr_" + mangleType(key)
 	if d := t.extern["boxarr "+name]; d != "" && !strings.HasPrefix(d, "// a "+key+" by value") {
-		name = "arrX_" + strings.TrimPrefix(nilBoxName(nilBoxTypeString(typ)), "nilBox_")
+		name = "arrX_" + strings.TrimPrefix(nilBoxName(identityTypeString(typ)), "nilBox_")
 	}
 	if k := "boxarr " + name; t.extern[k] == "" {
 		t.extern[k] = fmt.Sprintf(`// a %s by value, seen as an interface: an injective bridge

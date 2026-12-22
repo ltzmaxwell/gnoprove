@@ -2,14 +2,17 @@ package main
 
 import "runtime/debug"
 
+// devVersion is what an unstamped local build reports: the next release, unfinished.
+const devVersion = "v0.7.0-dev"
+
 // Version is the version this binary reports on -version and records
 // in every certificate's prover entry. Overridden at release build time via
 // `-ldflags "-X main.Version=vX.Y.Z"`; otherwise filled from Go module/VCS
 // build info when available.
-var Version = "v0.6.2-dev"
+var Version = devVersion
 
 func init() {
-	if Version != "v0.6.2-dev" {
+	if Version != devVersion {
 		return
 	}
 	info, ok := debug.ReadBuildInfo()
@@ -31,7 +34,7 @@ func init() {
 		}
 	}
 	if len(rev) >= 7 {
-		v := "v0.6.2-dev+" + rev[:7]
+		v := devVersion + "+" + rev[:7]
 		if dirty {
 			v += "-dirty"
 		}

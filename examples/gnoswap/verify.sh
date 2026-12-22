@@ -44,6 +44,17 @@ if [ ! -x "$BIN" ]; then
 	(cd "$ROOT" && go build -o "$BIN" .)
 fi
 
+# Run every target, then fail if any did: one failure must not hide the rest.
+total=0 failed=0
+prove() {
+	total=$((total + 1))
+	"$BIN" "$@" || { failed=$((failed + 1)); echo "NOT PROVED"; }
+}
+finish() {
+	echo "$((total - failed)) of $total targets pass."
+	[ "$failed" -eq 0 ]
+}
+
 echo "=== 0/10  Lean 4 companion proofs (BitVec256, Limbs, BitMath, TickMath; 0 sorry) ==="
 if command -v lake >/dev/null 2>&1; then
 	(cd "$ROOT/lean" && lake build && lake exe check-axioms)
@@ -56,7 +67,7 @@ else
 fi
 
 echo "=== 1/10  gno.land/p/gnoswap/rbac/v1 (30/30 functions) ==="
-"$BIN" -warm -verify -vacuity -strict-ai \
+prove -warm -verify -vacuity -strict-ai \
 	-spec "$DIR/p_rbac_v1.spec.gno" \
 	-emit-spec "$SPECLIB/gnoswap_rbac_v1.spec" \
 	-o "$TMP/gnoswap_p_rbac_v1.vpr" \
@@ -66,7 +77,7 @@ echo "=== 1/10  gno.land/p/gnoswap/rbac/v1 (30/30 functions) ==="
 # (whose assumed contracts are printed on PREMISES and probed by -vacuity), so
 # they do not pass -strict-ai (which forbids user-supplied assume func axioms).
 echo "=== 2/10  gno.land/r/gnoswap/access/v1 (25/25 functions) ==="
-"$BIN" -warm -verify -vacuity \
+prove -warm -verify -vacuity \
 	-speclib "$SPECLIB" \
 	-spec "$DIR/r_access_v1.spec.gno" \
 	-emit-spec "$SPECLIB/gnoswap_access_v1.spec" \
@@ -74,14 +85,14 @@ echo "=== 2/10  gno.land/r/gnoswap/access/v1 (25/25 functions) ==="
 	"$GNOSWAP/contract/r/gnoswap/access/v1"
 
 echo "=== 3/10  gno.land/r/gnoswap/gov/xgns (8/8 functions) ==="
-"$BIN" -warm -verify -vacuity \
+prove -warm -verify -vacuity \
 	-speclib "$SPECLIB" \
 	-spec "$DIR/r_gov_xgns.spec.gno" \
 	-o "$TMP/gnoswap_r_gov_xgns.vpr" \
 	"$GNOSWAP/contract/r/gnoswap/gov/xgns"
 
 echo "=== 4/10  gno.land/r/gnoswap/referral/v1 (20/21 functions; Render excluded) ==="
-"$BIN" -warm -verify -vacuity -auto-fold \
+prove -warm -verify -vacuity -auto-fold \
 	-speclib "$SPECLIB" \
 	-spec "$DIR/r_referral_v1.spec.gno" \
 	-func assertValidCaller,makeErrorWithDetails,GetReferral,HasReferral,IsEmpty,GetLastOpTimestamp,ContractAddress,TryRegister,NewKeeper,keeper.register,keeper.validateAddresses,keeper.has,keeper.get,keeper.isEmpty,keeper.getLastOpTimestamp,keeper.checkRateLimit,contractAddress,isRemovalRequest,init,init_2 \
@@ -89,7 +100,7 @@ echo "=== 4/10  gno.land/r/gnoswap/referral/v1 (20/21 functions; Render excluded
 	"$GNOSWAP/contract/r/gnoswap/referral/v1"
 
 echo "=== 5/10  gno.land/p/gnoswap/gnsmath/v1/sqrt_price_math.gno (14/14 functions, +Lean manifest) ==="
-"$BIN" -warm -verify -vacuity \
+prove -warm -verify -vacuity \
 	-speclib "$SPECLIB" \
 	-lean-manifest "$MANIFEST" \
 	-spec "$DIR/p_gnsmath_sqrt_price_math.spec.gno" \
@@ -97,7 +108,7 @@ echo "=== 5/10  gno.land/p/gnoswap/gnsmath/v1/sqrt_price_math.gno (14/14 functio
 	"$GNOSWAP/contract/p/gnoswap/gnsmath/v1/sqrt_price_math.gno"
 
 echo "=== 6/10  gno.land/p/gnoswap/gnsmath/v1/swap_math.gno (3/3 functions, +Lean manifest) ==="
-"$BIN" -warm -verify -vacuity \
+prove -warm -verify -vacuity \
 	-speclib "$SPECLIB" \
 	-lean-manifest "$MANIFEST" \
 	-spec "$DIR/p_gnsmath_swap_math.spec.gno" \
@@ -105,7 +116,7 @@ echo "=== 6/10  gno.land/p/gnoswap/gnsmath/v1/swap_math.gno (3/3 functions, +Lea
 	"$GNOSWAP/contract/p/gnoswap/gnsmath/v1/swap_math.gno"
 
 echo "=== 7/10  gno.land/p/gnoswap/gnsmath/v1/liquidity_math.gno (9/9 functions, +Lean manifest) ==="
-"$BIN" -warm -verify -vacuity \
+prove -warm -verify -vacuity \
 	-speclib "$SPECLIB" \
 	-lean-manifest "$MANIFEST" \
 	-spec "$DIR/p_gnsmath_liquidity_math.spec.gno" \
@@ -113,7 +124,7 @@ echo "=== 7/10  gno.land/p/gnoswap/gnsmath/v1/liquidity_math.gno (9/9 functions,
 	"$GNOSWAP/contract/p/gnoswap/gnsmath/v1/liquidity_math.gno"
 
 echo "=== 8/10  gno.land/r/gnoswap/emission (50/50 functions + init_genesis) ==="
-"$BIN" -warm -verify -vacuity \
+prove -warm -verify -vacuity \
 	-speclib "$SPECLIB" \
 	-spec "$DIR/r_emission.spec.gno" \
 	-o "$TMP/gnoswap_r_emission.vpr" \
@@ -123,11 +134,11 @@ echo "=== 8/10  gno.land/r/gnoswap/emission (50/50 functions + init_genesis) ===
 "$BIN" -warm-stop || true
 
 echo "=== 9/10  gno.land/p/gnoswap/gnsmath/v1/safe_math.gno (11/11 functions, Carbon -check-overflow +Lean manifest) ==="
-"$BIN" -backend carbon -check-overflow -verify -vacuity \
+prove -backend carbon -check-overflow -verify -vacuity \
 	-speclib "$SPECLIB" \
 	-lean-manifest "$MANIFEST" \
 	-spec "$DIR/p_gnsmath_safe_math.spec.gno" \
 	-o "$TMP/gnoswap_p_gnsmath_safe_math.vpr" \
 	"$GNOSWAP/contract/p/gnoswap/gnsmath/v1/safe_math.gno"
 
-echo "All GnoSwap Hybrid verification targets passed ($GNOSWAP_COMMIT)."
+finish

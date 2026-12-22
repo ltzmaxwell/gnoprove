@@ -3,7 +3,8 @@
 #
 # Usage:
 #   sh scripts/check-verified.sh -ci   # fast no-prover gate (translation + -strict-ai + -auto-fold)
-#   sh scripts/check-verified.sh       # full live prover gate (-audit -warm -output-json + -sarif)
+#   sh scripts/check-verified.sh       # full live prover gate (-audit -output-json + -sarif); no -warm, which is
+#                                       experimental and never says "verified"
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -73,7 +74,7 @@ fi
 for f in $GOOD_FILES; do
   base="$(basename "$f" .gno)"
   out="$TMP/${base}.json"
-  "$BIN" -audit -warm -output-json $Z3FLAG -o "$TMP/${base}.vpr" "$f" > "$out" 2>"$TMP/${base}.err"
+  "$BIN" -audit -output-json $Z3FLAG -o "$TMP/${base}.vpr" "$f" > "$out" 2>"$TMP/${base}.err"
   grep -q '"verdict": "verified"' "$out" || { echo "FAIL [verified]: $f"; cat "$out" "$TMP/${base}.err"; exit 1; }
   echo "PASS [verified]: $f"
 done
@@ -81,7 +82,7 @@ done
 for f in $BROKEN_FILES; do
   base="$(basename "$f" .gno)"
   out="$TMP/${base}.json"
-  if "$BIN" -audit -warm -output-json $Z3FLAG -o "$TMP/${base}.vpr" "$f" > "$out" 2>"$TMP/${base}.err"; then
+  if "$BIN" -audit -output-json $Z3FLAG -o "$TMP/${base}.vpr" "$f" > "$out" 2>"$TMP/${base}.err"; then
     echo "FAIL [mutant-verified!]: $f"
     exit 1
   fi
@@ -89,9 +90,8 @@ for f in $BROKEN_FILES; do
   echo "PASS [caught]:   $f"
 done
 
-"$BIN" -audit -warm -sarif $Z3FLAG -o "$TMP/sarif_ok.vpr" examples/verified/vault/vault.gno > "$TMP/ok.sarif" 2>/dev/null
+"$BIN" -audit -sarif $Z3FLAG -o "$TMP/sarif_ok.vpr" examples/verified/vault/vault.gno > "$TMP/ok.sarif" 2>/dev/null
 grep -q '"version": "2.1.0"' "$TMP/ok.sarif" || { echo "FAIL [sarif]: bad version"; exit 1; }
 echo "PASS [sarif]:    examples/verified/vault/vault.gno"
 
-"$BIN" -warm-stop >/dev/null 2>&1 || true
 echo "check-verified: all 13 templates verified, all 13 security mutants caught, SARIF ok."

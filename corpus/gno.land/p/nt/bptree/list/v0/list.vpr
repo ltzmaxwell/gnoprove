@@ -328,7 +328,7 @@ predicate ClosureEnv(fval: Ref) {
   (closureTag(fval) == 1 ==> acc(fval.lit1_env_result_g, 1/2) && acc(fval.lit1_env_i, 1/2) && acc(fval.lit1_env_i.ptr_Int)) &&
   (closureTag(fval) == 2 ==> acc(fval.lit2_env_fn, 1/2) && acc(fval.lit2_env_index, 1/2) && acc(fval.lit2_env_index.ptr_Int)) &&
   (closureTag(fval) == 3 ==> acc(fval.lit3_env_newList, 1/2)) &&
-  (closureTag(fval) == 4 ==> acc(fval.lit4_env_keysToDelete, 1/2) && acc(fval.lit4_env_keysToDelete.ptr_Ref) && fval.lit4_env_keysToDelete.ptr_Ref != null && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_arr) && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_off) && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_len) && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_cap) && fval.lit4_env_keysToDelete.ptr_Ref.slice_off >= 0 && 0 <= fval.lit4_env_keysToDelete.ptr_Ref.slice_len && fval.lit4_env_keysToDelete.ptr_Ref.slice_len <= fval.lit4_env_keysToDelete.ptr_Ref.slice_cap && (forall q468: Int :: { aloc(fval.lit4_env_keysToDelete.ptr_Ref.slice_arr, q468) } fval.lit4_env_keysToDelete.ptr_Ref.slice_off <= q468 && q468 < fval.lit4_env_keysToDelete.ptr_Ref.slice_off + fval.lit4_env_keysToDelete.ptr_Ref.slice_cap ==> acc(aloc(fval.lit4_env_keysToDelete.ptr_Ref.slice_arr, q468).elem_Str)))
+  (closureTag(fval) == 4 ==> acc(fval.lit4_env_keysToDelete, 1/2) && acc(fval.lit4_env_keysToDelete.ptr_Ref) && fval.lit4_env_keysToDelete.ptr_Ref != null && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_arr) && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_off) && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_len) && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_cap) && fval.lit4_env_keysToDelete.ptr_Ref.slice_off >= 0 && 0 <= fval.lit4_env_keysToDelete.ptr_Ref.slice_len && fval.lit4_env_keysToDelete.ptr_Ref.slice_len <= fval.lit4_env_keysToDelete.ptr_Ref.slice_cap && (forall q466: Int :: { aloc(fval.lit4_env_keysToDelete.ptr_Ref.slice_arr, q466) } fval.lit4_env_keysToDelete.ptr_Ref.slice_off <= q466 && q466 < fval.lit4_env_keysToDelete.ptr_Ref.slice_off + fval.lit4_env_keysToDelete.ptr_Ref.slice_cap ==> acc(aloc(fval.lit4_env_keysToDelete.ptr_Ref.slice_arr, q466).elem_Str)))
 }
 
 // ---- Gno builtins, modelled ----
@@ -361,10 +361,10 @@ method appendStr(s: Ref, x: Seq[Int]) returns (r: Ref)
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l478(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l478(sk, i) } opqP_opq_l478(sk, i) >= none }
-  function opqP_opq_l507(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l507(sk, i) } opqP_opq_l507(sk, i) >= none }
+  function opqP_opq_l476(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l476(sk, i) } opqP_opq_l476(sk, i) >= none }
+  function opqP_opq_l505(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l505(sk, i) } opqP_opq_l505(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -689,10 +689,12 @@ method List_Delete(l: Ref, index: Int) returns (res0: Ref, res1: Bool)
   ensures (!(res1) ==> res0 == null)
   ensures (!(res1) ==> l.List_tree.bptree_BPTree_size == old(l.List_tree.bptree_BPTree_size))
 {
-  var tmp252: Int
+  var tmp250: Int
+  var held251: Perm
+  var held252: Perm
   var held253: Perm
-  var held254: Perm
-  var held255: Perm
+  var held268: Perm
+  var held269: Perm
   var held270: Perm
   var held271: Perm
   var held272: Perm
@@ -702,14 +704,14 @@ method List_Delete(l: Ref, index: Int) returns (res0: Ref, res1: Bool)
   var held276: Perm
   var held277: Perm
   var held278: Perm
-  var held279: Perm
-  var held280: Perm
   var size_l: Int
   var key: Seq[Int]
   var value: Ref
+  var held279: Perm
+  var held280: Perm
   var held281: Perm
-  var held282: Perm
-  var held283: Perm
+  var held296: Perm
+  var held297: Perm
   var held298: Perm
   var held299: Perm
   var held300: Perm
@@ -727,13 +729,13 @@ method List_Delete(l: Ref, index: Int) returns (res0: Ref, res1: Bool)
   var held312: Perm
   var held313: Perm
   var held314: Perm
-  var held315: Perm
-  var held316: Perm
-  var tmp317: Ref
-  var tmp318: Bool
+  var tmp315: Ref
+  var tmp316: Bool
+  var held317: Perm
+  var held318: Perm
   var held319: Perm
-  var held320: Perm
-  var held321: Perm
+  var held334: Perm
+  var held335: Perm
   var held336: Perm
   var held337: Perm
   var held338: Perm
@@ -751,101 +753,99 @@ method List_Delete(l: Ref, index: Int) returns (res0: Ref, res1: Bool)
   var held350: Perm
   var held351: Perm
   var held352: Perm
-  var held353: Perm
-  var held354: Perm
   inhale inI64(index)
-  tmp252 := bptree_BPTree_Size(l.List_tree)
+  tmp250 := bptree_BPTree_Size(l.List_tree)
   slot_reentry()
-  held253 := perm(l.List_idGen)
-  held254 := (held253 > none ? perm(l.List_idGen.ptr_Int) : none)
-  held255 := perm(l.List_tree)
-  exhale acc(l.List_tree, held255) // a call through an interface can re-enter and change this
-  if (held253 > none) {
-    exhale acc(l.List_idGen.ptr_Int, held254) // a call through an interface can re-enter and change this
+  held251 := perm(l.List_idGen)
+  held252 := (held251 > none ? perm(l.List_idGen.ptr_Int) : none)
+  held253 := perm(l.List_tree)
+  exhale acc(l.List_tree, held253) // a call through an interface can re-enter and change this
+  if (held251 > none) {
+    exhale acc(l.List_idGen.ptr_Int, held252) // a call through an interface can re-enter and change this
   }
-  exhale acc(l.List_idGen, held253) // a call through an interface can re-enter and change this
-  inhale acc(l.List_idGen, held253)
-  if (held253 > none) { inhale acc(l.List_idGen.ptr_Int, held254) }
-  inhale acc(l.List_tree, held255)
-  label opq_f256
+  exhale acc(l.List_idGen, held251) // a call through an interface can re-enter and change this
+  inhale acc(l.List_idGen, held251)
+  if (held251 > none) { inhale acc(l.List_idGen.ptr_Int, held252) }
+  inhale acc(l.List_tree, held253)
+  label opq_f254
   exhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, perm(hr0.List_idGen)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, old[opq_f256](perm(hr0.List_idGen)))
-  label opq_f257
+  inhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, old[opq_f254](perm(hr0.List_idGen)))
+  label opq_f255
   exhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, perm(hr0.List_tree)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, old[opq_f257](perm(hr0.List_tree)))
-  label opq_f258
+  inhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, old[opq_f255](perm(hr0.List_tree)))
+  label opq_f256
   exhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, perm(hr0.anona5181da6e0e55832_idGen)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, old[opq_f258](perm(hr0.anona5181da6e0e55832_idGen)))
-  label opq_f259
+  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, old[opq_f256](perm(hr0.anona5181da6e0e55832_idGen)))
+  label opq_f257
   exhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, perm(hr0.anona5181da6e0e55832_tree)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, old[opq_f259](perm(hr0.anona5181da6e0e55832_tree)))
-  label opq_f260
+  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, old[opq_f257](perm(hr0.anona5181da6e0e55832_tree)))
+  label opq_f258
   exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f260](perm(hr0.elem_Ref)))
-  label opq_f261
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f258](perm(hr0.elem_Ref)))
+  label opq_f259
   exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f261](perm(hr0.elem_Str)))
-  label opq_f262
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f259](perm(hr0.elem_Str)))
+  label opq_f260
   exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f262](perm(hr0.ptr_Bool)))
-  label opq_f263
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f260](perm(hr0.ptr_Bool)))
+  label opq_f261
   exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f263](perm(hr0.ptr_Int)))
-  label opq_f264
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f261](perm(hr0.ptr_Int)))
+  label opq_f262
   exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f264](perm(hr0.ptr_Ref)))
-  label opq_f265
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f262](perm(hr0.ptr_Ref)))
+  label opq_f263
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f265](perm(hr0.ptr_Str)))
-  label opq_f266
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f263](perm(hr0.ptr_Str)))
+  label opq_f264
   exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f266](perm(hr0.slice_arr)))
-  label opq_f267
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f264](perm(hr0.slice_arr)))
+  label opq_f265
   exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f267](perm(hr0.slice_cap)))
-  label opq_f268
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f265](perm(hr0.slice_cap)))
+  label opq_f266
   exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f268](perm(hr0.slice_len)))
-  label opq_f269
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f266](perm(hr0.slice_len)))
+  label opq_f267
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f269](perm(hr0.slice_off)))
-  held270 := perm(l.List_tree)
-  exhale acc(l.List_tree, held270) // opaque call: only private locals keep their facts
-  inhale acc(l.List_tree, held270)
-  held271 := perm(l.List_idGen.ptr_Int)
-  exhale acc(l.List_idGen.ptr_Int, held271) // opaque call: only private locals keep their facts
-  inhale acc(l.List_idGen.ptr_Int, held271)
-  held272 := perm(res0.ptr_Ref)
-  exhale acc(res0.ptr_Ref, held272) // opaque call: only private locals keep their facts
-  inhale acc(res0.ptr_Ref, held272)
-  held273 := perm(res0.ptr_Bool)
-  exhale acc(res0.ptr_Bool, held273) // opaque call: only private locals keep their facts
-  inhale acc(res0.ptr_Bool, held273)
-  held274 := perm(res0.ptr_Int)
-  exhale acc(res0.ptr_Int, held274) // opaque call: only private locals keep their facts
-  inhale acc(res0.ptr_Int, held274)
-  held275 := perm(res0.List_tree)
-  exhale acc(res0.List_tree, held275) // opaque call: only private locals keep their facts
-  inhale acc(res0.List_tree, held275)
-  held276 := perm(res0.List_idGen.ptr_Int)
-  exhale acc(res0.List_idGen.ptr_Int, held276) // opaque call: only private locals keep their facts
-  inhale acc(res0.List_idGen.ptr_Int, held276)
-  held277 := perm(res0.ptr_Str)
-  exhale acc(res0.ptr_Str, held277) // opaque call: only private locals keep their facts
-  inhale acc(res0.ptr_Str, held277)
-  held278 := perm(res0.anona5181da6e0e55832_tree)
-  exhale acc(res0.anona5181da6e0e55832_tree, held278) // opaque call: only private locals keep their facts
-  inhale acc(res0.anona5181da6e0e55832_tree, held278)
-  held279 := perm(res0.anona5181da6e0e55832_idGen)
-  exhale acc(res0.anona5181da6e0e55832_idGen, held279) // opaque call: only private locals keep their facts
-  inhale acc(res0.anona5181da6e0e55832_idGen, held279)
-  held280 := perm(l.List_idGen)
-  exhale acc(l.List_idGen, held280) // opaque call: only private locals keep their facts
-  inhale acc(l.List_idGen, held280)
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f267](perm(hr0.slice_off)))
+  held268 := perm(l.List_tree)
+  exhale acc(l.List_tree, held268) // opaque call: only private locals keep their facts
+  inhale acc(l.List_tree, held268)
+  held269 := perm(l.List_idGen.ptr_Int)
+  exhale acc(l.List_idGen.ptr_Int, held269) // opaque call: only private locals keep their facts
+  inhale acc(l.List_idGen.ptr_Int, held269)
+  held270 := perm(res0.ptr_Ref)
+  exhale acc(res0.ptr_Ref, held270) // opaque call: only private locals keep their facts
+  inhale acc(res0.ptr_Ref, held270)
+  held271 := perm(res0.ptr_Bool)
+  exhale acc(res0.ptr_Bool, held271) // opaque call: only private locals keep their facts
+  inhale acc(res0.ptr_Bool, held271)
+  held272 := perm(res0.ptr_Int)
+  exhale acc(res0.ptr_Int, held272) // opaque call: only private locals keep their facts
+  inhale acc(res0.ptr_Int, held272)
+  held273 := perm(res0.List_tree)
+  exhale acc(res0.List_tree, held273) // opaque call: only private locals keep their facts
+  inhale acc(res0.List_tree, held273)
+  held274 := perm(res0.List_idGen.ptr_Int)
+  exhale acc(res0.List_idGen.ptr_Int, held274) // opaque call: only private locals keep their facts
+  inhale acc(res0.List_idGen.ptr_Int, held274)
+  held275 := perm(res0.ptr_Str)
+  exhale acc(res0.ptr_Str, held275) // opaque call: only private locals keep their facts
+  inhale acc(res0.ptr_Str, held275)
+  held276 := perm(res0.anona5181da6e0e55832_tree)
+  exhale acc(res0.anona5181da6e0e55832_tree, held276) // opaque call: only private locals keep their facts
+  inhale acc(res0.anona5181da6e0e55832_tree, held276)
+  held277 := perm(res0.anona5181da6e0e55832_idGen)
+  exhale acc(res0.anona5181da6e0e55832_idGen, held277) // opaque call: only private locals keep their facts
+  inhale acc(res0.anona5181da6e0e55832_idGen, held277)
+  held278 := perm(l.List_idGen)
+  exhale acc(l.List_idGen, held278) // opaque call: only private locals keep their facts
+  inhale acc(l.List_idGen, held278)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  size_l := tmp252
+  size_l := tmp250
   if ((size_l == 0)) {
     res0 := null
     res1 := false
@@ -858,116 +858,116 @@ method List_Delete(l: Ref, index: Int) returns (res0: Ref, res1: Bool)
   }
   key, value := bptree_BPTree_GetByIndex(l.List_tree, index)
   slot_reentry()
-  held281 := perm(l.List_idGen)
-  held282 := (held281 > none ? perm(l.List_idGen.ptr_Int) : none)
-  held283 := perm(l.List_tree)
-  exhale acc(l.List_tree, held283) // a call through an interface can re-enter and change this
-  if (held281 > none) {
-    exhale acc(l.List_idGen.ptr_Int, held282) // a call through an interface can re-enter and change this
+  held279 := perm(l.List_idGen)
+  held280 := (held279 > none ? perm(l.List_idGen.ptr_Int) : none)
+  held281 := perm(l.List_tree)
+  exhale acc(l.List_tree, held281) // a call through an interface can re-enter and change this
+  if (held279 > none) {
+    exhale acc(l.List_idGen.ptr_Int, held280) // a call through an interface can re-enter and change this
   }
-  exhale acc(l.List_idGen, held281) // a call through an interface can re-enter and change this
-  inhale acc(l.List_idGen, held281)
-  if (held281 > none) { inhale acc(l.List_idGen.ptr_Int, held282) }
-  inhale acc(l.List_tree, held283)
-  label opq_f284
+  exhale acc(l.List_idGen, held279) // a call through an interface can re-enter and change this
+  inhale acc(l.List_idGen, held279)
+  if (held279 > none) { inhale acc(l.List_idGen.ptr_Int, held280) }
+  inhale acc(l.List_tree, held281)
+  label opq_f282
   exhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, perm(hr0.List_idGen)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, old[opq_f284](perm(hr0.List_idGen)))
-  label opq_f285
+  inhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, old[opq_f282](perm(hr0.List_idGen)))
+  label opq_f283
   exhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, perm(hr0.List_tree)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, old[opq_f285](perm(hr0.List_tree)))
-  label opq_f286
+  inhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, old[opq_f283](perm(hr0.List_tree)))
+  label opq_f284
   exhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, perm(hr0.anona5181da6e0e55832_idGen)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, old[opq_f286](perm(hr0.anona5181da6e0e55832_idGen)))
-  label opq_f287
+  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, old[opq_f284](perm(hr0.anona5181da6e0e55832_idGen)))
+  label opq_f285
   exhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, perm(hr0.anona5181da6e0e55832_tree)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, old[opq_f287](perm(hr0.anona5181da6e0e55832_tree)))
-  label opq_f288
+  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, old[opq_f285](perm(hr0.anona5181da6e0e55832_tree)))
+  label opq_f286
   exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f288](perm(hr0.elem_Ref)))
-  label opq_f289
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f286](perm(hr0.elem_Ref)))
+  label opq_f287
   exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f289](perm(hr0.elem_Str)))
-  label opq_f290
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f287](perm(hr0.elem_Str)))
+  label opq_f288
   exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f290](perm(hr0.ptr_Bool)))
-  label opq_f291
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f288](perm(hr0.ptr_Bool)))
+  label opq_f289
   exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f291](perm(hr0.ptr_Int)))
-  label opq_f292
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f289](perm(hr0.ptr_Int)))
+  label opq_f290
   exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f292](perm(hr0.ptr_Ref)))
-  label opq_f293
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f290](perm(hr0.ptr_Ref)))
+  label opq_f291
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f293](perm(hr0.ptr_Str)))
-  label opq_f294
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f291](perm(hr0.ptr_Str)))
+  label opq_f292
   exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f294](perm(hr0.slice_arr)))
-  label opq_f295
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f292](perm(hr0.slice_arr)))
+  label opq_f293
   exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f295](perm(hr0.slice_cap)))
-  label opq_f296
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f293](perm(hr0.slice_cap)))
+  label opq_f294
   exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f296](perm(hr0.slice_len)))
-  label opq_f297
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f294](perm(hr0.slice_len)))
+  label opq_f295
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f297](perm(hr0.slice_off)))
-  held298 := perm(l.List_tree)
-  exhale acc(l.List_tree, held298) // opaque call: only private locals keep their facts
-  inhale acc(l.List_tree, held298)
-  held299 := perm(l.List_idGen.ptr_Int)
-  exhale acc(l.List_idGen.ptr_Int, held299) // opaque call: only private locals keep their facts
-  inhale acc(l.List_idGen.ptr_Int, held299)
-  held300 := perm(res0.ptr_Ref)
-  exhale acc(res0.ptr_Ref, held300) // opaque call: only private locals keep their facts
-  inhale acc(res0.ptr_Ref, held300)
-  held301 := perm(res0.ptr_Bool)
-  exhale acc(res0.ptr_Bool, held301) // opaque call: only private locals keep their facts
-  inhale acc(res0.ptr_Bool, held301)
-  held302 := perm(res0.ptr_Int)
-  exhale acc(res0.ptr_Int, held302) // opaque call: only private locals keep their facts
-  inhale acc(res0.ptr_Int, held302)
-  held303 := perm(res0.List_tree)
-  exhale acc(res0.List_tree, held303) // opaque call: only private locals keep their facts
-  inhale acc(res0.List_tree, held303)
-  held304 := perm(res0.List_idGen.ptr_Int)
-  exhale acc(res0.List_idGen.ptr_Int, held304) // opaque call: only private locals keep their facts
-  inhale acc(res0.List_idGen.ptr_Int, held304)
-  held305 := perm(res0.ptr_Str)
-  exhale acc(res0.ptr_Str, held305) // opaque call: only private locals keep their facts
-  inhale acc(res0.ptr_Str, held305)
-  held306 := perm(res0.anona5181da6e0e55832_tree)
-  exhale acc(res0.anona5181da6e0e55832_tree, held306) // opaque call: only private locals keep their facts
-  inhale acc(res0.anona5181da6e0e55832_tree, held306)
-  held307 := perm(res0.anona5181da6e0e55832_idGen)
-  exhale acc(res0.anona5181da6e0e55832_idGen, held307) // opaque call: only private locals keep their facts
-  inhale acc(res0.anona5181da6e0e55832_idGen, held307)
-  held308 := perm(value.ptr_Ref)
-  exhale acc(value.ptr_Ref, held308) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Ref, held308)
-  held309 := perm(value.ptr_Bool)
-  exhale acc(value.ptr_Bool, held309) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Bool, held309)
-  held310 := perm(value.ptr_Int)
-  exhale acc(value.ptr_Int, held310) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Int, held310)
-  held311 := perm(value.List_tree)
-  exhale acc(value.List_tree, held311) // opaque call: only private locals keep their facts
-  inhale acc(value.List_tree, held311)
-  held312 := perm(value.List_idGen.ptr_Int)
-  exhale acc(value.List_idGen.ptr_Int, held312) // opaque call: only private locals keep their facts
-  inhale acc(value.List_idGen.ptr_Int, held312)
-  held313 := perm(value.ptr_Str)
-  exhale acc(value.ptr_Str, held313) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Str, held313)
-  held314 := perm(value.anona5181da6e0e55832_tree)
-  exhale acc(value.anona5181da6e0e55832_tree, held314) // opaque call: only private locals keep their facts
-  inhale acc(value.anona5181da6e0e55832_tree, held314)
-  held315 := perm(value.anona5181da6e0e55832_idGen)
-  exhale acc(value.anona5181da6e0e55832_idGen, held315) // opaque call: only private locals keep their facts
-  inhale acc(value.anona5181da6e0e55832_idGen, held315)
-  held316 := perm(l.List_idGen)
-  exhale acc(l.List_idGen, held316) // opaque call: only private locals keep their facts
-  inhale acc(l.List_idGen, held316)
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f295](perm(hr0.slice_off)))
+  held296 := perm(l.List_tree)
+  exhale acc(l.List_tree, held296) // opaque call: only private locals keep their facts
+  inhale acc(l.List_tree, held296)
+  held297 := perm(l.List_idGen.ptr_Int)
+  exhale acc(l.List_idGen.ptr_Int, held297) // opaque call: only private locals keep their facts
+  inhale acc(l.List_idGen.ptr_Int, held297)
+  held298 := perm(res0.ptr_Ref)
+  exhale acc(res0.ptr_Ref, held298) // opaque call: only private locals keep their facts
+  inhale acc(res0.ptr_Ref, held298)
+  held299 := perm(res0.ptr_Bool)
+  exhale acc(res0.ptr_Bool, held299) // opaque call: only private locals keep their facts
+  inhale acc(res0.ptr_Bool, held299)
+  held300 := perm(res0.ptr_Int)
+  exhale acc(res0.ptr_Int, held300) // opaque call: only private locals keep their facts
+  inhale acc(res0.ptr_Int, held300)
+  held301 := perm(res0.List_tree)
+  exhale acc(res0.List_tree, held301) // opaque call: only private locals keep their facts
+  inhale acc(res0.List_tree, held301)
+  held302 := perm(res0.List_idGen.ptr_Int)
+  exhale acc(res0.List_idGen.ptr_Int, held302) // opaque call: only private locals keep their facts
+  inhale acc(res0.List_idGen.ptr_Int, held302)
+  held303 := perm(res0.ptr_Str)
+  exhale acc(res0.ptr_Str, held303) // opaque call: only private locals keep their facts
+  inhale acc(res0.ptr_Str, held303)
+  held304 := perm(res0.anona5181da6e0e55832_tree)
+  exhale acc(res0.anona5181da6e0e55832_tree, held304) // opaque call: only private locals keep their facts
+  inhale acc(res0.anona5181da6e0e55832_tree, held304)
+  held305 := perm(res0.anona5181da6e0e55832_idGen)
+  exhale acc(res0.anona5181da6e0e55832_idGen, held305) // opaque call: only private locals keep their facts
+  inhale acc(res0.anona5181da6e0e55832_idGen, held305)
+  held306 := perm(value.ptr_Ref)
+  exhale acc(value.ptr_Ref, held306) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Ref, held306)
+  held307 := perm(value.ptr_Bool)
+  exhale acc(value.ptr_Bool, held307) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Bool, held307)
+  held308 := perm(value.ptr_Int)
+  exhale acc(value.ptr_Int, held308) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Int, held308)
+  held309 := perm(value.List_tree)
+  exhale acc(value.List_tree, held309) // opaque call: only private locals keep their facts
+  inhale acc(value.List_tree, held309)
+  held310 := perm(value.List_idGen.ptr_Int)
+  exhale acc(value.List_idGen.ptr_Int, held310) // opaque call: only private locals keep their facts
+  inhale acc(value.List_idGen.ptr_Int, held310)
+  held311 := perm(value.ptr_Str)
+  exhale acc(value.ptr_Str, held311) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Str, held311)
+  held312 := perm(value.anona5181da6e0e55832_tree)
+  exhale acc(value.anona5181da6e0e55832_tree, held312) // opaque call: only private locals keep their facts
+  inhale acc(value.anona5181da6e0e55832_tree, held312)
+  held313 := perm(value.anona5181da6e0e55832_idGen)
+  exhale acc(value.anona5181da6e0e55832_idGen, held313) // opaque call: only private locals keep their facts
+  inhale acc(value.anona5181da6e0e55832_idGen, held313)
+  held314 := perm(l.List_idGen)
+  exhale acc(l.List_idGen, held314) // opaque call: only private locals keep their facts
+  inhale acc(l.List_idGen, held314)
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
@@ -976,118 +976,118 @@ method List_Delete(l: Ref, index: Int) returns (res0: Ref, res1: Bool)
     res1 := false
     goto ret_end
   }
-  tmp317, tmp318 := bptree_BPTree_Remove(l.List_tree, key)
+  tmp315, tmp316 := bptree_BPTree_Remove(l.List_tree, key)
   slot_reentry()
-  held319 := perm(l.List_idGen)
-  held320 := (held319 > none ? perm(l.List_idGen.ptr_Int) : none)
-  held321 := perm(l.List_tree)
-  exhale acc(l.List_tree, held321) // a call through an interface can re-enter and change this
-  if (held319 > none) {
-    exhale acc(l.List_idGen.ptr_Int, held320) // a call through an interface can re-enter and change this
+  held317 := perm(l.List_idGen)
+  held318 := (held317 > none ? perm(l.List_idGen.ptr_Int) : none)
+  held319 := perm(l.List_tree)
+  exhale acc(l.List_tree, held319) // a call through an interface can re-enter and change this
+  if (held317 > none) {
+    exhale acc(l.List_idGen.ptr_Int, held318) // a call through an interface can re-enter and change this
   }
-  exhale acc(l.List_idGen, held319) // a call through an interface can re-enter and change this
-  inhale acc(l.List_idGen, held319)
-  if (held319 > none) { inhale acc(l.List_idGen.ptr_Int, held320) }
-  inhale acc(l.List_tree, held321)
-  label opq_f322
+  exhale acc(l.List_idGen, held317) // a call through an interface can re-enter and change this
+  inhale acc(l.List_idGen, held317)
+  if (held317 > none) { inhale acc(l.List_idGen.ptr_Int, held318) }
+  inhale acc(l.List_tree, held319)
+  label opq_f320
   exhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, perm(hr0.List_idGen)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, old[opq_f322](perm(hr0.List_idGen)))
-  label opq_f323
+  inhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, old[opq_f320](perm(hr0.List_idGen)))
+  label opq_f321
   exhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, perm(hr0.List_tree)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, old[opq_f323](perm(hr0.List_tree)))
-  label opq_f324
+  inhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, old[opq_f321](perm(hr0.List_tree)))
+  label opq_f322
   exhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, perm(hr0.anona5181da6e0e55832_idGen)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, old[opq_f324](perm(hr0.anona5181da6e0e55832_idGen)))
-  label opq_f325
+  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, old[opq_f322](perm(hr0.anona5181da6e0e55832_idGen)))
+  label opq_f323
   exhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, perm(hr0.anona5181da6e0e55832_tree)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, old[opq_f325](perm(hr0.anona5181da6e0e55832_tree)))
-  label opq_f326
+  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, old[opq_f323](perm(hr0.anona5181da6e0e55832_tree)))
+  label opq_f324
   exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f326](perm(hr0.elem_Ref)))
-  label opq_f327
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f324](perm(hr0.elem_Ref)))
+  label opq_f325
   exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f327](perm(hr0.elem_Str)))
-  label opq_f328
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f325](perm(hr0.elem_Str)))
+  label opq_f326
   exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f328](perm(hr0.ptr_Bool)))
-  label opq_f329
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f326](perm(hr0.ptr_Bool)))
+  label opq_f327
   exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f329](perm(hr0.ptr_Int)))
-  label opq_f330
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f327](perm(hr0.ptr_Int)))
+  label opq_f328
   exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f330](perm(hr0.ptr_Ref)))
-  label opq_f331
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f328](perm(hr0.ptr_Ref)))
+  label opq_f329
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f331](perm(hr0.ptr_Str)))
-  label opq_f332
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f329](perm(hr0.ptr_Str)))
+  label opq_f330
   exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f332](perm(hr0.slice_arr)))
-  label opq_f333
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f330](perm(hr0.slice_arr)))
+  label opq_f331
   exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f333](perm(hr0.slice_cap)))
-  label opq_f334
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f331](perm(hr0.slice_cap)))
+  label opq_f332
   exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f334](perm(hr0.slice_len)))
-  label opq_f335
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f332](perm(hr0.slice_len)))
+  label opq_f333
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f335](perm(hr0.slice_off)))
-  held336 := perm(l.List_tree)
-  exhale acc(l.List_tree, held336) // opaque call: only private locals keep their facts
-  inhale acc(l.List_tree, held336)
-  held337 := perm(l.List_idGen.ptr_Int)
-  exhale acc(l.List_idGen.ptr_Int, held337) // opaque call: only private locals keep their facts
-  inhale acc(l.List_idGen.ptr_Int, held337)
-  held338 := perm(res0.ptr_Ref)
-  exhale acc(res0.ptr_Ref, held338) // opaque call: only private locals keep their facts
-  inhale acc(res0.ptr_Ref, held338)
-  held339 := perm(res0.ptr_Bool)
-  exhale acc(res0.ptr_Bool, held339) // opaque call: only private locals keep their facts
-  inhale acc(res0.ptr_Bool, held339)
-  held340 := perm(res0.ptr_Int)
-  exhale acc(res0.ptr_Int, held340) // opaque call: only private locals keep their facts
-  inhale acc(res0.ptr_Int, held340)
-  held341 := perm(res0.List_tree)
-  exhale acc(res0.List_tree, held341) // opaque call: only private locals keep their facts
-  inhale acc(res0.List_tree, held341)
-  held342 := perm(res0.List_idGen.ptr_Int)
-  exhale acc(res0.List_idGen.ptr_Int, held342) // opaque call: only private locals keep their facts
-  inhale acc(res0.List_idGen.ptr_Int, held342)
-  held343 := perm(res0.ptr_Str)
-  exhale acc(res0.ptr_Str, held343) // opaque call: only private locals keep their facts
-  inhale acc(res0.ptr_Str, held343)
-  held344 := perm(res0.anona5181da6e0e55832_tree)
-  exhale acc(res0.anona5181da6e0e55832_tree, held344) // opaque call: only private locals keep their facts
-  inhale acc(res0.anona5181da6e0e55832_tree, held344)
-  held345 := perm(res0.anona5181da6e0e55832_idGen)
-  exhale acc(res0.anona5181da6e0e55832_idGen, held345) // opaque call: only private locals keep their facts
-  inhale acc(res0.anona5181da6e0e55832_idGen, held345)
-  held346 := perm(value.ptr_Ref)
-  exhale acc(value.ptr_Ref, held346) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Ref, held346)
-  held347 := perm(value.ptr_Bool)
-  exhale acc(value.ptr_Bool, held347) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Bool, held347)
-  held348 := perm(value.ptr_Int)
-  exhale acc(value.ptr_Int, held348) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Int, held348)
-  held349 := perm(value.List_tree)
-  exhale acc(value.List_tree, held349) // opaque call: only private locals keep their facts
-  inhale acc(value.List_tree, held349)
-  held350 := perm(value.List_idGen.ptr_Int)
-  exhale acc(value.List_idGen.ptr_Int, held350) // opaque call: only private locals keep their facts
-  inhale acc(value.List_idGen.ptr_Int, held350)
-  held351 := perm(value.ptr_Str)
-  exhale acc(value.ptr_Str, held351) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Str, held351)
-  held352 := perm(value.anona5181da6e0e55832_tree)
-  exhale acc(value.anona5181da6e0e55832_tree, held352) // opaque call: only private locals keep their facts
-  inhale acc(value.anona5181da6e0e55832_tree, held352)
-  held353 := perm(value.anona5181da6e0e55832_idGen)
-  exhale acc(value.anona5181da6e0e55832_idGen, held353) // opaque call: only private locals keep their facts
-  inhale acc(value.anona5181da6e0e55832_idGen, held353)
-  held354 := perm(l.List_idGen)
-  exhale acc(l.List_idGen, held354) // opaque call: only private locals keep their facts
-  inhale acc(l.List_idGen, held354)
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f333](perm(hr0.slice_off)))
+  held334 := perm(l.List_tree)
+  exhale acc(l.List_tree, held334) // opaque call: only private locals keep their facts
+  inhale acc(l.List_tree, held334)
+  held335 := perm(l.List_idGen.ptr_Int)
+  exhale acc(l.List_idGen.ptr_Int, held335) // opaque call: only private locals keep their facts
+  inhale acc(l.List_idGen.ptr_Int, held335)
+  held336 := perm(res0.ptr_Ref)
+  exhale acc(res0.ptr_Ref, held336) // opaque call: only private locals keep their facts
+  inhale acc(res0.ptr_Ref, held336)
+  held337 := perm(res0.ptr_Bool)
+  exhale acc(res0.ptr_Bool, held337) // opaque call: only private locals keep their facts
+  inhale acc(res0.ptr_Bool, held337)
+  held338 := perm(res0.ptr_Int)
+  exhale acc(res0.ptr_Int, held338) // opaque call: only private locals keep their facts
+  inhale acc(res0.ptr_Int, held338)
+  held339 := perm(res0.List_tree)
+  exhale acc(res0.List_tree, held339) // opaque call: only private locals keep their facts
+  inhale acc(res0.List_tree, held339)
+  held340 := perm(res0.List_idGen.ptr_Int)
+  exhale acc(res0.List_idGen.ptr_Int, held340) // opaque call: only private locals keep their facts
+  inhale acc(res0.List_idGen.ptr_Int, held340)
+  held341 := perm(res0.ptr_Str)
+  exhale acc(res0.ptr_Str, held341) // opaque call: only private locals keep their facts
+  inhale acc(res0.ptr_Str, held341)
+  held342 := perm(res0.anona5181da6e0e55832_tree)
+  exhale acc(res0.anona5181da6e0e55832_tree, held342) // opaque call: only private locals keep their facts
+  inhale acc(res0.anona5181da6e0e55832_tree, held342)
+  held343 := perm(res0.anona5181da6e0e55832_idGen)
+  exhale acc(res0.anona5181da6e0e55832_idGen, held343) // opaque call: only private locals keep their facts
+  inhale acc(res0.anona5181da6e0e55832_idGen, held343)
+  held344 := perm(value.ptr_Ref)
+  exhale acc(value.ptr_Ref, held344) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Ref, held344)
+  held345 := perm(value.ptr_Bool)
+  exhale acc(value.ptr_Bool, held345) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Bool, held345)
+  held346 := perm(value.ptr_Int)
+  exhale acc(value.ptr_Int, held346) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Int, held346)
+  held347 := perm(value.List_tree)
+  exhale acc(value.List_tree, held347) // opaque call: only private locals keep their facts
+  inhale acc(value.List_tree, held347)
+  held348 := perm(value.List_idGen.ptr_Int)
+  exhale acc(value.List_idGen.ptr_Int, held348) // opaque call: only private locals keep their facts
+  inhale acc(value.List_idGen.ptr_Int, held348)
+  held349 := perm(value.ptr_Str)
+  exhale acc(value.ptr_Str, held349) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Str, held349)
+  held350 := perm(value.anona5181da6e0e55832_tree)
+  exhale acc(value.anona5181da6e0e55832_tree, held350) // opaque call: only private locals keep their facts
+  inhale acc(value.anona5181da6e0e55832_tree, held350)
+  held351 := perm(value.anona5181da6e0e55832_idGen)
+  exhale acc(value.anona5181da6e0e55832_idGen, held351) // opaque call: only private locals keep their facts
+  inhale acc(value.anona5181da6e0e55832_idGen, held351)
+  held352 := perm(l.List_idGen)
+  exhale acc(l.List_idGen, held352) // opaque call: only private locals keep their facts
+  inhale acc(l.List_idGen, held352)
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
@@ -1103,100 +1103,100 @@ method List_Slice(l: Ref, startIndex: Int, endIndex: Int) returns (res0: Ref)
 {
   var startIndex_l: Int
   var endIndex_l: Int
-  var tmp355: Int
-  var tmp395: Bool
-  var tmp396: Bool
-  var held356: Perm
-  var held371: Perm
-  var held372: Perm
+  var tmp353: Int
+  var tmp393: Bool
+  var tmp394: Bool
+  var held354: Perm
+  var held369: Perm
+  var held370: Perm
   var size_l: Int
   var count: Int
-  var tmp373: Ref
+  var tmp371: Ref
   var result_g: Ref
   var i_c: Ref
-  var tmp375: Ref
-  var tmp376: Bool
-  var tmp397: Bool
-  var tmp398: Bool
-  var held377: Perm
+  var tmp373: Ref
+  var tmp374: Bool
+  var tmp395: Bool
+  var tmp396: Bool
+  var held375: Perm
+  var held390: Perm
+  var held391: Perm
   var held392: Perm
-  var held393: Perm
-  var held394: Perm
   inhale inI64(startIndex)
   inhale inI64(endIndex)
   startIndex_l := startIndex
   endIndex_l := endIndex
-  tmp395 := perm(ClosureEnv(tmp375)) == none && perm(tmp375.lit1_env_result_g) >= 1/2
-  if (tmp395) {
-    fold ClosureEnv(tmp375)
+  tmp393 := perm(ClosureEnv(tmp373)) == none && perm(tmp373.lit1_env_result_g) >= 1/2
+  if (tmp393) {
+    fold ClosureEnv(tmp373)
   }
-  tmp396 := perm(ClosureEnv(tmp375)) > none
-  if (tmp396) {
-    exhale ClosureEnv(tmp375)
+  tmp394 := perm(ClosureEnv(tmp373)) > none
+  if (tmp394) {
+    exhale ClosureEnv(tmp373)
   }
-  tmp355 := bptree_BPTree_Size(l.List_tree)
-  if (tmp396) {
-    inhale ClosureEnv(tmp375)
+  tmp353 := bptree_BPTree_Size(l.List_tree)
+  if (tmp394) {
+    inhale ClosureEnv(tmp373)
   }
-  if (tmp395) {
-    unfold ClosureEnv(tmp375)
+  if (tmp393) {
+    unfold ClosureEnv(tmp373)
   }
   slot_reentry()
-  held356 := perm(l.List_tree)
-  exhale acc(l.List_tree, held356) // a call through an interface can re-enter and change this
-  inhale acc(l.List_tree, held356)
-  label opq_f357
+  held354 := perm(l.List_tree)
+  exhale acc(l.List_tree, held354) // a call through an interface can re-enter and change this
+  inhale acc(l.List_tree, held354)
+  label opq_f355
   exhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, perm(hr0.List_idGen)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, old[opq_f357](perm(hr0.List_idGen)))
-  label opq_f358
+  inhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, old[opq_f355](perm(hr0.List_idGen)))
+  label opq_f356
   exhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, perm(hr0.List_tree)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, old[opq_f358](perm(hr0.List_tree)))
-  label opq_f359
+  inhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, old[opq_f356](perm(hr0.List_tree)))
+  label opq_f357
   exhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, perm(hr0.anona5181da6e0e55832_idGen)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, old[opq_f359](perm(hr0.anona5181da6e0e55832_idGen)))
-  label opq_f360
+  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, old[opq_f357](perm(hr0.anona5181da6e0e55832_idGen)))
+  label opq_f358
   exhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, perm(hr0.anona5181da6e0e55832_tree)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, old[opq_f360](perm(hr0.anona5181da6e0e55832_tree)))
-  label opq_f361
+  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, old[opq_f358](perm(hr0.anona5181da6e0e55832_tree)))
+  label opq_f359
   exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f361](perm(hr0.elem_Ref)))
-  label opq_f362
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f359](perm(hr0.elem_Ref)))
+  label opq_f360
   exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f362](perm(hr0.elem_Str)))
-  label opq_f363
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f360](perm(hr0.elem_Str)))
+  label opq_f361
   exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f363](perm(hr0.ptr_Bool)))
-  label opq_f364
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f361](perm(hr0.ptr_Bool)))
+  label opq_f362
   exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f364](perm(hr0.ptr_Int)))
-  label opq_f365
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f362](perm(hr0.ptr_Int)))
+  label opq_f363
   exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f365](perm(hr0.ptr_Ref)))
-  label opq_f366
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f363](perm(hr0.ptr_Ref)))
+  label opq_f364
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f366](perm(hr0.ptr_Str)))
-  label opq_f367
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f364](perm(hr0.ptr_Str)))
+  label opq_f365
   exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f367](perm(hr0.slice_arr)))
-  label opq_f368
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f365](perm(hr0.slice_arr)))
+  label opq_f366
   exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f368](perm(hr0.slice_cap)))
-  label opq_f369
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f366](perm(hr0.slice_cap)))
+  label opq_f367
   exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f369](perm(hr0.slice_len)))
-  label opq_f370
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f367](perm(hr0.slice_len)))
+  label opq_f368
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f370](perm(hr0.slice_off)))
-  held371 := perm(l.List_tree)
-  exhale acc(l.List_tree, held371) // opaque call: only private locals keep their facts
-  inhale acc(l.List_tree, held371)
-  held372 := perm(l.List_idGen.ptr_Int)
-  exhale acc(l.List_idGen.ptr_Int, held372) // opaque call: only private locals keep their facts
-  inhale acc(l.List_idGen.ptr_Int, held372)
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f368](perm(hr0.slice_off)))
+  held369 := perm(l.List_tree)
+  exhale acc(l.List_tree, held369) // opaque call: only private locals keep their facts
+  inhale acc(l.List_tree, held369)
+  held370 := perm(l.List_idGen.ptr_Int)
+  exhale acc(l.List_idGen.ptr_Int, held370) // opaque call: only private locals keep their facts
+  inhale acc(l.List_idGen.ptr_Int, held370)
   label opq_w7
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-  size_l := tmp355
+  size_l := tmp353
   if ((startIndex_l < 0)) {
     startIndex_l := 0
   }
@@ -1208,95 +1208,95 @@ method List_Slice(l: Ref, startIndex: Int, endIndex: Int) returns (res0: Ref)
     goto ret_end
   }
   count := wrapI64((endIndex_l - startIndex_l))
-  tmp373 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp373.slice_off := 0
-  tmp373.slice_len := count
-  tmp373.slice_cap := count
-  inhale 0 <= tmp373.slice_len && tmp373.slice_len <= tmp373.slice_cap
-  inhale forall q374: Int :: { aloc(tmp373.slice_arr, q374) } 0 <= q374 && q374 < count ==> acc(aloc(tmp373.slice_arr, q374).elem_Ref)
-  inhale !isNilSlice(tmp373)
-  result_g := tmp373
+  tmp371 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp371.slice_off := 0
+  tmp371.slice_len := count
+  tmp371.slice_cap := count
+  inhale 0 <= tmp371.slice_len && tmp371.slice_len <= tmp371.slice_cap
+  inhale forall q372: Int :: { aloc(tmp371.slice_arr, q372) } 0 <= q372 && q372 < count ==> acc(aloc(tmp371.slice_arr, q372).elem_Ref)
+  inhale !isNilSlice(tmp371)
+  result_g := tmp371
   i_c := new(ptr_Int)
   i_c.ptr_Int := 0
-  tmp375 := new(lit1_env_result_g, lit1_env_i)
-  inhale closureTag(tmp375) == 1
-  tmp375.lit1_env_result_g := result_g
-  tmp375.lit1_env_i := i_c
-  fold ClosureEnv(tmp375)
-  tmp397 := perm(ClosureEnv(tmp375)) == none && perm(tmp375.lit1_env_result_g) >= 1/2
-  if (tmp397) {
-    fold ClosureEnv(tmp375)
+  tmp373 := new(lit1_env_result_g, lit1_env_i)
+  inhale closureTag(tmp373) == 1
+  tmp373.lit1_env_result_g := result_g
+  tmp373.lit1_env_i := i_c
+  fold ClosureEnv(tmp373)
+  tmp395 := perm(ClosureEnv(tmp373)) == none && perm(tmp373.lit1_env_result_g) >= 1/2
+  if (tmp395) {
+    fold ClosureEnv(tmp373)
   }
-  tmp398 := perm(ClosureEnv(tmp375)) > none
-  if (tmp398) {
-    exhale ClosureEnv(tmp375)
+  tmp396 := perm(ClosureEnv(tmp373)) > none
+  if (tmp396) {
+    exhale ClosureEnv(tmp373)
   }
-  tmp376 := bptree_BPTree_IterateByOffset(l.List_tree, startIndex_l, count, tmp375)
-  if (tmp398) {
-    inhale ClosureEnv(tmp375)
+  tmp374 := bptree_BPTree_IterateByOffset(l.List_tree, startIndex_l, count, tmp373)
+  if (tmp396) {
+    inhale ClosureEnv(tmp373)
   }
-  if (tmp397) {
-    unfold ClosureEnv(tmp375)
+  if (tmp395) {
+    unfold ClosureEnv(tmp373)
   }
   slot_reentry()
-  held377 := perm(l.List_tree)
-  exhale acc(l.List_tree, held377) // a call through an interface can re-enter and change this
-  inhale acc(l.List_tree, held377)
-  label opq_f378
+  held375 := perm(l.List_tree)
+  exhale acc(l.List_tree, held375) // a call through an interface can re-enter and change this
+  inhale acc(l.List_tree, held375)
+  label opq_f376
   exhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, perm(hr0.List_idGen)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, old[opq_f378](perm(hr0.List_idGen)))
-  label opq_f379
+  inhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, old[opq_f376](perm(hr0.List_idGen)))
+  label opq_f377
   exhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, perm(hr0.List_tree)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, old[opq_f379](perm(hr0.List_tree)))
-  label opq_f380
+  inhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, old[opq_f377](perm(hr0.List_tree)))
+  label opq_f378
   exhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, perm(hr0.anona5181da6e0e55832_idGen)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, old[opq_f380](perm(hr0.anona5181da6e0e55832_idGen)))
-  label opq_f381
+  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, old[opq_f378](perm(hr0.anona5181da6e0e55832_idGen)))
+  label opq_f379
   exhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, perm(hr0.anona5181da6e0e55832_tree)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, old[opq_f381](perm(hr0.anona5181da6e0e55832_tree)))
-  label opq_f382
+  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, old[opq_f379](perm(hr0.anona5181da6e0e55832_tree)))
+  label opq_f380
   exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f382](perm(hr0.elem_Ref)))
-  label opq_f383
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f380](perm(hr0.elem_Ref)))
+  label opq_f381
   exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f383](perm(hr0.elem_Str)))
-  label opq_f384
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f381](perm(hr0.elem_Str)))
+  label opq_f382
   exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f384](perm(hr0.ptr_Bool)))
-  label opq_f385
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f382](perm(hr0.ptr_Bool)))
+  label opq_f383
   exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f385](perm(hr0.ptr_Int)))
-  label opq_f386
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f383](perm(hr0.ptr_Int)))
+  label opq_f384
   exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f386](perm(hr0.ptr_Ref)))
-  label opq_f387
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f384](perm(hr0.ptr_Ref)))
+  label opq_f385
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f387](perm(hr0.ptr_Str)))
-  label opq_f388
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f385](perm(hr0.ptr_Str)))
+  label opq_f386
   exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f388](perm(hr0.slice_arr)))
-  label opq_f389
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f386](perm(hr0.slice_arr)))
+  label opq_f387
   exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f389](perm(hr0.slice_cap)))
-  label opq_f390
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f387](perm(hr0.slice_cap)))
+  label opq_f388
   exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f390](perm(hr0.slice_len)))
-  label opq_f391
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f388](perm(hr0.slice_len)))
+  label opq_f389
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f391](perm(hr0.slice_off)))
-  held392 := perm(i_c.ptr_Int)
-  exhale acc(i_c.ptr_Int, held392) // opaque call: only private locals keep their facts
-  inhale acc(i_c.ptr_Int, held392)
-  held393 := perm(l.List_tree)
-  exhale acc(l.List_tree, held393) // opaque call: only private locals keep their facts
-  inhale acc(l.List_tree, held393)
-  held394 := perm(l.List_idGen.ptr_Int)
-  exhale acc(l.List_idGen.ptr_Int, held394) // opaque call: only private locals keep their facts
-  inhale acc(l.List_idGen.ptr_Int, held394)
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f389](perm(hr0.slice_off)))
+  held390 := perm(i_c.ptr_Int)
+  exhale acc(i_c.ptr_Int, held390) // opaque call: only private locals keep their facts
+  inhale acc(i_c.ptr_Int, held390)
+  held391 := perm(l.List_tree)
+  exhale acc(l.List_tree, held391) // opaque call: only private locals keep their facts
+  inhale acc(l.List_tree, held391)
+  held392 := perm(l.List_idGen.ptr_Int)
+  exhale acc(l.List_idGen.ptr_Int, held392) // opaque call: only private locals keep their facts
+  inhale acc(l.List_idGen.ptr_Int, held392)
   label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp375)
+  unfold ClosureEnv(tmp373)
   res0 := result_g
   label ret_end
 }
@@ -1306,103 +1306,103 @@ method List_Clone(l: Ref) returns (res0: Ref)
   ensures acc(l.List_tree, 1/2) && (l.List_tree == old(l.List_tree))
   ensures res0 != null
 {
-  var tmp407: Ref
-  var tmp408: Ref
+  var tmp405: Ref
+  var tmp406: Ref
   var newList: Ref
-  var tmp409: Int
+  var tmp407: Int
+  var held408: Perm
+  var held409: Perm
   var held410: Perm
   var held411: Perm
   var held412: Perm
   var held413: Perm
   var held414: Perm
-  var held415: Perm
-  var held416: Perm
   var size_l: Int
-  var tmp417: Ref
-  var tmp452: Ref
-  var tmp453: Bool
+  var tmp415: Ref
+  var tmp450: Ref
+  var tmp451: Bool
+  var held452: Perm
+  var held453: Perm
   var held454: Perm
   var held455: Perm
   var held456: Perm
   var held457: Perm
   var held458: Perm
-  var held459: Perm
-  var held460: Perm
-  tmp407 := new(bptree_BPTree_root, bptree_BPTree_size, bptree_BPTree_fanout)
-  inhale typeOf(tmp407) == 3
-  tmp407.bptree_BPTree_root := bptree_BPTree_v_mk(null, 0, 0).bptree_BPTree_v_root
-  tmp407.bptree_BPTree_size := bptree_BPTree_v_mk(null, 0, 0).bptree_BPTree_v_size
-  tmp407.bptree_BPTree_fanout := bptree_BPTree_v_mk(null, 0, 0).bptree_BPTree_v_fanout
+  tmp405 := new(bptree_BPTree_root, bptree_BPTree_size, bptree_BPTree_fanout)
+  inhale typeOf(tmp405) == 3
+  tmp405.bptree_BPTree_root := bptree_BPTree_v_mk(null, 0, 0).bptree_BPTree_v_root
+  tmp405.bptree_BPTree_size := bptree_BPTree_v_mk(null, 0, 0).bptree_BPTree_v_size
+  tmp405.bptree_BPTree_fanout := bptree_BPTree_v_mk(null, 0, 0).bptree_BPTree_v_fanout
   inhale inU64(l.List_idGen.ptr_Int)
-  tmp408 := new(List_tree, List_idGen)
-  inhale typeOf(tmp408) == 4
-  tmp408.List_tree := tmp407
-  tmp408.List_idGen := new(ptr_Int)
-  tmp408.List_idGen.ptr_Int := l.List_idGen.ptr_Int
-  newList := tmp408
-  tmp409 := bptree_BPTree_Size(l.List_tree)
+  tmp406 := new(List_tree, List_idGen)
+  inhale typeOf(tmp406) == 4
+  tmp406.List_tree := tmp405
+  tmp406.List_idGen := new(ptr_Int)
+  tmp406.List_idGen.ptr_Int := l.List_idGen.ptr_Int
+  newList := tmp406
+  tmp407 := bptree_BPTree_Size(l.List_tree)
   slot_reentry()
-  held410 := perm(l.List_tree)
-  exhale acc(l.List_tree, held410) // a call through an interface can re-enter and change this
-  inhale acc(l.List_tree, held410)
-  held411 := perm(l.List_tree)
-  exhale acc(l.List_tree, held411) // opaque call: only private locals keep their facts
-  inhale acc(l.List_tree, held411)
-  held412 := perm(l.List_idGen.ptr_Int)
-  exhale acc(l.List_idGen.ptr_Int, held412) // opaque call: only private locals keep their facts
-  inhale acc(l.List_idGen.ptr_Int, held412)
-  held413 := perm(newList.List_tree)
-  exhale acc(newList.List_tree, held413) // opaque call: only private locals keep their facts
-  inhale acc(newList.List_tree, held413)
-  held414 := perm(newList.List_idGen.ptr_Int)
-  exhale acc(newList.List_idGen.ptr_Int, held414) // opaque call: only private locals keep their facts
-  inhale acc(newList.List_idGen.ptr_Int, held414)
-  held415 := perm(res0.List_tree)
-  exhale acc(res0.List_tree, held415) // opaque call: only private locals keep their facts
-  inhale acc(res0.List_tree, held415)
-  held416 := perm(res0.List_idGen.ptr_Int)
-  exhale acc(res0.List_idGen.ptr_Int, held416) // opaque call: only private locals keep their facts
-  inhale acc(res0.List_idGen.ptr_Int, held416)
+  held408 := perm(l.List_tree)
+  exhale acc(l.List_tree, held408) // a call through an interface can re-enter and change this
+  inhale acc(l.List_tree, held408)
+  held409 := perm(l.List_tree)
+  exhale acc(l.List_tree, held409) // opaque call: only private locals keep their facts
+  inhale acc(l.List_tree, held409)
+  held410 := perm(l.List_idGen.ptr_Int)
+  exhale acc(l.List_idGen.ptr_Int, held410) // opaque call: only private locals keep their facts
+  inhale acc(l.List_idGen.ptr_Int, held410)
+  held411 := perm(newList.List_tree)
+  exhale acc(newList.List_tree, held411) // opaque call: only private locals keep their facts
+  inhale acc(newList.List_tree, held411)
+  held412 := perm(newList.List_idGen.ptr_Int)
+  exhale acc(newList.List_idGen.ptr_Int, held412) // opaque call: only private locals keep their facts
+  inhale acc(newList.List_idGen.ptr_Int, held412)
+  held413 := perm(res0.List_tree)
+  exhale acc(res0.List_tree, held413) // opaque call: only private locals keep their facts
+  inhale acc(res0.List_tree, held413)
+  held414 := perm(res0.List_idGen.ptr_Int)
+  exhale acc(res0.List_idGen.ptr_Int, held414) // opaque call: only private locals keep their facts
+  inhale acc(res0.List_idGen.ptr_Int, held414)
   label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
-  size_l := tmp409
+  size_l := tmp407
   if ((size_l == 0)) {
     res0 := newList
     goto ret_end
   }
-  tmp417 := l.List_tree
-  tmp452 := new(lit3_env_newList)
-  inhale closureTag(tmp452) == 3
-  tmp452.lit3_env_newList := newList
-  fold ClosureEnv(tmp452)
-  tmp453 := bptree_BPTree_IterateByOffset(tmp417, 0, size_l, tmp452)
+  tmp415 := l.List_tree
+  tmp450 := new(lit3_env_newList)
+  inhale closureTag(tmp450) == 3
+  tmp450.lit3_env_newList := newList
+  fold ClosureEnv(tmp450)
+  tmp451 := bptree_BPTree_IterateByOffset(tmp415, 0, size_l, tmp450)
   slot_reentry()
-  held454 := perm(l.List_tree)
-  exhale acc(l.List_tree, held454) // a call through an interface can re-enter and change this
-  inhale acc(l.List_tree, held454)
-  held455 := perm(l.List_tree)
-  exhale acc(l.List_tree, held455) // opaque call: only private locals keep their facts
-  inhale acc(l.List_tree, held455)
-  held456 := perm(l.List_idGen.ptr_Int)
-  exhale acc(l.List_idGen.ptr_Int, held456) // opaque call: only private locals keep their facts
-  inhale acc(l.List_idGen.ptr_Int, held456)
-  held457 := perm(newList.List_tree)
-  exhale acc(newList.List_tree, held457) // opaque call: only private locals keep their facts
-  inhale acc(newList.List_tree, held457)
-  held458 := perm(newList.List_idGen.ptr_Int)
-  exhale acc(newList.List_idGen.ptr_Int, held458) // opaque call: only private locals keep their facts
-  inhale acc(newList.List_idGen.ptr_Int, held458)
-  held459 := perm(res0.List_tree)
-  exhale acc(res0.List_tree, held459) // opaque call: only private locals keep their facts
-  inhale acc(res0.List_tree, held459)
-  held460 := perm(res0.List_idGen.ptr_Int)
-  exhale acc(res0.List_idGen.ptr_Int, held460) // opaque call: only private locals keep their facts
-  inhale acc(res0.List_idGen.ptr_Int, held460)
+  held452 := perm(l.List_tree)
+  exhale acc(l.List_tree, held452) // a call through an interface can re-enter and change this
+  inhale acc(l.List_tree, held452)
+  held453 := perm(l.List_tree)
+  exhale acc(l.List_tree, held453) // opaque call: only private locals keep their facts
+  inhale acc(l.List_tree, held453)
+  held454 := perm(l.List_idGen.ptr_Int)
+  exhale acc(l.List_idGen.ptr_Int, held454) // opaque call: only private locals keep their facts
+  inhale acc(l.List_idGen.ptr_Int, held454)
+  held455 := perm(newList.List_tree)
+  exhale acc(newList.List_tree, held455) // opaque call: only private locals keep their facts
+  inhale acc(newList.List_tree, held455)
+  held456 := perm(newList.List_idGen.ptr_Int)
+  exhale acc(newList.List_idGen.ptr_Int, held456) // opaque call: only private locals keep their facts
+  inhale acc(newList.List_idGen.ptr_Int, held456)
+  held457 := perm(res0.List_tree)
+  exhale acc(res0.List_tree, held457) // opaque call: only private locals keep their facts
+  inhale acc(res0.List_tree, held457)
+  held458 := perm(res0.List_idGen.ptr_Int)
+  exhale acc(res0.List_idGen.ptr_Int, held458) // opaque call: only private locals keep their facts
+  inhale acc(res0.List_idGen.ptr_Int, held458)
   label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp452)
+  unfold ClosureEnv(tmp450)
   res0 := newList
   label ret_end
 }
@@ -1456,14 +1456,16 @@ method lit3(fval: Ref, lit3_unused1: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval) && closureTag(fval) == 3
   ensures  ClosureEnv(fval)
 {
+  var tmp416: Ref
   var tmp418: Ref
-  var tmp420: Ref
-  var tmp447: Bool
-  var tmp448: Bool
-  var tmp449: Perm
-  var held450: Perm
-  var held451: Perm
-  var tmp421: Ref
+  var tmp445: Bool
+  var tmp446: Bool
+  var tmp447: Perm
+  var held448: Perm
+  var held449: Perm
+  var tmp419: Ref
+  var held434: Perm
+  var held435: Perm
   var held436: Perm
   var held437: Perm
   var held438: Perm
@@ -1473,123 +1475,121 @@ method lit3(fval: Ref, lit3_unused1: Seq[Int], value: Ref) returns (res0: Bool)
   var held442: Perm
   var held443: Perm
   var held444: Perm
-  var held445: Perm
-  var held446: Perm
   unfold ClosureEnv(fval)
-  tmp418 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp418.slice_off := 0
-  tmp418.slice_len := 1
-  tmp418.slice_cap := 1
-  inhale 0 <= tmp418.slice_len && tmp418.slice_len <= tmp418.slice_cap
-  inhale forall q419: Int :: { aloc(tmp418.slice_arr, q419) } 0 <= q419 && q419 < 1 ==> acc(aloc(tmp418.slice_arr, q419).elem_Ref)
-  inhale !isNilSlice(tmp418)
-  aloc(tmp418.slice_arr, 0).elem_Ref := value
-  tmp420 := fval.lit3_env_newList
-  tmp447 := perm(ClosureEnv(fval)) == none && perm(fval.lit3_env_newList) >= 1/2
-  if (tmp447) {
+  tmp416 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp416.slice_off := 0
+  tmp416.slice_len := 1
+  tmp416.slice_cap := 1
+  inhale 0 <= tmp416.slice_len && tmp416.slice_len <= tmp416.slice_cap
+  inhale forall q417: Int :: { aloc(tmp416.slice_arr, q417) } 0 <= q417 && q417 < 1 ==> acc(aloc(tmp416.slice_arr, q417).elem_Ref)
+  inhale !isNilSlice(tmp416)
+  aloc(tmp416.slice_arr, 0).elem_Ref := value
+  tmp418 := fval.lit3_env_newList
+  tmp445 := perm(ClosureEnv(fval)) == none && perm(fval.lit3_env_newList) >= 1/2
+  if (tmp445) {
     fold ClosureEnv(fval)
   }
-  tmp448 := perm(ClosureEnv(fval)) > none
-  if (tmp448) {
+  tmp446 := perm(ClosureEnv(fval)) > none
+  if (tmp446) {
     exhale ClosureEnv(fval)
   }
-  tmp449 := perm(fval.lit3_env_newList)
-  exhale acc(fval.lit3_env_newList, tmp449) // newList's address left the frame: a re-entry may write it
-  List_Append(tmp420, tmp418)
-  inhale acc(fval.lit3_env_newList, tmp449)
-  held450 := perm(fval.lit3_env_newList.List_tree)
-  exhale acc(fval.lit3_env_newList.List_tree, held450) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(fval.lit3_env_newList.List_tree, held450)
-  held451 := perm(fval.lit3_env_newList.List_idGen)
-  exhale acc(fval.lit3_env_newList.List_idGen, held451) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(fval.lit3_env_newList.List_idGen, held451)
-  if (tmp448) {
+  tmp447 := perm(fval.lit3_env_newList)
+  exhale acc(fval.lit3_env_newList, tmp447) // newList's address left the frame: a re-entry may write it
+  List_Append(tmp418, tmp416)
+  inhale acc(fval.lit3_env_newList, tmp447)
+  held448 := perm(fval.lit3_env_newList.List_tree)
+  exhale acc(fval.lit3_env_newList.List_tree, held448) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit3_env_newList.List_tree, held448)
+  held449 := perm(fval.lit3_env_newList.List_idGen)
+  exhale acc(fval.lit3_env_newList.List_idGen, held449) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit3_env_newList.List_idGen, held449)
+  if (tmp446) {
     inhale ClosureEnv(fval)
   }
-  if (tmp447) {
+  if (tmp445) {
     unfold ClosureEnv(fval)
   }
   if (perm(fval.lit3_env_newList) > none) {
-    tmp421 := fval.lit3_env_newList
+    tmp419 := fval.lit3_env_newList
   } else {
-    tmp421 := null
+    tmp419 := null
   }
   slot_reentry()
-  label opq_f422
+  label opq_f420
   exhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, perm(hr0.List_idGen)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, old[opq_f422](perm(hr0.List_idGen)))
-  label opq_f423
+  inhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, old[opq_f420](perm(hr0.List_idGen)))
+  label opq_f421
   exhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, perm(hr0.List_tree)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, old[opq_f423](perm(hr0.List_tree)))
-  label opq_f424
+  inhale forall hr0: Ref :: { hr0.List_tree } acc(hr0.List_tree, old[opq_f421](perm(hr0.List_tree)))
+  label opq_f422
   exhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, perm(hr0.anona5181da6e0e55832_idGen)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, old[opq_f424](perm(hr0.anona5181da6e0e55832_idGen)))
-  label opq_f425
+  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_idGen } acc(hr0.anona5181da6e0e55832_idGen, old[opq_f422](perm(hr0.anona5181da6e0e55832_idGen)))
+  label opq_f423
   exhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, perm(hr0.anona5181da6e0e55832_tree)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, old[opq_f425](perm(hr0.anona5181da6e0e55832_tree)))
-  label opq_f426
+  inhale forall hr0: Ref :: { hr0.anona5181da6e0e55832_tree } acc(hr0.anona5181da6e0e55832_tree, old[opq_f423](perm(hr0.anona5181da6e0e55832_tree)))
+  label opq_f424
   exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f426](perm(hr0.elem_Ref)))
-  label opq_f427
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f424](perm(hr0.elem_Ref)))
+  label opq_f425
   exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f427](perm(hr0.elem_Str)))
-  label opq_f428
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f425](perm(hr0.elem_Str)))
+  label opq_f426
   exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f428](perm(hr0.ptr_Bool)))
-  label opq_f429
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f426](perm(hr0.ptr_Bool)))
+  label opq_f427
   exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f429](perm(hr0.ptr_Int)))
-  label opq_f430
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f427](perm(hr0.ptr_Int)))
+  label opq_f428
   exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f430](perm(hr0.ptr_Ref)))
-  label opq_f431
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f428](perm(hr0.ptr_Ref)))
+  label opq_f429
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f431](perm(hr0.ptr_Str)))
-  label opq_f432
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f429](perm(hr0.ptr_Str)))
+  label opq_f430
   exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f432](perm(hr0.slice_arr)))
-  label opq_f433
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f430](perm(hr0.slice_arr)))
+  label opq_f431
   exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f433](perm(hr0.slice_cap)))
-  label opq_f434
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f431](perm(hr0.slice_cap)))
+  label opq_f432
   exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f434](perm(hr0.slice_len)))
-  label opq_f435
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f432](perm(hr0.slice_len)))
+  label opq_f433
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f435](perm(hr0.slice_off)))
-  held436 := perm(value.ptr_Ref)
-  exhale acc(value.ptr_Ref, held436) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Ref, held436)
-  held437 := perm(value.ptr_Bool)
-  exhale acc(value.ptr_Bool, held437) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Bool, held437)
-  held438 := perm(value.ptr_Int)
-  exhale acc(value.ptr_Int, held438) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Int, held438)
-  held439 := perm(value.List_tree)
-  exhale acc(value.List_tree, held439) // opaque call: only private locals keep their facts
-  inhale acc(value.List_tree, held439)
-  held440 := perm(value.List_idGen.ptr_Int)
-  exhale acc(value.List_idGen.ptr_Int, held440) // opaque call: only private locals keep their facts
-  inhale acc(value.List_idGen.ptr_Int, held440)
-  held441 := perm(value.ptr_Str)
-  exhale acc(value.ptr_Str, held441) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Str, held441)
-  held442 := perm(value.anona5181da6e0e55832_tree)
-  exhale acc(value.anona5181da6e0e55832_tree, held442) // opaque call: only private locals keep their facts
-  inhale acc(value.anona5181da6e0e55832_tree, held442)
-  held443 := perm(value.anona5181da6e0e55832_idGen)
-  exhale acc(value.anona5181da6e0e55832_idGen, held443) // opaque call: only private locals keep their facts
-  inhale acc(value.anona5181da6e0e55832_idGen, held443)
-  held444 := perm(fval.lit3_env_newList)
-  exhale acc(fval.lit3_env_newList, held444) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit3_env_newList, held444)
-  held445 := perm(tmp421.List_tree)
-  exhale acc(tmp421.List_tree, held445) // opaque call: only private locals keep their facts
-  inhale acc(tmp421.List_tree, held445)
-  held446 := perm(tmp421.List_idGen.ptr_Int)
-  exhale acc(tmp421.List_idGen.ptr_Int, held446) // opaque call: only private locals keep their facts
-  inhale acc(tmp421.List_idGen.ptr_Int, held446)
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f433](perm(hr0.slice_off)))
+  held434 := perm(value.ptr_Ref)
+  exhale acc(value.ptr_Ref, held434) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Ref, held434)
+  held435 := perm(value.ptr_Bool)
+  exhale acc(value.ptr_Bool, held435) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Bool, held435)
+  held436 := perm(value.ptr_Int)
+  exhale acc(value.ptr_Int, held436) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Int, held436)
+  held437 := perm(value.List_tree)
+  exhale acc(value.List_tree, held437) // opaque call: only private locals keep their facts
+  inhale acc(value.List_tree, held437)
+  held438 := perm(value.List_idGen.ptr_Int)
+  exhale acc(value.List_idGen.ptr_Int, held438) // opaque call: only private locals keep their facts
+  inhale acc(value.List_idGen.ptr_Int, held438)
+  held439 := perm(value.ptr_Str)
+  exhale acc(value.ptr_Str, held439) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Str, held439)
+  held440 := perm(value.anona5181da6e0e55832_tree)
+  exhale acc(value.anona5181da6e0e55832_tree, held440) // opaque call: only private locals keep their facts
+  inhale acc(value.anona5181da6e0e55832_tree, held440)
+  held441 := perm(value.anona5181da6e0e55832_idGen)
+  exhale acc(value.anona5181da6e0e55832_idGen, held441) // opaque call: only private locals keep their facts
+  inhale acc(value.anona5181da6e0e55832_idGen, held441)
+  held442 := perm(fval.lit3_env_newList)
+  exhale acc(fval.lit3_env_newList, held442) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit3_env_newList, held442)
+  held443 := perm(tmp419.List_tree)
+  exhale acc(tmp419.List_tree, held443) // opaque call: only private locals keep their facts
+  inhale acc(tmp419.List_tree, held443)
+  held444 := perm(tmp419.List_idGen.ptr_Int)
+  exhale acc(tmp419.List_idGen.ptr_Int, held444) // opaque call: only private locals keep their facts
+  inhale acc(tmp419.List_idGen.ptr_Int, held444)
   label opq_w11
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))

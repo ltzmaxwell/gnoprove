@@ -88,7 +88,7 @@ once deployed. That changes what a check should optimize for:
 Writing promises is work. That trade is worth making for contract code, and
 it gets cheaper as agents write more of the code and the promises with it.
 
-As of **`v0.6.0`+ (Wave 7)**, `gnoprove` ships **62 GnoVM-oracle-verified specification modules** (`speclib/`), **automated mutation-strength testing (`-mutate`)**, **zero-edit sidecar proofs across 70 unmodified upstream `gnolang/gno` packages & realms (`examples/gno.land/{p,r}` at `GNO_COMMIT`: 661 annotated / 670 source functions / 698 Viper methods — mechanically audited into 34 Tier 1, 24 Tier 2, and 12 Tier 3 suites; see [proof-depth breakdown](docs/wave-tiers.md))**, **whole Lean 4 mechanizations of GnoVM interrealm PRs #6495, #6580, and #6062 (`examples/lean-spike/`)**, and an MCP server (`cmd/gnoprove-mcp`). Every number on this page is re-derived by `scripts/check-readme.sh`.
+`gnoprove` ships **62 GnoVM-oracle-verified specification modules** (`speclib/`), **mutation-strength testing (`-mutate`)**, **rules files for 70 unmodified upstream `gnolang/gno` packages & realms** (`examples/gno.land/{p,r}` at `GNO_COMMIT`: 661 annotated / 670 source functions; [which of them prove today](#rules-for-70-upstream-gnolanggno-packages)), **Lean 4 mechanizations of GnoVM interrealm PRs #6495, #6580, and #6062 (`examples/lean-spike/`)**, and an MCP server (`cmd/gnoprove-mcp`). `scripts/check-readme.sh` re-derives the counts on this page.
 
 ## How gnoprove works
 
@@ -165,25 +165,44 @@ Assertion res0 == (addr == o.Ownable_owner) might not hold.
 The same files run on the real Gno VM. The proof and the machine must agree:
 the broken copy fails its VM test too.
 
-## Verified Upstream `gnolang/gno` Corpus (`examples/gno.land/{p,r}`) — 70 Packages & Realms (661 Annotated / 670 Source Functions / 698 Viper Methods)
+## Rules for 70 Upstream `gnolang/gno` Packages
 
-Every wave below checks **10 unique, unmodified upstream `examples/gno.land/{p,r}` packages & realms** end-to-end on Silicon using out-of-band `-spec` sidecar files under `-strict-ai`, `-vacuity`, and `-auto-fold` (**zero edits to upstream `gnolang/gno`**, **0 findings**, **0 vacuity**).
+Seven waves of 10 packages from `examples/gno.land/{p,r}`. The upstream source is not changed:
+the promises sit in separate rules files, run with `-strict-ai`, `-vacuity` and `-auto-fold`.
 
-**What "verified" covers (mechanically audited via `go run scripts/audit_tiers.go -md` — full per-package table in [docs/wave-tiers.md](docs/wave-tiers.md)):**
-- **Tier 1 — Functional / Conservation / Access-Control (34 pkgs):** ≥ 60% functional specs and ≤ 15% `ensures true`, including exact token supply/balance/allowance conservation & third-party non-interference (`p/nt/grc20/v0`), RBAC & owner/pause/auth-list state machines (`p/nt/accesscontrol/v0`, `p/nt/ownable/v0`, `p/nt/ownable2step/v0`, `p/nt/ownable/exts/authorizable/v0`, `p/nt/pausable/v0`), address-set, whitelist & name-registry invariants (`p/{nt,moul}/addrset/v0`, `p/demo/gnorkle/agent/v0`, `r/sys/names`), and exact value/formatter laws (`p/nt/seqid/v0`, `p/moul/once/v0`, `p/moul/txlink/v0`, `p/moul/helplink/v0`, `p/jeronimoalbi/mdform/v0`).
-- **Tier 2 — Mixed, Shape, Nil-Safety, Bounds & Framing (24 pkgs):** partial functional coverage, framing/nil-safety, or mixed suites with `ensures true` stubs on delegating/re-entering entrypoints — including `r/gnoland/wugnot` (`Deposit`/`Withdraw` prove conservation and caller delivery, `Transfer`/`Approve`/`TransferFrom` are `ensures true`), `r/demo/defi/foo20` (`Mint`/`Burn` prove owner check only, `Transfer`/`Approve`/`TransferFrom`/`Faucet` are `ensures true`), `r/nt/grc20reg/v0` (`Register`/`Get`/`MustGet` prove registry uniqueness, `Transfer`/`Approve`/`TransferFrom` are `ensures true`), `r/sys/namereg/v0`, `r/gnoland/blog`, `p/nt/fixed/v0` (42 functional + 17 `ensures true` helpers), `p/nt/markdown/sanitize/v0`, `p/onbloc/int256/v0` (non-nil/aliasing/framing, not bit-exact 256-bit arithmetic), and `r/gnoland/coins`.
-- **Tier 3 — Smoke / `ensures true` (12 pkgs):** ≥ 50% `ensures true` stubs checking clean translation, framing, and vacuity-checked satisfiability (`81` of `661` annotated functions across all 70 specs carry only `ensures true`; total across all 661 annotated functions: `386` functional, `194` framing/shape-only, `81` `ensures true`, spanning `982` `ensures` clauses).
+<!-- wave-status:begin -->
+**48 of 70 packages prove today (481 Viper methods). The other 22 do not, and nothing on this page claims they do.**
 
-| Wave | Targets | `p/` Libraries | `r/` Realms | Source Funcs (Annotated) | Viper Methods | Flagship Highlights |
-| --- | ---: | ---: | ---: | ---: | ---: | --- |
-| [Wave 1](examples/wave1/README.md) | 10 | 7 | 3 | 71 (67) | 74 | `p/nt/ownable/v0` (T1), `p/nt/pausable/v0` (T1), `p/nt/ownable/exts/authorizable/v0` (T1), `r/gnoland/wugnot` (T2) |
-| [Wave 2](examples/wave2/README.md) | 10 | 6 | 4 | 81 (81) | 81 | `p/moul/txlink/v0` (T1), `p/nt/combinederr/v0` (T1), `r/demo/defi/foo20` (T2), `p/nt/checkpoint/v0` (T2) |
-| [Wave 3](examples/wave3/README.md) | 10 | 6 | 4 | 51 (51) | 53 | `r/sys/names` (T1), `r/sys/txfees` (T1), `p/demo/gnorkle/{storage,ingesters}` (T1), `p/nt/markdown/foreign/v0` (T2) |
-| [Wave 4](examples/wave4/README.md) | 10 | 5 | 5 | 107 (107) | 111 | Full **`p/nt/grc20/v0`** (35 source / 39 Viper methods, T1 conservation & non-interference), `p/demo/gnorkle/agent/v0` (T1), `p/sunspirit/md/v0` (T2) |
-| [Wave 5](examples/wave5/README.md) | 10 | 3 | 7 | 88 (87) | 94 | **`r/sys/namereg/v0`** (23 source / 22 ann, T2), **`p/onbloc/int256/v0`** (48 source, T2 nil-safety & framing) |
-| [Wave 6](examples/wave6/README.md) | 10 | 6 | 4 | 101 (97) | 98 | **`r/gnoland/blog`** (24 source, T2), **`p/nt/grc721/{royalty,enumerable}/v0`** (T1), `metadata/v0` (T2) |
-| [Wave 7](examples/wave7/README.md) | 10 | 7 | 3 | 171 (171) | 187 | **`p/nt/accesscontrol/v0`** (T1), **`p/{nt,moul}/addrset/v0`** (T1), **`p/nt/fixed/v0`** (T2), **`r/nt/grc20reg/v0`** (T2) |
-| **Total** | **70** | **40** | **30** | **670 (661)** | **698** | **34 Tier 1 · 24 Tier 2 · 12 Tier 3** ([mechanical audit](docs/wave-tiers.md)) |
+| Wave | Prove today | Do not prove today |
+| --- | ---: | --- |
+| [Wave 1](examples/wave1/README.md) | 8 of 10 | `p/nt/ownable/exts/authorizable/v0` (`failed`), `p/moul/once/v0` (`failed`) |
+| [Wave 2](examples/wave2/README.md) | 6 of 10 | `p/nt/combinederr/v0` (`strict_ai_rejected`), `p/moul/txlink/v0` (`failed`), `r/demo/defi/foo20` (`refused`), `r/gnops/valopers/proposal` (`failed`) |
+| [Wave 3](examples/wave3/README.md) | 7 of 10 | `r/sys/names` (`strict_ai_rejected`), `r/sys/txfees` (`failed`), `p/nt/markdown/foreign/v0` (`strict_ai_rejected`) |
+| [Wave 4](examples/wave4/README.md) | 10 of 10 | none |
+| [Wave 5](examples/wave5/README.md) | 7 of 10 | `r/sys/namereg/v0` (`strict_ai_rejected`), `r/tests/issue5736_common` (`failed`), `r/tests/vm/tests_foo` (`failed`) |
+| [Wave 6](examples/wave6/README.md) | 5 of 10 | `r/gnoland/blog` (`strict_ai_rejected`), `r/tests/vm/crossrealm_f` (`failed`), `p/nt/grc721/royalty/v0` (`failed`), `p/nt/grc721/metadata/v0` (`failed`), `p/nt/grc721/enumerable/v0` (`failed`) |
+| [Wave 7](examples/wave7/README.md) | 5 of 10 | `p/nt/accesscontrol/v0` (`refused`), `p/samcrew/tablesort/v0` (`refused`), `r/demo/closuretest` (`vacuous`), `r/nt/grc20reg/v0` (`strict_ai_rejected`), `r/gnoland/coins` (`strict_ai_rejected`) |
+
+Why a package does not prove: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
+<!-- wave-status:end -->
+
+How much each rules file promises, proved or not ([per-package table](docs/wave-tiers.md), derived by `scripts/audit_tiers.go`):
+- **Tier 1 — Functional (34 pkgs):** at least 60% of functions promise a result, and at most 15% promise nothing (`ensures true`).
+- **Tier 2 — Mixed (24 pkgs):** some result promises, some that only say what stays unchanged, such as `p/nt/fixed/v0` (42 functional + 17 `ensures true` helpers) and `p/onbloc/int256/v0` (not bit-exact 256-bit arithmetic).
+- **Tier 3 — Smoke (12 pkgs):** at least half the functions promise nothing (`ensures true`).
+
+Across all 70: `389` functional, `191` framing/shape-only, `81` `ensures true`, of `661` annotated functions.
+
+| Wave | Packages | `p/` | `r/` | Source functions (annotated) |
+| --- | ---: | ---: | ---: | ---: |
+| [Wave 1](examples/wave1/README.md) | 10 | 7 | 3 | 71 (67) |
+| [Wave 2](examples/wave2/README.md) | 10 | 6 | 4 | 81 (81) |
+| [Wave 3](examples/wave3/README.md) | 10 | 6 | 4 | 51 (51) |
+| [Wave 4](examples/wave4/README.md) | 10 | 5 | 5 | 107 (107) |
+| [Wave 5](examples/wave5/README.md) | 10 | 3 | 7 | 88 (87) |
+| [Wave 6](examples/wave6/README.md) | 10 | 6 | 4 | 101 (97) |
+| [Wave 7](examples/wave7/README.md) | 10 | 7 | 3 | 171 (171) |
+| **Total** | **70** | **40** | **30** | **670 (661)** |
 
 Reproduce any wave against a clean `gnolang/gno` checkout:
 

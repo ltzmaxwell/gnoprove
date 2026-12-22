@@ -8,14 +8,33 @@ Reproduce every number below locally:
 GNOROOT=/path/to/gno GNOSWAP=/path/to/gnoswap go run scripts/audit_tiers.go -md
 ```
 
+## What Proves Today
+
+Tiers rate how much a rules file promises. They do not say the promise is proved: this does.
+
+<!-- wave-status:begin -->
+**48 of 70 packages prove today (481 Viper methods). The other 22 do not, and nothing on this page claims they do.**
+
+| Wave | Prove today | Do not prove today |
+| --- | ---: | --- |
+| [Wave 1](../examples/wave1/README.md) | 8 of 10 | `p/nt/ownable/exts/authorizable/v0` (`failed`), `p/moul/once/v0` (`failed`) |
+| [Wave 2](../examples/wave2/README.md) | 6 of 10 | `p/nt/combinederr/v0` (`strict_ai_rejected`), `p/moul/txlink/v0` (`failed`), `r/demo/defi/foo20` (`refused`), `r/gnops/valopers/proposal` (`failed`) |
+| [Wave 3](../examples/wave3/README.md) | 7 of 10 | `r/sys/names` (`strict_ai_rejected`), `r/sys/txfees` (`failed`), `p/nt/markdown/foreign/v0` (`strict_ai_rejected`) |
+| [Wave 4](../examples/wave4/README.md) | 10 of 10 | none |
+| [Wave 5](../examples/wave5/README.md) | 7 of 10 | `r/sys/namereg/v0` (`strict_ai_rejected`), `r/tests/issue5736_common` (`failed`), `r/tests/vm/tests_foo` (`failed`) |
+| [Wave 6](../examples/wave6/README.md) | 5 of 10 | `r/gnoland/blog` (`strict_ai_rejected`), `r/tests/vm/crossrealm_f` (`failed`), `p/nt/grc721/royalty/v0` (`failed`), `p/nt/grc721/metadata/v0` (`failed`), `p/nt/grc721/enumerable/v0` (`failed`) |
+| [Wave 7](../examples/wave7/README.md) | 5 of 10 | `p/nt/accesscontrol/v0` (`refused`), `p/samcrew/tablesort/v0` (`refused`), `r/demo/closuretest` (`vacuous`), `r/nt/grc20reg/v0` (`strict_ai_rejected`), `r/gnoland/coins` (`strict_ai_rejected`) |
+
+Why a package does not prove: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
+<!-- wave-status:end -->
+
 ## Exact Count Reconciliation
 
 - **Waves 1–7 (70 unmodified upstream `gnolang/gno` packages at `GNO_COMMIT`):**
   - **670 source `func`/method declarations** across the 70 target packages (`661` explicitly annotated in `examples/wave{1..7}/specs/*.spec.gno`, `9` unannotated helpers checked against package/type invariants and safety).
-  - **698 Viper methods verified** (the 670 source functions plus 28 lifted closures and combined `init_genesis` methods emitted by the translator).
-  - Across the **661 annotated functions** (**982 `ensures` clauses**): **386 functional**, **194 framing/shape-only**, and **81 `ensures true`**.
+  - Across the **661 annotated functions** (**1021 `ensures` clauses**): **389 functional**, **191 framing/shape-only**, and **81 `ensures true`**.
 - **GnoSwap Mainnet (`gnoswap-labs/gnoswap@bd08145`, 9 Viper+Z3 modules + 2 Lean 4 bit-level files):**
-  - **168 source `func`/method declarations** in scope (`162` explicitly annotated in `examples/gnoswap/*.spec.gno`, `6` unannotated helpers/inits checked against realm invariants; `referral/v1.Render` excluded), translating to **170 Viper methods verified** (including lifted closures / combined `init_genesis`).
+  - **168 source `func`/method declarations** in scope (`162` explicitly annotated in `examples/gnoswap/*.spec.gno`, `6` unannotated helpers/inits checked against realm invariants; `referral/v1.Render` excluded), translating to **170 Viper methods** (including lifted closures / combined `init_genesis`).
   - Across the **162 annotated functions** (**406 `ensures` clauses**): **150 functional**, **12 framing/shape-only**, and **0 `ensures true`**.
 
 ## Mechanical Classification Rule
@@ -36,15 +55,17 @@ Each package's tier is then assigned mechanically from its function counts (no m
 
 ## Honest Scope Notes on Flagship & Mixed Packages
 
-- **`p/nt/grc20/v0` (35 source / 35 annotated / 39 Viper methods — Tier 1):** Proves `PrivateLedger` type invariants (`totalSupply == total(balances)`, `0 <= bal(k) <= totalSupply`), exact balance/supply updates and third-party non-interference on `Transfer`, `TransferFrom` (including allowance decrement, error atomicity, and untouched allowance/balance preservation), `Mint`, `Burn`, `Approve`, and `SpendAllowance`. Two helper/callback declarations (`isAlnum`, `IsCanonicalTeller`) use `ensures true`; `fnTeller` wrapper methods carry framing/invariant specs.
+"Proves" below describes the rules file. Packages marked *not proved today* are in the table above.
+
+- **`p/nt/grc20/v0` (35 source / 35 annotated / 39 Viper methods — Tier 1):** Every function that writes a ledger requires and ensures `totalSupply == total(balances)` and `0 <= bal(k) <= totalSupply`, and `NewToken` establishes them (not a type invariant: a ledger is also reached through `Token` and `Teller`); exact balance/supply updates and third-party non-interference on `Transfer`, `TransferFrom` (including allowance decrement, error atomicity, and untouched allowance/balance preservation), `Mint`, `Burn`, `Approve`, and `SpendAllowance`. Two helper/callback declarations (`isAlnum`, `IsCanonicalTeller`) use `ensures true`; `fnTeller` write methods keep the same two facts, and `guardHome` lets only the token's own realm through.
 - **`r/gnoland/wugnot` (12 source / 12 annotated — Tier 2):** `Deposit` and `Withdraw` prove exact `gsupply`/`gbal`/`ugnot` conservation; however, `Transfer`, `Approve`, and `TransferFrom` delegate through `Token.CallerTeller()` with `ensures true` stubs (3/12 = 25% `ensures true`), so it is classified Tier 2 rather than Tier 1.
-- **`r/demo/defi/foo20` (12 source / 12 annotated — Tier 2):** `Mint` and `Burn` prove owner authorization only (`callerOf(cur) == ownerOf(Ownable)`), `TotalSupply`/`BalanceOf`/`Allowance` prove `result >= 0`, and `Transfer`/`Approve`/`TransferFrom`/`Faucet` are `ensures true` (4/12 = 33% `ensures true`). It does **not** prove supply/balance conservation on the wrapper realm itself.
-- **`r/nt/grc20reg/v0` (11 source / 11 annotated — Tier 2):** `Register`, `Get`, `MustGet`, `validateSlug`, and `isAlphanumeric` prove exact registry uniqueness and non-interference; `Transfer`, `Approve`, and `TransferFrom` are `ensures true` (3/11 = 27%), placing the package in Tier 2.
-- **`r/sys/namereg/v0` (23 source / 22 annotated — Tier 2):** Proves `setPaused`/`setRegisterPrice`/`IsReserved` cross-variable framing and `ProposeNewRegisterPrice` floor check (`newPrice >= MinRegisterPrice`), while `Register` and `ValidateNymFormat` are framing-only (do not verify name-validation logic) and 7 re-entering DAO/user helpers carry `ensures true`.
-- **`r/gnoland/blog` (24 source / 24 annotated — Tier 2):** Proves `assertIsAdmin`, `assertNotInPause`, and `AdminAddModerator`/`AdminRemoveModerator`/`ModAddCommenter`/`ModDelCommenter` `bptree` updates alongside 9 framing-only functions and 3 `ensures true` DAO/blog helpers.
+- **`r/demo/defi/foo20` (*not proved today*, 12 source / 12 annotated — Tier 2):** `Mint` and `Burn` prove owner authorization only (`callerOf(cur) == ownerOf(Ownable)`), `TotalSupply`/`BalanceOf`/`Allowance` prove `result >= 0`, and `Transfer`/`Approve`/`TransferFrom`/`Faucet` are `ensures true` (4/12 = 33% `ensures true`). It does **not** prove supply/balance conservation on the wrapper realm itself.
+- **`r/nt/grc20reg/v0` (*not proved today*, 11 source / 11 annotated — Tier 2):** `Register`, `Get`, `MustGet`, `validateSlug`, and `isAlphanumeric` prove exact registry uniqueness and non-interference; `Transfer`, `Approve`, and `TransferFrom` are `ensures true` (3/11 = 27%), placing the package in Tier 2.
+- **`r/sys/namereg/v0` (*not proved today*, 23 source / 22 annotated — Tier 2):** Proves `setPaused`/`setRegisterPrice`/`IsReserved` cross-variable framing and `ProposeNewRegisterPrice` floor check (`newPrice >= MinRegisterPrice`), while `Register` and `ValidateNymFormat` are framing-only (do not verify name-validation logic) and 7 re-entering DAO/user helpers carry `ensures true`.
+- **`r/gnoland/blog` (*not proved today*, 24 source / 24 annotated — Tier 2):** Proves `assertIsAdmin`, `assertNotInPause`, and `AdminAddModerator`/`AdminRemoveModerator`/`ModAddCommenter`/`ModDelCommenter` `bptree` updates alongside 9 framing-only functions and 3 `ensures true` DAO/blog helpers.
 - **`p/nt/fixed/v0` (62 source / 62 annotated — Tier 2):** 42 functions prove exact `Dec` constructors, ordering algebra, and rounding bounds, while 17 bit-level/internal helpers carry `ensures true` (27.4% `ensures true`), placing the package in Tier 2.
 - **`p/onbloc/int256/v0` (48 source / 48 annotated — Tier 2):** Proves non-nil `z.value`, receiver aliasing (`result == z`), `Sign()`/`Cmp()` range `{-1, 0, 1}`, and memory framing. Does **not** prove bit-exact 256-bit arithmetic (`uint256` limb operations are abstracted via `speclib/uint256/ops.spec`).
-- **`p/leon/coinsort/v0` (8 source — Tier 1) & `p/samcrew/tablesort/v0` (6 source — Tier 2):** Prove exact `Swap`, `Less`, and `Len` behavior plus framing; neither proves end-to-end sortedness of `sort.Sort` (abstracted via `speclib/sort/sort.spec`).
+- **`p/leon/coinsort/v0` (8 source — Tier 1) & `p/samcrew/tablesort/v0` (*not proved today*, 6 source — Tier 2):** Prove exact `Swap`, `Less`, and `Len` behavior plus framing; neither proves end-to-end sortedness of `sort.Sort` (abstracted via `speclib/sort/sort.spec`).
 
 ## Per-Package Mechanical Breakdown
 
@@ -86,7 +107,7 @@ Each package's tier is then assigned mechanically from its function counts (no m
 | wave4 | `r/gov/dao/loader/v0` | 1 | 1 | 0 | 0 | 1 | 1 | **Tier 3** |
 | wave4 | `p/sunspirit/md/v0` | 27 | 27 | 2 | 25 | 0 | 28 | **Tier 2** |
 | wave4 | `p/nt/testutils/v0` | 7 | 7 | 5 | 0 | 2 | 7 | **Tier 2** |
-| wave4 | `p/nt/grc20/v0` | 35 | 35 | 21 | 12 | 2 | 78 | **Tier 1** |
+| wave4 | `p/nt/grc20/v0` | 35 | 35 | 24 | 9 | 2 | 117 | **Tier 1** |
 | wave4 | `r/tests/vm/crossrealm_e` | 5 | 5 | 5 | 0 | 0 | 5 | **Tier 1** |
 | wave4 | `r/tests/vm/crossrealm_d` | 6 | 6 | 6 | 0 | 0 | 6 | **Tier 1** |
 | wave4 | `r/tests/vm/subhost` | 3 | 3 | 1 | 0 | 2 | 3 | **Tier 3** |
@@ -122,9 +143,11 @@ Each package's tier is then assigned mechanically from its function counts (no m
 | wave7 | `r/demo/closuretest` | 4 | 4 | 4 | 0 | 0 | 5 | **Tier 1** |
 | wave7 | `r/nt/grc20reg/v0` | 11 | 11 | 6 | 2 | 3 | 14 | **Tier 2** |
 | wave7 | `r/gnoland/coins` | 9 | 9 | 2 | 6 | 1 | 12 | **Tier 2** |
-| **Total** | **70 packages** | **670** | **661** | **386** | **194** | **81** | **982** | **34 T1 / 24 T2 / 12 T3** |
+| **Total** | **70 packages** | **670** | **661** | **389** | **191** | **81** | **1021** | **34 T1 / 24 T2 / 12 T3** |
 
 ### GnoSwap Mainnet (Viper+Z3 Sidecars)
+
+3 of these 9 pass today: `gov/xgns` (it assumes the rules of `access/v1`, which do not prove), `safe_math` and `sqrt_price_math`. [Why the others stop](../examples/gnoswap/README.md#what-proves-today).
 
 | Group | Package | Source Funcs | Annotated | Functional | Framing-Only | `ensures true` | `ensures` Clauses | Mechanical Tier |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |

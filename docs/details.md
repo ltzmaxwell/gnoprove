@@ -33,6 +33,7 @@ Read this before trusting an answer.
 
 - **A proof is only as strong as its specification.** A function with `ensures true` or framing-only postconditions proves memory/permission framing, not functional correctness. Always inspect the sidecar `.spec.gno` or check [docs/wave-tiers.md](wave-tiers.md) and run `gnoprove -mutate` to measure specification strength.
 - **The generated Viper is a model of Gno.** If the model disagrees with the VM, the prover will prove the wrong thing. Every shipped `speclib/` contract is tested against the real GnoVM via `scripts/check-premises.sh`, and inter-realm semantics are cross-checked against `gnovm`'s own test suite (`oracle/FILETESTS`, `oracle/EXPOSURE_GEN`, `oracle/EXPOSURE_DYN`, and `filetests/loopholes.txt`).
+- **Certificates issued by `v0.6.2` or earlier are void**, those kept in this repository included, until re-issued ([CHANGELOG.md](../CHANGELOG.md)).
 - **Six pre-fix legacy certificates remain unproved:** `testdata/certs/dao-govdao.json`, `testdata/certs/dao-proxy.json`, `testdata/certs/grc20factory.json`, `testdata/certs/names-namereg.json`, `corpus/gno.land/r/gnoland/wugnot/wugnot.cert.json`, and `corpus/gno.land/r/gov/dao/dao.cert.json` were issued before the 2026-11-12 cross-package opaque-call havoc fix and fail `-recheck` until their foreign calls carry VM-tested contracts and they are re-issued.
 - **Assumed premises and uninterpreted operations:**
   - `speclib/` contracts (`assume func`, `assume pure func`) are trusted premises listed on the `PREMISES` / `READS` lines of every run and certificate.
@@ -47,7 +48,7 @@ Read this before trusting an answer.
 Three corpora: `examples/gno.land/p` (libraries), `examples/gno.land/r` (realms), and `gnovm/stdlibs`. Annotated excerpts live under [`corpus/`](../corpus/), and zero-edit Wave 1–7 proofs live under [`examples/`](../examples/) (summarized in [docs/wave-tiers.md](wave-tiers.md)).
 
 Front-end rows (marked `checked`) are at gno corpus `7c0d7e340`; `sh scripts/check-readme.sh` re-derives them with `-report` and fails on any difference.
-Backend rows are stamped `e8177a4`, not re-derived: only a `-check` measure reproduces them.
+Backend rows are stamped `e8177a4`, before the v0.7.0 soundness fixes, so today's counts may be lower: only a `-check` measure reproduces them.
 
 ```
                           p/ (libraries)  r/ (realms)     stdlibs
@@ -56,9 +57,9 @@ packages                      94              58              50             che
   once callbacks bound        36              24              21             checked
 files                        230             159             160             checked
   parsed                     230             159             160             checked
-  translated                 134  (58.3%)     73  (45.9%)     96  (60.0%)    checked
-functions                   1859            1119            1601             checked
-  translated                1493  (80.3%)    817  (73.0%)   1225  (76.5%)    checked
+  translated                 136  (59.1%)     73  (45.9%)     96  (60.0%)    checked
+functions                   1861            1119            1601             checked
+  translated                1505  (80.9%)    817  (73.0%)   1225  (76.5%)    checked
 the backend, at the stamp (percentages are of that measure's own counts)
   files checked              137              77              96             `e8177a4`
   functions well-formed     1499 (100.0%)    834  (99.9%)   1136  (93.7%)    `e8177a4`

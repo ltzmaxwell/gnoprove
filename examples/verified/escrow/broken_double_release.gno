@@ -1,7 +1,8 @@
 package escrow
 
-// @ invariant Escrow(e): e.buyer != "" && e.seller != "" && e.arbiter != "" && e.amount >= 0 && e.released >= 0 && e.refunded >= 0 && (e.state == 0 || e.state == 1 || e.state == 2) && (e.state == 0 ==> e.released == 0 && e.refunded == 0) && (e.state == 1 ==> e.released == e.amount && e.refunded == 0) && (e.state == 2 ==> e.refunded == e.amount && e.released == 0)
-type Escrow struct {
+// escrow is unexported: a zero value built outside would have no parties.
+// @ invariant escrow(e): e.buyer != "" && e.seller != "" && e.arbiter != "" && e.amount >= 0 && e.released >= 0 && e.refunded >= 0 && (e.state == 0 || e.state == 1 || e.state == 2) && (e.state == 0 ==> e.released == 0 && e.refunded == 0) && (e.state == 1 ==> e.released == e.amount && e.refunded == 0) && (e.state == 2 ==> e.refunded == e.amount && e.released == 0)
+type escrow struct {
 	buyer    address
 	seller   address
 	arbiter  address
@@ -12,7 +13,7 @@ type Escrow struct {
 }
 
 // @ ensures result ==> old(e.state) == 0 && (caller == e.buyer || caller == e.arbiter) && e.state == 1 && e.released == e.amount && e.refunded == 0
-func (e *Escrow) Release(caller address) bool {
+func (e *escrow) Release(caller address) bool {
 	// BUG: omits state == 0 check, allowing double release or release after refund.
 	if caller != e.buyer && caller != e.arbiter {
 		return false

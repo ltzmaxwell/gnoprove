@@ -847,12 +847,10 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l1182(sk, i) } opqP_opq_l1182(sk, i) >= none }
   function opqP_opq_l1195(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l1195(sk, i) } opqP_opq_l1195(sk, i) >= none }
-  function opqP_opq_l1201(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1201(sk, i) } opqP_opq_l1201(sk, i) >= none }
+  function opqP_opq_l1207(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1207(sk, i) } opqP_opq_l1207(sk, i) >= none }
   function opqP_opq_l1213(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l1213(sk, i) } opqP_opq_l1213(sk, i) >= none }
-  function opqP_opq_l1219(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1219(sk, i) } opqP_opq_l1219(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -957,12 +955,6 @@ method extractNextSegment(buf: Ref, result_g: Ref)
   var opqh1193: Int
   var opqg1194: Bool
   var opqs1195: Ref
-  var opqh1196: Ref
-  var opqh1197: Int
-  var opqh1198: Int
-  var opqh1199: Int
-  var opqg1200: Bool
-  var opqs1201: Ref
   var tmp1077: Ref
   var tmp1078: Ref
   var opqh1079: Ref
@@ -1017,24 +1009,24 @@ method extractNextSegment(buf: Ref, result_g: Ref)
   var opqs1128: Ref
   var tmp1129: Ref
   var tmp1130: Ref
-  var tmp1202: Perm
-  var tmp1203: Perm
-  var tmp1204: Perm
-  var tmp1205: Perm
-  var tmp1206: Perm
-  var tmp1207: Perm
+  var tmp1196: Perm
+  var tmp1197: Perm
+  var tmp1198: Perm
+  var tmp1199: Perm
+  var tmp1200: Perm
+  var tmp1201: Perm
+  var opqh1202: Ref
+  var opqh1203: Int
+  var opqh1204: Int
+  var opqh1205: Int
+  var opqg1206: Bool
+  var opqs1207: Ref
   var opqh1208: Ref
   var opqh1209: Int
   var opqh1210: Int
   var opqh1211: Int
   var opqg1212: Bool
   var opqs1213: Ref
-  var opqh1214: Ref
-  var opqh1215: Int
-  var opqh1216: Int
-  var opqh1217: Int
-  var opqg1218: Bool
-  var opqs1219: Ref
   var tmp1131: Ref
   var tmp1132: Ref
   var opqh1133: Ref
@@ -1145,37 +1137,6 @@ method extractNextSegment(buf: Ref, result_g: Ref)
   } else {
     exhale (buf.buffer_data != null ==> (perm(buf.buffer_data.slice_arr) > none && perm(buf.buffer_data.slice_off) > none && perm(buf.buffer_data.slice_len) > none && perm(buf.buffer_data.slice_cap) > none ==> (forall hq237: Int :: { aloc(buf.buffer_data.slice_arr, hq237) } buf.buffer_data.slice_off <= hq237 && hq237 < buf.buffer_data.slice_off + buf.buffer_data.slice_cap ==> acc(aloc(buf.buffer_data.slice_arr, hq237).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
     inhale (buf.buffer_data != null ==> (perm(buf.buffer_data.slice_arr) > none && perm(buf.buffer_data.slice_off) > none && perm(buf.buffer_data.slice_len) > none && perm(buf.buffer_data.slice_cap) > none ==> (forall hq237: Int :: { aloc(buf.buffer_data.slice_arr, hq237) } buf.buffer_data.slice_off <= hq237 && hq237 < buf.buffer_data.slice_off + buf.buffer_data.slice_cap ==> acc(aloc(buf.buffer_data.slice_arr, hq237).elem_Int))))
-  }
-  if (buf != null && perm(buf.buffer_data) > none && buf.buffer_data != null) {
-    if (perm(buf.buffer_data.slice_arr) > none && perm(buf.buffer_data.slice_off) > none && perm(buf.buffer_data.slice_len) > none && perm(buf.buffer_data.slice_cap) > none) {
-      opqg1200 := true
-      opqh1196 := buf.buffer_data.slice_arr
-      opqh1197 := buf.buffer_data.slice_off
-      opqh1198 := buf.buffer_data.slice_len
-      opqh1199 := buf.buffer_data.slice_cap
-    } else {
-      opqg1200 := false
-      opqh1196 := null
-      opqh1197 := 0
-      opqh1198 := 0
-      opqh1199 := 0
-    }
-  } else {
-    opqg1200 := false
-    opqh1196 := null
-    opqh1197 := 0
-    opqh1198 := 0
-    opqh1199 := 0
-  }
-  opqs1201 := new()
-  if (opqg1200) {
-    inhale (opqh1196 != null ==> ((forall hq250: Int :: { aloc(opqh1196, hq250) } opqh1197 <= hq250 && hq250 < opqh1197 + opqh1199 ==> opqP_opq_l1201(opqs1201, hq250) == perm(aloc(opqh1196, hq250).elem_Int))))
-    label opq_l1201 // an escaped receiver or address left the frame: a re-entry may write it
-    exhale (opqh1196 != null ==> ((forall hq250: Int :: { aloc(opqh1196, hq250) } opqh1197 <= hq250 && hq250 < opqh1197 + opqh1199 ==> acc(aloc(opqh1196, hq250).elem_Int, opqP_opq_l1201(opqs1201, hq250))))) // an escaped receiver or address left the frame: a re-entry may write it
-    inhale (opqh1196 != null ==> ((forall hq250: Int :: { aloc(opqh1196, hq250) } opqh1197 <= hq250 && hq250 < opqh1197 + opqh1199 ==> acc(aloc(opqh1196, hq250).elem_Int, opqP_opq_l1201(opqs1201, hq250)))))
-  } else {
-    exhale (buf.buffer_data != null ==> (perm(buf.buffer_data.slice_arr) > none && perm(buf.buffer_data.slice_off) > none && perm(buf.buffer_data.slice_len) > none && perm(buf.buffer_data.slice_cap) > none ==> (forall hq250: Int :: { aloc(buf.buffer_data.slice_arr, hq250) } buf.buffer_data.slice_off <= hq250 && hq250 < buf.buffer_data.slice_off + buf.buffer_data.slice_cap ==> acc(aloc(buf.buffer_data.slice_arr, hq250).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
-    inhale (buf.buffer_data != null ==> (perm(buf.buffer_data.slice_arr) > none && perm(buf.buffer_data.slice_off) > none && perm(buf.buffer_data.slice_len) > none && perm(buf.buffer_data.slice_cap) > none ==> (forall hq250: Int :: { aloc(buf.buffer_data.slice_arr, hq250) } buf.buffer_data.slice_off <= hq250 && hq250 < buf.buffer_data.slice_off + buf.buffer_data.slice_cap ==> acc(aloc(buf.buffer_data.slice_arr, hq250).elem_Int))))
   }
   if (perm(buf.buffer_data) > none) {
     tmp1077 := buf.buffer_data
@@ -1429,25 +1390,56 @@ method extractNextSegment(buf: Ref, result_g: Ref)
   } else {
     tmp1130 := null
   }
-  tmp1202 := perm(buf.buffer_data)
-  exhale acc(buf.buffer_data, tmp1202) // buf's address left the frame: a re-entry may write it
-  tmp1203 := perm(buf.buffer_length)
-  exhale acc(buf.buffer_length, tmp1203) // buf's address left the frame: a re-entry may write it
-  tmp1204 := perm(buf.buffer_index)
-  exhale acc(buf.buffer_index, tmp1204) // buf's address left the frame: a re-entry may write it
-  tmp1205 := perm(buf.buffer_last)
-  exhale acc(buf.buffer_last, tmp1205) // buf's address left the frame: a re-entry may write it
-  tmp1206 := perm(buf.buffer_state)
-  exhale acc(buf.buffer_state, tmp1206) // buf's address left the frame: a re-entry may write it
-  tmp1207 := perm(buf.buffer_class)
-  exhale acc(buf.buffer_class, tmp1207) // buf's address left the frame: a re-entry may write it
+  tmp1196 := perm(buf.buffer_data)
+  exhale acc(buf.buffer_data, tmp1196) // buf's address left the frame: a re-entry may write it
+  tmp1197 := perm(buf.buffer_length)
+  exhale acc(buf.buffer_length, tmp1197) // buf's address left the frame: a re-entry may write it
+  tmp1198 := perm(buf.buffer_index)
+  exhale acc(buf.buffer_index, tmp1198) // buf's address left the frame: a re-entry may write it
+  tmp1199 := perm(buf.buffer_last)
+  exhale acc(buf.buffer_last, tmp1199) // buf's address left the frame: a re-entry may write it
+  tmp1200 := perm(buf.buffer_state)
+  exhale acc(buf.buffer_state, tmp1200) // buf's address left the frame: a re-entry may write it
+  tmp1201 := perm(buf.buffer_class)
+  exhale acc(buf.buffer_class, tmp1201) // buf's address left the frame: a re-entry may write it
   tmp1129 := buffer_sliceFromIndices(buf, start, buf.buffer_index)
-  inhale acc(buf.buffer_data, tmp1202)
-  inhale acc(buf.buffer_length, tmp1203)
-  inhale acc(buf.buffer_index, tmp1204)
-  inhale acc(buf.buffer_last, tmp1205)
-  inhale acc(buf.buffer_state, tmp1206)
-  inhale acc(buf.buffer_class, tmp1207)
+  inhale acc(buf.buffer_data, tmp1196)
+  inhale acc(buf.buffer_length, tmp1197)
+  inhale acc(buf.buffer_index, tmp1198)
+  inhale acc(buf.buffer_last, tmp1199)
+  inhale acc(buf.buffer_state, tmp1200)
+  inhale acc(buf.buffer_class, tmp1201)
+  if (buf != null && perm(buf.buffer_data) > none && buf.buffer_data != null) {
+    if (perm(buf.buffer_data.slice_arr) > none && perm(buf.buffer_data.slice_off) > none && perm(buf.buffer_data.slice_len) > none && perm(buf.buffer_data.slice_cap) > none) {
+      opqg1206 := true
+      opqh1202 := buf.buffer_data.slice_arr
+      opqh1203 := buf.buffer_data.slice_off
+      opqh1204 := buf.buffer_data.slice_len
+      opqh1205 := buf.buffer_data.slice_cap
+    } else {
+      opqg1206 := false
+      opqh1202 := null
+      opqh1203 := 0
+      opqh1204 := 0
+      opqh1205 := 0
+    }
+  } else {
+    opqg1206 := false
+    opqh1202 := null
+    opqh1203 := 0
+    opqh1204 := 0
+    opqh1205 := 0
+  }
+  opqs1207 := new()
+  if (opqg1206) {
+    inhale (opqh1202 != null ==> ((forall hq237: Int :: { aloc(opqh1202, hq237) } opqh1203 <= hq237 && hq237 < opqh1203 + opqh1205 ==> opqP_opq_l1207(opqs1207, hq237) == perm(aloc(opqh1202, hq237).elem_Int))))
+    label opq_l1207 // an escaped receiver or address left the frame: a re-entry may write it
+    exhale (opqh1202 != null ==> ((forall hq237: Int :: { aloc(opqh1202, hq237) } opqh1203 <= hq237 && hq237 < opqh1203 + opqh1205 ==> acc(aloc(opqh1202, hq237).elem_Int, opqP_opq_l1207(opqs1207, hq237))))) // an escaped receiver or address left the frame: a re-entry may write it
+    inhale (opqh1202 != null ==> ((forall hq237: Int :: { aloc(opqh1202, hq237) } opqh1203 <= hq237 && hq237 < opqh1203 + opqh1205 ==> acc(aloc(opqh1202, hq237).elem_Int, opqP_opq_l1207(opqs1207, hq237)))))
+  } else {
+    exhale (buf.buffer_data != null ==> (perm(buf.buffer_data.slice_arr) > none && perm(buf.buffer_data.slice_off) > none && perm(buf.buffer_data.slice_len) > none && perm(buf.buffer_data.slice_cap) > none ==> (forall hq237: Int :: { aloc(buf.buffer_data.slice_arr, hq237) } buf.buffer_data.slice_off <= hq237 && hq237 < buf.buffer_data.slice_off + buf.buffer_data.slice_cap ==> acc(aloc(buf.buffer_data.slice_arr, hq237).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
+    inhale (buf.buffer_data != null ==> (perm(buf.buffer_data.slice_arr) > none && perm(buf.buffer_data.slice_off) > none && perm(buf.buffer_data.slice_len) > none && perm(buf.buffer_data.slice_cap) > none ==> (forall hq237: Int :: { aloc(buf.buffer_data.slice_arr, hq237) } buf.buffer_data.slice_off <= hq237 && hq237 < buf.buffer_data.slice_off + buf.buffer_data.slice_cap ==> acc(aloc(buf.buffer_data.slice_arr, hq237).elem_Int))))
+  }
   if (buf != null && perm(buf.buffer_data) > none && buf.buffer_data != null) {
     if (perm(buf.buffer_data.slice_arr) > none && perm(buf.buffer_data.slice_off) > none && perm(buf.buffer_data.slice_len) > none && perm(buf.buffer_data.slice_cap) > none) {
       opqg1212 := true
@@ -1471,41 +1463,10 @@ method extractNextSegment(buf: Ref, result_g: Ref)
   }
   opqs1213 := new()
   if (opqg1212) {
-    inhale (opqh1208 != null ==> ((forall hq237: Int :: { aloc(opqh1208, hq237) } opqh1209 <= hq237 && hq237 < opqh1209 + opqh1211 ==> opqP_opq_l1213(opqs1213, hq237) == perm(aloc(opqh1208, hq237).elem_Int))))
+    inhale (opqh1208 != null ==> ((forall hq250: Int :: { aloc(opqh1208, hq250) } opqh1209 <= hq250 && hq250 < opqh1209 + opqh1211 ==> opqP_opq_l1213(opqs1213, hq250) == perm(aloc(opqh1208, hq250).elem_Int))))
     label opq_l1213 // an escaped receiver or address left the frame: a re-entry may write it
-    exhale (opqh1208 != null ==> ((forall hq237: Int :: { aloc(opqh1208, hq237) } opqh1209 <= hq237 && hq237 < opqh1209 + opqh1211 ==> acc(aloc(opqh1208, hq237).elem_Int, opqP_opq_l1213(opqs1213, hq237))))) // an escaped receiver or address left the frame: a re-entry may write it
-    inhale (opqh1208 != null ==> ((forall hq237: Int :: { aloc(opqh1208, hq237) } opqh1209 <= hq237 && hq237 < opqh1209 + opqh1211 ==> acc(aloc(opqh1208, hq237).elem_Int, opqP_opq_l1213(opqs1213, hq237)))))
-  } else {
-    exhale (buf.buffer_data != null ==> (perm(buf.buffer_data.slice_arr) > none && perm(buf.buffer_data.slice_off) > none && perm(buf.buffer_data.slice_len) > none && perm(buf.buffer_data.slice_cap) > none ==> (forall hq237: Int :: { aloc(buf.buffer_data.slice_arr, hq237) } buf.buffer_data.slice_off <= hq237 && hq237 < buf.buffer_data.slice_off + buf.buffer_data.slice_cap ==> acc(aloc(buf.buffer_data.slice_arr, hq237).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
-    inhale (buf.buffer_data != null ==> (perm(buf.buffer_data.slice_arr) > none && perm(buf.buffer_data.slice_off) > none && perm(buf.buffer_data.slice_len) > none && perm(buf.buffer_data.slice_cap) > none ==> (forall hq237: Int :: { aloc(buf.buffer_data.slice_arr, hq237) } buf.buffer_data.slice_off <= hq237 && hq237 < buf.buffer_data.slice_off + buf.buffer_data.slice_cap ==> acc(aloc(buf.buffer_data.slice_arr, hq237).elem_Int))))
-  }
-  if (buf != null && perm(buf.buffer_data) > none && buf.buffer_data != null) {
-    if (perm(buf.buffer_data.slice_arr) > none && perm(buf.buffer_data.slice_off) > none && perm(buf.buffer_data.slice_len) > none && perm(buf.buffer_data.slice_cap) > none) {
-      opqg1218 := true
-      opqh1214 := buf.buffer_data.slice_arr
-      opqh1215 := buf.buffer_data.slice_off
-      opqh1216 := buf.buffer_data.slice_len
-      opqh1217 := buf.buffer_data.slice_cap
-    } else {
-      opqg1218 := false
-      opqh1214 := null
-      opqh1215 := 0
-      opqh1216 := 0
-      opqh1217 := 0
-    }
-  } else {
-    opqg1218 := false
-    opqh1214 := null
-    opqh1215 := 0
-    opqh1216 := 0
-    opqh1217 := 0
-  }
-  opqs1219 := new()
-  if (opqg1218) {
-    inhale (opqh1214 != null ==> ((forall hq250: Int :: { aloc(opqh1214, hq250) } opqh1215 <= hq250 && hq250 < opqh1215 + opqh1217 ==> opqP_opq_l1219(opqs1219, hq250) == perm(aloc(opqh1214, hq250).elem_Int))))
-    label opq_l1219 // an escaped receiver or address left the frame: a re-entry may write it
-    exhale (opqh1214 != null ==> ((forall hq250: Int :: { aloc(opqh1214, hq250) } opqh1215 <= hq250 && hq250 < opqh1215 + opqh1217 ==> acc(aloc(opqh1214, hq250).elem_Int, opqP_opq_l1219(opqs1219, hq250))))) // an escaped receiver or address left the frame: a re-entry may write it
-    inhale (opqh1214 != null ==> ((forall hq250: Int :: { aloc(opqh1214, hq250) } opqh1215 <= hq250 && hq250 < opqh1215 + opqh1217 ==> acc(aloc(opqh1214, hq250).elem_Int, opqP_opq_l1219(opqs1219, hq250)))))
+    exhale (opqh1208 != null ==> ((forall hq250: Int :: { aloc(opqh1208, hq250) } opqh1209 <= hq250 && hq250 < opqh1209 + opqh1211 ==> acc(aloc(opqh1208, hq250).elem_Int, opqP_opq_l1213(opqs1213, hq250))))) // an escaped receiver or address left the frame: a re-entry may write it
+    inhale (opqh1208 != null ==> ((forall hq250: Int :: { aloc(opqh1208, hq250) } opqh1209 <= hq250 && hq250 < opqh1209 + opqh1211 ==> acc(aloc(opqh1208, hq250).elem_Int, opqP_opq_l1213(opqs1213, hq250)))))
   } else {
     exhale (buf.buffer_data != null ==> (perm(buf.buffer_data.slice_arr) > none && perm(buf.buffer_data.slice_off) > none && perm(buf.buffer_data.slice_len) > none && perm(buf.buffer_data.slice_cap) > none ==> (forall hq250: Int :: { aloc(buf.buffer_data.slice_arr, hq250) } buf.buffer_data.slice_off <= hq250 && hq250 < buf.buffer_data.slice_off + buf.buffer_data.slice_cap ==> acc(aloc(buf.buffer_data.slice_arr, hq250).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
     inhale (buf.buffer_data != null ==> (perm(buf.buffer_data.slice_arr) > none && perm(buf.buffer_data.slice_off) > none && perm(buf.buffer_data.slice_len) > none && perm(buf.buffer_data.slice_cap) > none ==> (forall hq250: Int :: { aloc(buf.buffer_data.slice_arr, hq250) } buf.buffer_data.slice_off <= hq250 && hq250 < buf.buffer_data.slice_off + buf.buffer_data.slice_cap ==> acc(aloc(buf.buffer_data.slice_arr, hq250).elem_Int))))

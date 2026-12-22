@@ -71,7 +71,9 @@ can hold.
 
 The certificate names 14 premises it assumes, and an oracle that
 `check-premises.sh` runs tests every one: its `premises` list (nothing checks
-them) is empty. The `avl/ledger` module's bodiless `bal` and `sum` are quoted
+them) is empty. Its `nopanicPremises` list has 6 more, the library flags
+`(*avl.Tree).Get` and `Set` `if t != nil` in `Deposit`, `Refund` and `Release`,
+also tested by the `avl` oracle. The `avl/ledger` module's bodiless `bal` and `sum` are quoted
 and called by `oracle/avl/avl_test.gno`, and `keyCount`/`keyRank` are not
 reached by this excerpt at all. One read is assumed to be a function:
 

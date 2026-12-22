@@ -1708,29 +1708,16 @@ func anonStructName(st *types.Struct) string {
 	return fmt.Sprintf("anon%016x", h.Sum64())
 }
 
-// identityTypeString spells a type as Gno identifies it: as go/types prints
-// it, but with every struct, however nested, spelt by anonStructName's rule.
-func identityTypeString(t types.Type) string { return identitySpelling(t, false) }
-
-// nilBoxTypeString is the nilBox name's identity: Gno's TypeID with aliases
-// resolved and Vrd ignored, and every interface method carrying its declaring
-// package so the same-named unexported methods of two packages differ.
-func nilBoxTypeString(t types.Type) string { return identitySpelling(t, true) }
-
-func identitySpelling(t types.Type, pkgMethods bool) string {
-	qual := func(p *types.Package) string { return p.Path() }
-	if !pkgMethods && !hasAnonStruct(t) {
-		return types.TypeString(t, qual)
-	}
-	// Gno's TypeID resolves aliases and ignores Vrd, so the nilBox spelling
-	// must too: `any` is `interface{}`, and `...T` is a final `[]T`.
+// identityTypeString is the one spelling of a type's identity, as Gno's TypeID
+// has it: aliases (byte, rune, any) resolved, parameter names and Vrd dropped.
+// Key every lookup by type on it; go/types prints one type several ways.
+func identityTypeString(t types.Type) string {
 	t = types.Unalias(t)
 	switch x := t.(type) {
+	case *types.Basic:
+		return types.Typ[x.Kind()].Name()
 	case *types.Interface:
-		if pkgMethods {
-			return identityInterfaceString(x)
-		}
-		return types.TypeString(t, qual)
+		return identityInterfaceString(x)
 	case *types.Struct:
 		var b strings.Builder
 		b.WriteString("struct{")
@@ -1739,32 +1726,32 @@ func identitySpelling(t types.Type, pkgMethods bool) string {
 			if !f.Exported() && f.Pkg() != nil {
 				b.WriteString(f.Pkg().Path() + ".")
 			}
-			b.WriteString(f.Name() + " " + identitySpelling(f.Type(), pkgMethods) + ";")
+			b.WriteString(f.Name() + " " + identityTypeString(f.Type()) + ";")
 		}
 		return b.String() + "}"
 	case *types.Pointer:
-		return "*" + identitySpelling(x.Elem(), pkgMethods)
+		return "*" + identityTypeString(x.Elem())
 	case *types.Slice:
-		return "[]" + identitySpelling(x.Elem(), pkgMethods)
+		return "[]" + identityTypeString(x.Elem())
 	case *types.Array:
-		return fmt.Sprintf("[%d]%s", x.Len(), identitySpelling(x.Elem(), pkgMethods))
+		return fmt.Sprintf("[%d]%s", x.Len(), identityTypeString(x.Elem()))
 	case *types.Map:
-		return "map[" + identitySpelling(x.Key(), pkgMethods) + "]" + identitySpelling(x.Elem(), pkgMethods)
+		return "map[" + identityTypeString(x.Key()) + "]" + identityTypeString(x.Elem())
 	case *types.Chan:
-		return fmt.Sprintf("chan(%d) %s", x.Dir(), identitySpelling(x.Elem(), pkgMethods))
+		return fmt.Sprintf("chan(%d) %s", x.Dir(), identityTypeString(x.Elem()))
 	case *types.Signature:
 		var b strings.Builder
 		b.WriteString("func(")
 		for i := 0; i < x.Params().Len(); i++ {
-			b.WriteString(identitySpelling(x.Params().At(i).Type(), pkgMethods) + ",")
+			b.WriteString(identityTypeString(x.Params().At(i).Type()) + ",")
 		}
 		b.WriteString(")(")
 		for i := 0; i < x.Results().Len(); i++ {
-			b.WriteString(identitySpelling(x.Results().At(i).Type(), pkgMethods) + ",")
+			b.WriteString(identityTypeString(x.Results().At(i).Type()) + ",")
 		}
 		return b.String() + ")"
 	}
-	return types.TypeString(t, qual)
+	return types.TypeString(t, func(p *types.Package) string { return p.Path() })
 }
 
 // identityInterfaceString spells an interface the way Gno's InterfaceType.TypeID
@@ -1780,7 +1767,7 @@ func identityInterfaceString(x *types.Interface) string {
 				name = p.Path() + "." + name
 			}
 		}
-		ms = append(ms, name+" "+identitySpelling(m.Type(), true))
+		ms = append(ms, name+" "+identityTypeString(m.Type()))
 	}
 	sort.Strings(ms)
 	return "interface{" + strings.Join(ms, "; ") + "}"
@@ -1798,33 +1785,6 @@ func fieldSelectedTypes(tis []*typeIndex) map[string]bool {
 		}
 	}
 	return m
-}
-
-// hasAnonStruct says whether an unnamed struct appears in t's spelling.
-func hasAnonStruct(t types.Type) bool {
-	switch x := types.Unalias(t).(type) {
-	case *types.Struct:
-		return true
-	case *types.Pointer:
-		return hasAnonStruct(x.Elem())
-	case *types.Slice:
-		return hasAnonStruct(x.Elem())
-	case *types.Array:
-		return hasAnonStruct(x.Elem())
-	case *types.Map:
-		return hasAnonStruct(x.Key()) || hasAnonStruct(x.Elem())
-	case *types.Chan:
-		return hasAnonStruct(x.Elem())
-	case *types.Signature:
-		for _, tu := range []*types.Tuple{x.Params(), x.Results()} {
-			for i := 0; i < tu.Len(); i++ {
-				if hasAnonStruct(tu.At(i).Type()) {
-					return true
-				}
-			}
-		}
-	}
-	return false
 }
 
 func describeIndexed(t types.Type) string {

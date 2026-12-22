@@ -15,10 +15,12 @@ import (
 )
 
 // escCell is a local's slot whose address left the frame: loc is the cell
-// location, gno the local, why how it left.
+// location, gno the local, why how it left. sites are the calls it left by;
+// none means it may have left anywhere.
 type escCell struct {
 	loc, gno, why string
 	typ           types.Type
+	sites         []gnolang.Expr
 }
 
 // escapeScan finds, in fd's body, each function literal and &local whose
@@ -26,6 +28,7 @@ type escCell struct {
 func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
 	t.litEsc, t.refEsc = map[*gnolang.FuncLitExpr]string{}, map[*gnolang.RefExpr]string{}
 	t.mvEsc = map[*gnolang.SelectorExpr]string{}
+	t.stmtOf, t.straight = map[gnolang.Expr]gnolang.Span{}, true
 	t.escEnv, t.escCells = map[string]string{}, nil
 	if fd == nil || fd.Body == nil || t.ti == nil {
 		return
@@ -38,6 +41,7 @@ func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
 		if stage != gnolang.TRANS_ENTER {
 			return n, gnolang.TRANS_CONTINUE
 		}
+		t.noteOrder(ns, n)
 		switch x := n.(type) {
 		case *gnolang.FuncLitExpr:
 			t.litEsc[x] = t.valueFlow(ns, ftype, idx, body, fname, false, 0)
@@ -78,7 +82,7 @@ func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
 							escapes := m.Pkg() != t.ti.pkg && implicitAddr
 							if m.Pkg() == t.ti.pkg && len(ns) >= 1 {
 								if call, ok := ns[len(ns)-1].(*gnolang.CallExpr); ok && call.Func == x {
-									escapes = t.ownCalleeMayEscapePtr(call)
+									escapes = t.ownCalleeMayEscapeRecv(call)
 								}
 							}
 							if escapes {
@@ -93,6 +97,56 @@ func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
+}
+
+// noteOrder records the statement each call and selector sits in, and whether
+// the body runs straight down: with a loop, a goto, a defer or a literal, what
+// is written later may run earlier.
+func (t *translator) noteOrder(ns []gnolang.Node, n gnolang.Node) {
+	switch x := n.(type) {
+	case *gnolang.ForStmt, *gnolang.RangeStmt, *gnolang.DeferStmt, *gnolang.FuncLitExpr:
+		t.straight = false
+	case *gnolang.BranchStmt:
+		if x.Op == gnolang.GOTO {
+			t.straight = false
+		}
+	case *gnolang.CallExpr, *gnolang.SelectorExpr:
+		for i := len(ns) - 1; i >= 0; i-- {
+			if st, ok := ns[i].(gnolang.Stmt); ok {
+				t.stmtOf[n.(gnolang.Expr)] = st.GetSpan()
+				return
+			}
+		}
+	}
+}
+
+// leftBefore: the cell may have left the frame when call runs. Only a leak in
+// a later statement of a straight body is still to come.
+func (t *translator) leftBefore(c escCell, call *gnolang.CallExpr) bool {
+	at, ok := t.stmtOf[call]
+	if !t.straight || !ok || at.IsZero() || len(c.sites) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(c.sites, func(site gnolang.Expr) bool {
+		s, ok := t.stmtOf[site]
+		return !ok || s.IsZero() || at.End.Compare(s.Pos) > 0
+	})
+}
+
+// addEscCell notes a slot that left the frame by site (nil: anywhere).
+func (t *translator) addEscCell(c escCell, site gnolang.Expr) {
+	i := slices.IndexFunc(t.escCells, func(e escCell) bool { return e.loc == c.loc })
+	switch {
+	case i < 0:
+		if site != nil {
+			c.sites = []gnolang.Expr{site}
+		}
+		t.escCells = append(t.escCells, c)
+	case site == nil:
+		t.escCells[i].sites = nil
+	case len(t.escCells[i].sites) > 0:
+		t.escCells[i].sites = append(t.escCells[i].sites, site)
+	}
 }
 
 // refRootName returns the root local *NameExpr under a RefExpr target (such as
@@ -170,7 +224,7 @@ func (t *translator) valueFlow(ns []gnolang.Node, ftype gnolang.TransField, idx 
 				}
 				if len(ns) >= 2 {
 					if call, ok := ns[len(ns)-2].(*gnolang.CallExpr); ok && call.Func == p {
-						if t.ownCalleeMayEscapePtr(call) {
+						if t.ownCalleeMayEscapeRecv(call) {
 							return "the receiver of " + callText(p)
 						}
 						return ""
@@ -223,6 +277,61 @@ func (t *translator) localFlow(name string, def *gnolang.NameExpr, body gnolang.
 		return n, gnolang.TRANS_CONTINUE
 	})
 	return why
+}
+
+// ownCalleeMayEscapeRecv: calling this own method may let its receiver out. It
+// cannot when the body only ever reads plain values through the receiver's name.
+func (t *translator) ownCalleeMayEscapeRecv(call *gnolang.CallExpr) bool {
+	if sel, ok := call.Func.(*gnolang.SelectorExpr); ok && !t.ti.denotesType(sel.X.GetSpan()) {
+		callee := t.methodCallee(sel)
+		for _, f := range t.pkgFiles {
+			for _, d := range f.Decls {
+				if fd, ok := d.(*gnolang.FuncDecl); ok && fd.IsMethod && t.declName(fd) == callee && t.recvReadPlain(fd) {
+					return false
+				}
+			}
+		}
+	}
+	return t.ownCalleeMayEscapePtr(call)
+}
+
+// recvReadPlain: every use of fd's receiver is a field path r.a.b ending in a
+// basic value, outside any literal and never under &.
+func (t *translator) recvReadPlain(fd *gnolang.FuncDecl) bool {
+	if len(fd.Body) == 0 {
+		return false
+	}
+	plain := true
+	gnolang.Transcribe(&gnolang.BlockStmt{Body: fd.Body}, func(ns []gnolang.Node, _ gnolang.TransField, _ int,
+		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		nm, ok := n.(*gnolang.NameExpr)
+		if stage != gnolang.TRANS_ENTER || !ok || nm.Name != fd.Recv.Name {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		i, top := len(ns)-1, gnolang.Expr(nm)
+		for ; i >= 0; i-- {
+			sel, ok := ns[i].(*gnolang.SelectorExpr)
+			if !ok || sel.X != top || t.ti.methodOf(sel.GetSpan(), string(sel.Sel)) != nil {
+				break
+			}
+			top = sel
+		}
+		typ := t.ti.at(top.GetSpan())
+		_, field := top.(*gnolang.SelectorExpr)
+		if !field || typ == nil || i < 0 {
+			plain = false
+			return n, gnolang.TRANS_CONTINUE
+		}
+		_, basic := typ.Underlying().(*types.Basic)
+		_, addr := ns[i].(*gnolang.RefExpr)
+		_, method := ns[i].(*gnolang.SelectorExpr)
+		if !basic || isRefCarrying(typ) || addr || method ||
+			slices.ContainsFunc(ns, func(p gnolang.Node) bool { _, lit := p.(*gnolang.FuncLitExpr); return lit }) {
+			plain = false
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	return plain
 }
 
 // ownCalleeMayEscapePtr reports whether calling an own static function/method
@@ -597,9 +706,7 @@ func (t *translator) refEscapedTyped(x *gnolang.RefExpr, locs []escLoc) {
 		return
 	}
 	for _, el := range locs {
-		if !slices.ContainsFunc(t.escCells, func(c escCell) bool { return c.loc == el.loc }) {
-			t.escCells = append(t.escCells, escCell{loc: el.loc, gno: string(nm.Name), why: why, typ: el.typ})
-		}
+		t.addEscCell(escCell{loc: el.loc, gno: string(nm.Name), why: why, typ: el.typ}, nil)
 	}
 	t.noteExposed(fmt.Sprintf("%s (its address, taken at %s:%d, %s)", exprSrc(x.X), t.ti.self, x.GetSpan().Pos.Line, why))
 }
@@ -621,7 +728,10 @@ func (t *translator) envEscapes(obj string) bool {
 
 // lendKind is why a call lends: it may run a literal sharing a cell (runLit),
 // it is a re-entry point (re), its callee is a stub needing nothing (stub).
-type lendKind struct{ runLit, re, stub bool }
+type lendKind struct {
+	runLit, re, stub bool
+	call             *gnolang.CallExpr
+}
 
 // lent is what one lend marker gives up.
 type lent struct {
@@ -654,7 +764,11 @@ func (t *translator) lentAt(n int) lent {
 		}
 	}
 	if k.re {
-		out.cells = t.escCells
+		for _, c := range t.escCells {
+			if k.call == nil || t.leftBefore(c, k.call) {
+				out.cells = append(out.cells, c)
+			}
+		}
 	}
 	return out
 }
@@ -666,7 +780,7 @@ func (t *translator) lentAt(n int) lent {
 func (t *translator) reentryCall(name string, call *gnolang.CallExpr) bool {
 	return t.dynamic[name] || t.reenterCalls[call] || t.passesOwnFunc(call) || t.callsIntoFor(name, call) != "" ||
 		strings.HasSuffix(name, "_call") || t.reentReach[name] ||
-		t.opaqueCall(name)
+		t.opaqueCall(name) && !t.isPrimitiveUfmtCall(name, call)
 }
 
 // cellLocs are the locations of the local name's slot when it lives in a
@@ -863,9 +977,7 @@ func (t *translator) methodValueEscaped(x *gnolang.SelectorExpr) {
 		walkRecv(base, t.ti.at(recv.GetSpan()), false, 0, map[string]bool{})
 	}
 	for _, l := range locs {
-		if !slices.ContainsFunc(t.escCells, func(c escCell) bool { return c.loc == l }) {
-			t.escCells = append(t.escCells, escCell{loc: l, gno: string(root.Name), why: why})
-		}
+		t.addEscCell(escCell{loc: l, gno: string(root.Name), why: why}, x)
 	}
 	t.noteExposed(fmt.Sprintf("%s (the receiver of the method value %s.%s at %s:%d, %s)", root.Name, exprSrc(x.X), x.Sel, t.ti.self, x.GetSpan().Pos.Line, why))
 }
