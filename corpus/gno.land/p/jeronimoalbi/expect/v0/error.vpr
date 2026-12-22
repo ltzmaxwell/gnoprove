@@ -783,13 +783,13 @@ method ErrorChecker_WithError(c: ErrorChecker_v, err: Ref)
   var held53: Perm
   var held54: Perm
   var tmp55: Bool
-  var tmp72: Ref
-  var tmp73: Bool
+  var tmp71: Ref
+  var tmp72: Bool
+  var tmp73: Ref
   var tmp74: Ref
-  var tmp75: Ref
+  var held75: Perm
   var held76: Perm
   var held77: Perm
-  var held78: Perm
   if (perm(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf) > none) {
     tmp30 := c.ErrorChecker_v_ctx.Context_v_t.testingT_buf
   } else {
@@ -893,34 +893,34 @@ method ErrorChecker_WithError(c: ErrorChecker_v, err: Ref)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
   tmp55 := (got == tmp52)
-  tmp72 := new(lit1_env_got, lit1_env_err)
-  inhale closureTag(tmp72) == 1
-  tmp72.lit1_env_got := got
-  tmp72.lit1_env_err := err
-  fold ClosureEnv(tmp72)
+  tmp71 := new(lit1_env_got, lit1_env_err)
+  inhale closureTag(tmp71) == 1
+  tmp71.lit1_env_got := got
+  tmp71.lit1_env_err := err
+  fold ClosureEnv(tmp71)
   if (perm(tmp51.Context_v_t.testingT_buf) > none) {
-    tmp74 := tmp51.Context_v_t.testingT_buf
+    tmp73 := tmp51.Context_v_t.testingT_buf
   } else {
-    tmp74 := null
+    tmp73 := null
   }
-  tmp75 := unbox_testingT(tmp51.Context_v_t).testingT_v_buf
-  tmp73 := Context_CheckExpectation(tmp51, tmp55, tmp72)
+  tmp74 := unbox_testingT(tmp51.Context_v_t).testingT_v_buf
+  tmp72 := Context_CheckExpectation(tmp51, tmp55, tmp71)
   slot_reentry()
-  held76 := (tmp51.Context_v_t != null ? perm(tmp51.Context_v_t.testingT_buf) : none)
+  held75 := (tmp51.Context_v_t != null ? perm(tmp51.Context_v_t.testingT_buf) : none)
   if (tmp51.Context_v_t != null) {
-    exhale acc(tmp51.Context_v_t.testingT_buf, held76) // a call with no contract can change this
+    exhale acc(tmp51.Context_v_t.testingT_buf, held75) // a call with no contract can change this
   }
-  if (tmp51.Context_v_t != null) { inhale acc(tmp51.Context_v_t.testingT_buf, held76) }
-  held77 := perm(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held77) // opaque call: only private locals keep their facts
-  inhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held77)
-  held78 := perm(tmp29.testingT_buf)
-  exhale acc(tmp29.testingT_buf, held78) // opaque call: only private locals keep their facts
-  inhale acc(tmp29.testingT_buf, held78)
+  if (tmp51.Context_v_t != null) { inhale acc(tmp51.Context_v_t.testingT_buf, held75) }
+  held76 := perm(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held76) // opaque call: only private locals keep their facts
+  inhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held76)
+  held77 := perm(tmp29.testingT_buf)
+  exhale acc(tmp29.testingT_buf, held77) // opaque call: only private locals keep their facts
+  inhale acc(tmp29.testingT_buf, held77)
   label opq_w7
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp72)
+  unfold ClosureEnv(tmp71)
   label ret_end
 }
 
@@ -948,7 +948,6 @@ method lit1(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
   var held68: Perm
   var tmp69: Seq[Int]
   var tmp70: Seq[Int]
-  var tmp71: Ref
   unfold ClosureEnv(fval)
   if (perm(ctx.Context_v_t.testingT_buf) > none) {
     tmp57 := ctx.Context_v_t.testingT_buf
@@ -996,8 +995,7 @@ method lit1(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
     res0 := tmp69
     goto ret_end
   }
-  tmp71 := boxStr(fval.lit1_env_got)
-  tmp70 := ufmt_Sprintf_2(strLit_7692d0338427bd79(), tmp71)
+  tmp70 := ufmt_Sprintf_2(strLit_7692d0338427bd79(), boxStr(fval.lit1_env_got))
   res0 := tmp70
   label ret_end
   fold ClosureEnv(fval)

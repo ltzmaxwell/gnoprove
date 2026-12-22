@@ -649,7 +649,6 @@ method VotingRecord_AddVote(r: Ref, vote: Vote_v) returns (updated: Bool)
   var v: Ref
   var tmp44: Ref
   var tmp45: Bool
-  var tmp120: Perm
   var held63: Perm
   var held64: Perm
   var held65: Perm
@@ -660,7 +659,7 @@ method VotingRecord_AddVote(r: Ref, vote: Vote_v) returns (updated: Bool)
   var tmp69: Seq[Int]
   var tmp70: Int
   var tmp71: Bool
-  var tmp121: Perm
+  var tmp120: Perm
   var held89: Perm
   var held90: Perm
   var held91: Perm
@@ -670,7 +669,7 @@ method VotingRecord_AddVote(r: Ref, vote: Vote_v) returns (updated: Bool)
   var tmp95: Seq[Int]
   var tmp96: Int
   var tmp97: Bool
-  var tmp122: Perm
+  var tmp121: Perm
   var held115: Perm
   var held116: Perm
   var held117: Perm
@@ -679,10 +678,7 @@ method VotingRecord_AddVote(r: Ref, vote: Vote_v) returns (updated: Bool)
   tmp43 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes
   v := bptree_BPTree_Get(tmp43, gno0p9_address_String(vote.Vote_v_addr))
   tmp44 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes
-  tmp120 := perm(r.VotingRecord_ReadonlyVotingRecord)
-  exhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp120) // r's address left the frame: a re-entry may write it
   tmp45 := bptree_BPTree_Set_g(tmp44, gno0p9_address_String(vote.Vote_v_addr), box_Vote(vote))
-  inhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp120)
   slot_reentry()
   label opq_f46
   exhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_count } acc(hr0.ReadonlyVotingRecord_count, perm(hr0.ReadonlyVotingRecord_count)) // a call through an interface can re-enter and change this
@@ -761,10 +757,10 @@ method VotingRecord_AddVote(r: Ref, vote: Vote_v) returns (updated: Bool)
     tmp68 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count
     tmp69 := prev.Vote_v_choice
     tmp70 := ReadonlyVotingRecord_VoteCount(ReadonlyVotingRecord_v_mk(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), prev.Vote_v_choice)
-    tmp121 := perm(r.VotingRecord_ReadonlyVotingRecord)
-    exhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp121) // r's address left the frame: a re-entry may write it
+    tmp120 := perm(r.VotingRecord_ReadonlyVotingRecord)
+    exhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp120) // r's address left the frame: a re-entry may write it
     tmp71 := bptree_BPTree_Set_g(tmp68, tmp69, boxInt(wrapI64((tmp70 - 1))))
-    inhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp121)
+    inhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp120)
     slot_reentry()
     label opq_f72
     exhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_count } acc(hr0.ReadonlyVotingRecord_count, perm(hr0.ReadonlyVotingRecord_count)) // a call through an interface can re-enter and change this
@@ -840,10 +836,10 @@ method VotingRecord_AddVote(r: Ref, vote: Vote_v) returns (updated: Bool)
   tmp94 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count
   tmp95 := vote.Vote_v_choice
   tmp96 := ReadonlyVotingRecord_VoteCount(ReadonlyVotingRecord_v_mk(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), vote.Vote_v_choice)
-  tmp122 := perm(r.VotingRecord_ReadonlyVotingRecord)
-  exhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp122) // r's address left the frame: a re-entry may write it
+  tmp121 := perm(r.VotingRecord_ReadonlyVotingRecord)
+  exhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp121) // r's address left the frame: a re-entry may write it
   tmp97 := bptree_BPTree_Set_g(tmp94, tmp95, boxInt(wrapI64((tmp96 + 1))))
-  inhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp122)
+  inhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp121)
   slot_reentry()
   label opq_f98
   exhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_count } acc(hr0.ReadonlyVotingRecord_count, perm(hr0.ReadonlyVotingRecord_count)) // a call through an interface can re-enter and change this
