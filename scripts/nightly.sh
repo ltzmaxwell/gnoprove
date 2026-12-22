@@ -2,7 +2,8 @@
 # Nightly property fuzz: -oracle's seeded samples run with `gno test` on the
 # VM; a sample that breaks an ensures is a candidate false proof, kept under
 # nightly-fail/. -inject runs the false run.want twins as if verified.
-# The verified set is the prover's own per-function verdict, cached by content.
+# The verified set is the prover's own per-function verdict, cached by content;
+# -prove runs the prover for a file the cache does not hold.
 set -u
 cd "$(dirname "$0")/.."
 GNO=$(cd "${GNO:-${GNOROOT:-../gno}}" && pwd)
@@ -13,6 +14,7 @@ seed=$(date -u +%Y%m%d)
 n=3
 limit=0
 inject=
+CACHEONLY=-cache-only
 while [ $# -gt 0 ]; do
 	case "$1" in
 	-seed) seed=$2; shift 2 ;;
@@ -24,7 +26,8 @@ while [ $# -gt 0 ]; do
 	-inject) inject=$2; shift 2 ;;
 	-inject=*) inject=${1#-inject=}; shift ;;
 	-inject-all) inject=ALL; shift ;;
-	*) echo "usage: nightly.sh [-seed S] [-n N] [-limit K] [-inject FILE|-inject-all]" >&2; exit 2 ;;
+	-prove) CACHEONLY=; shift ;;
+	*) echo "usage: nightly.sh [-seed S] [-n N] [-limit K] [-inject FILE|-inject-all] [-prove]" >&2; exit 2 ;;
 	esac
 done
 
@@ -134,7 +137,7 @@ verdict() { # file labels
 	if [ "$GATE" = 0 ]; then printf '%s\n' "$labels"; return; fi
 	prover_acquire
 	rc=0
-	OUT=$("$BIN" -verify -gate -cache-only -partial $Z3FLAG -o "$TMP/gate.vpr" "$1" 2>&1) || rc=$?
+	OUT=$("$BIN" -verify -gate $CACHEONLY -partial $Z3FLAG -o "$TMP/gate.vpr" "$1" 2>&1) || rc=$?
 	prover_release
 	case "$OUT" in
 	*"Cannot connect to the Docker"* | *"Unable to find image"* | *"pull access denied"* | *"command not found"* | *"executable file not found"*)
@@ -151,6 +154,9 @@ verdict() { # file labels
 		return
 	fi
 	bad=$(printf '%s\n' "$OUT" | grep -vi warning | sed -n 's/.*: in \([A-Za-z0-9_.][A-Za-z0-9_.]*\): .*/\1/p' | sort -u)
+	# A refused or assumed body was never proved: Do7d, (*T).Bump -> T_Bump.
+	bad="$bad
+$(printf '%s\n' "$OUT" | sed -n 's/^ASSUMED (body not translated[^:]*: //p' | tr -d '(*) ' | tr ',.' '\n_')"
 	for ln in $(printf '%s\n' "$OUT" | grep -vi warning | awk -v f="$1" '
 		index($0, f ":") == 1 {
 			s = substr($0, length(f) + 2)
@@ -207,7 +213,7 @@ isbuild() {
 	printf '%s\n' "$1" | grep -qE '[1-9][0-9]* build errors'
 }
 breaksEnsure() { printf '%s\n' "$1" | grep -q 'does not hold on sample'; }
-vacuousOut() { printf '%s\n' "$1" | grep -q 'no sample satisfies the requires'; }
+vacuousOut() { printf '%s\n' "$1" | grep -qE 'no sample (satisfies the requires|returned)'; }
 hasPanic() { printf '%s\n' "$1" | grep -q '^panic: '; }
 realmPanic() { printf '%s\n' "$1" | grep -q 'external-realm object'; }
 fixShortPkg() { # work: Gno rejects a one-character package name
