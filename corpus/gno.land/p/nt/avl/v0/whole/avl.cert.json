@@ -8,7 +8,7 @@
       "corpus/gno.land/p/nt/avl/v0/whole/tree.gno"
     ],
     "scope": "package",
-    "srcHash": "sha256:ef4dc9b6283d37614880f25295752b3bdda5e1bc2736e1be865748254bf1c0d0",
+    "srcHash": "sha256:d63aec694f9ad35d60808574930b1bab0f66e3be4370e674d3726716349b0732",
     "files": [
       {
         "name": "doc.gno",
@@ -17,20 +17,20 @@
       },
       {
         "name": "node.gno",
-        "hash": "sha256:d41333dabe8ef246e94f43bb0656d12c354a677eed19a327fe1a0b9b4f1082e4",
+        "hash": "sha256:80cd59c89a7e35a9d8fa32fdcde70e56d6af87a3547af3df4bc5793afef0af50",
         "lines": 1069
       },
       {
         "name": "tree.gno",
-        "hash": "sha256:b51f4adb5f48898a66d5322af58eceee3247cc4fe1ab9d167a4dffd345e6340c",
+        "hash": "sha256:b99785acd95a480af452f879256f3cc3111b1fa3d21af8101f5ff84f9b7318e5",
         "lines": 199
       }
     ]
   },
   "prover": {
     "name": "gnoprove",
-    "version": "0.0.0-dev",
-    "commit": "unknown",
+    "version": "v0.6.3-0.20261222070340-b0d96639e516",
+    "commit": "b0d96639e516",
     "args": [
       "-partial=true",
       "-vacuity=true",
@@ -39,19 +39,34 @@
   },
   "backend": {
     "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
-    "z3": "image default",
+    "z3": "5.3.3",
     "timeout": "10m0s"
   },
   "backends": {
     "silicon": {
       "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
-      "z3": "image default",
+      "z3": "5.3.3",
       "timeout": "10m0s"
     }
   },
   "result": {
     "verdict": "FAILED",
     "summary": "the backend did not verify this file; vacuity PASS/NOT-CHECKED",
+    "viperScanned": true,
+    "rawViper": [
+      "raw stmt: assert !(strLt(minKey(newNode), old[pre](minKey(node))))",
+      "raw stmt: assert !(strLt(minKey(node_l), old[pre](minKey(node))))",
+      "raw stmt: assert !(strLt(old[pre](maxKey(node)), maxKey(newNode)))",
+      "raw stmt: assert (forall k: Seq[Int] :: {inTree(newNode, k)} inTree(newNode, k) == (k != key \u0026\u0026 old[pre](inTree(node, k))))",
+      "raw stmt: assert (forall k: Seq[Int] :: {inTree(newSelf, k)} inTree(newSelf, k) == (k == key || old[pre](inTree(node, k))))",
+      "raw stmt: assert (forall k: Seq[Int] :: {valueAt(newNode, k)} valueAt(newNode, k) == (k == key ? null : old[pre](valueAt(node, k))))",
+      "raw stmt: assert (forall k: Seq[Int] :: {valueAt(newSelf, k)} valueAt(newSelf, k) == (k == key ? value : old[pre](valueAt(node, k))))",
+      "raw stmt: assert maxKey(newSelf) == (strLt(old[pre](maxKey(node)), key) ? key : old[pre](maxKey(node)))",
+      "raw stmt: assert minKey(newNode) == (newKey == Seq[Int]() ? old[pre](minKey(node)) : newKey)",
+      "raw stmt: assert minKey(newNode) == old[pre](minKey(node))",
+      "raw stmt: assert minKey(newSelf) == (strLt(key, old[pre](minKey(node))) ? key : old[pre](minKey(node)))",
+      "raw stmt: skewToMem(newSelf)"
+    ],
     "proved": [
       "(*Node).Get",
       "(*Node).GetByIndex",
@@ -84,13 +99,12 @@
       "NewTree",
       "maxInt8"
     ],
-    "assumed": [
-      "(*Tree).Iterate"
-    ],
+    "assumed": [],
     "notCovered": [
       "(*Node).TraverseByOffset",
       "(*Node).TraverseInRange",
       "(*Node).traverseByOffset",
+      "(*Tree).Iterate",
       "(*Tree).IterateByOffset",
       "(*Tree).ReverseIterate",
       "(*Tree).ReverseIterateByOffset"
@@ -186,6 +200,8 @@
       "gnoQuo: terminates (not recursive, no measure needed)",
       "gnoRem: terminates (not recursive, no measure needed)",
       "heightFits: H(node)",
+      "inI64: terminates (not recursive, no measure needed)",
+      "inI8: terminates (not recursive, no measure needed)",
       "inTree: (n == null ? 0 : H(n))",
       "inTreeBounds: (n == null ? 0 : H(n))",
       "inTreeBoundsStep: H(n)",
@@ -267,7 +283,7 @@
       "valueAtStep: H(n)",
       "wrapI64: terminates (not recursive, no measure needed)",
       "wrapI8: terminates (not recursive, no measure needed)",
-      "6 bodiless functions (uninterpreted, nothing runs)"
+      "4 bodiless functions (uninterpreted, nothing runs)"
     ],
     "invariants": null,
     "requires": [
@@ -313,15 +329,23 @@
       },
       {
         "func": "(*Tree).Get",
+        "clause": "acc(TreeMem(tree), 1/2)"
+      },
+      {
+        "func": "(*Tree).Get",
         "clause": "treeSorted(tree)"
       },
       {
-        "func": "(*Tree).Iterate",
-        "clause": "cb is IterCb"
+        "func": "(*Tree).Remove",
+        "clause": "owns(TreeMem(tree))"
       },
       {
         "func": "(*Tree).Remove",
         "clause": "treeSorted(tree)"
+      },
+      {
+        "func": "(*Tree).Set",
+        "clause": "owns(TreeMem(tree))"
       },
       {
         "func": "(*Tree).Set",
@@ -353,12 +377,40 @@
       "unread": [
         "Node_GetByIndex",
         "Node_Remove",
+        "Node_Remove (after call H)",
+        "Node_Remove (after call H)",
+        "Node_Remove (after call H)",
+        "Node_Remove (after call Node_calcHeightAndSize)",
+        "Node_Remove (after call Node_calcHeightAndSize)",
+        "Node_Remove (after call valueAt)",
+        "Node_Remove (after call valueAt)",
+        "Node_Remove (after call valueAt)",
+        "Node_Remove (after call valueAt)",
+        "Node_Remove (after call valueAt)",
+        "Node_Remove (after call valueAt)",
+        "Node_Remove (after unfold)",
         "Node_Set_g",
+        "Node_Set_g (after call H)",
+        "Node_Set_g (after call H)",
+        "Node_Set_g (after call H)",
+        "Node_Set_g (after call H)",
+        "Node_Set_g (after call H)",
+        "Node_Set_g (after call H)",
+        "Node_Set_g (after call H)",
+        "Node_Set_g (after call maxKeyInner)",
+        "Node_Set_g (after call valueAt)",
+        "Node_Set_g (after call valueAt)",
+        "Node_Set_g (after call valueAt)",
+        "Node_Set_g (after call valueAt)",
+        "Node_Set_g (after unfold)",
+        "Node_Set_g (after unfold)",
+        "Node_Set_g (after unfold)",
         "Node_balance",
         "Node_lmd",
         "Node_rmd",
         "Tree_GetByIndex",
         "Tree_Has",
+        "Tree_Has (after call Node_Has)",
         "Tree_Size"
       ]
     },

@@ -127,8 +127,8 @@ test under `oracle/<module>/` and executed on the VM. A wrong assumption
 would prove false properties, so this script failing means the model and the
 machine disagree. Premises no Gno test can state (a permission, a separation,
 a raw Viper inhale) are allowlisted in `oracle/ALLOW`, one line per premise
-with the reason no VM test can state it. `check-untested.sh` reads that file
-against every certificate and fails on an unexplained premise.
+with the reason no VM test can state it; `oracle/UNTESTED` is the backlog of
+those nobody has explained. `check-untested.sh` fails on one in neither.
 
 ### The filetest corpus: `oracle/FILETESTS`
 
@@ -266,8 +266,8 @@ under `corpus/` travelled with the annotated-example move, the rest stayed in
    taken on trust, and which were not covered.
 5. **premises / premisesTested** -- the clauses the proof assumed. Everything
    in `premisesTested` has a VM oracle under `oracle/`; everything in
-   `premises` is allowlisted in `oracle/ALLOW` with its reason. A premise in
-   neither is an unexplained assumption, and `check-untested.sh` fails.
+   `premises` is in `oracle/ALLOW` with its reason or in the backlog
+   `oracle/UNTESTED` without one; `check-untested.sh` fails on any other.
 6. **invariants / requires** -- the facts the proof keeps or the caller owes.
    These are obligations of the code or its callers, not assumptions.
 7. **refused / callbacks / reentrancy / vacuity** -- what the translator
