@@ -270,9 +270,9 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_mapnil.gno":                                        0,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_method_iface.gno":                                  7,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_natbind0.gno":                                      18,   // opaque args + R11 recursive local havoc (C-04)
-		"corpus/tests/zrealm_p_attacker_via_iface_filetest.gno":                 6,    // unnamed-type calls and println opaque cur (P0-2)
+		"corpus/tests/zrealm_p_attacker_via_iface_filetest.gno":                 4,    // unnamed-type calls; println, unresolved in a _filetest.gno
 		"corpus/tests/zrealm_p_convert_readonly_ok_filetest.gno":                2,    // unsupported call target and selector needs type info
-		"corpus/tests/zrealm_r_stored_in_caller_filetest.gno":                   5,    // unnamed-type calls and println opaque cur (P0-2)
+		"corpus/tests/zrealm_r_stored_in_caller_filetest.gno":                   3,    // an unnamed-type call; println, unresolved in a _filetest.gno
 		"corpus/tests/zrealm_readonly_recv_method.gno":                          1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_ref2.gno":                                          2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_ref3.gno":                                          9,    // &x and println dynamic opaque args (P0-2)

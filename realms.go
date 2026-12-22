@@ -48,7 +48,7 @@ func (t *translator) checkCurCall(call *gnolang.CallExpr) {
 			isBadCur = true
 		}
 	} else if curIdx < len(call.Args) {
-		if !isCrossCallExpr(call.Args[curIdx]) && isRealmType(t.ti.at(call.Args[curIdx].GetSpan())) {
+		if !t.ti.isCrossCallExpr(call.Args[curIdx]) && isRealmType(t.ti.at(call.Args[curIdx].GetSpan())) {
 			isBadCur = true
 		}
 	}
@@ -62,13 +62,9 @@ func (t *translator) checkCurCall(call *gnolang.CallExpr) {
 	}
 }
 
-func isCrossCallExpr(e gnolang.Expr) bool {
+func (ti *typeIndex) isCrossCallExpr(e gnolang.Expr) bool {
 	c, ok := e.(*gnolang.CallExpr)
-	if !ok {
-		return false
-	}
-	n, ok := c.Func.(*gnolang.NameExpr)
-	return ok && n.Name == "cross"
+	return ok && ti.builtin(c.Func) == "cross"
 }
 
 // curCallee is the signature called at call, the realm its code runs in, and
@@ -81,7 +77,7 @@ func (t *translator) curCallee(call *gnolang.CallExpr) (*types.Signature, string
 	case *gnolang.NameExpr:
 		var obj *types.Func
 		if obj = t.ti.externFuncAt(fn.GetSpan(), string(x.Name)); obj == nil {
-			obj, _ = t.ti.pkg.Scope().Lookup(string(x.Name)).(*types.Func)
+			obj = t.ti.ownFunc(x)
 		}
 		if obj == nil {
 			return t.funcValue(x) // a function value: whatever it holds

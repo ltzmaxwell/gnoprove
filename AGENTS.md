@@ -29,6 +29,7 @@
 | `globals.go`, `globals_invariants.go`, `globals_trees.go` | package globals, realm/type invariants, and object/map tree models |
 | `reentrancy.go` | what a dynamic call makes the model forget |
 | `types.go` | the go/types index, keyed by source position |
+| `names.go` | what a name refers to; ask it, never compare the spelling |
 | `report.go`, `cert.go`, `vacuity.go` | the measure, certificates, vacuity probes |
 | `selfcheck.go` | structural checks over the emitted Viper, run on every file |
 | `examples/` | packages proved from the shipped library, verbatim and checked |
@@ -304,6 +305,7 @@ Measure before and after; revert anything that only moves the cause.
 | `TestUntestedPremises` | an assumption no test runs that is neither explained in `oracle/ALLOW` nor in the backlog `oracle/UNTESTED` |
 | `fp-count.sh -check`, `-vm` | a wrong proof in `fp/LIST` coming back; the ledger page is generated from the list |
 | `check-waves.sh` | an upstream package whose verdict changed; `wave_status.py` writes the counts the READMEs quote |
+| `TestNoNewNameTextComparisons` | code that decides by a name's spelling; `oracle/NAMETEXT` lists the sites left |
 | `TestEveryModuleIsExercised` | a library module no file uses, so nothing proves it still works |
 
 `TestEmits` exists because "it did not refuse" is too weak: `case nil:`

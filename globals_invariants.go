@@ -3245,13 +3245,11 @@ func (t *translator) pkgVarConstInit(name string, files []*gnolang.FileNode) str
 						}
 					}
 				case *gnolang.NameExpr:
-					if t.ti != nil && t.ti.pkg != nil && t.ti.pkg.Scope().Lookup(string(v.Name)) == nil {
-						switch string(v.Name) {
-						case "true", "false":
-							return string(v.Name)
-						case "nil":
-							return "null"
-						}
+					switch b := t.ti.builtin(v); b {
+					case "true", "false":
+						return b
+					case "nil":
+						return "null"
 					}
 				}
 				return ""
@@ -3467,7 +3465,7 @@ func (t *translator) rootGlobalExpr(e gnolang.Expr, aliases map[string]map[strin
 				walk(x.Args[0])
 				return
 			}
-			if nm, ok := x.Func.(*gnolang.NameExpr); ok && nm.Name == "append" {
+			if t.ti.builtin(x.Func) == "append" {
 				for _, a := range x.Args {
 					walk(a)
 				}

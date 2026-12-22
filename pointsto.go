@@ -778,8 +778,8 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 			args = append(args, w.eval(a))
 		}
 	}
-	if nm, ok := x.Func.(*gnolang.NameExpr); ok && !t.ti.isGlobal(nm.GetSpan()) {
-		if b, builtin := types.Universe.Lookup(string(nm.Name)).(*types.Builtin); builtin && t.ti.pkg.Scope().Lookup(string(nm.Name)) == nil && !t.ti.isLocalVar(nm.GetSpan()) {
+	if nm, ok := x.Func.(*gnolang.NameExpr); ok {
+		if b, builtin := types.Universe.Lookup(t.ti.builtin(nm)).(*types.Builtin); builtin {
 			switch b.Name() {
 			case "append":
 				w.markWired(x)

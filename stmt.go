@@ -1030,7 +1030,7 @@ func (t *translator) forStmt(x *gnolang.ForStmt, indent string, fd *gnolang.Func
 	// invariants the translator adds itself count, not only the author's.
 	envInv := append(t.envLoopInvariants(&b, indent), t.boxLoopInvariants(&b, indent)...)
 	if !specHasPerm(spec) {
-		if slExpr := forCondLenSlice(x.Cond); slExpr != nil {
+		if slExpr := t.ti.forCondLenSlice(x.Cond); slExpr != nil {
 			typ := t.ti.at(slExpr.GetSpan())
 			if isSliceType(typ) {
 				if elem := t.sliceElem(typ); elem != "" {
@@ -1162,7 +1162,7 @@ func (t *translator) forAutoInvariants(b *strings.Builder, indent string, x *gno
 					if noAuthorSpec && as.Op == gnolang.ASSIGN && idx < len(as.Rhs) {
 						if _, isName := lhs.(*gnolang.NameExpr); isName && t.types[vn] == "Ref" {
 							if call, ok := as.Rhs[idx].(*gnolang.CallExpr); ok {
-								if fn, ok := call.Func.(*gnolang.NameExpr); ok && fn.Name == "append" && len(call.Args) >= 1 {
+								if t.ti.builtin(call.Func) == "append" && len(call.Args) >= 1 {
 									if a0, ok := call.Args[0].(*gnolang.NameExpr); ok && string(a0.Name) == name {
 										if !strings.Contains(existingText, vn+".slice_arr") {
 											for _, gt := range t.localGo[name] {
@@ -1927,7 +1927,7 @@ func funcDeclaresName(fd *gnolang.FuncDecl, target string) bool {
 // forCondLenSlice returns the slice expression `s` when cond has the shape
 // `i < len(s)` (or `i <= len(s)-1`), so indexed slice loops can auto-carry
 // slice framing on value-only invariants just like range loops.
-func forCondLenSlice(cond gnolang.Expr) gnolang.Expr {
+func (ti *typeIndex) forCondLenSlice(cond gnolang.Expr) gnolang.Expr {
 	bin, ok := cond.(*gnolang.BinaryExpr)
 	if !ok || bin.Op != gnolang.LSS {
 		return nil
@@ -1936,8 +1936,7 @@ func forCondLenSlice(cond gnolang.Expr) gnolang.Expr {
 	if !ok || len(call.Args) != 1 {
 		return nil
 	}
-	fn, ok := call.Func.(*gnolang.NameExpr)
-	if !ok || fn.Name != "len" {
+	if ti.builtin(call.Func) != "len" {
 		return nil
 	}
 	return call.Args[0]
@@ -3364,8 +3363,7 @@ func (t *translator) carriedRangeUnsafe(body gnolang.Body, subj string) bool {
 		if !ok {
 			return false
 		}
-		fn, ok := call.Func.(*gnolang.NameExpr)
-		if !ok || fn.Name != "append" || len(call.Args) == 0 {
+		if t.ti.builtin(call.Func) != "append" || len(call.Args) == 0 {
 			return false
 		}
 		arg0, ok := call.Args[0].(*gnolang.NameExpr)
@@ -3404,7 +3402,7 @@ func (t *translator) carriedRangeUnsafe(body gnolang.Body, subj string) bool {
 					unsafe = true
 				}
 			case *gnolang.CallExpr:
-				if fn, ok := x.Func.(*gnolang.NameExpr); ok && (fn.Name == "len" || fn.Name == "cap") {
+				if b := t.ti.builtin(x.Func); b == "len" || b == "cap" {
 					return n, gnolang.TRANS_CONTINUE
 				}
 				unsafe = true
@@ -3440,8 +3438,7 @@ func (t *translator) loopCarriedSlices(body gnolang.Body) map[string]string {
 				if !ok {
 					continue
 				}
-				fn, ok := call.Func.(*gnolang.NameExpr)
-				if !ok || fn.Name != "append" || len(call.Args) == 0 {
+				if t.ti.builtin(call.Func) != "append" || len(call.Args) == 0 {
 					continue
 				}
 				first, ok := call.Args[0].(*gnolang.NameExpr)

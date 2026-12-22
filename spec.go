@@ -1855,7 +1855,7 @@ func (t *translator) checkSlots(files []*gnolang.FileNode, srcs [][]string, tis 
 								return nd, gnolang.TRANS_CONTINUE
 							}
 							for ei, kv := range lit.Elts {
-								if nm, isNil := kv.Value.(*gnolang.NameExpr); isNil && nm.Name == "nil" {
+								if t.ti.builtin(kv.Value) == "nil" {
 									continue
 								}
 								var fname string

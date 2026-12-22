@@ -17,8 +17,12 @@ import (
 // ---------- calls ----------
 
 func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent string) string {
-	if fn, ok := call.Func.(*gnolang.NameExpr); ok && !t.declared[string(fn.Name)] {
-		switch string(fn.Name) {
+	if fn, ok := call.Func.(*gnolang.NameExpr); ok {
+		if t.ti.unresolved(fn) && !t.declared[string(fn.Name)] {
+			t.errorf(call.GetSpan(), "calling %s is unsupported: go/types did not resolve the name, so it may be the built-in or anything else", string(fn.Name))
+			return ""
+		}
+		switch t.ti.builtin(fn) {
 		case "println", "print":
 			// Output says nothing about what the code computes, but:
 			// 1. An argument that calls a user function or method is still
@@ -91,13 +95,11 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 			*pre = append(*pre, fmt.Sprintf("%svar %s: Ref // recover(): unknown, so both branches hold", indent, tmp))
 			return tmp
 		case "revive":
-			if !t.ti.isLocalVar(fn.GetSpan()) && !t.ti.isGlobal(fn.GetSpan()) {
-				// revive(fn) executes fn() and catches panics along paths the model cuts.
-				t.errorf(call.GetSpan(), "revive() is unsupported in %s: it runs a callback and catches panics along paths the model cuts", t.inMethod)
-				tmp := t.fresh("Ref")
-				*pre = append(*pre, fmt.Sprintf("%svar %s: Ref // revive(): unsupported", indent, tmp))
-				return tmp
-			}
+			// revive(fn) executes fn() and catches panics along paths the model cuts.
+			t.errorf(call.GetSpan(), "revive() is unsupported in %s: it runs a callback and catches panics along paths the model cuts", t.inMethod)
+			tmp := t.fresh("Ref")
+			*pre = append(*pre, fmt.Sprintf("%svar %s: Ref // revive(): unsupported", indent, tmp))
+			return tmp
 		case "cross":
 			if t.frameMode() {
 				return t.crossCall(call, pre, indent)
@@ -377,7 +379,7 @@ func (t *translator) frameInferred(fd *gnolang.FuncDecl) []string {
 		case *gnolang.FuncLitExpr:
 			return n, gnolang.TRANS_SKIP // the literal is lifted and checked on its own
 		case *gnolang.CallExpr:
-			if fn, ok := x.Func.(*gnolang.NameExpr); ok && string(fn.Name) == "cross" && len(x.Args) == 1 {
+			if t.ti.builtin(x.Func) == "cross" && len(x.Args) == 1 {
 				if arg, ok := x.Args[0].(*gnolang.NameExpr); ok && realmParams[string(arg.Name)] {
 					crossed[string(arg.Name)] = true
 				}
@@ -421,7 +423,7 @@ func (t *translator) frameInferredLit(x *gnolang.FuncLitExpr, name, topName stri
 				return n, gnolang.TRANS_SKIP
 			}
 		case *gnolang.CallExpr:
-			if fn, ok := y.Func.(*gnolang.NameExpr); ok && string(fn.Name) == "cross" && len(y.Args) == 1 {
+			if t.ti.builtin(y.Func) == "cross" && len(y.Args) == 1 {
 				if arg, ok := y.Args[0].(*gnolang.NameExpr); ok && realmExpr[string(arg.Name)] != "" {
 					crossed[string(arg.Name)] = true
 				}
@@ -1813,16 +1815,11 @@ func isByteSlice(typ types.Type) bool {
 // print or println.
 func (t *translator) isPrintBuiltin(call *gnolang.CallExpr) (string, bool) {
 	fn, ok := call.Func.(*gnolang.NameExpr)
-	if !ok || t.declared[string(fn.Name)] {
+	if !ok {
 		return "", false
 	}
-	if fn.Name != "print" && fn.Name != "println" {
-		return "", false
-	}
-	if !t.ti.isBuiltin(fn.GetSpan()) {
-		return "", false
-	}
-	return string(fn.Name), true
+	b := t.ti.builtin(fn)
+	return b, b == "print" || b == "println"
 }
 
 func isBuiltinAddressType(typ types.Type) bool {

@@ -453,7 +453,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 			// `var out []T; tree.Iterate(..., func(...) { out = append(out, x) })`)
 			// must carry its slice header and element permissions inside
 			// ClosureEnv, since append requires exclusive slice ownership.
-			if cell == "ptr_Ref" && t.cellShare[r] <= 1 && litAppendsTo(x, r) {
+			if cell == "ptr_Ref" && t.cellShare[r] <= 1 && t.ti.litAppendsTo(x, r) {
 				if goTyp := nameTypeIn(t, x, r); goTyp != nil {
 					if _, isSl := goTyp.Underlying().(*types.Slice); isSl {
 						if ef := t.sliceElem(goTyp); ef != "" {
@@ -1875,7 +1875,7 @@ func basicArgs(args []gnolang.Expr, ti *typeIndex) bool {
 
 // litAppendsTo reports whether the function literal x calls `append(name, ...)`
 // on a captured variable `name`.
-func litAppendsTo(x *gnolang.FuncLitExpr, name string) bool {
+func (ti *typeIndex) litAppendsTo(x *gnolang.FuncLitExpr, name string) bool {
 	found := false
 	gnolang.Transcribe(x, func(_ []gnolang.Node, _ gnolang.TransField, _ int,
 		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
@@ -1887,7 +1887,7 @@ func litAppendsTo(x *gnolang.FuncLitExpr, name string) bool {
 			return n, gnolang.TRANS_SKIP
 		}
 		if call, ok := n.(*gnolang.CallExpr); ok && len(call.Args) >= 1 {
-			if fn, ok := call.Func.(*gnolang.NameExpr); ok && string(fn.Name) == "append" {
+			if ti.builtin(call.Func) == "append" {
 				if arg0, ok := call.Args[0].(*gnolang.NameExpr); ok && string(arg0.Name) == name {
 					found = true
 				}

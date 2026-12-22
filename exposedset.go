@@ -70,7 +70,7 @@ func (t *translator) handsOver(call *gnolang.CallExpr) string {
 		if t.ownStaticCallee(call) {
 			return ""
 		}
-		if _, builtin := types.Universe.Lookup(string(f.Name)).(*types.Builtin); builtin && !t.ti.isGlobal(f.GetSpan()) {
+		if _, builtin := types.Universe.Lookup(t.ti.builtin(f)).(*types.Builtin); builtin {
 			return ""
 		}
 		if typ := t.ti.at(f.GetSpan()); typ != nil {
