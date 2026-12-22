@@ -295,6 +295,16 @@ for root in "$@"; do
 	fi
 done
 
+# HUNT_SHARD=i/n takes every n-th file with a contract, starting at i (from 0).
+if [ -n "${HUNT_SHARD:-}" ]; then
+	while IFS= read -r f; do if grep -q '// @' "$f"; then printf '%s\n' "$f"; fi; done < "$FILES_LIST" > "$TMP/annotated.txt"
+	for l in annotated cases; do
+		awk -v i="${HUNT_SHARD%/*}" -v n="${HUNT_SHARD#*/}" 'NR % n == i' "$TMP/$l.txt" > "$TMP/$l.shard"
+	done
+	mv "$TMP/annotated.shard" "$FILES_LIST"
+	mv "$TMP/cases.shard" "$CASES_LIST"
+fi
+
 SCANNED=0
 VERIFIED=0
 VM_TESTED=0
@@ -577,4 +587,9 @@ if [ -n "$OUT_DIR" ]; then
 	} > "$OUT_DIR/summary.txt"
 fi
 
+# HUNT_MIN=n: a run that tested fewer than n files on the VM found nothing out.
+if [ "$VM_TESTED" -lt "${HUNT_MIN:-0}" ]; then
+	echo "hunt.sh: FAIL: $VM_TESTED files tested on the VM, want at least $HUNT_MIN" >&2
+	exit 1
+fi
 [ "$HITS" -eq 0 ]

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build the front-end and run it over testdata. `sh scripts/run.sh -positive` stops
-# after the proofs and the certificate rechecks (what ci.sh prover runs).
+# after the proofs and the certificate rechecks (what ci.sh prover runs);
+# -golden runs the golden cases only, without the unit tests.
 #
 # Set Z3=<dir containing a newer z3> to use it instead of the image's 4.16;
 # on 5.3.2 the quantified-permission proofs behave very differently.
@@ -11,14 +12,15 @@
 # A mismatch is noted and the run goes on; the list and exit 1 come at the end.
 set -e
 cd "$(dirname "$0")/.."
-POSITIVE=
+POSITIVE= GOLDEN=
 [ "${1:-}" = -positive ] && POSITIVE=1
-go vet ./...
+[ "${1:-}" = -golden ] && POSITIVE=1 GOLDEN=1
+[ -n "$GOLDEN" ] || go vet ./...
 # Seconds, and no Docker: the golden files say what the output is, the
 # refusal tests say where it declines to guess. Everything below needs
 # the backend and takes an hour, so a change that breaks the translation
 # should be caught here and not there.
-go test ./...
+[ -n "$GOLDEN" ] || go test ./...
 go build -o gnoprove .
 Z3FLAG=""
 [ -n "$Z3" ] && Z3FLAG="-z3 $Z3"
@@ -253,6 +255,7 @@ provemsg -verify -vacuity -counterexample $Z3FLAG docs/golden/caught/broken_refu
 provemsg -verify -vacuity -counterexample $Z3FLAG docs/golden/caught/broken_no_amount_check.gno 'tmp1 := avl_Tree_Set_g(globals().glob_deposits, id, boxN_int64(wrapI64((prev + amount))))'
 provemsg -verify -vacuity -counterexample $Z3FLAG docs/golden/caught/broken_panic_deposit.gno '// nopanic: panic'
 recheck docs/golden/caught/certificate.json -pkgpath gno.land/r/gnoprove/golden/caught $Z3FLAG docs/golden/caught/caught.gno
+[ -n "$GOLDEN" ] && finish
 echo "--- the rest of the prover gate:"
 prove -verify -vacuity $Z3FLAG testdata/avl.gno
 # avlcontents: the read path's answer on a concrete tree, and eight broken twins.

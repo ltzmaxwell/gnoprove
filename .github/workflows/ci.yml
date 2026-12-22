@@ -1,11 +1,12 @@
-# CI on the filtered repo. The no-prover stages run on every push and pull
-# request; the prover stages stay manual (workflow_dispatch) because a CI
-# runner has no image-registry access and this machine runs one prover at a
-# time.
+# Every pull request: the no-prover checks, the golden cases, and the 70
+# upstream packages. A package whose Viper did not change replays its verdict
+# from the cache main's last run saved; a changed one is proved here. Nightly
+# proves all of it from an empty cache. `gate` is the one check to require.
 name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
   schedule:
     - cron: '17 3 * * *'
@@ -25,19 +26,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: tools/gnoprove
-      - name: gno tree at GNO_COMMIT
-        run: |
-          git clone --filter=blob:none "$GNO_REPO" ../../gno
-          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
-          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
-          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
-          echo "GNOBIN=${RUNNER_TEMP}/gnoprove-gno" >> "$GITHUB_ENV"
-      - uses: actions/setup-go@v5
+      - uses: ./tools/gnoprove/.github/actions/setup
         with:
-          go-version: '1.25.9'
-          cache: false
+          gno-repo: ${{ env.GNO_REPO }}
       - name: gno binary for the VM half of oraclegen_test and check-premises
-        run: go build -C ../../gno -o "$GNOBIN" ./gnovm/cmd/gno
+        run: |
+          go build -C ../../gno -o "$RUNNER_TEMP/gnoprove-gno" ./gnovm/cmd/gno
+          echo "GNOBIN=$RUNNER_TEMP/gnoprove-gno" >> "$GITHUB_ENV"
       - name: build and vet
         run: |
           go build -o gnoprove .
@@ -54,56 +49,98 @@ jobs:
           sh scripts/check-coverage.sh
           sh scripts/check-verbatim.sh
           sh scripts/check-verdicts.sh
+          sh scripts/check-untested.sh -core
+          sh oracle/core-selftest.sh
           sh scripts/check-verified.sh -ci
           sh scripts/gen-exposure.sh -ci
 
-
-  # Nightly property fuzz: no prover, no network; catches a false proof.
-  # The verdict cache is restored so a file is fuzzed, not skipped, once a
-  # prover run has written it under the same image digest.
-  nightly:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+  # Each golden file proves and each broken twin fails; same for fp/LIST.
+  golden:
     runs-on: ubuntu-24.04
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
         with:
           path: tools/gnoprove
-      - name: gno tree at GNO_COMMIT
-        run: |
-          git clone --filter=blob:none "$GNO_REPO" ../../gno
-          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
-          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
-          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
-      - uses: actions/setup-go@v5
+      - uses: ./tools/gnoprove/.github/actions/setup
         with:
-          go-version: '1.25.9'
-          cache: false
-      - name: verdict cache
-        uses: actions/cache@v4
+          gno-repo: ${{ env.GNO_REPO }}
+          verdicts: golden
+      - run: sh scripts/ci.sh golden
+      # Saved even from a red run; on main it is what pull requests replay.
+      - name: save verdicts
+        if: always()
+        uses: actions/cache/save@v4
         with:
           path: ~/.gnoprove/verdicts
-          # A fixed key is never overwritten, so the cache went stale (A280).
-          # Per-commit keys save fresh entries; restore-keys fall back to any
-          # cache with the same pinned tree, and each entry is content-checked.
-          key: gnoprove-verdicts-${{ hashFiles('tools/gnoprove/GNO_COMMIT', 'tools/gnoprove/go.mod', 'tools/gnoprove/go.sum') }}-${{ github.sha }}
-          restore-keys: |
-            gnoprove-verdicts-${{ hashFiles('tools/gnoprove/GNO_COMMIT', 'tools/gnoprove/go.mod', 'tools/gnoprove/go.sum') }}-
-            gnoprove-verdicts-
-      # The key includes the Z3 version, so the nightly must use the prover's.
-      - name: z3
-        uses: actions/cache@v4
+          key: gnoprove-golden-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # One runner per wave of ten packages. Fails when a verdict differs from
+  # the wave's REPORT.md, or when a wave reports fewer packages than it lists.
+  waves:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        wave: [1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
         with:
-          path: ~/.gnoprove/z3
-          key: gnoprove-z3-5.3.3
+          path: tools/gnoprove
+      - uses: ./tools/gnoprove/.github/actions/setup
+        with:
+          gno-repo: ${{ env.GNO_REPO }}
+          verdicts: wave${{ matrix.wave }}
+      - run: WAVES=${{ matrix.wave }} sh scripts/ci.sh waves
+      # Saved even from a red run; on main it is what pull requests replay.
+      - name: save verdicts
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.gnoprove/verdicts
+          key: gnoprove-wave${{ matrix.wave }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  gate:
+    if: always()
+    needs: [checks, golden, waves, lean-proofs]
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - run: test "${{ join(needs.*.result, ' ') }}" = "success success success success"
+
+  # Seeded samples of every restatable proved contract, run on the real VM. Fails on a
+  # broken promise, and when no file was sampled.
+  nightly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools/gnoprove
+      - uses: ./tools/gnoprove/.github/actions/setup
+        with:
+          gno-repo: ${{ env.GNO_REPO }}
+          verdicts: nightly
       - run: sh get-z3.sh
-      - run: Z3="$HOME/.gnoprove/z3/bin" sh scripts/nightly.sh
+      - run: Z3="$HOME/.gnoprove/z3/bin" sh scripts/nightly.sh -prove
+      # Saved even from a red run; on main it is what pull requests replay.
+      - name: save verdicts
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.gnoprove/verdicts
+          key: gnoprove-nightly-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: nightly-fail
           path: tools/gnoprove/nightly-fail
 
-  # Prover stages: manual only (no image registry in CI, one prover at a time).
+  # Manual: the long sweeps.
   front:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
@@ -111,16 +148,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: tools/gnoprove
-      - name: gno tree at GNO_COMMIT
-        run: |
-          git clone --filter=blob:none "$GNO_REPO" ../../gno
-          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
-          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
-          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
-      - uses: actions/setup-go@v5
+      - uses: ./tools/gnoprove/.github/actions/setup
         with:
-          go-version: '1.25.9'
-          cache: false
+          gno-repo: ${{ env.GNO_REPO }}
       - run: sh scripts/ci.sh front
 
   cache:
@@ -130,36 +160,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: tools/gnoprove
-      - name: gno tree at GNO_COMMIT
-        run: |
-          git clone --filter=blob:none "$GNO_REPO" ../../gno
-          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
-          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
-          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
-      - uses: actions/setup-go@v5
+      - uses: ./tools/gnoprove/.github/actions/setup
         with:
-          go-version: '1.25.9'
-          cache: false
+          gno-repo: ${{ env.GNO_REPO }}
       - run: sh scripts/ci.sh cache
-
-  untested:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: tools/gnoprove
-      - name: gno tree at GNO_COMMIT
-        run: |
-          git clone --filter=blob:none "$GNO_REPO" ../../gno
-          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
-          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
-          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.25.9'
-          cache: false
-      - run: sh scripts/ci.sh untested
 
   # amd64 runners run the pinned linux/amd64 image natively.
   prover:
@@ -170,59 +174,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: tools/gnoprove
-      - name: gno tree at GNO_COMMIT
-        run: |
-          git clone --filter=blob:none "$GNO_REPO" ../../gno
-          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
-          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
-          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
-      - uses: actions/setup-go@v5
+      - uses: ./tools/gnoprove/.github/actions/setup
         with:
-          go-version: '1.25.9'
-          cache: false
-      - name: verdict cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.gnoprove/verdicts
-          # A fixed key is never overwritten, so the cache went stale (A280).
-          # Per-commit keys save fresh entries; restore-keys fall back to any
-          # cache with the same pinned tree, and each entry is content-checked.
-          key: gnoprove-verdicts-${{ hashFiles('tools/gnoprove/GNO_COMMIT', 'tools/gnoprove/go.mod', 'tools/gnoprove/go.sum') }}-${{ github.sha }}
-          restore-keys: |
-            gnoprove-verdicts-${{ hashFiles('tools/gnoprove/GNO_COMMIT', 'tools/gnoprove/go.mod', 'tools/gnoprove/go.sum') }}-
-            gnoprove-verdicts-
+          gno-repo: ${{ env.GNO_REPO }}
+          verdicts: prover
       - run: sh scripts/ci.sh prover
-
-  waves:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 240
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: tools/gnoprove
-      - name: gno tree at GNO_COMMIT
-        run: |
-          git clone --filter=blob:none "$GNO_REPO" ../../gno
-          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
-          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
-          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.25.9'
-          cache: false
-      - name: verdict cache
-        uses: actions/cache@v4
+      # Saved even from a red run; on main it is what pull requests replay.
+      - name: save verdicts
+        if: always()
+        uses: actions/cache/save@v4
         with:
           path: ~/.gnoprove/verdicts
-          # A fixed key is never overwritten, so the cache went stale (A280).
-          # Per-commit keys save fresh entries; restore-keys fall back to any
-          # cache with the same pinned tree, and each entry is content-checked.
-          key: gnoprove-verdicts-${{ hashFiles('tools/gnoprove/GNO_COMMIT', 'tools/gnoprove/go.mod', 'tools/gnoprove/go.sum') }}-${{ github.sha }}
-          restore-keys: |
-            gnoprove-verdicts-${{ hashFiles('tools/gnoprove/GNO_COMMIT', 'tools/gnoprove/go.mod', 'tools/gnoprove/go.sum') }}-
-            gnoprove-verdicts-
-      - run: sh scripts/ci.sh waves
+          key: gnoprove-prover-${{ github.run_id }}-${{ github.run_attempt }}
 
   measure:
     if: github.event_name == 'workflow_dispatch'
@@ -232,16 +195,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: tools/gnoprove
-      - name: gno tree at GNO_COMMIT
-        run: |
-          git clone --filter=blob:none "$GNO_REPO" ../../gno
-          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
-          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
-          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
-      - uses: actions/setup-go@v5
+      - uses: ./tools/gnoprove/.github/actions/setup
         with:
-          go-version: '1.25.9'
-          cache: false
+          gno-repo: ${{ env.GNO_REPO }}
       - run: sh scripts/ci.sh measure
 
   lean-proofs:
