@@ -13,8 +13,10 @@ All notable changes to `gnoprove` are documented here.
 - **Certificate invalidation notice (per `SECURITY.md`):** the fixes reach the verdict, vacuity and `-recheck` code, so **every** `PROVED` and `PARTIAL` certificate issued by `v0.6.2` or earlier, or by an untagged build before this release, is **void**. Re-check and re-issue with `v0.7.0` (`gnoprove -recheck` / `gnoprove -cert`).
 
 ### Changed
-- **24 of the 70 upstream packages are no longer claimed as verified.** Earlier releases said all 70 were; re-run on this code, 46 prove. [README.md](README.md#rules-for-70-upstream-gnolanggno-packages) names the 24 and why each stops, `p/nt/grc20/v0` among them. The tiers rate what a rules file promises, not whether it is proved.
+- **22 of the 70 upstream packages are no longer claimed as verified.** Earlier releases said all 70 were; re-run on this code, 48 prove. [README.md](README.md#rules-for-70-upstream-gnolanggno-packages) names the 22 and why each stops. The tiers rate what a rules file promises, not whether it is proved.
 - **Forget by default:** after any call that may come back into the package, everything an outside caller could change is forgotten. Some specifications that verified before now fail and need a stronger contract.
+- **`p/nt/grc20/v0` rules restated:** keeping the books straight is now a rule on each function that writes a ledger, not a rule on the type; a caller must hand over a ledger whose books are straight. New: `guardHome` lets in only the home realm or its sub-realms.
+- **Three needless forgets removed:** `ufmt.Sprintf` of plain values, a method that only reads plain fields of its receiver, and a leak in a later statement of straight-line code no longer make an earlier fact forgotten (`TestReceiverLeakOrder`; [docs/language.md](docs/language.md)).
 - **Graded verdicts:** a passing run says `proved` only inside the checked core with no open assumption, and `conditional` otherwise, assumptions first ([docs/vm-core.md](docs/vm-core.md)).
 
 - **GnoSwap and IBC claims withdrawn:** 3 of the 9 GnoSwap Viper targets and 2 of the 7 `gno-realms` targets prove on this code; earlier releases said all did. Each page now has a *What Proves Today* table, both `verify.sh` scripts run every target instead of stopping at the first failure, and the kits in `examples/pilot-prs/` are on hold.

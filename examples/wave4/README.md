@@ -5,9 +5,7 @@ in [`specs/`](./specs/), and [`gnoprove.toml`](./gnoprove.toml) runs them all wi
 `-vacuity` and `-auto-fold`. [`REPORT.md`](./REPORT.md) is the last measured run.
 
 <!-- wave-status:begin -->
-**8 of 10 prove today.** Not proved: `p/sunspirit/md/v0` (`failed`), `p/nt/grc20/v0` (`refused`).
-
-Why: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
+**10 of 10 prove today.**
 <!-- wave-status:end -->
 
 ## Scoreboard
@@ -18,9 +16,9 @@ The last column says what each rules file promises. The promise is proved only o
 | ---: | --- | --- | --- |
 | 1 | `p/demo/gnorkle/agent/v0` | ✅ `experimental_pass` | Exact `avl/set` membership (`inSet`, `setSize`) and other-key frame preservation across `AddAddresses`, `RemoveAddress`, `ClearAddresses`, `HasAddress`, `HasDefinition` |
 | 2 | `r/gov/dao/loader/v0` | ✅ `experimental_pass` | GovDAO v0 bootstrap `init()` via `dao.NewUpdateRequest` and `dao.UpdateImpl` |
-| 3 | `p/sunspirit/md/v0` | ❌ `failed` | All 27 Markdown builder, list, quote, heading, image, link, and formatting functions |
+| 3 | `p/sunspirit/md/v0` | ✅ `experimental_pass` | All 27 Markdown builder, list, quote, heading, image, link, and formatting functions |
 | 4 | `p/nt/testutils/v0` | ✅ `experimental_pass` | Bech32 `TestAddress` encoding (`bech32/bech32`) and test helper utilities |
-| 5 | `p/nt/grc20/v0` | ❌ `refused` | Full official GRC20 standard: `PrivateLedger` conservation invariants (`totalSupply == total(balances)`, `0 <= bal <= totalSupply`), exact `Transfer`/`Mint`/`Burn`/`Approve`/`SpendAllowance`/`TransferFrom`, `NewToken`, and `fnTeller` with verified `AccountFn` slot |
+| 5 | `p/nt/grc20/v0` | ✅ `experimental_pass` | Full official GRC20 standard: every function that writes a ledger, tellers included, keeps the books straight (`totalSupply == total(balances)`, `0 <= bal <= totalSupply`) if they were straight when it was called, and `NewToken` starts them so; exact `Transfer`/`Mint`/`Burn`/`Approve`/`SpendAllowance`/`TransferFrom`, `NewToken`, `guardHome` lets only the token's own realm use a caller teller, and `fnTeller` with verified `AccountFn` slot |
 | 6 | `r/tests/vm/crossrealm_e` | ✅ `experimental_pass` | Ownership initialization (`balance == 1000`), `TransferOwnership`, and `TransferToken` balance decrement without int64 underflow |
 | 7 | `r/tests/vm/crossrealm_d` | ✅ `experimental_pass` | Crossing/non-crossing state setters, overflow-guarded `DoubleCounter`, and realm-owned slice write (`owned(bz)`) in `MutateBytes` |
 | 8 | `r/tests/vm/subhost` | ✅ `experimental_pass` | `realm.Sub` sub-identity crossing (`ActAsSub` → `Observe`) and `chain.SplitPkgSubPath` host extraction (`chain/subpath`) |

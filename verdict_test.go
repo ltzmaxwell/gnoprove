@@ -1002,7 +1002,7 @@ func TestP34CheckReadmeDetectsDrift(t *testing.T) {
 	}{
 		{"speclib_count", "**62 GnoVM-oracle-verified specification modules**", "**61 GnoVM-oracle-verified specification modules**"},
 		{"wave_source_count", "661 annotated / 670 source functions", "661 annotated / 671 source functions"},
-		{"wave_pass_count", "**46 of 70 packages prove today", "**70 of 70 packages prove today"},
+		{"wave_pass_count", " of 70 packages prove today", "0 of 70 packages prove today"},
 		{"lean_theorem_count", "(31 theorems:", "(32 theorems:"},
 		{"golden_count", "(20 of 20 functions)", "(19 of 20 functions)"},
 		{"inline_highlight_count", "(42 functional + 17 `ensures true` helpers)", "(41 functional + 17 `ensures true` helpers)"},

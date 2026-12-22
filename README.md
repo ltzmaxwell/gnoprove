@@ -171,14 +171,14 @@ Seven waves of 10 packages from `examples/gno.land/{p,r}`. The upstream source i
 the promises sit in separate rules files, run with `-strict-ai`, `-vacuity` and `-auto-fold`.
 
 <!-- wave-status:begin -->
-**46 of 70 packages prove today (415 Viper methods). The other 24 do not, and nothing on this page claims they do.**
+**48 of 70 packages prove today (481 Viper methods). The other 22 do not, and nothing on this page claims they do.**
 
 | Wave | Prove today | Do not prove today |
 | --- | ---: | --- |
 | [Wave 1](examples/wave1/README.md) | 8 of 10 | `p/nt/ownable/exts/authorizable/v0` (`failed`), `p/moul/once/v0` (`failed`) |
 | [Wave 2](examples/wave2/README.md) | 6 of 10 | `p/nt/combinederr/v0` (`strict_ai_rejected`), `p/moul/txlink/v0` (`failed`), `r/demo/defi/foo20` (`refused`), `r/gnops/valopers/proposal` (`failed`) |
 | [Wave 3](examples/wave3/README.md) | 7 of 10 | `r/sys/names` (`strict_ai_rejected`), `r/sys/txfees` (`failed`), `p/nt/markdown/foreign/v0` (`strict_ai_rejected`) |
-| [Wave 4](examples/wave4/README.md) | 8 of 10 | `p/sunspirit/md/v0` (`failed`), `p/nt/grc20/v0` (`refused`) |
+| [Wave 4](examples/wave4/README.md) | 10 of 10 | none |
 | [Wave 5](examples/wave5/README.md) | 7 of 10 | `r/sys/namereg/v0` (`strict_ai_rejected`), `r/tests/issue5736_common` (`failed`), `r/tests/vm/tests_foo` (`failed`) |
 | [Wave 6](examples/wave6/README.md) | 5 of 10 | `r/gnoland/blog` (`strict_ai_rejected`), `r/tests/vm/crossrealm_f` (`failed`), `p/nt/grc721/royalty/v0` (`failed`), `p/nt/grc721/metadata/v0` (`failed`), `p/nt/grc721/enumerable/v0` (`failed`) |
 | [Wave 7](examples/wave7/README.md) | 5 of 10 | `p/nt/accesscontrol/v0` (`refused`), `p/samcrew/tablesort/v0` (`refused`), `r/demo/closuretest` (`vacuous`), `r/nt/grc20reg/v0` (`strict_ai_rejected`), `r/gnoland/coins` (`strict_ai_rejected`) |
@@ -191,7 +191,7 @@ How much each rules file promises, proved or not ([per-package table](docs/wave-
 - **Tier 2 — Mixed (24 pkgs):** some result promises, some that only say what stays unchanged, such as `p/nt/fixed/v0` (42 functional + 17 `ensures true` helpers) and `p/onbloc/int256/v0` (not bit-exact 256-bit arithmetic).
 - **Tier 3 — Smoke (12 pkgs):** at least half the functions promise nothing (`ensures true`).
 
-Across all 70: `386` functional, `194` framing/shape-only, `81` `ensures true`, of `661` annotated functions.
+Across all 70: `389` functional, `191` framing/shape-only, `81` `ensures true`, of `661` annotated functions.
 
 | Wave | Packages | `p/` | `r/` | Source functions (annotated) |
 | --- | ---: | ---: | ---: | ---: |

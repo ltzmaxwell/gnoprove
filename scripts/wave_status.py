@@ -54,7 +54,7 @@ why = "; ".join(f"`{k}`: {v}" for k, v in WHY.items())
 body = f"**{passed} of {total} packages prove today ({methods} Viper methods). The other {total - passed} do not, and nothing on this page claims they do.**\n\n"
 body += "| Wave | Prove today | Do not prove today |\n| --- | ---: | --- |\n"
 for w, r in reps.items():
-    body += f"| [Wave {w}](examples/wave{w}/README.md) | {sum(ok for ok, _, _ in r.values())} of {len(r)} | {failing(r)} |\n"
+    body += f"| [Wave {w}](examples/wave{w}/README.md) | {sum(ok for ok, _, _ in r.values())} of {len(r)} | {failing(r) or 'none'} |\n"
 body += f"\nWhy a package does not prove: {why}.\n"
 path = os.environ.get("README_FILE", "README.md")
 old = open(path).read()
@@ -67,7 +67,8 @@ for w, r in reps.items():
     path = f"examples/wave{w}/README.md"
     old = open(path).read()
     n = sum(ok for ok, _, _ in r.values())
-    text = block(path, old, f"**{n} of {len(r)} prove today.** Not proved: {failing(r)}.\n\nWhy: {why}.\n")
+    rest = f" Not proved: {failing(r)}.\n\nWhy: {why}." if n < len(r) else ""
+    text = block(path, old, f"**{n} of {len(r)} prove today.**{rest}\n")
     for name, (ok, verdict, _) in r.items():
         mark = f"{'✅' if ok else '❌'} `{verdict}`"
         text, k = re.subn(rf"^(\| \d+ \| `{re.escape(name)}` \|)[^|]*\|", lambda m: f"{m[1]} {mark} |", text, count=1, flags=re.M)
