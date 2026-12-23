@@ -118,20 +118,23 @@ golden() {
 
 # run.sh's positive set, held to run.want (run.sh takes the marker per run).
 # Many hours on one machine: PART=i/n does every n-th proof and vacuity file,
-# and the short sweeps go with part 1.
+# and the short sweeps go with part 1. A red step does not hide the later ones.
 prover() {
 	needdocker
 	getz3
 	case "${PART:-1/1}" in 1/*) short=1 ;; *) short= ;; esac
+	red=
 	if [ -n "$short" ]; then
-		step "check-untested -core -recheck"; sh scripts/check-untested.sh -core -recheck
+		step "check-untested -core -recheck"; sh scripts/check-untested.sh -core -recheck || red="$red check-untested"
 		gnobin
 	fi
-	step "run.sh -positive"; Z3="$Z3BIN" sh scripts/run.sh -positive
-	step check-vacuity; acquire; Z3="$Z3BIN" sh scripts/check-vacuity.sh; release
-	[ -n "$short" ] || return 0
-	step check-verified; acquire; sh scripts/check-verified.sh; release
-	step "fp-count -check"; acquire; sh scripts/fp-count.sh -check; release
+	step "run.sh -positive"; Z3="$Z3BIN" sh scripts/run.sh -positive || red="$red run.sh"
+	step check-vacuity; acquire; Z3="$Z3BIN" sh scripts/check-vacuity.sh || red="$red check-vacuity"; release
+	if [ -n "$short" ]; then
+		step check-verified; acquire; sh scripts/check-verified.sh || red="$red check-verified"; release
+		step "fp-count -check"; acquire; sh scripts/fp-count.sh -check || red="$red fp-count"; release
+	fi
+	[ -z "$red" ] || { echo "ci.sh prover: FAIL:$red"; exit 1; }
 }
 
 # Re-proves the 70 packages the README counts, against examples/wave*/REPORT.md.
