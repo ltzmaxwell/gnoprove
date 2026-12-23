@@ -2,7 +2,7 @@
 
 All notable changes to `gnoprove` are documented here.
 
-## v0.7.2 (2026-12-23)
+## v0.7.2 (2026-12-24)
 
 **Upgrade from v0.7.1 or earlier.** Those versions can print `verified` for a false contract when a package uses one name for two things, or when a rule compares floats.
 
