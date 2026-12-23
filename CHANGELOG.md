@@ -5,7 +5,7 @@ All notable changes to `gnoprove` are documented here.
 ## Unreleased
 
 ### Fixed
-- **GitHub Action from a checkout (`uses: ./`):** it stopped at the Z3 cache key before running gnoprove. A pull request that touches the Action now runs it.
+- **GitHub Action from a checkout (`uses: ./`):** it stopped before running gnoprove, at the Z3 cache key and again at the source build. A pull request that touches the Action now runs it.
 
 ## v0.7.1 (2026-12-22)
 
