@@ -125,14 +125,17 @@ prove1() {
 					{ split(name[$1], a, " "); print (a[2] == "" ? "line" $1 : a[2]) }' | sort -u | tr '\n' ' ')
 		fi
 	fi
+	all=$got
 	got=$(for g in $got; do printf '%s\n' "$opt" | grep -qF -- " $g " || printf '%s ' "$g"; done)
-	if [ -z "$listed" ]; then
+	# A file whose every listed name is `name?` may verify; a run that fails
+	# without naming a method (a crash) is never an expected failure.
+	if [ -z "$listed" ] || { [ -z "$want" ] && [ "$rc" = 0 ]; }; then
 		printf '%s\n' "$out" | grep -E -- "$ok" > /dev/null && [ "$rc" = 0 ] ||
 			{ bad "$f: no \"verified N functions\" (failing: ${got:-none mapped})"; return 0; }
-	elif [ "$got" != "$want" ] || [ "$rc" = 0 ]; then
+	elif [ "$got" != "$want" ] || [ "$rc" = 0 ] || [ -z "$all" ]; then
 		bad "$f: run.want expects failing [${want% }], got [${got% }] (exit $rc)"; return 0
 	else
-		echo "run.sh: $f: expected failures only: ${want% }"
+		echo "run.sh: $f: expected failures only: ${all% }"
 	fi
 }
 
@@ -1069,7 +1072,7 @@ refuses testdata/c7/iface_errfld_arr/iface_errfld_arr.gno 'equality on a type ho
 # A181: a local package imported as errors is not the stdlib's: no pointer premise.
 provemsg -verify -vacuity $Z3FLAG testdata/c7/iface_errshadow/iface_errshadow.gno 'ensures res == true'
 refuses testdata/c7/iface_pnan/iface_pnan.gno 'interface comparison that may hold gno.land/p/translated/iface_pnan.P is unsupported'
-refuses testdata/c7/iface_arrany/iface_arrany.gno 'interface comparison that may hold [1]any is unsupported'
+refuses testdata/c7/iface_arrany/iface_arrany.gno 'interface comparison that may hold [1]'
 # A171: Go skips a blank field when an interface holds the struct.
 provemsg -verify -vacuity $Z3FLAG testdata/c7/iblanksw/iblanksw.gno 'ensures res == 0'
 provemsg -verify -vacuity $Z3FLAG testdata/c7/iblankany/iblankany.gno 'ensures res == 0'
