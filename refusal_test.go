@@ -37,11 +37,6 @@ func TestRefuses(t *testing.T) {
 			"contract P has no result: `result` names nothing",
 		},
 		{
-			"a renamed local shadowing an array global, indexed in an invariant",
-			"var latest [3]int\nfunc w() { latest[1] = 2 }\nfunc f() int {\n\tlatest := []int{4, 5, 6}\n\tn := 0\n\t// @ invariant 0 <= i && i <= 3 && latest[0] == 4\n\tfor i := 0; i < 3; i++ {\n\t\tn = i\n\t}\n\treturn n + latest[0]\n}",
-			"indexing this is not in the ghost language yet",
-		},
-		{
 			"cap of something that is not a slice",
 			"// @ requires cap(n) > 0\nfunc f(n int) int { return n }",
 			"cap takes one slice",
@@ -247,11 +242,6 @@ func TestRefuses(t *testing.T) {
 			"a labelled jump across a loop",
 			"func f() int {\n\tfor i := 0; i < 3; i++ {\n\t\tgoto done\n\t}\ndone:\n\treturn 1\n}",
 			"inside a loop",
-		},
-		{
-			"one name, two types",
-			"func f(b bool) int {\n\tif b {\n\t\tvar x int\n\t\t_ = x\n\t} else {\n\t\tvar x string\n\t\t_ = x\n\t}\n\treturn 0\n}",
-			"declared as both",
 		},
 		{
 			"acc on a part of a value",

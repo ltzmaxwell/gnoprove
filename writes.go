@@ -23,6 +23,7 @@ import (
 	"go/types"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
@@ -1515,6 +1516,24 @@ func (ti *typeIndex) launderCollectAliases(body *ast.BlockStmt, ft *ast.FuncType
 	return localDecls, aliases
 }
 
+// declaresPkgVar: a file of the package has a package-level variable name.
+func declaresPkgVar(files []*ast.File, name string) bool {
+	for _, f := range files {
+		for _, d := range f.Decls {
+			g, ok := d.(*ast.GenDecl)
+			if !ok || g.Tok != token.VAR {
+				continue
+			}
+			for _, s := range g.Specs {
+				if v, ok := s.(*ast.ValueSpec); ok && slices.ContainsFunc(v.Names, func(id *ast.Ident) bool { return id.Name == name }) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // launderBodyWrites walks body looking for a write through name (or any local
 // alias derived from name via :=, =, var, type assertion, or range), a local
 // closure writing through name that is invoked or escaped during this call,
@@ -1685,7 +1704,8 @@ func (t *translator) launderBodyWrites(files []*ast.File, body *ast.BlockStmt, f
 							writes = true // stored away: someone may write it
 							return false
 						case *ast.Ident:
-							if lv.Name != "_" && !localDecls[lv.Name] {
+							// A block's local may only hide the package variable stored to here.
+							if lv.Name != "_" && (!localDecls[lv.Name] || declaresPkgVar(files, lv.Name)) {
 								writes = true // stored into a package variable
 								return false
 							}

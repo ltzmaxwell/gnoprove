@@ -40,3 +40,14 @@ map_interface_key_skips_box K99,T266 closed REFUSED fp/map_interface_key_skips_b
 range_map_subject_reassigned K96,T259 open ERROR fp/range_map_subject_reassigned/vm_test.gno plain A range over p.M whose body reassigns p.M is rejected only because the generated invariant is ill-formed; result==100 asserted, VM 1
 parameter_named_panic FP-48 closed FAILS fp/parameter_named_panic/vm_test.gno plain A parameter named panic is called, not the built-in; result==42 is asserted, VM 1
 parameter_named_print FP-48 closed FAILS fp/parameter_named_print/vm_test.gno plain A parameter named print may write what it is handed; result==1 is asserted, VM 7
+invariant_captured_by_parameter FP-49 closed FAILS fp/invariant_captured_by_parameter/vm_test.gno plain A package invariant is read as being about a parameter of that name; result>=0 is asserted, VM -5
+function_named_local_reentry FP-50 closed FAILS fp/function_named_local_reentry/vm_test.gno plain A local map sharing a function's name is not forgotten at a callback; result==0 is asserted, VM 7
+rule_reads_hidden_constant FP-51 closed REFUSED fp/rule_reads_hidden_constant/vm_test.gno plain A rule about a loop variable reads the package constant it hides; last==7 is asserted, VM 0, 1, 2
+rule_calls_hidden_function FP-51 closed REFUSED fp/rule_calls_hidden_function/vm_test.gno plain A rule's call goes to the package function a local hides; double(1)==2 is asserted, VM 3
+rule_reads_other_local FP-51 closed REFUSED fp/rule_reads_other_local/vm_test.gno plain A rule reads another block's local of the same name; v==7 is asserted, VM 3
+code_reads_dead_local FP-52 closed FAILS fp/code_reads_dead_local/vm_test.gno plain Code after a block reads the block's local instead of the constant it hid; result==n (1..4) is asserted, VM 58
+float_rule_hidden_parameter FP-53 closed FAILS fp/float_rule_hidden_parameter/vm_test.gno plain A float hiding an int parameter is compared as an int; x==x is asserted, VM false for NaN
+float_rule_in_closure FP-53 closed FAILS fp/float_rule_in_closure/vm_test.gno plain A captured float has no type in a closure's rule; x==x is asserted, VM false for NaN
+float_rule_any FP-53 closed FAILS fp/float_rule_any/vm_test.gno plain any(x) of a float is compared by sameness; any(x)==any(x) is asserted, VM false for NaN
+local_named_sibling_global FP-54 closed FAILS fp/local_named_sibling_global/vm_test.gno plain A local is stored in another file's package variable of the same name; result==5 is asserted, VM 0
+leak_through_var_named_type FP-55 closed REFUSED fp/leak_through_var_named_type/vm_test.gno plain A tree handed out through a var named like a type is not seen to leave; Total()==sum(tree) is asserted, VM 1 and 6

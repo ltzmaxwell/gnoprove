@@ -4,7 +4,20 @@ All notable changes to `gnoprove` are documented here.
 
 ## Unreleased
 
+**v0.7.1 and earlier can print `verified` for a false contract when one name is used for two things in a file.**
+
+### Security / Soundness
+- **Two things with one name (`FP-49`..`FP-52`):** a package invariant was read as being about a parameter of the same name; a rule in a body could read the constant, function or other block's variable of that name; and code after a block could read the block's variable instead of the package constant it had hidden. Each name is now looked up where it stands, or refused ([docs/false-proofs.md](docs/false-proofs.md)).
+- **A local taken for another file's variable (`FP-54`):** when one file of a package is checked on its own, `total := 5` could change the package's `total` declared in another file.
+- **A leak through a `var` (`FP-55`):** a tree returned through a local `var held any = tree`, in a package that also has a type `held`, was not seen to leave the realm, so an invariant about it was still proved.
+- **Floats in rules (`FP-53`):** `x == x` on a float is false for a NaN, but a rule took it as true inside a closure, under `any(x)`, or when the float hid a parameter of another type.
+
+### Changed
+- **New refusals:** a program that gives `true`, `false` or `nil` its own meaning; a rule whose name could mean two things (rename the local); and `==` in a rule on something whose type is unknown.
+
 ### Fixed
+- **Closures that reuse a name:** a closure holding another closure whose parameter has a captured variable's name stopped with `INTERNAL`; it is now checked.
+- **One `var` name, two types:** `var x int` in one block and `var x string` in another were refused; both are now checked.
 - **GitHub Action from a checkout (`uses: ./`):** it stopped before running gnoprove, at the Z3 cache key and again at the source build. A pull request that touches the Action now runs it.
 
 ## v0.7.1 (2026-12-22)

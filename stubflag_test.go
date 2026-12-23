@@ -85,7 +85,7 @@ func TestNopanicStubFlags(t *testing.T) {
 	t.Run("nil_ok", listed("npnil_ok.gno", "F", "G", "H"))
 	t.Run("nil_typed", listed("npnil_typed.gno", "Ptr", "Slice", "Map"))
 	t.Run("nil_func", refused("npnil_func.gno", "converting a function value to an interface"))
-	t.Run("nil_shadow", refused("npnil_shadow.gno", "interface comparison"))
+	t.Run("nil_shadow", refused("npnil_shadow.gno", "gives nil a meaning of its own"))
 	t.Run("nil_two", refused("npnil_two.gno", "interface comparison"))
 	t.Run("nil_concrete", refused("npnil_concrete.gno", "interface comparison"))
 	// Ghost rule: avl/ledger's functions, never a user's bodiless one.

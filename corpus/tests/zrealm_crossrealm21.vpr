@@ -365,7 +365,7 @@ method main(cur: Ref)
 {
   var top: Int
   var tmp0: Ref
-  var f: Ref
+  var f_s: Ref
   var tmp1: Int
   var tmp2: Ref
   var tmp3: Ref
@@ -382,11 +382,11 @@ method main(cur: Ref)
   inhale frameOf(cur) == top
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 99, 114, 111, 115, 115, 114, 101, 97, 108, 109) // the crossing entry runs in its own realm
   tmp0 := crossrealm_b_Fooer()
-  f := tmp0
+  f_s := tmp0
   assert frameOf(cur) == top // cross: r must be the topmost crossing frame's cur
   inhale frameOf(tmp2) == tmp1
   inhale framePrev(tmp1) == cur // cross: tmp2's previous realm is r
-  tmp3 := crossrealm_SetFooer(tmp2, (f == null ? nilBox__pgno_X2Eland_X2Fr_X2Ftests_X2Fvm_X2Fcrossrealm__b_X2Efooer() : f))
+  tmp3 := crossrealm_SetFooer(tmp2, (f_s == null ? nilBox__pgno_X2Eland_X2Fr_X2Ftests_X2Fvm_X2Fcrossrealm__b_X2Efooer() : f_s))
   slot_reentry()
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
@@ -405,7 +405,7 @@ method main(cur: Ref)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  crossrealm__b_fooer_SetS(f, Seq(66))
+  crossrealm__b_fooer_SetS(f_s, Seq(66))
   slot_reentry()
   held8 := perm(tmp3.anonf758c218db94b81f_fooer)
   exhale acc(tmp3.anonf758c218db94b81f_fooer, held8) // opaque call: only private locals keep their facts

@@ -87,6 +87,14 @@ func TestReusedNameFalseClaimsRejected(t *testing.T) {
 	rejectsEveryClaim(t, "fp48_reused_name")
 }
 
+// FP-49, FP-52, FP-53, FP-55: a name in a rule or in code means what Go says it means.
+func TestNameMeaningFalseClaimsRejected(t *testing.T) {
+	requireProver(t)
+	for _, seed := range []string{"fp49_captured_rule", "fp52_dead_local", "fp53_float_rule", "fp55_var_reuse"} {
+		rejectsEveryClaim(t, seed)
+	}
+}
+
 var seedFunc = regexp.MustCompile(`(?m)^func (\w+)\(`)
 
 func rejectsEveryClaim(t *testing.T, seed string) {

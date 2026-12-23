@@ -545,6 +545,18 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 			}
 		}
 	}
+	// A file run on its own still sees the variables its siblings declare.
+	hidable := maps.Clone(t.pkgVarNames)
+	for _, ti := range tis {
+		if ti != nil && ti.pkg != nil {
+			for _, n := range ti.pkg.Scope().Names() {
+				if _, ok := ti.pkg.Scope().Lookup(n).(*types.Var); ok {
+					hidable[gnolang.Name(n)] = true
+				}
+			}
+		}
+	}
+	t.hidableVars = hidable
 	t.inferredAt = map[*string][]string{}
 	for i, fn := range files {
 		for _, d := range fn.Decls {
@@ -1207,7 +1219,7 @@ func (t *translator) renameShadowing(fd *gnolang.FuncDecl) {
 	names := allNames(fd)
 	renamed := func(n gnolang.Name) gnolang.Name {
 		r := n + "_l"
-		if names[r] {
+		if names[r] || t.packageName(string(r)) {
 			r += "$"
 		}
 		return r
@@ -1241,6 +1253,9 @@ func (t *translator) renameShadowing(fd *gnolang.FuncDecl) {
 		case *gnolang.NameExpr:
 			if ftype == gnolang.TRANS_COMPOSITE_KEY {
 				return n, gnolang.TRANS_CONTINUE // a struct literal's field name
+			}
+			if t.ti.notLocal(x.GetSpan()) {
+				return n, gnolang.TRANS_CONTINUE // the function itself, outside the local's block
 			}
 			if all[x.Name] || (local[x.Name] && ftype != gnolang.TRANS_CALL_FUNC) {
 				x.Name = renamed(x.Name)
@@ -1338,7 +1353,7 @@ func (t *translator) renameParamShadows(fd *gnolang.FuncDecl) {
 	for n := range t.assignedVars {
 		pkgVars[n] = true
 	}
-	for n := range t.pkgVarNames {
+	for n := range t.hidableVars {
 		pkgVars[n] = true
 	}
 	for i, f := range fd.Type.Results {
@@ -2135,6 +2150,10 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		t.errorf(fd.GetSpan(), "a line directive (//line or /*line) changes source positions: remove it (in %s)", f)
 		return
 	}
+	if n := t.ti.ownWord(fd); n != "" {
+		t.errorf(fd.GetSpan(), "the program gives %s a meaning of its own here, and a rule could not tell it from Gno's, which is unsupported", n)
+		return
+	}
 	// A dynamic call inside this body havocs what an exported function
 	// could reach, and which permissions those are is decided per
 	// method, so the body has to know whose it is.
@@ -2544,7 +2563,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		}
 		for _, inv := range invs {
 			inv := renameBoundK(inv, fd)
-			out := t.specClause("requires "+inv, scope, fd)
+			out := t.packageClause("requires "+inv, scope, fd)
 			if t.tinv.pkgPlaced == nil {
 				t.tinv.pkgPlaced = map[string]bool{}
 			}
@@ -2555,7 +2574,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 			}
 			t.tinv.pkgPlaced[inv] = true
 			entryInvReqs = append(entryInvReqs, out)
-			contract = append(contract, out, t.specClause("ensures "+inv, scope, fd))
+			contract = append(contract, out, t.packageClause("ensures "+inv, scope, fd))
 		}
 		grants, clauses := t.typeInvClauses(fd, scope)
 		contract = append(contract, grants...)
@@ -2610,7 +2629,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 				continue
 			}
 			expr := renameBoundK(r.expr, fd)
-			out := t.specClause("ensures "+expr, ruleScope, fd)
+			out := t.packageClause("ensures "+expr, ruleScope, fd, "cur")
 			if strings.TrimSpace(out) == "" {
 				t.errorf(fd.GetSpan(), "unsupported in %s: rule %s (`%s`), because it does not translate there",
 					gnoDisplayName(fd), r.name, r.expr)
@@ -2624,10 +2643,10 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		// writing none of its globals gives it back, as each such call does.
 		keeps := t.invKeep[t.declName(fd)]
 		for _, inv := range t.invariants {
-			if out := t.specClause("requires "+renameBoundK(inv, fd), scope, fd); strings.TrimSpace(out) != "" {
+			if out := t.packageClause("requires "+renameBoundK(inv, fd), scope, fd); strings.TrimSpace(out) != "" {
 				contract = append(contract, out)
 				if keeps {
-					contract = append(contract, t.specClause("ensures "+renameBoundK(inv, fd), scope, fd))
+					contract = append(contract, t.packageClause("ensures "+renameBoundK(inv, fd), scope, fd))
 				}
 			}
 		}

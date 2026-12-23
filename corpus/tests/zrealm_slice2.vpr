@@ -346,12 +346,12 @@ method main(cur: Ref)
   var n: Int
   var tmp5: Ref
   var tmp6: Int
-  var i: Int
+  var i_s: Int
   var tmp7: Perm
   var tmp8: Perm
   var tmp9: Perm
   var tmp10: Perm
-  var b: Int
+  var b_s: Int
   inhale frameOf(cur) == top1
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 116, 101, 115, 116) // the crossing entry runs in its own realm
   tmp2 := new(slice_arr, slice_off, slice_len, slice_cap)
@@ -370,12 +370,12 @@ method main(cur: Ref)
   tmp5 := globals().glob_bs
   tmp6 := tmp5.slice_len
   inhale 0 <= tmp6 && tmp6 <= 9223372036854775807
-  i := 0
+  i_s := 0
   tmp7 := perm(tmp5.slice_arr)
   tmp8 := perm(tmp5.slice_off)
   tmp9 := perm(tmp5.slice_len)
   tmp10 := perm(tmp5.slice_cap)
-  while (i < tmp6)
+  while (i_s < tmp6)
     invariant acc(globals().glob_bs, 1/2)
     invariant tmp7 >= none && acc(tmp5.slice_arr, tmp7)
     invariant tmp8 >= none && acc(tmp5.slice_off, tmp8)
@@ -384,12 +384,12 @@ method main(cur: Ref)
     invariant tmp5.slice_off >= 0 && 0 <= tmp5.slice_len && tmp5.slice_len <= tmp5.slice_cap
     invariant forall q11: Int :: { aloc(tmp5.slice_arr, q11) } tmp5.slice_off <= q11 && q11 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, q11).elem_Int, tmp7)
     invariant tmp6 == tmp5.slice_len
-    invariant 0 <= i
+    invariant 0 <= i_s
     invariant tmp5 == globals().glob_bs
   {
-    b := aloc(tmp5.slice_arr, tmp5.slice_off + i).elem_Int
+    b_s := aloc(tmp5.slice_arr, tmp5.slice_off + i_s).elem_Int
     inhale 0 <= tmp6 && tmp6 <= 9223372036854775807
-    i := i + 1
+    i_s := i_s + 1
   }
 }
 

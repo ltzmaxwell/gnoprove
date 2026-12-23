@@ -2699,7 +2699,10 @@ reason about.
 | --- | --- |
 | `` %T is not in the ghost language yet; use `// @raw` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s %s; the call is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `%s is a variable of this function here and the package's elsewhere, which is unsupported: rename the variable` | give the variable a name nothing else in the package has |
+| `%s is also a variable of this function, so which one the call means is not known, which is unsupported: rename the variable` | give the variable a name nothing else in the package has |
 | `%s is not a basic type: nothing to unbox` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `%s is the package's here and a variable of this function elsewhere, which is unsupported: rename the variable` | give the variable a name nothing else in the package has |
 | `%s is unsupported inside a verified loop` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s is unsupported: %s is an imported type whose fields its own methods own` | import the package that declares the name |
 | `%s is unsupported: field %s is a struct held by reference` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2737,6 +2740,7 @@ reason about.
 | `` `// @ slot %s` on %s is unsupported: no contract named %s `` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `` `// @ slot %s` on the exported %s is unsupported: an exported slot can be stored into from another package, which owes no fit `` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `` `:=` on %s is unsupported here: it is already declared and held by a pointer or function literal (line %d), and the Gno VM makes a new variable that they do not see (declare the new names with var and assign with =) `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `a call that may re-enter could write through %s, whose Go type is unknown, which is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `a call that may re-enter is unsupported in %s, which holds the tree %s of objects at half share: its caller would keep what the re-entry changed` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``a composite literal of `%s` in a specification: a key must name a field`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` a composite literal of `%s` in a specification: it has no field `%s` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2829,6 +2833,7 @@ reason about.
 | `cannot parse: %v` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `cannot quantify over %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``cannot tell what `%s` is`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `cannot tell what type %s compares, so whether it is plain sameness is not known, which is unsupported` | compare values whose type the clause can see |
 | ``cannot tell what type `%s` names`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `cap takes one slice` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `capturing the sliced array %s in more than one function literal is unsupported: its elements would be shared between the closures` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2959,8 +2964,11 @@ reason about.
 | `the builtin %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `the conversion %s is unsupported: only between string, bool, int and int64 kinds of the same encoding` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `the field %s of %s has no Viper type` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `the package and this function both declare %s, so which one it means is not known, which is unsupported: rename the local` | give the variable a name nothing else in the package has |
 | `the program declares its own %s, so a contract cannot use that name` | rename the declaration, or write the contract without that name |
+| `the program gives %s a meaning of its own here, and a rule could not tell it from Gno's, which is unsupported` | rename the declaration of `true`, `false` or `nil` |
 | `the result of %s on the opaque %s has no Viper type` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `this function declares %s with more than one type, so which one it means is not known, which is unsupported: rename one` | give the variable a name nothing else in the package has |
 | `three-index slicing is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `two different array literals hash to %s; refusing rather than give one the other's elements` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `two different string constants hash to %s; refusing rather than give one the other's bytes` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2999,6 +3007,7 @@ reason about.
 | `unsupported in %s: no permission is inferred for %s, because there are two *%s pointers (%s, %s) and inferring both would assume they differ; write owns/reads on each` | write owns/reads for the pointer named, which states the share the author means |
 | ``unsupported in %s: rule %s (`%s`), because it does not translate there`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported in %s: the invariant `%s(%s): %s`, because %s`` | state the invariant in a form that translates, or drop what owes it |
+| ``unsupported in %s: the invariant `%s(%s): %s`, because it reads %s, which %s declares as its own`` | give the parameter or receiver a name the invariant does not use |
 | ``unsupported in %s: the invariant `%s: %s`, because it does not translate there`` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported in %s: the invariant `%s` at a call that may re-enter, because it does not translate there`` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported in %s: the invariant `%s`, because it does not translate there`` | state the invariant in a form that translates, or drop what owes it |

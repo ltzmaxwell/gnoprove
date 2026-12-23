@@ -1359,7 +1359,7 @@ func (t *translator) ghostContract(src string) string {
 			clauses = append(clauses, "requires "+all, "ensures  "+all)
 		}
 		for _, inv := range t.invariants {
-			clauses = append(clauses, t.specClause("requires "+inv, sc, nil), t.specClause("ensures  "+inv, sc, nil))
+			clauses = append(clauses, t.packageClause("requires "+inv, sc, nil), t.packageClause("ensures  "+inv, sc, nil))
 		}
 	} else if all := t.globalTermsFor(t.contractNeed[name], name+"_call"); all != "" {
 		// A body fitted here writes what it needs while the call runs: the

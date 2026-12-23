@@ -74,6 +74,15 @@ func (sc *specScope) markResultVar(name string) {
 	sc.resultVars[name] = true
 }
 
+// spelled is the name the tree now has for the parameter or result a rule
+// calls name: one that shares a function's name was renamed.
+func (sc *specScope) spelled(name string) string {
+	if gno, ok := sc.renamed[name]; ok {
+		return gno
+	}
+	return name
+}
+
 // scopeFor builds the scope of a function's contract from go/types, so a
 // specification resolves names against the real program.
 func (t *translator) scopeFor(fd *gnolang.FuncDecl) *specScope {
@@ -195,6 +204,40 @@ func cutSpecKW(s, kw string) (string, bool) {
 	return "", false
 }
 
+// packageClause translates a rule written at package level where it lands on
+// one function. Its names mean what the package declares, whatever fd's own
+// are called; own lists the ones it may take from fd (a rule's cur, a type
+// rule's object). Any other name of fd's would be captured, so it is refused.
+func (t *translator) packageClause(line string, sc *specScope, fd *gnolang.FuncDecl, own ...string) string {
+	at := *sc
+	at.names, at.renamed = maps.Clone(sc.names), maps.Clone(sc.renamed)
+	at.resultVars = maps.Clone(sc.resultVars)
+	_, expr, _ := strings.Cut(strings.TrimSpace(line), " ")
+	names, ok := bareNames(strings.TrimSpace(expr))
+	for _, n := range slices.Sorted(maps.Keys(sc.names)) {
+		if slices.Contains(own, n) || ok && !names[n] {
+			continue
+		}
+		if !ok || !t.packageName(n) {
+			t.specClauseErr(fd, line, fmt.Sprintf("it applies to the whole package, so it cannot name %s, which only this function declares", n))
+			return ""
+		}
+		delete(at.names, n)
+		delete(at.renamed, n)
+		delete(at.resultVars, n)
+	}
+	return t.specClause(line, &at, fd)
+}
+
+// packageName: n means something outside any function: the package declares
+// it, this file imports it, or it is built in.
+func (t *translator) packageName(n string) bool {
+	if t.ti == nil || t.ti.pkg == nil {
+		return false
+	}
+	return t.ti.pkg.Scope().Lookup(n) != nil || t.ti.fileImports[n] != nil || types.Universe.Lookup(n) != nil
+}
+
 // specClause translates one `// @` line. The keyword is passed through and
 // the expression after it is translated from Gno.
 func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl) string {
@@ -270,10 +313,11 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 					return ""
 				}
 			}
-			t.callbackOf[param] = contract
+			name := sc.spelled(param)
+			t.callbackOf[name] = contract
 			t.noteSpecCall(ident(contract))
 			if len(ctx) > 0 {
-				t.callbackCtx[param] = ctx
+				t.callbackCtx[name] = ctx
 			}
 			// Named by the function it belongs to: two functions' cb are
 			// different callbacks, and the report should say whose.
@@ -282,7 +326,7 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 				where = t.declName(fd) + "." + param
 			}
 			t.bindings = append(t.bindings, fmt.Sprintf("%s is %s", where, binding))
-			return fmt.Sprintf("requires ClosureEnv(%s)\n  ensures  ClosureEnv(%s)", ident(param), ident(param))
+			return fmt.Sprintf("requires ClosureEnv(%s)\n  ensures  ClosureEnv(%s)", ident(name), ident(name))
 		}
 		// `self` in a contract is a method value's receiver: the value carries
 		// the clause in its env, and each fit translates it per receiver type.
@@ -2585,6 +2629,11 @@ func substElem(src, elem, term, oldTerm string) string {
 // trees are objects trees, which permissions an author wrote) sees the
 // clause the sugar stands for. Line numbers do not move.
 func desugarSources(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
+	for i, fn := range files {
+		if i < len(tis) {
+			placeVarNames(fn, tis[i])
+		}
+	}
 	objects := false
 	for _, lines := range srcs {
 		for _, l := range lines {

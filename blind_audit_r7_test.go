@@ -100,97 +100,30 @@ func SplitParams(a *A, b *B) int {
 
 // TestBlindAuditR7_I2_ShadowedNilTrueFalse pins that shadowed predeclared
 // identifiers `nil`, `true`, and `false` (as parameters, locals, package vars,
-// or types) are never unconditionally rewritten to Viper `null`/`true`/`false`.
+// or types) are refused: a rule could not tell them from Gno's own.
 func TestBlindAuditR7_I2_ShadowedNilTrueFalse(t *testing.T) {
-	t.Run("shadowed_nil_param_not_null", func(t *testing.T) {
-		dir := t.TempDir()
-		src := `package p
-
-type Box struct {
-	X int
-}
-
-// @ nopanic
-// @ ensures res0 == true
-func Bug(nil *Box) bool {
-	var p *Box
-	return p == nil
-}
-`
-		path := filepath.Join(dir, "p.gno")
-		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		vpr, tr, err := translatePackage([]string{path}, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if refs := tr.refusals(); len(refs) > 0 {
-			t.Fatalf("unexpected refusals: %v", refs)
-		}
-		b := body(vpr, "method Bug(")
-		if strings.Contains(b, "p == null") {
-			t.Fatalf("shadowed `nil` parameter was wrongly translated as Viper `null`:\n%s", b)
-		}
-		if !strings.Contains(b, "p == nil") {
-			t.Fatalf("expected comparison against parameter `nil`, got:\n%s", b)
-		}
-	})
-
-	t.Run("shadowed_slice_conv_nil_not_allocNilSlice", func(t *testing.T) {
-		dir := t.TempDir()
-		src := `package p
-
-func CopyNil(nil []int) []int {
-	return []int(nil)
-}
-`
-		path := filepath.Join(dir, "p.gno")
-		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		vpr, tr, err := translatePackage([]string{path}, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if refs := tr.refusals(); len(refs) > 0 {
-			t.Fatalf("unexpected refusals: %v", refs)
-		}
-		b := body(vpr, "method CopyNil(")
-		if strings.Contains(b, "slice_len := 0") {
-			t.Fatalf("shadowed `[]int(nil)` wrongly allocated a fresh nil slice:\n%s", b)
-		}
-		if !strings.Contains(b, "res0 := nil") {
-			t.Fatalf("expected `[]int(nil)` to return shadowed param `nil`, got:\n%s", b)
-		}
-	})
-
-	t.Run("shadowed_pkg_true_not_literal_true", func(t *testing.T) {
-		dir := t.TempDir()
-		src := `package p
-
-var true = false
-
-func ReadShadowed() bool {
-	return true
-}
-`
-		path := filepath.Join(dir, "p.gno")
-		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		vpr, tr, err := translatePackage([]string{path}, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if refs := tr.refusals(); len(refs) > 0 {
-			t.Fatalf("unexpected refusals: %v", refs)
-		}
-		b := body(vpr, "method ReadShadowed(")
-		if strings.Contains(b, "res0 := true\n") {
-			t.Fatalf("shadowed package var `true` was wrongly translated as literal `true`:\n%s", b)
-		}
-	})
+	for name, src := range map[string]string{
+		"param":    "type Box struct {\n\tX int\n}\n\n// @ nopanic\n// @ ensures res0 == true\nfunc Bug(nil *Box) bool {\n\tvar p *Box\n\treturn p == nil\n}\n",
+		"slice":    "func CopyNil(nil []int) []int {\n\treturn []int(nil)\n}\n",
+		"package":  "var true = false\n\nfunc ReadShadowed() bool {\n\treturn true\n}\n",
+		"receiver": "type Box struct {\n\tX int\n}\n\nfunc (nil *Box) Get() int { return nil.X }\n",
+		"range":    "func Sum(xs []int) (n int) {\n\tfor _, false := range xs {\n\t\tn += false\n\t}\n\treturn n\n}\n",
+		"literal":  "func F(xs []int) int {\n\tf := func(true int) int { return true }\n\treturn f(1)\n}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "p.gno")
+			if err := os.WriteFile(path, []byte("package p\n\n"+src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			_, tr, err := translatePackage([]string{path}, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if refs := strings.Join(tr.refusals(), "\n"); !strings.Contains(refs, "a meaning of its own here") {
+				t.Fatalf("not refused: %s", refs)
+			}
+		})
+	}
 }
 
 // TestBlindAuditR7_I3_LatchShadowedTrueFalseAndNonRealmPure pins that

@@ -310,11 +310,11 @@ method keyed() returns (res: Seq[Int])
 method arraysAreValues() returns (res: Bool)
   ensures res
 {
-  var a: Seq[Int]
-  var b: Seq[Int]
-  a := Seq(1, 2)
-  b := Seq(1, 2)
-  res := (a == b)
+  var a_s: Seq[Int]
+  var b_s: Seq[Int]
+  a_s := Seq(1, 2)
+  b_s := Seq(1, 2)
+  res := (a_s == b_s)
 }
 
 method ints() returns (res: Ref)
@@ -369,9 +369,9 @@ method distinct() returns (res: Int)
   ensures res == 9
 {
   var tmp6: Ref
-  var a: Ref
+  var a_s: Ref
   var tmp8: Ref
-  var b: Ref
+  var b_s: Ref
   tmp6 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp6.slice_off := 0
   tmp6.slice_len := 1
@@ -379,7 +379,7 @@ method distinct() returns (res: Int)
   inhale 0 <= tmp6.slice_len && tmp6.slice_len <= tmp6.slice_cap
   inhale forall q7: Int :: { aloc(tmp6.slice_arr, q7) } 0 <= q7 && q7 < 1 ==> acc(aloc(tmp6.slice_arr, q7).elem_Int)
   aloc(tmp6.slice_arr, 0).elem_Int := 1
-  a := tmp6
+  a_s := tmp6
   tmp8 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp8.slice_off := 0
   tmp8.slice_len := 1
@@ -387,10 +387,10 @@ method distinct() returns (res: Int)
   inhale 0 <= tmp8.slice_len && tmp8.slice_len <= tmp8.slice_cap
   inhale forall q9: Int :: { aloc(tmp8.slice_arr, q9) } 0 <= q9 && q9 < 1 ==> acc(aloc(tmp8.slice_arr, q9).elem_Int)
   aloc(tmp8.slice_arr, 0).elem_Int := 1
-  b := tmp8
-  aloc(a.slice_arr, a.slice_off + 0).elem_Int := 9
-  inhale inI64(aloc(a.slice_arr, a.slice_off + 0).elem_Int)
-  res := aloc(a.slice_arr, a.slice_off + 0).elem_Int
+  b_s := tmp8
+  aloc(a_s.slice_arr, a_s.slice_off + 0).elem_Int := 9
+  inhale inI64(aloc(a_s.slice_arr, a_s.slice_off + 0).elem_Int)
+  res := aloc(a_s.slice_arr, a_s.slice_off + 0).elem_Int
 }
 
 method running() returns (res: Ref)
