@@ -154,7 +154,7 @@ against a `gno` built from `GNOROOT`), `untested` (check-untested: every assumpt
 backlog), `golden` (the golden cases, then every case in `fp/LIST`), `prover` (`run.sh -positive`: the proofs and
 certificate rechecks with get-z3.sh's Z3; fails without Docker; a file's
 expected failures live in `run.want`, and any other result fails; then every
-case in `fp/LIST`), `waves` (check-waves.sh: re-proves the 70 upstream packages
+case in `fp/LIST`; `PART=i/n` does every n-th proof and vacuity file, so n machines share it), `waves` (check-waves.sh: re-proves the 70 upstream packages
 against `examples/wave*/REPORT.md`; `-update` rewrites the reports and the pass
 counts the READMEs quote) and
 `measure` (measure.sh). `WAVES="1 2"` limits `waves` to those. Prover runs wait for `/tmp/prover-free`,

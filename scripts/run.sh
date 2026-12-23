@@ -9,18 +9,21 @@
 # LOCAL=1 runs the native prover (sh get-solver.sh) instead of Docker: daily
 # use, with warm JVMs (GNOPROVE_WARM=0 turns them off). The run before a
 # release is Docker's, with GNOPROVE_CACHE=off.
+# PART=i/n (part.sh) runs every n-th proof; the unit tests go with part 1.
 # A mismatch is noted and the run goes on; the list and exit 1 come at the end.
 set -e
 cd "$(dirname "$0")/.."
+. scripts/part.sh
 POSITIVE= GOLDEN=
 [ "${1:-}" = -positive ] && POSITIVE=1
 [ "${1:-}" = -golden ] && POSITIVE=1 GOLDEN=1
-[ -n "$GOLDEN" ] || go vet ./...
+UNIT=1; { [ -n "$GOLDEN" ] || [ "$part" != 1 ]; } && UNIT=
+[ -z "$UNIT" ] || go vet ./...
 # Seconds, and no Docker: the golden files say what the output is, the
 # refusal tests say where it declines to guess. Everything below needs
 # the backend and takes an hour, so a change that breaks the translation
 # should be caught here and not there.
-[ -n "$GOLDEN" ] || go test ./...
+[ -z "$UNIT" ] || go test -timeout 30m ./...
 go build -o gnoprove .
 Z3FLAG=""
 [ -n "$Z3" ] && Z3FLAG="-z3 $Z3"
@@ -46,6 +49,7 @@ ask() {
 # recheck <certificate> <flags and file...>: Docker only, since a certificate
 # names the image its verdict came from.
 recheck() {
+	mine || return 0
 	if [ "${LOCAL:-}" = 1 ]; then echo "run.sh: $1: not rechecked (LOCAL=1)"; return 0; fi
 	./gnoprove -recheck "$@" || bad "$1: the certificate does not recheck"
 }
@@ -60,11 +64,12 @@ mustfail() {
 finish() {
 	n=$(wc -l < "$fails" | tr -d ' ')
 	keepcalls
+	echo "run.sh: part $part/$parts: $taken of $turn proofs"
 	[ "$n" = 0 ] && { echo "run.sh: every proof as run.want says"; exit 0; }
 	echo "run.sh: $n mismatches:"; cat "$fails"; exit 1
 }
 # A full run's calls replace the record; a shorter one leaves it whole.
-keepcalls() { [ -z "$POSITIVE" ] && [ -s "$calls.new" ] && mv "$calls.new" "$calls"; rm -f "$calls.new"; }
+keepcalls() { [ -z "$POSITIVE" ] && [ "$parts" = 1 ] && [ -s "$calls.new" ] && mv "$calls.new" "$calls"; rm -f "$calls.new"; }
 # Minutes and no prover: a clause or method no file holds any more.
 sh scripts/check-clauses.sh || bad "check-clauses.sh: expectations that can never match"
 
@@ -94,7 +99,8 @@ export GNOPROVE_RECORD="$calls.new"
 # prove <flags> <file>: the failing methods must be exactly run.want's line
 # for <file>; a file not in run.want must print "verified N functions"
 # (under -partial, "verified N of M functions": the rest did not translate).
-prove() {
+prove() { mine || return 0; prove1 "$@"; }
+prove1() {
 	for f; do :; done
 	ok='^verified [0-9]+ functions$'
 	case " $* " in *" -partial "*|*" -safety "*) ok='^verified [0-9]+ (of [0-9]+ )?functions' ;; esac
@@ -134,6 +140,7 @@ prove() {
 # hold) and also require the failure to name a vpr line holding <clause>: the
 # generated contract text. run.want pins the method, this pins what it failed.
 provemsg() {
+	mine || return 0
 	n=$#
 	eval "clause=\${$n}"
 	eval "file=\${$((n-1))}"
@@ -143,7 +150,7 @@ provemsg() {
 		i=$((i+1))
 		[ $i -le $((n-2)) ] && flags="$flags $a"
 	done
-	prove $flags "$file"
+	prove1 $flags "$file"
 	hit=$(printf '%s\n' "$out" | grep -F -- '    generated: ' | grep -F -- "$clause" | head -1)
 	if [ -z "$hit" ]; then
 		hit=$(printf '%s\n' "$out" | grep -F -- "$file:" | grep -F -- '.vpr@' | grep -vi -- warning |
@@ -167,6 +174,7 @@ refuses() {
 }
 
 realms() {
+	mine || return 0
 	d=$1; shift
 	method=${1:-}; message=${2:-}
 	acquire
@@ -489,6 +497,7 @@ nopanicmsg() {
 # nopanicfailed <file>: after verification the NOPANIC line must be absent
 # when the file's only nopanic function failed (M1).
 nopanicfailed() {
+	mine || return 0
 	out=$(./gnoprove -verify -vacuity $Z3FLAG "$1" 2>&1 || true)
 	printf '%s\n' "$out" | grep -F -- 'NOPANIC' > /dev/null &&
 		{ bad "$1: NOPANIC line lists a function that failed"; return 0; }
@@ -498,6 +507,7 @@ nopanicfailed() {
 # nopanicfailedp <file>: with -partial, a proved caller is not listed when a
 # nopanic callee was refused (N8).
 nopanicfailedp() {
+	mine || return 0
 	out=$(./gnoprove -partial -verify -vacuity $Z3FLAG "$1" 2>&1 || true)
 	printf '%s\n' "$out" | grep -F -- 'NOPANIC' > /dev/null &&
 		{ bad "$1: NOPANIC line lists a function whose nopanic callee was refused"; return 0; }
@@ -1163,10 +1173,10 @@ refuses testdata/c7/globalias_pred_reads3/globalias_pred_reads3.gno 'requires gr
 refuses testdata/c7/globalias_wild/globalias_wild.gno 'requires grants ga.n more than whole'
 # T302: a parameter alias the contract relies on prints a separation premise
 # (D5, printed not refused); fixtures that must verify with none.
-premise() { prove -verify -vacuity $Z3FLAG "$1"; printf '%s\n' "$out" | grep -F -- "$2" > /dev/null ||
+premise() { mine || return 0; prove1 -verify -vacuity $Z3FLAG "$1"; printf '%s\n' "$out" | grep -F -- "$2" > /dev/null ||
 	{ bad "$1: no premise [$2]"; return 0; }
 	printf '%s\n' "$out" | grep -E '^verified [0-9]+ functions' > /dev/null || { bad "$1: not verified"; return 0; }; }
-nopremise() { prove -verify -vacuity $Z3FLAG "$1"; ! printf '%s\n' "$out" | grep -E -- 'separation: [^,]*( != |not all one object)' > /dev/null ||
+nopremise() { mine || return 0; prove1 -verify -vacuity $Z3FLAG "$1"; ! printf '%s\n' "$out" | grep -E -- 'separation: [^,]*( != |not all one object)' > /dev/null ||
 	{ bad "$1: unexpected separation premise"; return 0; }; }
 premise testdata/c7/paramalias_int/paramalias_int.gno 'separation: p != q assumed by Div'
 premise testdata/c7/paramalias_sval/paramalias_sval.gno 'separation: s.p != s.q assumed by Bump'
@@ -1219,6 +1229,7 @@ refuses testdata/nopanic/c9/sameline2/sameline2.gno 'nopanic: implicit pointer s
 # verifies, else it fails on a line or message holding <clause>; the verified
 # NOPANIC line names exactly <listed> (failures are not in run.want).
 npif() {
+	mine || return 0
 	f=$1 clause=$2; shift 2
 	acquire
 	ask -verify -vacuity $Z3FLAG "$f"
@@ -1302,9 +1313,10 @@ prove -verify -vacuity $Z3FLAG testdata/reentry_arg/box_ok/box_ok.gno
 # not of the recheck, which stops first if the source moved since);
 # testdata/certs/certs-drift.md says why the old certificate is kept.
 drifted() {
+	mine || return 0
 	if [ "${LOCAL:-}" = 1 ]; then echo "run.sh: $1: not rechecked (LOCAL=1)"; return 0; fi
 	./gnoprove -recheck "$1" $Z3FLAG "$2" > /dev/null 2>&1 && { bad "$1 rechecks again: take it off certs-drift.md"; return 0; }
-	out=$(./gnoprove -o "$fails.drift.vpr" "$2" 2>&1); rm -f "$fails.drift.vpr"
+	out=$(./gnoprove -o "$fails.drift.vpr" "$2" 2>&1) || true; rm -f "$fails.drift.vpr"
 	case "$out" in *"$3"*) echo "$1: refused as certs-drift.md says" ;; *) printf '%s\n' "$out"; bad "$1: refused for another reason" ;; esac
 }
 echo "--- certificates: re-run what testdata/certs claims, and compare"

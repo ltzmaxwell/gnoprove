@@ -93,8 +93,9 @@ A full round is for: a change that reaches most programs (names, encoding,
 heap, calls), a new Silicon, Z3 or gno version, and every release. Do not hold
 a local commit for it. Pull request CI does not run `run.sh -positive`, and it
 replays the verdict of a package whose Viper did not change. `-positive` is the
-long part: on a busy laptop its first 83 of 455 proofs took 68 minutes. The
-`prover` job in `ci.yml`, started by hand, runs it on GitHub.
+long part: on a busy laptop its first 83 proofs took 68 minutes. The `prover`
+job in `ci.yml`, started by hand, runs it on 8 GitHub machines; each takes every
+8th proof (`PART=2/8 sh scripts/ci.sh prover`), and all 8 must be green.
 
 - Without `GNOPROVE_PROVER=1` (or `-tags prover`) the prover tests are skipped
   and the run still says `ok`; look for `SKIP` with `-v`.

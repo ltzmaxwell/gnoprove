@@ -170,6 +170,10 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -177,15 +181,15 @@ jobs:
       - uses: ./tools/gnoprove/.github/actions/setup
         with:
           gno-repo: ${{ env.GNO_REPO }}
-          verdicts: prover
-      - run: sh scripts/ci.sh prover
+          verdicts: prover${{ matrix.part }}
+      - run: PART=${{ matrix.part }}/8 sh scripts/ci.sh prover
       # Saved even from a red run; on main it is what pull requests replay.
       - name: save verdicts
         if: always()
         uses: actions/cache/save@v4
         with:
           path: ~/.gnoprove/verdicts
-          key: gnoprove-prover-${{ github.run_id }}-${{ github.run_attempt }}
+          key: gnoprove-prover${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   measure:
     if: github.event_name == 'workflow_dispatch'
