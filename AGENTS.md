@@ -76,6 +76,31 @@ Set `Z3=<dir>` for a newer Z3; the image ships 4.16, which crashes on some
 quantified-permission proofs. Every backend run is capped at 10 minutes
 (`GNOPROVE_TIMEOUT`).
 
+### How much to run
+
+Run the smallest row that covers the change; a full round is not the default.
+
+| Change | Run | Time |
+|---|---|---|
+| docs or comments | `check-links.sh`, `check-readme.sh`, `check-specref.sh`, `check-doc-examples.sh` | minutes |
+| code, while editing | `go test -run <the tests it touches> .` | seconds |
+| code, before a commit | `go vet ./...` and `go test -short ./...` | ~1 min idle, over 10 on a busy machine (add `-timeout 40m`) |
+| emitted Viper or refusals, before a push | `go test -tags corpus -timeout 30m ./...`, and `ci.sh golden` | ~25 min |
+| a pull request | nothing by hand: CI runs the no-prover checks, golden and the 70 packages | ~20 min, longer if the Viper changed |
+| a full round (below) | `GNOPROVE_PROVER=1 go test -tags corpus -timeout 120m ./...`, then `ci.sh golden prover` | many hours on a busy laptop |
+
+A full round is for: a change that reaches most programs (names, encoding,
+heap, calls), a new Silicon, Z3 or gno version, and every release. Do not hold
+a local commit for it. Pull request CI does not run `run.sh -positive`, and it
+replays the verdict of a package whose Viper did not change. `-positive` is the
+long part: on a busy laptop its first 83 of 455 proofs took 68 minutes. The
+`prover` job in `ci.yml`, started by hand, runs it on GitHub.
+
+- Without `GNOPROVE_PROVER=1` (or `-tags prover`) the prover tests are skipped
+  and the run still says `ok`; look for `SKIP` with `-v`.
+- Start prover stages through `ci.sh`. `run.sh` waits for `/tmp/prover-free`,
+  which `ci.sh` creates when no prover runs; called alone it can wait forever.
+
 ---
 
 ## The rules
