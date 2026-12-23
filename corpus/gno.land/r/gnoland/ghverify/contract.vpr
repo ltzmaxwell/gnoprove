@@ -280,13 +280,13 @@ domain Arr {
 // them a location, and so lets them be assigned to.
 function globals(): Ref
 
-field glob_oracle: Ref
-
-field glob_ownerAddress: Seq[Int]
+field glob_handleToAddressMap: Ref
 
 field glob_addressToHandleMap: Ref
 
-field glob_handleToAddressMap: Ref
+field glob_oracle: Ref
+
+field glob_ownerAddress: Seq[Int]
 
 // postGnorkleMessageHandler: heap fields for *postGnorkleMessageHandler, an ADT for postGnorkleMessageHandler by value
 
@@ -2226,10 +2226,10 @@ method RequestVerification(cur: Ref, githubHandle: Seq[Int])
 // a function literal, lifted out of ghverify
 method lit1(fval: Ref, handle: Seq[Int], address_XXX: Ref) returns (res0: Bool)
   requires ClosureEnv(fval) && closureTag(fval) == 1
-  requires acc(globals().glob_addressToHandleMap) && acc(globals().glob_handleToAddressMap)
+  requires acc(globals().glob_handleToAddressMap) && acc(globals().glob_addressToHandleMap)
   requires acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap))
   ensures  ClosureEnv(fval)
-  ensures  acc(globals().glob_addressToHandleMap) && acc(globals().glob_handleToAddressMap)
+  ensures  acc(globals().glob_handleToAddressMap) && acc(globals().glob_addressToHandleMap)
   ensures  acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap))
 {
   unfold ClosureEnv(fval)

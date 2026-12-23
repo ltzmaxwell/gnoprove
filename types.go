@@ -302,6 +302,26 @@ func (ti *typeIndex) isLocalVar(span gnolang.Span) bool {
 	return ti != nil && ti.ok && ti.localVar[[2]int{span.Pos.Line, span.Pos.Column}]
 }
 
+// notLocal: the name at exactly this span is a package's constant, variable or
+// function, so no variable of the body, whatever that one is called.
+func (ti *typeIndex) notLocal(span gnolang.Span) bool {
+	switch o := ti.objectAt(span).(type) {
+	case *types.Const, *types.Func:
+		return o.Pkg() != nil && o.Parent() == o.Pkg().Scope()
+	case *types.Var:
+		return !o.IsField() && o.Pkg() != nil && o.Parent() == o.Pkg().Scope()
+	}
+	return false
+}
+
+// declaredIn: v's declaration lies within span.
+func (ti *typeIndex) declaredIn(v *types.Var, span gnolang.Span) bool {
+	p := ti.goFset.Position(v.Pos())
+	after := p.Line > span.Pos.Line || p.Line == span.Pos.Line && p.Column >= span.Pos.Column
+	before := p.Line < span.End.Line || p.Line == span.End.Line && p.Column < span.End.Column
+	return after && before
+}
+
 // isBuiltin reports whether the name at span resolves to an object in
 // types.Universe; a package variable or local with the same name does not.
 func (ti *typeIndex) isBuiltin(span gnolang.Span) bool {

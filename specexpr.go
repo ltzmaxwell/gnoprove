@@ -80,6 +80,9 @@ func (s *specTrans) ident(x *ast.Ident) string {
 	if !s.inBody && s.sc.inRequires && s.sc.resultVars[x.Name] {
 		return s.fail("return value `%s` cannot be used in a precondition", x.Name)
 	}
+	if s.twoTypes(x.Name) {
+		return s.fail("this function declares %s with more than one type, so which one it means is not known, which is unsupported: rename one", x.Name)
+	}
 	if local, ok := s.t.loopNames[x.Name]; ok && s.inBody {
 		return ident(local)
 	}
@@ -128,6 +131,9 @@ func (s *specTrans) ident(x *ast.Ident) string {
 			}
 		}
 		return ident(x.Name)
+	}
+	if _, own := s.t.bodyNames[x.Name]; own && s.inBody && s.sc.pkg != nil && s.sc.pkg.Scope().Lookup(x.Name) != nil {
+		return s.fail("the package and this function both declare %s, so which one it means is not known, which is unsupported: rename the local", x.Name)
 	}
 	// A package-level variable the package assigns to lives in a field,
 	// and the contract has to name the same location the body writes.
@@ -295,6 +301,9 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 			return types.Typ[types.UntypedComplex]
 		}
 	case *ast.Ident:
+		if typ := s.bodyType(x.Name); typ != nil {
+			return typ
+		}
 		if typ, ok := s.sc.names[x.Name]; ok {
 			return typ
 		}
@@ -306,15 +315,11 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 		if x.Name == "true" || x.Name == "false" {
 			return types.Typ[types.Bool]
 		}
-		// A package-level variable is typed by its declaration, but only
-		// where ident reads the global: a shadowing local is not it.
-		if _, written := s.t.globals[x.Name]; written && s.sc.pkg != nil && s.ident(x) == s.t.globalSlot(x.Name) {
-			if v, ok := s.sc.pkg.Scope().Lookup(x.Name).(*types.Var); ok {
-				return v.Type()
-			}
-		}
-		if _, written := s.t.globals[x.Name]; !written && s.sc.pkg != nil {
-			if v, ok := s.sc.pkg.Scope().Lookup(x.Name).(*types.Var); ok && s.ident(x) == s.t.constGlobal(x.Name, v.Type()) {
+		// A package-level variable or constant is typed by its declaration,
+		// unless the body has a variable of that name: ident refuses it there.
+		if _, own := s.t.bodyNames[x.Name]; s.sc.pkg != nil && !s.sc.bound[x.Name] && !(own && s.inBody) {
+			switch v := s.sc.pkg.Scope().Lookup(x.Name).(type) {
+			case *types.Var, *types.Const:
 				return v.Type()
 			}
 		}
@@ -409,6 +414,13 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 			switch fn.Name {
 			case "implies", "has", "owned", "same", "strLtIrreflF", "strLtTransF", "strLtTotalF":
 				return types.Typ[types.Bool]
+			case "any":
+				// only where == on the boxed value is not plain sameness
+				if len(x.Args) == 1 {
+					if typ := s.typeOfSpec(x.Args[0]); typ == nil || s.t.eqValue(typ) || types.IsInterface(typ) || !types.Comparable(typ) {
+						return types.Universe.Lookup("any").Type()
+					}
+				}
 			case "ite":
 				if len(x.Args) == 3 {
 					if lt := s.typeOfSpec(x.Args[1]); lt != nil {
@@ -848,6 +860,11 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 		if lNil && !rNil && rs != "" && rs != "Ref" {
 			return s.fail("type mismatch in specification: cannot compare nil with %s", rs)
 		}
+		// Viper's == is sameness, which a NaN breaks: with a side of unknown
+		// type and nothing plain on the other, that could be the wrong one.
+		if !lNil && !rNil && s.err == "" && !s.plainSame(x.X, lt) && !s.plainSame(x.Y, rt) && (lt == nil || rt == nil) {
+			return s.fail("cannot tell what type %s compares, so whether it is plain sameness is not known, which is unsupported", types.ExprString(x))
+		}
 		if lt != nil && rt != nil && !lNil && !rNil && !isUntypedNil(lt) && !isUntypedNil(rt) {
 			li, ri := types.IsInterface(nonNil(lt)), types.IsInterface(nonNil(rt))
 			if li && !ri {
@@ -1170,6 +1187,25 @@ func (s *specTrans) compositeLit(x *ast.CompositeLit) string {
 	return fmt.Sprintf("%s(%s)", ctorName(key), strings.Join(vals, ", "))
 }
 
+// hiddenFunc: a call to name in this rule could mean a variable of the
+// function: one that holds a function, or one that hides the package's name.
+// A realm word has its own refusal (realmWordBound).
+func (s *specTrans) hiddenFunc(name string) bool {
+	if s.t.realmContext[name] {
+		return false
+	}
+	typ, own := s.sc.names[name]
+	isFunc := false
+	if typ != nil {
+		_, isFunc = typ.Underlying().(*types.Signature)
+	}
+	if s.inBody {
+		fn, used := s.t.bodyNames[name]
+		own, isFunc = own || used, isFunc || fn
+	}
+	return isFunc || own && s.sc.pkg != nil && s.sc.pkg.Scope().Lookup(name) != nil
+}
+
 // importedPkg is the package a clause's qualifier names: clauses use package
 // names, so one this file gives to another package, or two share, is refused.
 func (s *specTrans) importedPkg(x ast.Expr) (p *types.Package, why string) {
@@ -1186,6 +1222,9 @@ func (s *specTrans) importedPkg(x ast.Expr) (p *types.Package, why string) {
 			break
 		}
 		p = imp
+	}
+	if _, own := s.t.bodyNames[id.Name]; own && p != nil && s.inBody {
+		return nil, fmt.Sprintf("`%s` is an import and also a variable of this function, which is unsupported: rename the variable", id.Name)
 	}
 	if here := s.t.ti.fileImports[id.Name]; p != nil && here != nil && here != p {
 		return nil, fmt.Sprintf("`%s` is this file's name for %s, and also the name of %s: rename the import", id.Name, here.Path(), p.Path())
@@ -1228,6 +1267,9 @@ func (t *translator) pureOwnedBy(name string, f *types.Func) string {
 }
 
 func (s *specTrans) call(x *ast.CallExpr) string {
+	if id, ok := x.Fun.(*ast.Ident); ok && s.hiddenFunc(id.Name) {
+		return s.fail("%s is also a variable of this function, so which one the call means is not known, which is unsupported: rename the variable", id.Name)
+	}
 	// pkg.F(a): an imported function, named as the body names a call to it.
 	// Only a pure one (an `assume pure func`) is a Viper function.
 	if sel, isSel := x.Fun.(*ast.SelectorExpr); isSel {
@@ -2916,6 +2958,63 @@ func sameKindConv(to, from types.Type) bool {
 // conversion to a type of that name.
 var ghostWords = map[string]bool{"any": true, "implies": true, "old": true, "acc": true, "accAll": true, "len": true, "has": true, "ite": true, "view": true, "unfolding": true, "oldAt": true, "__quant__": true,
 	"strLtIrreflF": true, "strLtTransF": true, "strLtTotalF": true}
+
+// plainSame: for e of type typ, Gno's == is sameness, so Viper's == is right.
+// A string's byte and any(e) of a plain e are, though typeOfSpec leaves them.
+func (s *specTrans) plainSame(e ast.Expr, typ types.Type) bool {
+	if typ != nil {
+		return !types.IsInterface(typ) && !s.t.eqValue(typ)
+	}
+	switch x := ast.Unparen(e).(type) {
+	case *ast.IndexExpr:
+		return s.isStringOperand(x.X)
+	case *ast.CallExpr:
+		if fn, ok := x.Fun.(*ast.Ident); ok && len(x.Args) > 0 {
+			return fn.Name == "strLt" || fn.Name == "any" && s.plainSame(x.Args[0], s.typeOfSpec(x.Args[0]))
+		}
+	}
+	return false
+}
+
+// nowNamed is what a body rule's name is called in the tree now: x_s for a
+// local hiding a parameter x, and its closure's field for a capture.
+func (s *specTrans) nowNamed(name string) string {
+	if now, ok := s.t.loopNames[name]; ok {
+		return now
+	}
+	gno := s.sc.spelled(name)
+	if now, ok := s.t.rename[gno]; ok && !strings.HasPrefix(now, envParam+".") {
+		return now
+	}
+	return gno
+}
+
+// bodyType is the type of the variable a body rule's name reads, where the
+// parameter list does not say it: a local, renamed or not, or a capture.
+func (s *specTrans) bodyType(name string) types.Type {
+	if !s.inBody || s.sc.bound[name] {
+		return nil
+	}
+	now := s.nowNamed(name)
+	if _, param := s.sc.names[name]; param && now == name {
+		return nil
+	}
+	if own := s.t.localGo[now]; len(own) == 1 {
+		return own[0]
+	}
+	return nil
+}
+
+// twoTypes reports whether a body rule's name could be locals of different
+// types: they are told apart by a new name the rule cannot follow.
+func (s *specTrans) twoTypes(name string) bool {
+	if !s.inBody || s.sc.bound[name] {
+		return false
+	}
+	now := s.nowNamed(name)
+	_, param := s.sc.names[name]
+	return len(s.t.localGo[now]) > 1 && !(param && now == name)
+}
 
 // localGoType types a body local for a ghost statement: from `x := e`
 // (e's type) or `var x T`. Nil when undeclared, multi-valued, or when two

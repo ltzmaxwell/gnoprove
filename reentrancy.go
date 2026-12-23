@@ -1511,6 +1511,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 				markWideType(uu, map[string]bool{})
 			}
 		}
+		t.refuseUntypedLocals()
 		for _, n := range slices.Sorted(maps.Keys(t.localGo)) {
 			if objs := t.localObj[n]; len(objs) > 0 {
 				allPriv := true
@@ -1589,6 +1590,22 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 		}
 	}
 	t.havocLocList(locs, covered, pre, indent, why)
+}
+
+// refuseUntypedLocals: the walk at re-entry goes by recorded Go types, so a
+// reference held in a local with none would keep its facts across the call.
+func (t *translator) refuseUntypedLocals() {
+	for _, n := range t.opaqueNames() {
+		if _, tmp := t.refTemps[n]; tmp || n == "_" || len(t.localGo[n]) > 0 || t.declaredResultGo(n) != nil {
+			continue
+		}
+		if base, ok := trimDerived(n, "_c"); ok && len(t.localGo[base]) > 0 {
+			continue // the cell of a boxed local, walked under the local's name
+		}
+		if vt := t.types[ident(n)]; vt == "Ref" || strings.HasSuffix(vt, "_v") || strings.HasPrefix(vt, "Seq[") && vt != "Seq[Int]" {
+			t.errorf(t.havocSpan, "a call that may re-enter could write through %s, whose Go type is unknown, which is unsupported", n)
+		}
+	}
 }
 
 // globalCellRef: l is the field holding an addressed global's cell. Only init
@@ -2689,7 +2706,7 @@ func (t *translator) invAtCall() []string {
 	if t.callInv == nil && t.invFd != nil {
 		t.callInv = []string{}
 		for _, inv := range t.invariants {
-			out := t.specClause("requires "+renameBoundK(inv, t.invFd), t.invScope, t.invFd)
+			out := t.packageClause("requires "+renameBoundK(inv, t.invFd), t.invScope, t.invFd)
 			if r, ok := strings.CutPrefix(strings.TrimSpace(out), "requires "); ok {
 				t.callInv = append(t.callInv, strings.TrimSpace(r))
 			} else {
@@ -2885,7 +2902,7 @@ func (t *translator) invArgsAtCall(call *gnolang.CallExpr, args []string) []stri
 			}
 			sc.names[ph] = typ
 			re := regexp.MustCompile(`(^|[^.\w])` + regexp.QuoteMeta(inv.binder) + `\b`)
-			raw := t.specClause("requires "+re.ReplaceAllString(inv.clause, "${1}"+ph+path), sc, t.invFd)
+			raw := t.packageClause("requires "+re.ReplaceAllString(inv.clause, "${1}"+ph+path), sc, t.invFd, ph)
 			c, ok := strings.CutPrefix(strings.TrimSpace(raw), "requires ")
 			if !ok || strings.TrimSpace(c) == "" {
 				t.errorf(span, "unsupported: the invariant of %s cannot be stated on %s%s at a call that may re-enter", name, typ, path)

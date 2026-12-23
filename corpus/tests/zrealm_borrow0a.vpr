@@ -361,7 +361,7 @@ method main(cur: Ref)
 {
   var top2: Int
   var tmp4: Ref
-  var s: Ref
+  var s_s: Ref
   var tmp5: Ref
   var p: Ref
   var tmp6: Int
@@ -387,11 +387,11 @@ method main(cur: Ref)
   inhale typeOf(tmp4) == 1
   inhale rlm(tmp4) == 1
   tmp4.Struct_A := 100
-  s := tmp4
+  s_s := tmp4
   tmp5 := new(Passthrough_S)
   inhale typeOf(tmp5) == 2
   inhale rlm(tmp5) == 1
-  tmp5.Passthrough_S := s
+  tmp5.Passthrough_S := s_s
   p := tmp5
   assert frameOf(cur) == top2 // cross: r must be the topmost crossing frame's cur
   inhale frameOf(tmp7) == tmp6
@@ -414,9 +414,9 @@ method main(cur: Ref)
   held11 := perm(tmp8.Struct_A)
   exhale acc(tmp8.Struct_A, held11) // a call with no contract can change this
   inhale acc(tmp8.Struct_A, held11)
-  held12 := perm(s.Struct_A)
-  exhale acc(s.Struct_A, held12) // opaque call: only private locals keep their facts
-  inhale acc(s.Struct_A, held12)
+  held12 := perm(s_s.Struct_A)
+  exhale acc(s_s.Struct_A, held12) // opaque call: only private locals keep their facts
+  inhale acc(s_s.Struct_A, held12)
   held13 := perm(glob_s().Struct_A)
   exhale acc(glob_s().Struct_A, held13) // opaque call: only private locals keep their facts
   inhale acc(glob_s().Struct_A, held13)
@@ -442,9 +442,9 @@ method main(cur: Ref)
     tmp16 := null
   }
   slot_reentry()
-  held17 := perm(s.Struct_A)
-  exhale acc(s.Struct_A, held17) // opaque call: only private locals keep their facts
-  inhale acc(s.Struct_A, held17)
+  held17 := perm(s_s.Struct_A)
+  exhale acc(s_s.Struct_A, held17) // opaque call: only private locals keep their facts
+  inhale acc(s_s.Struct_A, held17)
   held18 := perm(glob_s().Struct_A)
   exhale acc(glob_s().Struct_A, held18) // opaque call: only private locals keep their facts
   inhale acc(glob_s().Struct_A, held18)

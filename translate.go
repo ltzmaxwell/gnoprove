@@ -104,6 +104,7 @@ type translator struct {
 	refTemps        map[string]types.Type            // hoisted call results and operand snapshots holding a reference
 	refTempAt       map[string][2]int                // refTemps -> {statement seq, enclosing block id} (T249 r3)
 	refTempAlias    map[string]string                // refTemp -> the local it was copied into (T249 r3)
+	bodyNames       map[string]bool                  // names of the body's own variables -> one holds a function (localNames)
 	blockSeq        int                              // block ids handed out by block()
 	blockIDs        []int                            // the blocks enclosing the statement being translated
 	stmtSeq         int                              // translation order, so "declared earlier" is exact
@@ -407,6 +408,7 @@ type translator struct {
 	ranges    map[string]bool // the range lines readRange emitted, for forStmt
 
 	pkgVarNames map[gnolang.Name]bool // every package-level variable, assigned or not
+	hidableVars map[gnolang.Name]bool // the same, with those of files not in this run
 
 	envObjs    []envObj                       // closures this body made (or is) that hold captures
 	envCaps    map[string][]envCap            // what each closure object captured
@@ -1287,9 +1289,17 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 			return "null"
 		}
 		// A named constant, declared here or imported, becomes its value:
-		// Viper has no package-level constants to refer to.
-		if lit := t.constantLiteral(x.GetSpan()); lit != "" && !t.locals[string(x.Name)] {
-			return lit
+		// Viper has no package-level constants to refer to. A local of the same
+		// name elsewhere in the body changes nothing: Go says which this one is.
+		if _, isConst := t.ti.objectAt(x.GetSpan()).(*types.Const); isConst || !t.locals[string(x.Name)] {
+			if lit := t.constantLiteral(x.GetSpan()); lit != "" {
+				return lit
+			}
+		}
+		// Below, a name in t.locals is read as that local.
+		if t.locals[string(x.Name)] && t.ti.notLocal(x.GetSpan()) {
+			t.errorf(x.GetSpan(), "%s is the package's here and a variable of this function elsewhere, which is unsupported: rename the variable", t.ti.objectAt(x.GetSpan()).Name())
+			return "0"
 		}
 		// p := &s of a struct global: p names the variable's location, so a
 		// write through p carries the variable's field permissions (T107d).

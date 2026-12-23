@@ -1176,6 +1176,7 @@ func (t *translator) recordLocalTypes(fd *gnolang.FuncDecl) {
 	t.refTemps = map[string]types.Type{}
 	t.refTempAt = map[string][2]int{}
 	t.refTempAlias = map[string]string{}
+	t.bodyNames = t.ti.localNames(fd)
 	fs := t.scopeOf(fd)
 	if fs == nil && fd.Name == "init" && t.ti != nil && t.ti.pkg != nil {
 		fs = t.initScope(fd) // init has no object to find its scope by
@@ -1213,6 +1214,7 @@ func (t *translator) recordLocalTypes(fd *gnolang.FuncDecl) {
 		}
 	}
 	walk(fs.scope)
+	t.noteRenamedLocals(fd)
 	if fo := t.funcObject(fd); fo == nil {
 		return
 	} else if sig, ok := fo.Type().(*types.Signature); ok {
@@ -1222,6 +1224,41 @@ func (t *translator) recordLocalTypes(fd *gnolang.FuncDecl) {
 			}
 		}
 	}
+}
+
+// noteRenamedLocals records fd's locals under the names an earlier pass gave
+// them (renameShadowing's box_l). Spans outlive a rename, so the type checker
+// still says which variable each is; a missed one keeps its value at re-entry.
+func (t *translator) noteRenamedLocals(fd *gnolang.FuncDecl) {
+	note := func(name gnolang.Name, obj types.Object) {
+		v, ok := obj.(*types.Var)
+		if !ok || name == "" || name == "_" || v.IsField() || string(name) == v.Name() || v.Parent() == t.ti.pkg.Scope() {
+			return
+		}
+		if !slices.Contains(t.localObj[string(name)], obj) {
+			t.noteLocal(string(name), v.Type(), v)
+		}
+	}
+	if fo := t.funcObject(fd); fo != nil {
+		if sig, ok := fo.Type().(*types.Signature); ok {
+			if r := sig.Recv(); r != nil && fd.IsMethod {
+				note(fd.Recv.Name, r)
+			}
+			for i := range min(sig.Params().Len(), len(fd.Type.Params)) {
+				note(fd.Type.Params[i].Name, sig.Params().At(i))
+			}
+			for i := range min(sig.Results().Len(), len(fd.Type.Results)) {
+				note(fd.Type.Results[i].Name, sig.Results().At(i))
+			}
+		}
+	}
+	gnolang.Transcribe(&gnolang.BlockStmt{Body: gnolang.Body(fd.Body)}, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if x, ok := n.(*gnolang.NameExpr); ok && stage == gnolang.TRANS_ENTER && ftype != gnolang.TRANS_COMPOSITE_KEY {
+			note(x.Name, t.ti.objectAt(x.GetSpan()))
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
 }
 
 // declaredResultGo gives the declared Go type of unnamed result n, or nil.

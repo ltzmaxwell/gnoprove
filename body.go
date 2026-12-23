@@ -905,6 +905,10 @@ func (t *translator) assignTarget(l gnolang.Expr, pre *[]string, indent string) 
 	}
 	if name, ok := l.(*gnolang.NameExpr); ok {
 		if _, written := t.globals[string(name.Name)]; written && !t.locals[string(name.Name)] {
+			if t.ti.isLocalVar(name.GetSpan()) {
+				t.errorf(l.GetSpan(), "%s is a variable of this function here and the package's elsewhere, which is unsupported: rename the variable", name.Name)
+				return "", false
+			}
 			t.touchGlobal(string(name.Name), true)
 			return t.globalSlot(string(name.Name)), true
 		}
@@ -1270,6 +1274,15 @@ func (t *translator) litCaptures(x *gnolang.FuncLitExpr, nested bool) (reads, as
 	// real capture that happens to share the name is still captured.
 	fieldKey := map[string]bool{}
 
+	// The type checker's answer first: own also holds what a nested literal or
+	// another block declares by that name.
+	isOwn := func(e *gnolang.NameExpr) bool {
+		if v, ok := t.ti.objectAt(e.GetSpan()).(*types.Var); ok && !v.IsField() && !t.ti.notLocal(e.GetSpan()) {
+			return t.ti.declaredIn(v, x.GetSpan())
+		}
+		return own[string(e.Name)]
+	}
+
 	noteWrites := func(n gnolang.Node) {
 		for _, l := range writeTargets(n) {
 			root := t.capturedWrite(l)
@@ -1277,7 +1290,7 @@ func (t *translator) litCaptures(x *gnolang.FuncLitExpr, nested bool) (reads, as
 				continue
 			}
 			nm := string(root.Name)
-			if inScope(nm) && !own[nm] && !seenAssign[nm] {
+			if inScope(nm) && !isOwn(root) && !seenAssign[nm] {
 				seenAssign[nm] = true
 				assigns = append(assigns, nm)
 			}
@@ -1329,7 +1342,7 @@ func (t *translator) litCaptures(x *gnolang.FuncLitExpr, nested bool) (reads, as
 			noteWrites(n)
 		case *gnolang.NameExpr:
 			nm := string(e.Name)
-			if nm == "_" || own[nm] || seenRead[nm] {
+			if nm == "_" || seenRead[nm] || isOwn(e) || t.ti.notLocal(e.GetSpan()) || t.ti.isPackage(e.GetSpan()) {
 				return n, gnolang.TRANS_CONTINUE
 			}
 			if !inScope(nm) {

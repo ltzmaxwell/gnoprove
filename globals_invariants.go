@@ -2321,8 +2321,13 @@ func (t *translator) typeInvAtCall(fd *gnolang.FuncDecl, scope *specScope) []str
 			if inv.typ != s.typ {
 				continue
 			}
+			if names, _ := bareNames(inv.clause); s.name != inv.binder && names[s.name] {
+				t.errorf(fd.GetSpan(), "unsupported in %s: the invariant `%s(%s): %s`, because it reads %s, which %s declares as its own",
+					gnoDisplayName(fd), inv.typ, inv.binder, inv.clause, s.name, gnoDisplayName(fd))
+				continue
+			}
 			re := regexp.MustCompile(`(^|[^.\w])` + regexp.QuoteMeta(inv.binder) + `\b`)
-			c := t.specClause("requires "+re.ReplaceAllString(inv.clause, "${1}"+s.name), scope, fd)
+			c := t.packageClause("requires "+re.ReplaceAllString(inv.clause, "${1}"+s.name), scope, fd, s.name)
 			if r, ok := strings.CutPrefix(strings.TrimSpace(c), "requires "); ok {
 				r = strings.TrimSpace(r)
 				if t.nopanicOn() {
@@ -3391,8 +3396,10 @@ func (t *translator) emitExportedTypeInvZeroChecks(files []*gnolang.FileNode) st
 		failed := false
 		for _, inv := range invs {
 			re := regexp.MustCompile(`(^|[^.\w])` + regexp.QuoteMeta(inv.binder) + `\b`)
-			clause := re.ReplaceAllString(inv.clause, "${1}r")
-			tr := strings.TrimSpace(t.specClause("requires "+clause, sc, nil))
+			clause, tr := re.ReplaceAllString(inv.clause, "${1}r"), ""
+			if names, _ := bareNames(inv.clause); inv.binder == "r" || !names["r"] {
+				tr = strings.TrimSpace(t.specClause("requires "+clause, sc, nil))
+			}
 			if tr == "" {
 				t.errorf(lineSpan(inv.line), "unsupported: zero-value check for exported struct invariant `%s(%s): %s` did not translate", typ, inv.binder, inv.clause)
 				failed = true

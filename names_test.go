@@ -1,11 +1,16 @@
 package main
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 )
 
 // A program may reuse the name of a built-in, or of a package function,
@@ -381,13 +386,12 @@ var Held = &lib.Box{V: 1}
 	return vpr, strings.Join(tr.refusals(), "\n")
 }
 
-// stricterCases cost an extra refusal under the reused name. That is safe, so
-// only that nothing else is lost is checked.
-var stricterCases = map[string]bool{
-	"parameter_over_function":                      true,
-	"parameter_over_pure_function":                 true,
-	"crossing_parameter_over_function":             true,
-	"global_write_through_parameter_over_function": true,
+// ownWordCases give true, false or nil another meaning, which is refused.
+var ownWordCases = map[string]bool{
+	"own_nil_function_slot": true,
+	"own_true":              true,
+	"local_true":            true,
+	"local_nil":             true,
 }
 
 var reused = regexp.MustCompile(`§(\w+)`)
@@ -404,14 +408,9 @@ func TestReusedNameMeansItsDeclaration(t *testing.T) {
 				ending := regexp.MustCompile(`\b` + m[1] + `_[gls]\b`)
 				gotV, gotR = ending.ReplaceAllString(gotV, m[1]), ending.ReplaceAllString(gotR, m[1])
 			}
-			if stricterCases[c.name] {
-				for _, r := range strings.Split(back(wantR), "\n") {
-					if !strings.Contains(gotR, r) {
-						t.Errorf("a refusal is lost: %s", r)
-					}
-				}
-				if gotR == back(wantR) {
-					t.Error("no extra refusal any more: drop it from stricterCases")
+			if ownWordCases[c.name] {
+				if !strings.Contains(gotR, "a meaning of its own here") {
+					t.Errorf("not refused: %s", gotR)
 				}
 				return
 			}
@@ -454,5 +453,120 @@ func TestUnresolvedCallNameIsRefused(t *testing.T) {
 		if strings.Contains(vpr, "assume false // panic") {
 			t.Errorf("%s: an unresolved panic still ends the path", name)
 		}
+	}
+}
+
+// ruleNameCases: one name for two things. want is in the refusal, or, where
+// nothing is refused, in the Viper.
+var ruleNameCases = map[string]struct{ src, want string }{
+	"constant hidden by a loop variable": {"const k = 7\n\nfunc F() {\n\tfor k := 0; k < 3; k++ {\n\t\t// @ assert k == 7\n\t}\n}\n", "both declare k"},
+	"constant hidden by a local":         {"const k = 7\n\nfunc F() {\n\tif k := 0; k == 0 {\n\t\t// @ assert k == 0\n\t\t_ = k\n\t}\n}\n", "both declare k"},
+	"function hidden by a local":         {"// @ pure\nfunc two(n int) int { return n + n }\n\nfunc F() int {\n\ttwo := func(n int) int { return 3 }\n\t// @ assert two(1) == 2\n\treturn two(1)\n}\n", "two is also a variable of this function"},
+	"function hidden by a parameter":     {"// @ pure\nfunc two(n int) int { return n + n }\n\n// @ ensures res0 == two(1)\nfunc F(two func(int) int) int { return 2 }\n", "two is also a variable of this function"},
+	"two locals of two types":            {"type A int\n\nfunc F(n int) {\n\tif n > 0 {\n\t\tv := 7\n\t\t_ = v\n\t}\n\tv := A(3)\n\t// @ assert v == 7\n\t_ = v\n}\n", "declares v with more than one type"},
+	"== on an unknown type":              {"func F(x float64) {\n\t// @ assert mystery(x) == mystery(x)\n}\n", "cannot tell what type"},
+	"function value after a block":       {"func box(n int) int { return n }\n\nfunc use(f func(int) int) {}\n\nfunc F(c int) {\n\tif c > 0 {\n\t\tbox := c\n\t\t_ = box\n\t}\n\tuse(box)\n}\n", "use(tmp0)"},
+	"unknown constant after a block":     {"import \"nowhere\"\n\nconst big = nowhere.Max\n\nfunc F(n int) int {\n\tif big := n; big > 0 {\n\t\t_ = big\n\t}\n\treturn big + n\n}\n", "big is the package's here"},
+
+	"constant after a block":      {"const k = 58\n\nfunc F(n int) int {\n\tif n > 0 {\n\t\tk := n\n\t\t_ = k\n\t}\n\treturn k\n}\n", "res0 := 58"},
+	"constant hidden twice":       {"const k = 58\n\nfunc F(n int) int {\n\tfor k := n; k < 2; k++ {\n\t}\n\tif n == k {\n\t\treturn 1\n\t}\n\treturn 0\n}\n", "(n == 58)"},
+	"package rule and parameter":  {"// @ invariant count >= 0\nvar count int\n\nfunc Set(n int) { count = 1 }\n\n// @ ensures result >= 0\nfunc F(count int) int { return count }\n", "requires globals().glob_count >= 0"},
+	"rule on a hiding float":      {"func F(x int, y float64) {\n\tif x > 0 {\n\t\tx := y\n\t\t// @ assert x == x\n\t\t_ = x\n\t}\n}\n", "assert fEq(x_s, x_s)"},
+	"rule on a captured float":    {"func F(x float64) func() float64 {\n\treturn func() float64 {\n\t\t// @ assert x == x\n\t\treturn x\n\t}\n}\n", "assert fEq(fval.lit1_env_x, fval.lit1_env_x)"},
+	"rule on a boxed float":       {"// @ ensures any(x) == any(x)\nfunc F(x float64) {}\n", "fEq(unboxFlt(boxFlt(x)), unboxFlt(boxFlt(x)))"},
+	"rule on a boxed int":         {"// @ ensures any(x) == any(x)\nfunc F(x int) {}\n", "ensures boxInt(x) == boxInt(x)"},
+	"local slice hides an array":  {"var latest [3]int\n\nfunc Set(i int) { latest[0] = i }\n\nfunc F(n int) {\n\tlatest := make([]int, 3)\n\t// @ invariant 0 <= i && i <= 3 && (i > 0 ==> latest[0] == 1)\n\tfor i := 0; i < 3; i++ {\n\t\tlatest[0] = 1\n\t}\n}\n", "latest_s.slice_arr"},
+	"contracted callback renamed": {"/*@\ncontract C(n int) int\n  ensures result > n\n@*/\n\nfunc inc(n int) int { return n + 1 }\n\n// @ requires inc is C\n// @ ensures res0 > 1\nfunc F(inc func(int) int) int { return inc(1) }\n", "requires ClosureEnv(inc_l)"},
+	"addressed local renamed":     {"func box() {}\n\ntype R interface{ Run() }\n\nvar kept map[string]int\n\nfunc F(r R) int {\n\tbox := map[string]int{\"a\": 0}\n\tkept = box\n\tr.Run()\n\treturn box[\"a\"]\n}\n", "exhale acc(box_l.map_Str_Int"},
+}
+
+func TestRuleNameMeansItsDeclaration(t *testing.T) {
+	for name, c := range ruleNameCases {
+		vpr, errs := translateSrc(t, "package p\n\n"+c.src)
+		got := vpr
+		if len(errs) > 0 {
+			got = strings.Join(errs, "\n")
+		}
+		if !strings.Contains(got, c.want) {
+			t.Errorf("%s: want %q in:\n%s", name, c.want, got)
+		}
+	}
+}
+
+// A library function that stores its argument in a package variable is seen to,
+// also when another of its blocks has a local of that name.
+func TestStoreBesideBlockLocalIsSeen(t *testing.T) {
+	const src = "package lib\n\nvar saved *int\n\nfunc Keep(b *int, n int) {\n\tif n > 0 {\n\t\tsaved := 1\n\t\t_ = saved\n\t}\n\tkept := b\n\tSTORE\n}\n"
+	for store, want := range map[string]bool{"saved = kept": true, "kept = b": false} {
+		f, err := parser.ParseFile(token.NewFileSet(), "lib.go", strings.Replace(src, "STORE", store, 1), 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fd := f.Decls[1].(*ast.FuncDecl)
+		tr := &translator{ti: &typeIndex{}}
+		if got := tr.launderBodyWrites([]*ast.File{f}, fd.Body, fd.Type, nil, "b", "lib", map[string]bool{}, 0); got != want {
+			t.Errorf("%s: writes = %v, want %v", store, got, want)
+		}
+	}
+}
+
+// A file checked on its own: a local named like a sibling file's variable is
+// still a local (FP-54).
+func TestLocalNamedLikeSiblingGlobal(t *testing.T) {
+	realmFiles, realmFileSet = map[string]string{}, map[string]bool{}
+	vpr, _, err := translatePackage([]string{"fp/local_named_sibling_global/witness.gno"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(vpr, "total_s := 5") || strings.Contains(vpr, "glob_total := ") {
+		t.Errorf("the local is not kept apart from the package's total:\n%s", vpr)
+	}
+}
+
+// The parser gives a var's names no position; a leak through one named like a
+// type was missed (FP-55), and so was a capture beside a nested parameter.
+func TestVarNamesHaveTheirPosition(t *testing.T) {
+	realmFiles, realmFileSet = map[string]string{}, map[string]bool{}
+	_, tr, err := translatePackage([]string{"fp/leak_through_var_named_type/witness.gno"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(tr.refusals(), "\n"); !strings.Contains(got, "left the realm by returned by Ledger") {
+		t.Errorf("the leak through `var held` is not refused:\n%s", got)
+	}
+	vpr, errs := translateSrc(t, "package p\n\nfunc F() int {\n\tn := 0\n\tf := func() {\n\t\tg := func(n int) int { return n }\n\t\tg(1)\n\t\tn = 7\n\t}\n\tf()\n\treturn n\n}\n")
+	if len(errs) > 0 || !strings.Contains(vpr, "lit1_env_n") {
+		t.Errorf("the closure does not capture n: %v\n%s", errs, vpr)
+	}
+}
+
+// Every form of var: a name placeVarNames misses reopens FP-55 without a word.
+func TestEveryVarNameIsPlaced(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.gno")
+	src := "package p\n\nvar a, b = 1, 2\n\nvar (\n\tc int\n\td, e string\n)\n\nfunc F() int {\n\tvar x int\n\tvar y, z = 1, 2\n\tvar (\n\t\tq int\n\t\tr, _ = 3, 4\n\t)\n" +
+		"\tfor i := 0; i < 2; i++ {\n\t\tvar w = i; _ = w\n\t}\n\tf := func() int { var u int; return u }\n\tif x > 0 {\n\t\tvar s int\n\t\treturn s\n\t}\n\treturn x + y + z + q + r + f()\n}\n"
+	_, ti, errs := translateAs(t, path, src)
+	if ti == nil || !ti.ok {
+		t.Fatal(errs)
+	}
+	fn, err := (*gnolang.Machine)(nil).ParseFile("a.gno", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	placeVarNames(fn, ti)
+	placed := 0
+	gnolang.Transcribe(fn, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if vd, ok := n.(*gnolang.ValueDecl); ok && stage == gnolang.TRANS_ENTER {
+			for i := range vd.NameExprs {
+				if vd.NameExprs[i].GetSpan().Pos.Line == 0 {
+					t.Errorf("line %d: %s has no position", vd.GetSpan().Pos.Line, vd.NameExprs[i].Name)
+				}
+				placed++
+			}
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	if placed != 14 {
+		t.Errorf("%d var names seen, want 14", placed)
 	}
 }

@@ -36,7 +36,7 @@ func (t *translator) findCallbackParams(files []*gnolang.FileNode, srcs [][]stri
 				if !bound {
 					continue
 				}
-				param, contract = strings.TrimSpace(param), strings.TrimSpace(contract)
+				param, contract = t.scopeFor(fd).spelled(strings.TrimSpace(param)), strings.TrimSpace(contract)
 				for at, p := range fd.Type.Params {
 					if string(p.Name) != param {
 						continue
@@ -971,7 +971,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 					lit = append(lit, "requires acc("+loc+", 1/2)", "ensures  acc("+loc+", 1/2)")
 				}
 			}
-			out := t.specClause("ensures "+r.expr, sc, nil)
+			out := t.packageClause("ensures "+r.expr, sc, nil, "cur")
 			if strings.TrimSpace(out) == "" {
 				t.errorf(x.GetSpan(), "unsupported in escaping closure: rule %s (`%s`), because it does not translate there", r.name, r.expr)
 				continue

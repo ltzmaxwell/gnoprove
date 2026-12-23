@@ -83,11 +83,11 @@ func TestRealmContextTranslatorBindings(t *testing.T) {
 	}
 	for _, d := range []string{"t199-switch-control", "t199-capture-control"} {
 		vpr, tr := realmRun(t, d, "v.gno")
-		if len(tr.errs) > 0 {
-			t.Fatalf("%s: control refused: %v", d, tr.errs)
+		if got := strings.Join(tr.errs, "\n"); !strings.Contains(got, "g is also a variable of this function") {
+			t.Errorf("%s: want the call to a local function refused, got %v", d, tr.errs)
 		}
-		if !strings.Contains(strings.Join(selfCheck(vpr), "\n"), "calls what the file never declares: g") {
-			t.Errorf("%s: want the honest undeclared call g, got %v", d, selfCheck(vpr))
+		if strings.Contains(vpr, "assert frameRealmAddr(frameOrigin(") || strings.Contains(vpr, "assert frameCurrent(") {
+			t.Errorf("%s: g was read as the frame model:\n%s", d, vpr)
 		}
 	}
 
@@ -150,11 +150,11 @@ func TestRealmContextDomainAndSpecCapture(t *testing.T) {
 	}
 
 	vpr, tr = realmRun(t, "t199-spec-capture-control", "v.gno")
-	if len(tr.errs) > 0 {
-		t.Fatalf("control refused: %v", tr.errs)
+	if got := strings.Join(tr.errs, "\n"); !strings.Contains(got, "cannot tell what type myOrigin() == myOrigin() compares") {
+		t.Errorf("control: want the unknown call refused, got %v", tr.errs)
 	}
-	if !strings.Contains(vpr, "assert myOrigin() == myOrigin()") {
-		t.Errorf("control: the spec-only name is not the author's:\n%s", vpr)
+	if strings.Contains(vpr, "assert frameRealmAddr(frameOrigin(") {
+		t.Errorf("control: the spec-only name was read as the frame model:\n%s", vpr)
 	}
 }
 

@@ -726,7 +726,7 @@ method grow(s: Ref) returns (res0: Int)
 method R(cb: Ref) returns (res0: Int)
   ensures res0 == 1
 {
-  var s_c: Ref
+  var s_s_c: Ref
   var tmp65: Ref
   var n: Int
   var tmp67: Ref
@@ -745,7 +745,7 @@ method R(cb: Ref) returns (res0: Int)
   var opqg80: Bool
   var opqs81: Ref
   var held82: Perm
-  s_c := new(ptr_Ref)
+  s_s_c := new(ptr_Ref)
   tmp65 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp65.slice_off := 0
   tmp65.slice_len := 1
@@ -753,17 +753,17 @@ method R(cb: Ref) returns (res0: Int)
   inhale 0 <= tmp65.slice_len && tmp65.slice_len <= tmp65.slice_cap
   inhale forall q66: Int :: { aloc(tmp65.slice_arr, q66) } 0 <= q66 && q66 < 1 ==> acc(aloc(tmp65.slice_arr, q66).elem_Int)
   aloc(tmp65.slice_arr, 0).elem_Int := 1
-  s_c.ptr_Ref := tmp65
+  s_s_c.ptr_Ref := tmp65
   n := 0
   tmp67 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp67.slice_arr := s_c.ptr_Ref.slice_arr
-  tmp67.slice_off := s_c.ptr_Ref.slice_off + 0
+  tmp67.slice_arr := s_s_c.ptr_Ref.slice_arr
+  tmp67.slice_off := s_s_c.ptr_Ref.slice_off + 0
   tmp67.slice_len := n - 0
-  tmp67.slice_cap := s_c.ptr_Ref.slice_cap - 0
-  tmp68 := grow(s_c)
+  tmp67.slice_cap := s_s_c.ptr_Ref.slice_cap - 0
+  tmp68 := grow(s_s_c)
   fnvalue_Ref_Int_r(cb, tmp67, tmp68)
-  if (perm(s_c.ptr_Ref) > none) {
-    tmp69 := s_c.ptr_Ref
+  if (perm(s_s_c.ptr_Ref) > none) {
+    tmp69 := s_s_c.ptr_Ref
   } else {
     tmp69 := null
   }
@@ -830,12 +830,12 @@ method R(cb: Ref) returns (res0: Int)
     exhale (tmp69 != null ==> (forall hq10: Int :: { aloc(tmp69.slice_arr, hq10) } tmp69.slice_off <= hq10 && hq10 < tmp69.slice_off + tmp69.slice_cap ==> acc(aloc(tmp69.slice_arr, hq10).elem_Int))) // opaque call: only private locals keep their facts
     inhale (tmp69 != null ==> (forall hq10: Int :: { aloc(tmp69.slice_arr, hq10) } tmp69.slice_off <= hq10 && hq10 < tmp69.slice_off + tmp69.slice_cap ==> acc(aloc(tmp69.slice_arr, hq10).elem_Int)))
   }
-  held82 := perm(s_c.ptr_Ref)
-  exhale acc(s_c.ptr_Ref, held82) // opaque call: only private locals keep their facts
-  inhale acc(s_c.ptr_Ref, held82)
+  held82 := perm(s_s_c.ptr_Ref)
+  exhale acc(s_s_c.ptr_Ref, held82) // opaque call: only private locals keep their facts
+  inhale acc(s_s_c.ptr_Ref, held82)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  inhale inI64(aloc(s_c.ptr_Ref.slice_arr, s_c.ptr_Ref.slice_off + 0).elem_Int)
-  res0 := aloc(s_c.ptr_Ref.slice_arr, s_c.ptr_Ref.slice_off + 0).elem_Int
+  inhale inI64(aloc(s_s_c.ptr_Ref.slice_arr, s_s_c.ptr_Ref.slice_off + 0).elem_Int)
+  res0 := aloc(s_s_c.ptr_Ref.slice_arr, s_s_c.ptr_Ref.slice_off + 0).elem_Int
 }

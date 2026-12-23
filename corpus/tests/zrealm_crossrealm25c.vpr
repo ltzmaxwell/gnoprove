@@ -335,7 +335,7 @@ method init(cur: Ref)
 {
   var top: Int
   var tmp0: Ref
-  var s: Ref
+  var s_s: Ref
   var tmp1: Int
   var tmp2: Ref
   var held8: Perm
@@ -351,27 +351,27 @@ method init(cur: Ref)
   inhale rlm(tmp0) == 1
   tmp0.Struct_A := new(ptr_Int)
   tmp0.Struct_A.ptr_Int := 100
-  s := tmp0
+  s_s := tmp0
   assert frameOf(cur) == top // cross: r must be the topmost crossing frame's cur
   inhale frameOf(tmp2) == tmp1
   inhale framePrev(tmp1) == cur // cross: tmp2's previous realm is r
-  inhale rlm(s.Struct_A) == rlm(s)
-  crossrealm_b_SetObject(tmp2, (s.Struct_A == null ? nilBox__pint() : s.Struct_A))
-  held8 := perm(s.Struct_A.ptr_Int)
-  exhale acc(s.Struct_A.ptr_Int, held8) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(s.Struct_A.ptr_Int, held8)
+  inhale rlm(s_s.Struct_A) == rlm(s_s)
+  crossrealm_b_SetObject(tmp2, (s_s.Struct_A == null ? nilBox__pint() : s_s.Struct_A))
+  held8 := perm(s_s.Struct_A.ptr_Int)
+  exhale acc(s_s.Struct_A.ptr_Int, held8) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(s_s.Struct_A.ptr_Int, held8)
   if (perm(globals().glob_s_g_g) > none) {
     tmp3 := globals().glob_s_g_g
   } else {
     tmp3 := null
   }
   slot_reentry()
-  held4 := perm(s.Struct_A.ptr_Int)
-  exhale acc(s.Struct_A.ptr_Int, held4) // a call with no contract can change this
-  inhale acc(s.Struct_A.ptr_Int, held4)
-  held5 := perm(s.Struct_A.ptr_Int)
-  exhale acc(s.Struct_A.ptr_Int, held5) // opaque call: only private locals keep their facts
-  inhale acc(s.Struct_A.ptr_Int, held5)
+  held4 := perm(s_s.Struct_A.ptr_Int)
+  exhale acc(s_s.Struct_A.ptr_Int, held4) // a call with no contract can change this
+  inhale acc(s_s.Struct_A.ptr_Int, held4)
+  held5 := perm(s_s.Struct_A.ptr_Int)
+  exhale acc(s_s.Struct_A.ptr_Int, held5) // opaque call: only private locals keep their facts
+  inhale acc(s_s.Struct_A.ptr_Int, held5)
   held6 := perm(globals().glob_s_g_g)
   exhale acc(globals().glob_s_g_g, held6) // opaque call: only private locals keep their facts
   inhale acc(globals().glob_s_g_g, held6)
@@ -381,7 +381,7 @@ method init(cur: Ref)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  globals().glob_s_g_g := s
+  globals().glob_s_g_g := s_s
 }
 
 method main(cur: Ref)

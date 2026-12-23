@@ -1812,10 +1812,7 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 			v := ident(string(name.Name))
 			t.locals[v], t.types[v] = true, vtype
 			if elemGo != nil {
-				if t.localGo == nil {
-					t.localGo = map[string][]types.Type{}
-				}
-				t.localGo[string(name.Name)] = append(t.localGo[string(name.Name)], elemGo)
+				t.noteLocal(string(name.Name), elemGo, nil)
 			}
 			fmt.Fprintf(&b, "%s  var %s: %s\n", indent, v, vtype)
 			fmt.Fprintf(&b, "%s  %s := %s\n", indent, v, element)

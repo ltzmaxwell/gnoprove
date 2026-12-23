@@ -1349,7 +1349,7 @@ method NullNode(key: Seq[Int]) returns (res0: Ref)
 method NumberNode(key: Seq[Int], value: Flt) returns (res0: Ref)
   ensures res0 != null && res0.Node_nodeType == 2
   ensures acc(res0.Node_key) && acc(res0.Node_value) && acc(res0.Node_nodeType) && acc(res0.Node_modified)
-  ensures res0.Node_value == boxFlt(value) && res0.Node_modified
+  ensures (typeOf(res0.Node_value) == -6 && typeOf(boxFlt(value)) == -6 ? fEq(unboxFlt(res0.Node_value), unboxFlt(boxFlt(value))) : (typeOf(res0.Node_value) == -5 && typeOf(boxFlt(value)) == -5 ? fEq(unboxFlt(res0.Node_value), unboxFlt(boxFlt(value))) : ifaceRefEq(res0.Node_value, boxFlt(value)))) && res0.Node_modified
 {
   var key_c: Ref
   var tmp541: Ref
@@ -1915,7 +1915,7 @@ method Node_GetNumeric(n: Ref)
   requires (n != null ==> acc(n.Node_nodeType, 1/2) && acc(n.Node_value))
   requires (n != null ==> acc(n.Node_borders, 1/2) && acc(n.Node_data, 1/2) && acc(n.Node_data.slice_arr, 1/2) && acc(n.Node_data.slice_off, 1/2) && acc(n.Node_data.slice_len, 1/2) && acc(n.Node_data.slice_cap, 1/2) && n.Node_data.slice_off >= 0 && 0 <= n.Node_data.slice_len && n.Node_data.slice_len <= n.Node_data.slice_cap && acc(n.Node_modified, 1/2))
   requires (n != null ==> acc(n.Node_next, 1/2) && acc(n.Node_next.map_Str_Ref, 1/2) && acc(n.Node_index, 1/2))
-  ensures (res1 == null ==> n != null && n.Node_nodeType == 2 && boxFlt(res0) == n.Node_value)
+  ensures (res1 == null ==> n != null && n.Node_nodeType == 2 && (typeOf(boxFlt(res0)) == -6 && typeOf(n.Node_value) == -6 ? fEq(unboxFlt(boxFlt(res0)), unboxFlt(n.Node_value)) : (typeOf(boxFlt(res0)) == -5 && typeOf(n.Node_value) == -5 ? fEq(unboxFlt(boxFlt(res0)), unboxFlt(n.Node_value)) : ifaceRefEq(boxFlt(res0), n.Node_value))))
 
 // Node_MustNumeric: not translated: its contract below is ASSUMED, not checked
 method Node_MustNumeric(n: Ref)
@@ -1924,7 +1924,7 @@ method Node_MustNumeric(n: Ref)
   requires acc(n.Node_nodeType, 1/2) && acc(n.Node_value)
   requires acc(n.Node_borders, 1/2) && acc(n.Node_data, 1/2) && acc(n.Node_data.slice_arr, 1/2) && acc(n.Node_data.slice_off, 1/2) && acc(n.Node_data.slice_len, 1/2) && acc(n.Node_data.slice_cap, 1/2) && n.Node_data.slice_off >= 0 && 0 <= n.Node_data.slice_len && n.Node_data.slice_len <= n.Node_data.slice_cap && acc(n.Node_modified, 1/2)
   requires acc(n.Node_next, 1/2) && acc(n.Node_next.map_Str_Ref, 1/2) && acc(n.Node_index, 1/2)
-  ensures boxFlt(res0) == n.Node_value
+  ensures (typeOf(boxFlt(res0)) == -6 && typeOf(n.Node_value) == -6 ? fEq(unboxFlt(boxFlt(res0)), unboxFlt(n.Node_value)) : (typeOf(boxFlt(res0)) == -5 && typeOf(n.Node_value) == -5 ? fEq(unboxFlt(boxFlt(res0)), unboxFlt(n.Node_value)) : ifaceRefEq(boxFlt(res0), n.Node_value)))
 
 // Node_GetString: not translated: its contract below is ASSUMED, not checked
 method Node_GetString(n: Ref)
