@@ -181,7 +181,7 @@ the promises sit in separate rules files, run with `-strict-ai`, `-vacuity` and 
 | [Wave 4](examples/wave4/README.md) | 10 of 10 | none |
 | [Wave 5](examples/wave5/README.md) | 7 of 10 | `r/sys/namereg/v0` (`strict_ai_rejected`), `r/tests/issue5736_common` (`failed`), `r/tests/vm/tests_foo` (`failed`) |
 | [Wave 6](examples/wave6/README.md) | 5 of 10 | `r/gnoland/blog` (`strict_ai_rejected`), `r/tests/vm/crossrealm_f` (`failed`), `p/nt/grc721/royalty/v0` (`failed`), `p/nt/grc721/metadata/v0` (`failed`), `p/nt/grc721/enumerable/v0` (`failed`) |
-| [Wave 7](examples/wave7/README.md) | 5 of 10 | `p/nt/accesscontrol/v0` (`refused`), `p/samcrew/tablesort/v0` (`refused`), `r/demo/closuretest` (`vacuous`), `r/nt/grc20reg/v0` (`strict_ai_rejected`), `r/gnoland/coins` (`strict_ai_rejected`) |
+| [Wave 7](examples/wave7/README.md) | 5 of 10 | `p/nt/accesscontrol/v0` (`refused`), `p/samcrew/tablesort/v0` (`refused`), `r/demo/closuretest` (`vacuous`), `r/nt/grc20reg/v0` (`strict_ai_rejected`), `r/gnoland/coins` (`failed`) |
 
 Why a package does not prove: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
 <!-- wave-status:end -->

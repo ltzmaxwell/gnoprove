@@ -7,7 +7,8 @@ All notable changes to `gnoprove` are documented here.
 ### Security / Soundness
 - **A library that writes its own fixed state (`FP-56`):** a `/p/` package's variables are fixed once it is deployed, and the VM panics on a write. Many such writes were not seen, for example `get().V = 2` with `get` returning a package variable, a realm that keeps a library's pointer in a local and hands it back, or a caller's function that the library runs. The call was proved, unless the function promised `nopanic`. One scan now follows everything the call may run and refuses what it cannot follow ([docs/false-proofs.md](docs/false-proofs.md)).
 - **What another realm may write:** the check on a library object handed to another realm now uses the same scan. It also sees a write made through an embedded field, a callback, or an object the realm builds around it, and it asks nothing where the VM lets a library method write its own object.
-- **Known and still open (`FP-57`):** a library method called on this realm's object may write another realm's object held inside it. The VM panics; the call is still proved.
+- **Another realm's object held inside mine (`FP-57`):** a library method runs as the owner of the object it is called on, and the VM panics when it writes an object of another realm held inside. `pair.Set()` on my pair, holding another realm's box, was proved: the check depended on what else the file used, and passed when the contents could not be read. It is now asked for each kind of object the method may write, and fails when the contents cannot be read. An invariant or `requires` that gives access to them may be needed.
+- **A missing package in a package variable:** an import that cannot be found is now reported when only a package variable's initial value uses it.
 
 ## v0.7.2 (2026-12-24)
 

@@ -39,6 +39,7 @@ type codeIndex struct {
 	addr    map[types.Object]bool       // variables a pointer may lead to
 	own     []*codeUnit                 // this package's bodies, and its variables' first values
 	answers map[string]bool             // mayWrite's answers
+	kinds   map[string]*writeKinds      // writeKindsOf's answers
 	kept    *writeScan                  // what this package's own code may keep of the fixed state
 }
 
@@ -62,6 +63,13 @@ type writeScan struct {
 	mixed   bool              // the caller's code may have put a watched reference in an object of its own
 	lent    *writeScan        // what the caller handed to a body that runs as the owner
 	lending bool              // this scan is another's lent
+
+	kinds    *writeKinds                    // when set, what is written is collected here (writekinds.go)
+	at       *codeUnit                      // the body being walked
+	asCaller map[ast.Node]bool              // the bodies that may run as whoever calls them
+	called   map[ast.Node]bool              // the bodies another one calls
+	edges    map[ast.Node]map[ast.Node]bool // which bodies each one may run
+	writes   map[ast.Node]bool              // the bodies that write
 }
 
 // lend watches what the caller hands to c, which runs as the owner.
@@ -90,8 +98,45 @@ func (s *writeScan) mayBeLent(e ast.Expr) bool {
 	return s.lent.holds(e) || s.lent.place(e)
 }
 
-// write records a write to a watched place, unless its owner makes it.
-func (s *writeScan) write() { s.wrote = s.wrote || !s.asOwner }
+// write records a write to a watched place, unless its owner makes it. place is
+// what is assigned to, or nil with the type of the slice or map written.
+func (s *writeScan) write(place ast.Expr, typ types.Type) {
+	if s.kinds == nil {
+		s.wrote = s.wrote || !s.asOwner
+		return
+	}
+	if place != nil {
+		if s.ownReceiver(place) {
+			return
+		}
+		typ = s.written(place)
+	}
+	s.note(typ)
+}
+
+// note collects a write to memory of type typ, nil when it is not known.
+func (s *writeScan) note(typ types.Type) {
+	s.wrote = true
+	if s.kinds != nil {
+		s.writes[s.at.node] = true
+		s.changed = s.kinds.add(typ) || s.changed
+	}
+}
+
+// runs notes that the body being walked may run c, as its receiver's owner or not.
+func (s *writeScan) runs(c callee) {
+	if s.kinds == nil || s.at == nil || c.unit == nil {
+		return
+	}
+	to := c.unit.node
+	if s.edges[s.at.node] == nil {
+		s.edges[s.at.node] = map[ast.Node]bool{}
+	}
+	s.edges[s.at.node][to], s.called[to] = true, true
+	if owner := c.recv != nil && !c.expr && c.fn != nil && c.fn.Pkg() != nil && isLibPath(c.fn.Pkg().Path()); !owner && !s.asCaller[to] {
+		s.asCaller[to], s.changed = true, true
+	}
+}
 
 // mix is called where a watched reference goes into an object.
 func (s *writeScan) mix() {
@@ -104,7 +149,7 @@ func (s *writeScan) mix() {
 // owner. recv must be the watched pointer, not one to an object that holds it,
 // and with a watched argument beside it, no object of the caller's.
 func (s *writeScan) ownerRuns(c callee) bool {
-	if s.frozen || s.mixed || c.expr || c.fn == nil || c.recv == nil || c.fn.Pkg() == nil || !isLibPath(c.fn.Pkg().Path()) ||
+	if s.kinds != nil || s.frozen || s.mixed || c.expr || c.fn == nil || c.recv == nil || c.fn.Pkg() == nil || !isLibPath(c.fn.Pkg().Path()) ||
 		!isPointer(c.fn.Type().(*types.Signature).Recv().Type()) || !c.pass && !s.holds(c.recv) || s.anyHolds(c.args) && (!s.asOwner || s.mayBeLent(c.recv)) {
 		return false
 	}
@@ -133,7 +178,7 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 	if ti.code != nil {
 		return ti.code
 	}
-	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, answers: map[string]bool{}}
+	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, answers: map[string]bool{}, kinds: map[string]*writeKinds{}}
 	ti.code = ix
 	seen := map[*types.Named]bool{}
 	index := func(files []*ast.File, own bool) {
@@ -929,6 +974,7 @@ func (s *writeScan) bind(c callee) {
 	if c.unit == nil {
 		return
 	}
+	s.runs(c)
 	// A plain library function runs as whoever calls it.
 	plain := c.fn != nil && c.unit.recv == nil && isLibPath(c.fn.Pkg().Path())
 	owner := s.ownerRuns(c)
@@ -974,7 +1020,11 @@ func (s *writeScan) call(x *ast.CallExpr) {
 		switch b {
 		case "delete", "clear", "copy", "append":
 			if s.holds(x.Args[0]) || b != "append" && s.place(x.Args[0]) {
-				s.write()
+				typ := typeUnder(s.ti.typeOfAST(x.Args[0]))
+				if ptr, ok := typ.(*types.Pointer); ok {
+					typ = ptr.Elem()
+				}
+				s.write(nil, typ)
 			}
 			if sl, ok := typeUnder(s.ti.typeOfAST(x.Args[0])).(*types.Slice); ok && len(x.Args) > 1 && s.anyHolds(x.Args[1:]) {
 				s.store(sl.Elem())
@@ -995,13 +1045,13 @@ func (s *writeScan) call(x *ast.CallExpr) {
 		}
 	}
 	if !all && s.handed(x) {
-		s.wrote = true // code not known here may run as anyone
+		s.note(nil) // code not known here may run as anyone
 	}
 }
 
 // walk applies every statement of u once.
 func (s *writeScan) walk(u *codeUnit) {
-	s.asOwner = !s.callers[u.node]
+	s.asOwner, s.at = !s.callers[u.node], u
 	res := paramObjs(s.ti, u.typ.Results)
 	setRes := func(i int, held bool) {
 		if held && !s.results[u.node][i] {
@@ -1036,17 +1086,18 @@ func (s *writeScan) walk(u *codeUnit) {
 		switch x := n.(type) {
 		case *ast.FuncLit:
 			s.reach(s.ix.lits[x], false)
+			s.runs(callee{unit: s.ix.lits[x]})
 			return false
 		case *ast.AssignStmt:
 			for _, l := range x.Lhs {
 				if x.Tok != token.DEFINE && s.place(l) {
-					s.write()
+					s.write(l, nil)
 				}
 			}
 			pairs(x.Lhs, x.Rhs)
 		case *ast.IncDecStmt:
 			if s.place(x.X) {
-				s.write()
+				s.write(x.X, nil)
 			}
 		case *ast.ValueSpec:
 			ls := make([]ast.Expr, len(x.Names))
@@ -1061,7 +1112,7 @@ func (s *writeScan) walk(u *codeUnit) {
 					continue
 				}
 				if x.Tok == token.ASSIGN && s.place(l) {
-					s.write()
+					s.write(l, nil)
 				}
 				s.assign(l, held || s.reads(s.ti.typeOfAST(l)))
 			}
@@ -1086,7 +1137,7 @@ func (s *writeScan) walk(u *codeUnit) {
 		case *ast.SelectorExpr: // a method value keeps its receiver
 			if fn, ok := s.ti.objectOf(x.Sel).(*types.Func); ok && !s.qualified(x) && !s.ti.isTypeAST(x.X) && len(s.ix.values[fn]) > 0 && (s.holds(x.X) || s.place(x.X) || s.passes(x.X, fn)) {
 				if types.IsInterface(fn.Type().(*types.Signature).Recv().Type()) {
-					s.wrote = true
+					s.note(nil)
 				}
 				s.bind(callee{unit: s.ix.decls[fn], fn: fn, recv: x.X, pass: s.passes(x.X, fn)})
 			}
@@ -1207,5 +1258,6 @@ func (s *writeScan) keep(k *writeScan) {
 
 func newWriteScan(ti *typeIndex, ix *codeIndex, frozen, open bool) *writeScan {
 	return &writeScan{ti: ti, ix: ix, frozen: frozen, open: open, held: map[types.Object]bool{},
-		results: map[ast.Node]map[int]bool{}, units: map[ast.Node]*codeUnit{}, callers: map[ast.Node]bool{}}
+		results: map[ast.Node]map[int]bool{}, units: map[ast.Node]*codeUnit{}, callers: map[ast.Node]bool{},
+		asCaller: map[ast.Node]bool{}, called: map[ast.Node]bool{}, edges: map[ast.Node]map[ast.Node]bool{}, writes: map[ast.Node]bool{}}
 }

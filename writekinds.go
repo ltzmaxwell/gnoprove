@@ -1,0 +1,232 @@
+package main
+
+// Which kinds of object may a call write inside the one it is handed? The
+// caller owes a write check only on those: a library method that writes its own
+// receiver runs as that object's owner, which the VM allows.
+
+import (
+	"fmt"
+	"go/ast"
+	"go/types"
+)
+
+// writeKinds are the types of the memory a call may write. A nil one, or any
+// set, stands for every type.
+type writeKinds struct {
+	any  bool
+	list []types.Type // a struct, a slice (its backing array), a map, or what a pointer points to
+}
+
+func (k *writeKinds) add(typ types.Type) bool {
+	if k.any {
+		return false
+	}
+	if typ == nil {
+		k.any = true
+		return true
+	}
+	for _, m := range k.list {
+		if types.Identical(m, typ) {
+			return false
+		}
+	}
+	k.list = append(k.list, typ)
+	return true
+}
+
+func (k *writeKinds) none() bool { return k != nil && !k.any && len(k.list) == 0 }
+
+// hits: a value of type typ may lead straight to memory of one of these types,
+// or to memory one of them is part of.
+func (k *writeKinds) hits(typ types.Type) bool {
+	if k == nil || k.any || typ == nil {
+		return true
+	}
+	switch u := typeUnder(typ).(type) {
+	case *types.Pointer:
+		typ = u.Elem()
+	case *types.Slice, *types.Map:
+	default:
+		return len(k.list) > 0 // an interface may hold any of them
+	}
+	for _, m := range k.list {
+		if memoryHas(typ, m) || memoryHas(m, typ) {
+			return true
+		}
+	}
+	return false
+}
+
+// memoryHas: memory of type typ is, or has inline in it, memory of type part.
+// Names do not matter: a conversion gives one object two of them.
+func memoryHas(typ, part types.Type) bool {
+	if types.IdenticalIgnoreTags(typeUnder(typ), typeUnder(part)) {
+		return true
+	}
+	switch u := typeUnder(typ).(type) {
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if inlineHas(u.Field(i).Type(), part) {
+				return true
+			}
+		}
+	case *types.Array:
+		return types.IdenticalIgnoreTags(types.NewSlice(u.Elem()), typeUnder(part)) || inlineHas(u.Elem(), part)
+	case *types.Slice: // its backing array
+		return inlineHas(u.Elem(), part)
+	}
+	return false
+}
+
+// inlineHas is memoryHas for a field or element, which may be a reference.
+func inlineHas(elem, part types.Type) bool {
+	switch typeUnder(elem).(type) {
+	case *types.Slice, *types.Map:
+		return types.IdenticalIgnoreTags(typeUnder(elem), typeUnder(part))
+	}
+	return memoryHas(elem, part)
+}
+
+// written is the type of the object an assignment to e writes in, nil when it
+// is not known.
+func (s *writeScan) written(e ast.Expr) types.Type {
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return s.written(x.X)
+	case *ast.StarExpr:
+		return s.ti.typeOfAST(x)
+	case *ast.IndexExpr:
+		switch u := typeUnder(s.ti.typeOfAST(x.X)).(type) {
+		case *types.Array:
+			return s.written(x.X)
+		case *types.Pointer:
+			return u.Elem()
+		case *types.Slice, *types.Map:
+			return u
+		}
+	case *ast.SelectorExpr:
+		typ, obj := s.ti.typeOfAST(x.X), s.ti.objectOf(x.Sel)
+		if typ == nil || obj == nil || s.qualified(x) {
+			return nil
+		}
+		var in types.Type // what the last pointer on the way points to
+		_, path, _ := types.LookupFieldOrMethod(typ, true, obj.Pkg(), obj.Name())
+		for _, i := range path {
+			if ptr, ok := typeUnder(typ).(*types.Pointer); ok {
+				typ = ptr.Elem()
+				in = typ
+			}
+			st, ok := typeUnder(typ).(*types.Struct)
+			if !ok {
+				return nil
+			}
+			typ = st.Field(i).Type()
+		}
+		if in == nil && len(path) > 0 {
+			return s.written(x.X)
+		}
+		return in
+	}
+	return nil
+}
+
+// ownReceiver: e is part of the object the body being walked was called on, by
+// a call the VM runs as that object's owner.
+func (s *writeScan) ownReceiver(e ast.Expr) bool {
+	if s.at == nil || s.asCaller[s.at.node] || s.at.recv == nil {
+		return false
+	}
+	ro := paramObjs(s.ti, s.at.recv)
+	if len(ro) != 1 || ro[0] == nil || !isPointer(ro[0].Type()) || s.ix.addr[ro[0]] || len(s.ix.given[ro[0]]) > 1 {
+		return false
+	}
+	isRecv := func(e ast.Expr) bool {
+		id, ok := ast.Unparen(e).(*ast.Ident)
+		return ok && s.ti.objectOf(id) == ro[0]
+	}
+	for {
+		switch x := ast.Unparen(e).(type) {
+		case *ast.StarExpr:
+			return isRecv(x.X)
+		case *ast.IndexExpr:
+			if _, ok := typeUnder(s.ti.typeOfAST(x.X)).(*types.Array); !ok {
+				return false
+			}
+			e = x.X
+		case *ast.SelectorExpr:
+			typ, obj := s.ti.typeOfAST(x.X), s.ti.objectOf(x.Sel)
+			if typ == nil || obj == nil {
+				return false
+			}
+			if ptr, ok := typeUnder(typ).(*types.Pointer); ok {
+				return isRecv(x.X) && !s.ti.throughPointer(ptr.Elem(), obj)
+			}
+			if s.ti.throughPointer(typ, obj) {
+				return false
+			}
+			e = x.X
+		default:
+			return false
+		}
+	}
+}
+
+// ownersRun adds the receiver type of each method that runs as its receiver's
+// owner and writes anything else: that object must be the caller's too.
+func (s *writeScan) ownersRun() {
+	for again := true; again; {
+		again = false
+		for from, tos := range s.edges {
+			for to := range tos {
+				if s.writes[to] && !s.writes[from] {
+					s.writes[from], again = true, true
+				}
+			}
+		}
+	}
+	for _, u := range s.order {
+		if !s.writes[u.node] || u.recv == nil || !s.called[u.node] {
+			continue
+		}
+		if ro := paramObjs(s.ti, u.recv); len(ro) == 1 && ro[0] != nil {
+			if ptr, ok := typeUnder(ro[0].Type()).(*types.Pointer); ok {
+				s.kinds.add(ptr.Elem())
+				continue
+			}
+		}
+		s.kinds.add(nil)
+	}
+}
+
+// writeKindsOf is what fn may write through its i-th parameter, -1 being the
+// receiver. byExpr says the call is a method expression, which runs as its caller.
+func (t *translator) writeKindsOf(fn *types.Func, i int, byExpr bool) *writeKinds {
+	if fn == nil || t.ti == nil {
+		return nil
+	}
+	ix := t.ti.codeIndexOf()
+	key := fmt.Sprintf("%p %d %v", fn, i, byExpr)
+	if k, ok := ix.kinds[key]; ok {
+		return k
+	}
+	var k *writeKinds
+	u := ix.decls[fn]
+	if u != nil {
+		s := newWriteScan(t.ti, ix, false, true)
+		s.kinds = &writeKinds{}
+		s.reach(u, false)
+		s.asCaller[u.node] = byExpr || u.recv == nil
+		ps := paramObjs(t.ti, u.typ.Params)
+		if i < 0 {
+			ps, i = paramObjs(t.ti, u.recv), 0
+		}
+		if len(ps) > 0 {
+			s.hold(ps[min(i, len(ps)-1)])
+		}
+		s.run(false)
+		s.ownersRun()
+		k = s.kinds
+	}
+	ix.kinds[key] = k
+	return k
+}

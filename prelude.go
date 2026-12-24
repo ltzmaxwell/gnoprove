@@ -1138,6 +1138,7 @@ func (t *translator) arrayLenFacts(v string, typ types.Type) []string {
 // "returned nil" the same path -- which is exactly the distinction the
 // contracts of such a package are about.
 func (t *translator) noteGlobalInit(vd *gnolang.ValueDecl) {
+	t.refuseMissing(vd)
 	for i, name := range vd.NameExprs {
 		if i >= len(vd.Values) {
 			continue
@@ -1151,6 +1152,21 @@ func (t *translator) noteGlobalInit(vd *gnolang.ValueDecl) {
 			continue
 		}
 		t.notNil[string(name.Name)] = true
+	}
+}
+
+// refuseMissing reports a package variable whose initial value uses a package
+// no root holds: what the variable starts as, and who owns it, is unknown.
+func (t *translator) refuseMissing(vd *gnolang.ValueDecl) {
+	for _, v := range vd.Values {
+		gnolang.Transcribe(v, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if x, ok := n.(*gnolang.SelectorExpr); ok && stage == gnolang.TRANS_ENTER {
+				if path := t.ti.missingImport(x.X.GetSpan()); path != "" {
+					t.errorf(x.GetSpan(), "import %s not found: there is no declaration of %s to start a package variable from", path, x.Sel)
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
 	}
 }
 

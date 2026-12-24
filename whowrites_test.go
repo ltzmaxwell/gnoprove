@@ -320,3 +320,85 @@ var multi = &ebox.Multi{B: mine, N: &ebox.Node{mine}}
 		}
 	}
 }
+
+// A library method runs as its receiver's owner and may write only what that
+// realm owns, however deep. One realm per shape: the check must not need the
+// rest of a file (testdata/whowrites/mixed_call.gno).
+func TestLibraryMethodMixedOwners(t *testing.T) {
+	read := func(n string) string {
+		b, err := os.ReadFile("testdata/whowrites/" + n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	files := map[string]string{}
+	for _, n := range []string{"mixed_lib.gno", "mixed_boxes.gno", "mixed_other.gno"} {
+		files[n] = read(n)
+	}
+	call := read("mixed_call.gno")
+	vars := regexp.MustCompile(`(?m)^var (\w+) .*$`).FindAllStringSubmatch(call, -1)
+	gets := regexp.MustCompile(`(?m)^func (Get\w+)\(\).*$`).FindAllStringSubmatch(call, -1)
+	shapes := regexp.MustCompile(`(?m)^func ([PR]\d+)\(cur realm\).*$`).FindAllStringSubmatch(call, -1)
+	if len(shapes) != 86 {
+		t.Fatalf("%d shapes, want 86", len(shapes))
+	}
+	// Who owns the inner object is not known here, so the check is asked too.
+	cautious := " R16 R21 R40 R41 R51 R53 R55 "
+	for _, s := range shapes {
+		body := s[0] + "\n"
+		for _, l := range append(gets, vars...) {
+			if regexp.MustCompile(`(^|[^\w.])` + l[1] + `\b`).MatchString(body) {
+				body += l[0] + "\n"
+			}
+		}
+		src := "// PKGPATH: gno.land/r/demo/mixed\npackage mixed\n\nimport (\n"
+		for _, p := range []string{"gno.land/p/demo/hold", "gno.land/r/demo/boxes", "gno.land/r/demo/other"} {
+			if strings.Contains(body, p[strings.LastIndex(p, "/")+1:]+".") {
+				src += "\t\"" + p + "\"\n"
+			}
+		}
+		files["call.gno"] = src + ")\n\n" + body
+		out, tr := runTempRealms(t, files, "call.gno")
+		var checks []string
+		for _, l := range strings.Split(out, "\n") {
+			if strings.Contains(l, "// write check:") {
+				checks = append(checks, l)
+			}
+		}
+		want := s[1][0] == 'P' || strings.Contains(cautious, " "+s[1]+" ")
+		if got := len(checks) > 0 || len(tr.errs) > 0; got != want {
+			t.Errorf("%s: checked = %v, want %v: %q", s[0], got, want, tr.errs)
+		}
+		// "If it can be read, it is mine" says nothing about what cannot be read.
+		if all := strings.Join(checks, "\n"); strings.Contains(all, "> none ==>") {
+			t.Errorf("%s: a check gives up on what it cannot read:\n%s", s[0], all)
+		}
+	}
+}
+
+// A package no root holds is reported where only a package variable's initial
+// value uses it: who owns that value would be unknown, and nothing would say so.
+func TestMissingImportInPackageVariable(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(root+"/examples/gno.land", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GNOROOT", root)
+	for _, init := range []string{"nowhere.Get()", "&own{B: nowhere.Get()}", "[]any{nowhere.V}", "func() any { return nowhere.Get() }"} {
+		_, tr := runTempRealms(t, map[string]string{"call.gno": `// PKGPATH: gno.land/r/demo/lost
+package lost
+
+import "gno.land/r/demo/nowhere"
+
+type own struct{ B any }
+
+var kept = ` + init + `
+
+func Do(cur realm) {}
+`}, "call.gno")
+		if errs := strings.Join(tr.errs, "\n"); !strings.Contains(errs, "import gno.land/r/demo/nowhere not found") {
+			t.Errorf("%s: not reported: %q", init, tr.errs)
+		}
+	}
+}

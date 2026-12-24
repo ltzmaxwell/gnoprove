@@ -11,9 +11,9 @@
 | `p/samcrew/tablesort/v0` | ❌ `refused` | 5 | 3 | — |
 | `r/demo/closuretest` | ❌ `vacuous` | 6 | 0 | — |
 | `r/nt/grc20reg/v0` | ❌ `strict_ai_rejected` | 9 | 9 | — |
-| `r/gnoland/coins` | ❌ `strict_ai_rejected` | 13 | 3 | — |
+| `r/gnoland/coins` | ❌ `failed` | 14 | 3 | — |
 
-**Total:** 177 function(s) covered, 27 finding(s).
+**Total:** 178 function(s) covered, 27 finding(s).
 
 ### Findings & Root-Cause Triage
 
@@ -44,7 +44,9 @@
 - **[`translator_refusal`]** `examples/gno.land/r/nt/grc20reg/v0:127` (`package`): a call that may re-enter is unsupported in Approve, which holds the tree registry of objects at half share: its caller would keep what the re-entry changed
 - **[`translator_refusal`]** `examples/gno.land/r/nt/grc20reg/v0:138` (`package`): an opaque call may write through tmp16: a foreign object model *gno.land/p/nt/grc20/v0.Token: its fields belong to its package
 - **[`translator_refusal`]** `examples/gno.land/r/nt/grc20reg/v0:138` (`package`): a call that may re-enter is unsupported in TransferFrom, which holds the tree registry of objects at half share: its caller would keep what the re-entry changed
-- **[`strict_ai_violation`]** `examples/gno.land/r/gnoland/coins/coins.gno` (`package`): assumed function body "renderBalances" is disallowed under -strict-ai
-  - *Fix hint:* Remove the assume marker so the function body is verified.
-- **[`translator_refusal`]** `examples/gno.land/r/gnoland/coins:161` (`package`): unsupported: /p/ method table.Append on a potentially foreign value receiver writes through argument argument 0
-- **[`translator_refusal`]** `examples/gno.land/r/gnoland/coins:165` (`package`): unsupported: /p/ method table.Append on a potentially foreign value receiver writes through argument argument 0
+- **[`contract_violation`]** `examples/gno.land/r/gnoland/coins:38` (`init`): [0] Assert might fail. Assertion rlm(tmp88) == 1 might not hold.
+  - *Fix hint:* Only mutate objects owned by this realm; ensure the target is allocated by this realm or guarded by `owned(...)`.
+- **[`missing_permission`]** `examples/gno.land/r/gnoland/coins:93` (`renderBalances`): [1] Exhale might fail. There might be insufficient permission to access table_c.mdtable_Table_Headers
+  - *Fix hint:* Add `//@ owns(...)` or `//@ reads(...)` for the accessed field/object, or run with `-auto-fold` / add `//@ unfold` if it lives inside a predicate.
+- **[`missing_permission`]** `examples/gno.land/r/gnoland/coins:233` (`renderSortLink`): [2] Contract might not be well-formed. There might be insufficient permission to access tmp297.map_Str_Ref
+  - *Fix hint:* Add `//@ owns(...)` or `//@ reads(...)` for the accessed field/object, or run with `-auto-fold` / add `//@ unfold` if it lives inside a predicate.
