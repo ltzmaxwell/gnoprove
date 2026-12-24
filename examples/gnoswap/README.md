@@ -11,21 +11,21 @@
 
 ## What Proves Today
 
-On this code **3 of the 9** Viper targets pass, and the Lean part passes in full (63 theorems, 611 of 611 test vectors). Earlier versions of this page said all of it was verified.
+With `v0.7.2`, **4 of the 9** Viper targets pass, and the Lean part passes in full (63 theorems, 611 of 611 test vectors). Earlier versions of this page said all of it was verified.
 
 | Target | Today | Why it stops |
 |---|---|---|
 | `r/gnoswap/gov/xgns` | passes | assumes the rules of `access/v1` and `halt/v1`; `access/v1` is itself not proved today |
 | `gnsmath/v1` `sqrt_price_math.gno` | passes | |
 | `gnsmath/v1` `safe_math.gno` | passes | |
+| `gnsmath/v1` `liquidity_math.gno` | passes | |
 | `p/gnoswap/rbac/v1` | fails | `RBAC_GetAllRoleAddresses`: the loop over a map lacks a permission |
 | `r/gnoswap/access/v1` | fails | `GetRoleAddresses`: same, a loop over a map |
 | `r/gnoswap/referral/v1` | fails | `keeper.register`: its promise about the stored keys is not proved |
 | `gnsmath/v1` `swap_math.gno` | fails | all 3 functions lack a permission on a pointer argument |
-| `gnsmath/v1` `liquidity_math.gno` | no answer | the prover hit its 10-minute limit |
 | `r/gnoswap/emission` | refused | line 220: an unknown call inside a loop with a `forall` invariant |
 
-Only `rbac/v1` is run with `-strict-ai`; the other targets use assumed rules from [`speclib/`](./speclib/), which that flag forbids. `sh examples/gnoswap/verify.sh` runs all nine and prints the count.
+Only `rbac/v1` is run with `-strict-ai`; the other targets use assumed rules from [`speclib/`](./speclib/), which that flag forbids. `sh examples/gnoswap/verify.sh` runs all nine and prints the count. Each passing target takes about a minute. The prover can stall: `safe_math.gno` once hit the 10-minute limit, then passed when run again.
 
 ---
 
@@ -43,7 +43,7 @@ The kill rates were measured on earlier versions, when these files still proved.
 | `gno.land/p/gnoswap/gnsmath/v1` (`safe_math.gno`) | **11 / 11** funcs | **PASSES**, on assumptions (Carbon + `-check-overflow` + `-vacuity` + **Lean manifest**) | — | **Machine-checked `int64`/`uint64` overflow-freedom** under `-check-overflow` for `SafeAddInt64`, `SafeSubInt64`, `SafeMulInt64`, `SafeMulDivInt64`, `SafeAbsInt64`, `SafeAddUint64`, `SafeSubUint64`, `SafeUint64ToInt64`, `SafeConvertToInt64`, `SafeConvertToInt128`, and `MaxInt128` |
 | `gno.land/p/gnoswap/gnsmath/v1` (`sqrt_price_math.gno`) | **14 / 14** funcs | **PASSES**, on assumptions (Silicon + `-vacuity` + **Lean manifest**) | **90.5%** (38 / 42 killed) | Exact `MIN_SQRT_RATIO` / `MAX_SQRT_RATIO`; zero-divisor safety across all `MulDiv` / `DivRoundingUp` calls; token1 price monotonicity + `Max160` / positivity bounds; exact Q96 `getAmount1DeltaHelper` rounding formula; nil-rejection, sign-preservation, and `int256` overflow guards on `GetAmount0Delta` / `GetAmount1Delta` |
 | `gno.land/p/gnoswap/gnsmath/v1` (`swap_math.gno`) | **3 / 3** funcs | **NOT PROVED TODAY** (Silicon + `-vacuity` + **Lean manifest**) | **88.2%** (30 / 34 killed; **93.8%** of reachable) | Exact-in & exact-out swap step invariants (`SwapMathComputeSwapStep`, `handleExactIn`, `handleExactOut`): nil & fee-range rejection (`feePips < 1_000_000`), price boundedness & monotonicity toward `sqrtRatioTargetX96`, fee-complement accounting, and exact target-reached vs. partial-step fee computation |
-| `gno.land/p/gnoswap/gnsmath/v1` (`liquidity_math.gno`) | **9 / 9** funcs | **NOT PROVED TODAY** (Silicon + `-vacuity` + **Lean manifest**) | **79.3%** (23 / 29 evaluated; **88.5%** non-equivalent) | `LiquidityMathAddDelta` exact signed delta + no wrap-around underflow/overflow + `uint128` upper bound; exact Uniswap-V3 Q64.96 token0/token1/liquidity formulas (`computeLiquidityForAmount0/1`, `computeAmount0/1ForLiquidity`, `GetAmountsForLiquidity`, `GetLiquidityForAmounts`), single-sided out-of-range invariants, identical-tick div-by-zero rejection, `toAscendingOrder`, and `SafeConvertToUint128` |
+| `gno.land/p/gnoswap/gnsmath/v1` (`liquidity_math.gno`) | **9 / 9** funcs | **PASSES**, on assumptions (Silicon + `-vacuity` + **Lean manifest**) | **79.3%** (23 / 29 evaluated; **88.5%** non-equivalent) | `LiquidityMathAddDelta` exact signed delta + no wrap-around underflow/overflow + `uint128` upper bound; exact Uniswap-V3 Q64.96 token0/token1/liquidity formulas (`computeLiquidityForAmount0/1`, `computeAmount0/1ForLiquidity`, `GetAmountsForLiquidity`, `GetLiquidityForAmounts`), single-sided out-of-range invariants, identical-tick div-by-zero rejection, `toAscendingOrder`, and `SafeConvertToUint128` |
 | `gno.land/p/gnoswap/gnsmath/v1` (`bit_math.gno` + `tick_math.gno`) + `uint256`/`int256` premises | **2 / 2** `bit_math` + **2 / 2** `tick_math` core funcs + **36** `u256`/`i256`/`consts` premises (31 limb-refined + 5 `BitVec`-modeled) | **VERIFIED** (Lean 4.36 kernel: **63 theorems, 0 `sorry`, 0 extra axioms** + **611/611 GnoVM diff parity**) | — | **Universal MSB/LSB correctness** across all `2^256 − 1` non-zero 256-bit integers (`2^k ≤ x < 2^(k+1)` and `2^k ∣ x ∧ ¬(2^(k+1) ∣ x)`); **universal 19-step `MulOverflow`-freedom & non-zero divisor safety** in `TickMathGetSqrtRatioAtTick` for all `tick ∈ [-887272, 887272]` + exact `MIN_SQRT_RATIO`/`Q96`/`MAX_SQRT_RATIO` boundaries; **universal 14-step squaring `MulOverflow`-freedom** in `TickMathGetTickAtSqrtRatio` across all `~1.46 × 10^48` valid Q64.96 prices; **`[4]uint64` limb-refinement proofs** (`Limbs.lean`) for 31 `uint256`/`int256`/`consts` premises + `BitVec 256` proofs (`BitVec256.lean`) for 5 `udivrem`-based division premises |
 
 - **Total written (not all proved today, see above):** **162 annotated / 168 source functions / 170 Viper+Z3 methods** (150 functional, 12 framing-only, **0 `ensures true`**, all mechanically Tier 1 via [`scripts/audit_tiers.go`](../../scripts/audit_tiers.go)) **+ 63 Lean 4 theorems (4 bit-level `bit_math`/`tick_math` functions + 31 `[4]uint64` limb-refined premises + 5 `BitVec`-modeled `udivrem` premises)** across **6 unmodified mainnet GnoSwap packages/realms** — achieving **6 / 6 file coverage** on `gno.land/p/gnoswap/gnsmath/v1`, with **0 `sorry`** and **0 extra Lean axioms**.
