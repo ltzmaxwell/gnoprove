@@ -87,10 +87,15 @@ cache() {
 	step check-cache; sh scripts/check-cache.sh
 }
 
-oracle() {
+# With CI set, the unit tests fail rather than skip when they have no gno.
+gnobin() {
 	GNOBIN=${GNOBIN:-${TMPDIR:-/tmp}/gnoprove-ci-gno}
 	export GNOBIN
 	step "gno binary from $GNOROOT"; go build -C "$GNOROOT" -o "$GNOBIN" ./gnovm/cmd/gno
+}
+
+oracle() {
+	gnobin
 	step check-premises; sh scripts/check-premises.sh
 	step check-frame; sh scripts/check-frame.sh
 	step "fp-count -vm"; sh scripts/fp-count.sh -vm
@@ -112,14 +117,24 @@ golden() {
 }
 
 # run.sh's positive set, held to run.want (run.sh takes the marker per run).
+# Many hours on one machine: PART=i/n does every n-th proof and vacuity file,
+# and the short sweeps go with part 1. A red step does not hide the later ones.
 prover() {
 	needdocker
 	getz3
-	step "check-untested -core -recheck"; sh scripts/check-untested.sh -core -recheck
-	step "run.sh -positive"; Z3="$Z3BIN" sh scripts/run.sh -positive
-	step check-vacuity; acquire; Z3="$Z3BIN" sh scripts/check-vacuity.sh; release
-	step check-verified; acquire; sh scripts/check-verified.sh; release
-	step "fp-count -check"; acquire; sh scripts/fp-count.sh -check; release
+	case "${PART:-1/1}" in 1/*) short=1 ;; *) short= ;; esac
+	red=
+	if [ -n "$short" ]; then
+		step "check-untested -core -recheck"; sh scripts/check-untested.sh -core -recheck || red="$red check-untested"
+		gnobin
+	fi
+	step "run.sh -positive"; Z3="$Z3BIN" sh scripts/run.sh -positive || red="$red run.sh"
+	step check-vacuity; acquire; Z3="$Z3BIN" sh scripts/check-vacuity.sh || red="$red check-vacuity"; release
+	if [ -n "$short" ]; then
+		step check-verified; acquire; sh scripts/check-verified.sh || red="$red check-verified"; release
+		step "fp-count -check"; acquire; sh scripts/fp-count.sh -check || red="$red fp-count"; release
+	fi
+	[ -z "$red" ] || { echo "ci.sh prover: FAIL:$red"; exit 1; }
 }
 
 # Re-proves the 70 packages the README counts, against examples/wave*/REPORT.md.

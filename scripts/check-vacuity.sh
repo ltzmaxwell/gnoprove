@@ -7,14 +7,18 @@
 # scripts/vacuity.want, as run.want pins failing proofs: unannotated corpus
 # code always has some, so the sweep fails on a change, not on their being.
 # VACUITY_UPDATE=1 rewrites the pin; read its diff before committing it.
+# PART=i/n (part.sh) asks every n-th file.
 set -e
 cd "$(dirname "$0")/.."
+. scripts/part.sh
+[ "$parts" = 1 ] || [ "${VACUITY_UPDATE:-0}" = 0 ] || { echo "vacuity: VACUITY_UPDATE needs the whole sweep, not PART" >&2; exit 2; }
 Z3FLAG=""
 [ -n "$Z3" ] && Z3FLAG="-z3 $Z3"
 bad=0
 unchecked=0
 got=$(mktemp)
-trap 'rm -f "$got"' EXIT
+others=$(mktemp)
+trap 'rm -f "$got" "$others" "$others.want"' EXIT
 # A whole/ directory is one package of several files: checked as one below.
 FILES=$(find corpus/gno.land -name '*.gno' | grep -v -e '/whole/' -e 'corpus/gno.land/r/gnoland/blog/blog.gno' -e 'corpus/gno.land/r/gnoland/blog/gnoblog.gno' -e 'corpus/gno.land/r/gnoland/blog/util.gno' -e 'corpus/gno.land/r/gnoland/wugnot/wugnot.gno' -e 'corpus/gno.land/r/gov/dao/dao.gno' -e 'corpus/gno.land/r/gov/dao/types.gno' | sort)
 WHOLE=$(find corpus/gno.land -type d -name whole | sort)
@@ -25,6 +29,7 @@ for f in testdata/*.gno $FILES $WHOLE; do
   # not finish; probing them would only rediscover that. f3witness is a
   # soundness negative run.sh gates by -verify, not a vacuity question.
   case "$f" in *vacuous.gno|*unreachable.gno|*bad.gno|*badinvariant.gno|*loops-raw.gno|*loops-view.gno|*f3witness.gno) continue;; esac
+  mine || { echo "$f" >> "$others"; continue; }
   rc=0
   out=$(./gnoprove -partial -vacuity $Z3FLAG "$f" 2>&1) || rc=$?
   found=$(echo "$out" | grep -E "^(VACUOUS|UNREACHABLE|NOT CHECKED|INCONCLUSIVE)" || true)
@@ -49,16 +54,21 @@ for neg in testdata/vacuous.gno testdata/unreachable.gno; do
   fi
 done
 want=scripts/vacuity.want
+# Only other parts' files leave the pin, so a line whose file is gone still shows.
+if [ "$parts" != 1 ]; then
+  awk 'NR == FNR { o[$0]; next } !(substr($0, 1, index($0, ": ") - 1) in o)' "$others" "$want" > "$others.want"
+  want=$others.want
+fi
 if [ "${VACUITY_UPDATE:-0}" = 1 ]; then
   LC_ALL=C sort "$got" > "$want"
   echo "vacuity: wrote $want ($(wc -l < "$want" | tr -d ' ') lines)"
 elif ! LC_ALL=C sort "$got" | diff "$want" - > /dev/null 2>&1; then
-  echo "vacuity: differs from $want (< pinned, > now):"
+  echo "vacuity: differs from scripts/vacuity.want (< pinned, > now):"
   LC_ALL=C sort "$got" | diff "$want" - | grep '^[<>]' || true
   bad=$((bad + 1))
 fi
 if [ "$bad" -eq 0 ]; then
-  echo "vacuity: as $want pins, both negatives caught, $unchecked file(s) the backend could not run through (not checked is not a pass)"
+  echo "vacuity: part $part/$parts, $taken of $turn files: as scripts/vacuity.want pins, both negatives caught, $unchecked file(s) the backend could not run through (not checked is not a pass)"
 else
   echo "vacuity: $bad files to look at, $unchecked the backend could not run through"
 fi
