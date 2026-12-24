@@ -11,9 +11,9 @@
 | `r/archive/echo` | ✅ `experimental_pass` | 1 | 0 | — |
 | `r/sys/users/init` | ✅ `experimental_pass` | 2 | 0 | — |
 | `r/demo/defi/foo20` | ❌ `refused` | 12 | 1 | — |
-| `r/gnops/valopers/proposal` | ❌ `failed` | 4 | 1 | — |
+| `r/gnops/valopers/proposal` | ✅ `experimental_pass` | 4 | 0 | — |
 
-**Total:** 80 function(s) covered, 6 finding(s).
+**Total:** 80 function(s) covered, 5 finding(s).
 
 ### Findings & Root-Cause Triage
 
@@ -26,5 +26,3 @@
 - **[`missing_permission`]** `examples/gno.land/p/moul/txlink/v0:149` (`Realm_Call`): [0] The precondition of method url_Values_Add might not hold. There might be insufficient permission to access values.map_Str_Ref
   - *Fix hint:* Add `//@ owns(...)` or `//@ reads(...)` for the accessed field/object, or run with `-auto-fold` / add `//@ unfold` if it lives inside a predicate.
 - **[`translator_refusal`]** `examples/gno.land/r/demo/defi/foo20` (`package`): unsupported: invariant privateLedger != nil ==> acc(Ledger(privateLedger)) names privateLedger, which left the realm by an exported package variable (as Token) and may change between transactions (borrow rule #2); state it as a type invariant of (*grc20.Token, *grc20.PrivateLedger) (T105+) or drop it
-- **[`contract_violation`]** `examples/gno.land/r/gnops/valopers/proposal:26` (`NewValidatorProposalRequest`): [0] Assert might fail. Assertion get_valopers_Valoper_v_valopers_Valoper_v_auth(valoper) != null ==> rlm(get_valopers_Valoper_v_valopers_Valoper_v_auth(valoper)) == 2 might not hold.
-  - *Fix hint:* Only mutate objects owned by this realm; ensure the target is allocated by this realm or guarded by `owned(...)`.

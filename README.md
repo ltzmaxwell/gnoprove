@@ -171,12 +171,12 @@ Seven waves of 10 packages from `examples/gno.land/{p,r}`. The upstream source i
 the promises sit in separate rules files, run with `-strict-ai`, `-vacuity` and `-auto-fold`.
 
 <!-- wave-status:begin -->
-**48 of 70 packages prove today (481 Viper methods). The other 22 do not, and nothing on this page claims they do.**
+**49 of 70 packages prove today (485 Viper methods). The other 21 do not, and nothing on this page claims they do.**
 
 | Wave | Prove today | Do not prove today |
 | --- | ---: | --- |
 | [Wave 1](examples/wave1/README.md) | 8 of 10 | `p/nt/ownable/exts/authorizable/v0` (`failed`), `p/moul/once/v0` (`failed`) |
-| [Wave 2](examples/wave2/README.md) | 6 of 10 | `p/nt/combinederr/v0` (`strict_ai_rejected`), `p/moul/txlink/v0` (`failed`), `r/demo/defi/foo20` (`refused`), `r/gnops/valopers/proposal` (`failed`) |
+| [Wave 2](examples/wave2/README.md) | 7 of 10 | `p/nt/combinederr/v0` (`strict_ai_rejected`), `p/moul/txlink/v0` (`failed`), `r/demo/defi/foo20` (`refused`) |
 | [Wave 3](examples/wave3/README.md) | 7 of 10 | `r/sys/names` (`strict_ai_rejected`), `r/sys/txfees` (`failed`), `p/nt/markdown/foreign/v0` (`strict_ai_rejected`) |
 | [Wave 4](examples/wave4/README.md) | 10 of 10 | none |
 | [Wave 5](examples/wave5/README.md) | 7 of 10 | `r/sys/namereg/v0` (`strict_ai_rejected`), `r/tests/issue5736_common` (`failed`), `r/tests/vm/tests_foo` (`failed`) |

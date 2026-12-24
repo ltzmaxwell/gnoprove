@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -43,8 +44,8 @@ func TestWhoWritesFixedState(t *testing.T) {
 	inLib(panics, `Control GetWrite GetLocal AddrLocal FieldStore MapStore SliceStore MethodVal MethodValDep DepMethod
 		IfaceDep Callback DepId SortIt SelfWrite Closure RangeMap FuncTable VarFunc ViaPtrPtr ViaOut HolderMeth
 		SwapSort Defer ValRecv AppendCap TypeSw TypeOk TwoRes NamedRes Alias2 Variadic FwdMulti RetClosure
-		IncCount LoopAlias`)
-	inLib(runs, `ReadOnly Fresh ShadowOK ReadLocalOK ErrOK`)
+		IncCount LoopAlias EmbLit EmbNew EmbNewM IembNew LitHolder`)
+	inLib(runs, `ReadOnly Fresh ShadowOK ReadLocalOK ErrOK EmbOK SwapOK`)
 
 	files := map[string]string{}
 	for _, n := range []string{"lib.gno", "dep.gno", "box.gno"} {
@@ -110,6 +111,8 @@ func MaybeR(r *Reg, b bool) {
 }
 func (r *Reg) Add(f func(*Box)) { r.hooks = append(r.hooks, f) }
 func (r *Reg) Len() int         { return len(r.hooks) }
+func (b *Box) Show(f func(*Box)) { f(b) }
+func (b *Box) ShowI(s Seer)      { s.See(b) }
 func (r *Reg) Run() {
 	for _, h := range r.hooks {
 		h(G)
@@ -168,6 +171,8 @@ func TestForeignRealmRunsUnknownCallback(t *testing.T) {
 	}{
 		{"var cb = func(b *lib.Box) {}\n\nfunc Set(cur realm, f func(*lib.Box)) { cb = f }\n\nfunc Take(cur realm, b *lib.Box) { cb(b) }", true},
 		{"type quiet struct{}\n\nfunc (quiet) See(b *lib.Box) {}\n\nvar s lib.Seer = quiet{}\n\nfunc Set(cur realm, x lib.Seer) { s = x }\n\nfunc Take(cur realm, b *lib.Box) { s.See(b) }", true},
+		{"var cb = func(b *lib.Box) {}\n\nfunc Set(cur realm, f func(*lib.Box)) { cb = f }\n\nfunc Take(cur realm, b *lib.Box) { b.Show(cb) }", true},
+		{"type quiet struct{}\n\nfunc (quiet) See(b *lib.Box) {}\n\nvar s lib.Seer = quiet{}\n\nfunc Set(cur realm, x lib.Seer) { s = x }\n\nfunc Take(cur realm, b *lib.Box) { b.ShowI(s) }", true},
 		{"func quiet(b *lib.Box) int { return b.V }\n\nfunc Take(cur realm, b *lib.Box) { quiet(b) }", false},
 	} {
 		out, _ := runTempRealms(t, map[string]string{"lib.gno": callbackLib,
@@ -258,6 +263,60 @@ func Do(cur realm) { ` + c.call + ` }
 `}, "call.gno")
 		if got := strings.Contains(strings.Join(tr.errs, "\n"), "writes the frozen state"); got != c.writes {
 			t.Errorf("%s: writes = %v, want %v: %q", c.call, got, c.writes, tr.errs)
+		}
+	}
+}
+
+// A library method runs as the owner of the object it is called on; all other
+// code of the realm runs as the realm. Whether the VM panics was checked by
+// running each (testdata/whowrites/owner_realm.gno).
+func TestForeignRealmWritesAsOwner(t *testing.T) {
+	files := map[string]string{}
+	for _, n := range []string{"owner_box.gno", "owner_realm.gno"} {
+		b, err := os.ReadFile("testdata/whowrites/" + n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[n] = string(b)
+	}
+	guarded := map[string]bool{}
+	call := `// PKGPATH: gno.land/r/demo/tiercall
+package tiercall
+
+import (
+	"gno.land/p/demo/ebox"
+	"gno.land/r/demo/tiers"
+)
+
+var mine = &ebox.Box{}
+
+var multi = &ebox.Multi{B: mine, N: &ebox.Node{mine}}
+`
+	add := func(name, arg string, want bool) {
+		guarded[name] = want
+		call += "\nfunc Do" + name + "(cur realm) { tiers." + name + "(" + arg + ") }\n"
+	}
+	for _, m := range regexp.MustCompile(`(?m)^func ([A-Z]\w*)\(\w+ \*ebox\.(Box|Multi)\) +\{`).FindAllStringSubmatch(files["owner_realm.gno"], -1) {
+		arg := "mine"
+		if m[2] == "Multi" {
+			arg = "multi"
+		}
+		add(m[1], arg, !strings.HasPrefix(m[1], "OK"))
+	}
+	for _, n := range []string{"EmbOK", "EmbDefer", "EmbFn"} {
+		guarded[n] = n == "EmbFn"
+		call += "\nfunc Do" + n + "(cur realm) { tiers.Wrap(mine)." + n + "() }\n"
+	}
+	if len(guarded) != 40 {
+		t.Fatalf("%d shapes, want 40", len(guarded))
+	}
+	files["call.gno"] = call
+	out, tr := runTempRealms(t, files, "call.gno")
+	for name, want := range guarded {
+		_, body, ok := strings.Cut(out, "method Do"+name+"(")
+		body, _, _ = strings.Cut(body, "\nmethod ")
+		if got := strings.Contains(body, "write check:"); !ok || got != want {
+			t.Errorf("%s: found = %v, guarded = %v, want %v: %q", name, ok, got, want, tr.errs)
 		}
 	}
 }

@@ -91,3 +91,15 @@ func ErrOK() string { return errX.Error() }
 var errX error = &myErr{"x"}
 type myErr struct{ s string }
 func (e *myErr) Error() string { return e.s }
+
+// The write goes through an embedded pointer, or into a new struct.
+type emb struct{ *Box }
+type iemb struct{ Setter }
+
+func EmbLit()       { e := &emb{G}; e.V = 2 }
+func EmbNew()       { e := new(emb); e.Box = G; e.V = 2 }
+func EmbNewM()      { e := new(emb); e.Box = G; e.Set(2) }
+func IembNew()      { e := new(iemb); e.Setter = G; e.Set(2) }
+func LitHolder()    { h := &holder{b: G}; h.b.V = 2 }
+func EmbOK() int    { e := &emb{G}; e.Box = &Box{}; return e.V }
+func SwapOK() int   { h := &holder{b: G}; h.b = &Box{}; return 1 }
