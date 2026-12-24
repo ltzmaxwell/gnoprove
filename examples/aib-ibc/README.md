@@ -1,4 +1,4 @@
-# Formal Verification of All in Bits IBC v2 & Governance Realms (`allinbits/gno-realms`)
+# Partial Formal Verification of All in Bits IBC v2 & Governance Realms (`allinbits/gno-realms`)
 
 **Phase 1 formal verification** of All in Bits' official Gno IBC v2 core, governance, and security-gate packages from [`allinbits/gno-realms`](https://github.com/allinbits/gno-realms) (pinned at commit `60d6e5f6fef1755e22e3b671749a0c76b0f8f68e`) using **Viper Silicon + Z3** via out-of-band `-spec` sidecars — **zero bytes of `allinbits/gno-realms`'s production `.gno` files were modified**.
 
@@ -24,7 +24,7 @@
 
 ## What Each Rules File Promises
 
-| Target Package / File | Functions Proved (Verified / Source) | Verifier Status | Key Security Properties Actually Proved | Key Limits / Unproved Guards |
+| Target Package / File | Functions Covered (Rules / Source) | Verifier Status | Key Security Properties the Rules State | Key Limits / Unproved Guards |
 |---|---|---|---|---|
 | `gno.land/p/aib/authority/v0` | **7 / 7** source (**8** Viper methods incl. `lit1`) | **NOT PROVED TODAY** (Silicon + `-vacuity`, on `-speclib` premises) | **Non-empty authority invariant (`asize >= 1`)** across every constructor and mutator; `New` installs `GovDAOPath`; one-way `bootstrapped` latch; caller membership enforcement (`amember(a.members, callerOf(rlm))`) on `Assert`, `AddMember`, `RemoveMember`; non-interference on other members | **`Authority.Assert`'s `rlm.IsCurrent()` anti-replay guard is NOT proved** (`IsCurrent` is an uninterpreted havoc stub in non-realm `p/` files; deleting `if !rlm.IsCurrent()` still verifies) |
 | `gno.land/p/aib/decisions/v0` | **24 / 25** core source (`-func` filtered: **24 / 28** Viper funcs, **26 / 30** methods incl. `lit1`, `lit3`; excludes `Ledger.Page`) | **VERIFIED (filtered)** (Silicon + `-vacuity`, on `-speclib` premises) | **`Decision.Copy` strips `Params = nil`**; mutually exclusive 4-state machine (`cancelled`/`spent`/`applied`/`pending`); monotonic `Ledger.Record` sequence (`l.seq == old(l.seq) + 1`); **`Ledger.Due` enforces pending state and timelock (`now >= d.Due`)**; `Ledger.Cancel` rejects missing/non-pending decisions; `Expired` (`now - made > Deadline` for non-negative clocks); `DAOGoverns` yield predicate. **Also uncovered a real GnoVM-confirmed panic bug in `Ledger.Get/Find/Due/Cancel` (see below).** | `Ledger.Page` Markdown renderer is excluded via `-func` |
@@ -40,7 +40,7 @@
 
 ## What Is NOT Proved (Withdrawn Claims & Known Surviving Mutants)
 
-Every item below was checked against broken copies and is **explicitly outside** what the current Phase 1 specs prove:
+Every item below was checked against broken copies and is **explicitly outside** what the Phase 1 rules state. "Proved" and "still verifies" below describe earlier runs: `authority/v0`, `packet_key.gno`, `admin.gno` and `app.gno` do not prove today.
 
 1. **`emit.gno` `assertProxyRealm` implementation:** All 11 `Emit*` proofs rest on the assumed contract `assume func assertProxyRealm(_ int, rlm realm) ensures rlm.PkgPath() == corePkgPath` in [`speclib/aib/core_emit_deps.spec`](./speclib/aib/core_emit_deps.spec). Single-file verification of `emit.gno` checks only that every `Emit*` function calls `assertProxyRealm(0, rlm)`, not the body of `assertProxyRealm` in `upgrade.gno`.
 2. **`RetireClient` / `RetireClientPort` post-call effect (`admin.gno`):** Proved only for pre-call governance, client existence, and `!old(inBSet(store.retired, ...))`. Because `client.gno:35` passes a closure to `bptree.Iterate`, gnoprove soundly havocs `store.retired` across `store.retired.Set(...)`, so a broken copy where `RetireClient` does not retire the client still verifies.
@@ -106,7 +106,7 @@ AIB_REALMS=/path/to/gno-realms GNOROOT=/path/to/gno sh examples/aib-ibc/verify.s
 
 ## Honest Scope & Phase 2 Roadmap
 
-- **External / Sibling Premises:** Client modules in [`speclib/aib/`](./speclib/aib/) model `p/aib/authority/v0` (backed by our verified [`p_authority_v0.spec.gno`](./p_authority_v0.spec.gno)), `bptree.BPTree`, `avl.Tree`, `ufmt`, `encoding.Uint64ToBigEndian`, `assertProxyRealm` (`upgrade.gno:152-156`), and read-only `coreStore` sibling queries (`store.gno:158-255`). Every assumed premise is printed explicitly by `gnoprove` on `PREMISES` on each run.
+- **External / Sibling Premises:** Client modules in [`speclib/aib/`](./speclib/aib/) model `p/aib/authority/v0` (rules in [`p_authority_v0.spec.gno`](./p_authority_v0.spec.gno), not proved today), `bptree.BPTree`, `avl.Tree`, `ufmt`, `encoding.Uint64ToBigEndian`, `assertProxyRealm` (`upgrade.gno:152-156`), and read-only `coreStore` sibling queries (`store.gno:158-255`). Every assumed premise is printed explicitly by `gnoprove` on `PREMISES` on each run.
 - **Re-entrancy Modeling in `r/aib/ibc/core`:** Because `proposals.gno:31` creates a `dao.Executor` closure interface and `client.gno:35` passes a closure to `bptree.Iterate`, gnoprove's sound re-entrancy detector conservatively havocs state across `bptree` calls. That is why post-call `bptree` effects in `admin.gno` and the untrusted branch of `RegisterApp` in `app.gno` are not proved in Phase 1, and why `ApproveApp`, `RejectApp`, `rejectApp`, and `UnpauseApp` are excluded from `app.gno`.
 - **Excluded UI Renderer:** `decisions.Ledger.Page()` (pure Markdown renderer using `map[string][]*Decision` inside a closure) is excluded from `p/aib/decisions/v0`.
 - **Phase 2 Roadmap:**
