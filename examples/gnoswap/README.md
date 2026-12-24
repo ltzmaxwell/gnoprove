@@ -11,7 +11,7 @@
 
 ## What Proves Today
 
-With `v0.7.2`, **4 of the 9** Viper targets pass, and the Lean part passes in full (63 theorems, 611 of 611 test vectors). Earlier versions of this page said all of it was verified.
+With `v0.7.3`, **4 of the 9** Viper targets pass, and the Lean part passes in full (63 theorems, 611 of 611 test vectors). Earlier versions of this page said all of it was verified.
 
 | Target | Today | Why it stops |
 |---|---|---|
