@@ -155,6 +155,12 @@ if [ "$MODE" = vm ]; then
 		if [ -d "fp/$name/realms/p" ]; then # the realm and the library it imports
 			cp -R "fp/$name/realms/." "$vd"/
 			: >"$vd/gnowork.toml"
+			for f in "$vd"/*.gno; do # another realm goes in a folder of its own
+				path=$(sed -n 's|^// PKGPATH: ||p' "$f" | head -1)
+				[ -n "$path" ] && [ "$(basename "$f")" != witness.gno ] || continue
+				d=$vd/$(basename "$f" .gno); mkdir "$d"; mv "$f" "$d"/
+				printf 'module = "%s"\n' "$path" >"$d/gnomod.toml"
+			done
 		fi
 		pkg=$(awk '/^package /{print $2; exit}' "$vd/vm_test.gno" 2>/dev/null || true)
 		if [ -n "$pkg" ] && [ ${#pkg} -lt 2 ]; then

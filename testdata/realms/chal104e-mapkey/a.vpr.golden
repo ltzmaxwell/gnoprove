@@ -476,6 +476,9 @@ domain RealmClass {
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
 }
 
+// rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/gnoprove/realms/c104emapkeya.
+function rlm(o: Ref): Int
+
 // ---- declared outside this package ----
 // a int64 seen as an interface: injective, and tagged int64 alone, not as its underlying type
 domain BoxNamed_int64 {
@@ -488,6 +491,15 @@ method v_Ledger()
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
+// *avl_Tree, declared outside this file: its heap fields
+field avl_Tree_node: Ref
+// *avl_Node, declared outside this file: its heap fields
+field avl_Node_key: Seq[Int]
+field avl_Node_value: Ref
+field avl_Node_height: Int
+field avl_Node_size: Int
+field avl_Node_leftNode: Ref
+field avl_Node_rightNode: Ref
 
 method Grab(cur: Ref)
   requires acc(globals().glob_held)
@@ -524,5 +536,7 @@ method Mint(cur: Ref)
   var tmp3: Bool
   inhale frameOf(cur) == top1
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 103, 110, 111, 112, 114, 111, 118, 101, 47, 114, 101, 97, 108, 109, 115, 47, 99, 49, 48, 52, 101, 109, 97, 112, 107, 101, 121, 97) // the crossing entry runs in its own realm
+  assert (globals().glob_held != null ==> perm(globals().glob_held.avl_Tree_node) > none && (globals().glob_held.avl_Tree_node != null ==> rlm(globals().glob_held.avl_Tree_node) == (globals().glob_held != null ? rlm(globals().glob_held) : 1))) // write check: a /p/ call may write its argument receiver.node: the VM rejects a write to another realm's object
+  assert (globals().glob_held != null ==> perm(globals().glob_held.avl_Tree_node) > none && (globals().glob_held.avl_Tree_node != null ==> perm(globals().glob_held.avl_Tree_node.avl_Node_value) > none && (globals().glob_held.avl_Tree_node.avl_Node_value != null ==> rlm(globals().glob_held.avl_Tree_node.avl_Node_value) == (globals().glob_held != null ? rlm(globals().glob_held) : 1)))) // write check: a /p/ call may write its argument receiver.node.value: the VM rejects a write to another realm's object
   tmp3 := avl_Tree_Set_g(globals().glob_held, Seq(97), boxN_int64(100))
 }

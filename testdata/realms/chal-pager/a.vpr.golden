@@ -316,15 +316,15 @@ method v_Pager()
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
-// pager_Pager_GetPage, declared in package pager: no contract, so it promises nothing
-method pager_Pager_GetPage(a0: Ref, a1: Int)
-  returns (r0: Ref)
 // *pager_Pager, declared outside this file: its heap fields
 field pager_Pager_Tree: Ref
 field pager_Pager_PageQueryParam: Seq[Int]
 field pager_Pager_SizeQueryParam: Seq[Int]
 field pager_Pager_DefaultPageSize: Int
 field pager_Pager_Reversed: Bool
+// pager_Pager_GetPage, declared in package pager: no contract, so it promises nothing
+method pager_Pager_GetPage(a0: Ref, a1: Int)
+  returns (r0: Ref)
 // *pager_Page, declared outside this file: its heap fields
 field pager_Page_Items: Ref
 field pager_Page_PageNumber: Int
@@ -359,6 +359,7 @@ method Touch(cur: Ref)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  assert (tmp0 != null ==> perm(tmp0.pager_Pager_Tree) > none && (tmp0.pager_Pager_Tree != null ==> rlm(tmp0.pager_Pager_Tree) == (tmp0 != null ? rlm(tmp0) : 1))) // write check: a /p/ call may write its argument receiver.Tree: the VM rejects a write to another realm's object
   if (perm(tmp0.pager_Pager_Tree) > none) {
     tmp2 := tmp0.pager_Pager_Tree
   } else {

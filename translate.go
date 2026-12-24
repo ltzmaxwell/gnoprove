@@ -226,6 +226,7 @@ type translator struct {
 	// T107c: the /p/ or stdlib calls whose writable argument the callee may
 	// write through, so the call asserts the object is this realm's.
 	launderWrites []string
+	launderSeen   map[string]bool // the pointer types on the way to a check inside a receiver another may own
 	launderCache  map[string]bool        // writesThrough results, by callee and parameter
 	closureCache  map[string]bool        // closureWritesThrough results, by callee and parameter
 	launderAST    map[string][]*ast.File // parsed package ASTs cached for writes.go scans

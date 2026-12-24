@@ -2703,7 +2703,7 @@ func (t *translator) foreignWriteCall(call *gnolang.CallExpr, args []string, pre
 		// map, or container holding one) that the foreign realm callee writes
 		// through must belong to the callee realm `r`, or GnoVM panics on write.
 		targetRealm := strconv.Itoa(t.rlmTag(r))
-		t.launderCheckValue(argViper, effTyp, nil, argExpr, fn.Name(), exprSrc(argExpr), targetRealm, true, false, true, pre, indent, 0)
+		t.launderCheckValue(argViper, effTyp, nil, argExpr, fn.Name(), exprSrc(argExpr), targetRealm, true, false, true, t.foreignKinds(fn, i), pre, indent, 0)
 	}
 	if sig.Variadic() {
 		prefixLen := len(params) - 1
@@ -2717,7 +2717,7 @@ func (t *translator) foreignWriteCall(call *gnolang.CallExpr, args []string, pre
 			if call.Varg {
 				if prefixLen < len(args) {
 					targetRealm := strconv.Itoa(t.rlmTag(r))
-					t.launderCheckValue(args[prefixLen], params[prefixLen], nil, exprs[prefixLen], fn.Name(), exprSrc(exprs[prefixLen]), targetRealm, true, false, true, pre, indent, 0)
+					t.launderCheckValue(args[prefixLen], params[prefixLen], nil, exprs[prefixLen], fn.Name(), exprSrc(exprs[prefixLen]), targetRealm, true, false, true, t.foreignKinds(fn, prefixLen), pre, indent, 0)
 				}
 			} else {
 				for j := prefixLen; j < len(exprs) && j < len(args); j++ {
@@ -2815,6 +2815,15 @@ func (t *translator) foreignWritesThrough(fn *types.Func, i int) bool {
 		i--
 	}
 	return t.mayWrite(fn, []int{i}, false, true)
+}
+
+// foreignKinds is what the callee may write through its i-th parameter,
+// counted the same way.
+func (t *translator) foreignKinds(fn *types.Func, i int) *writeKinds {
+	if sig, ok := fn.Type().(*types.Signature); ok && sig.Recv() != nil {
+		i--
+	}
+	return t.writeKindsOf(fn, i, true)
 }
 
 // rootIdent is the variable an assignment's left side writes through.

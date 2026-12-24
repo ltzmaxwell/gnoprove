@@ -79,6 +79,7 @@
 | **FP-54** | **A local stored in another file's package variable** | Checking one file of a package, the pass that renames a local hiding a package variable knew only that file's variables. With an `invariant` naming a variable of another file, `total := 5` in a body changed the package's `total`. | `renameParamShadows` (`decls.go`) asks go/types for the whole package's variables; `assignTarget` (`body.go`) refuses a local where the package's variable would be written. | [`TestLocalNamedLikeSiblingGlobal`](../names_test.go); [`local_named_sibling_global`](../fp/local_named_sibling_global) | **Closed** |
 | **FP-55** | **A leak through a `var` named like a type** | The parser gives the names of a `var` no position, so what such a name means could not be looked up. A local `var held any = tree`, in a package with a type `held`, was taken for the type, and returning the tree through it was not seen: `sum(tree) == total` was proved while anyone could change the tree. | `placeVarNames` (`names.go`) gives each `var` name its position before any pass runs; `litCaptures` (`body.go`) asks go/types whose variable a closure uses. | [`TestVarNamesHaveTheirPosition`](../names_test.go); [`leak_through_var_named_type`](../fp/leak_through_var_named_type) | **Closed** |
 | **FP-56** | **A library writes its own fixed state unseen** | A `/p/` package's variables are fixed once it is deployed, and the VM panics on a write. The scan that refuses such calls matched a few written forms: a write through a helper's result, a field, a map, a method value or a callback was missed, and so was a fixed reference the realm kept in a local or a field before handing it back, or a function a caller hands over inside a struct. With no `nopanic` promise the call was proved. | `mayWrite` (`whowrites.go`) follows every body the call may run, by object and not by spelling, and refuses what it cannot follow. The check on another realm's object handed to a library now asks it too. | [`TestWhoWritesFixedState`](../whowrites_test.go), [`TestUnknownCallbackWritesFixedState`](../whowrites_test.go), [`TestForeignRealmRunsUnknownCallback`](../whowrites_test.go), [`TestForeignRealmWritesAsOwner`](../whowrites_test.go); [`library_state_by_return`](../fp/library_state_by_return), [`library_state_by_local`](../fp/library_state_by_local), [`library_state_by_callback`](../fp/library_state_by_callback) | **Closed** |
+| **FP-57** | **Another realm's object held inside mine** | A library method runs as the owner of its receiver, and the VM panics when it writes an object of another realm held inside. The check on held objects was skipped when nothing else in the file used the struct, when the receiver was a local struct or might itself be another realm's, and it passed when the contents could not be read. | `writeKindsOf` (`writekinds.go`) lists the kinds of object the method may write; `launderCheckValue` (`writes.go`) asks who owns each one held inside, and fails on what it cannot read. `refuseMissing` (`prelude.go`) reports a missing package used by a package variable's initial value. | [`TestLibraryMethodMixedOwners`](../whowrites_test.go), [`TestMissingImportInPackageVariable`](../whowrites_test.go); [`library_method_mixed_owners`](../fp/library_method_mixed_owners) | **Closed** |
 
 ## Re-run Cases
 
@@ -87,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**41 of 54 closed, 13 open.**
+**42 of 54 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -144,7 +145,7 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`library_state_by_return`](../fp/library_state_by_return) | Closed | `REFUSED` | A library writes its own fixed state through a helper's result; proved with no claim against it, the VM always panics |
 | [`library_state_by_local`](../fp/library_state_by_local) | Closed | `REFUSED` | A realm keeps a library's fixed box in a local and hands it back to be written; proved, the VM always panics |
 | [`library_state_by_callback`](../fp/library_state_by_callback) | Closed | `REFUSED` | A caller hands over a registry whose function writes a library's fixed box; proved, the VM panics |
-| [`library_method_mixed_owners`](../fp/library_method_mixed_owners) | **Open** | `VERIFIES` | A library method writes another realm's box held in this realm's pair; proved with no claim against it, the VM always panics |
+| [`library_method_mixed_owners`](../fp/library_method_mixed_owners) | Closed | `FAILS` | A library method writes another realm's box held in this realm's pair; proved, the VM always panics |
 <!-- fp-list:end -->
 
 ---
