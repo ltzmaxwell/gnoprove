@@ -182,6 +182,10 @@ type typeIndex struct {
 	// builtinsFile added to them.
 	impObjects map[*ast.Ident]types.Object
 	shimFiles  map[*ast.File]bool
+	// Types and type-switch variables of those files, and the index of every body (whowrites.go).
+	impTypes     map[ast.Expr]types.TypeAndValue
+	impImplicits map[ast.Node]types.Object
+	code         *codeIndex
 	// Uses of locals holding a /p/ package variable's pointer, and names of
 	// /p/ packages: a method call that writes through one writes frozen
 	// state (frozen.go).
@@ -617,6 +621,8 @@ func checkTypes(path string, src []byte) *typeIndex {
 		impAST:        imp.astFiles,
 		impObjects:    imp.objects,
 		shimFiles:     imp.shimFiles,
+		impTypes:      imp.types,
+		impImplicits:  imp.implicits,
 		goFiles:       gofs,
 		goFset:        gofset,
 		goInfo:        info,
@@ -1384,6 +1390,8 @@ type gnoImporter struct {
 	astFiles  map[string][]*ast.File
 	objects   map[*ast.Ident]types.Object
 	shimFiles map[*ast.File]bool
+	types     map[ast.Expr]types.TypeAndValue
+	implicits map[ast.Node]types.Object
 	// Constants, of any package checked so far, built from a rounded value.
 	badConst map[*types.Const]bool
 	// Packages declaring an array whose length is built from a rounded value.
@@ -1431,6 +1439,7 @@ func newGnoImporter(from string) *gnoImporter {
 	root := gnoRoot(from)
 	imp := &gnoImporter{cache: map[string]*types.Package{}, missing: map[string]bool{},
 		astFiles: map[string][]*ast.File{}, objects: map[*ast.Ident]types.Object{},
+		types: map[ast.Expr]types.TypeAndValue{}, implicits: map[ast.Node]types.Object{},
 		shimFiles: map[*ast.File]bool{}, stdlib: map[string]bool{},
 		badConst: map[*types.Const]bool{}, badLenPkg: map[string]bool{}, pointed: map[string]bool{}}
 	if root != "" {
@@ -1533,8 +1542,10 @@ func (imp *gnoImporter) checkSource(path, name string, files []*std.MemFile) (*t
 		DisableUnusedImportCheck: true,
 	}
 	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{},
-		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
+		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Implicits: map[ast.Node]types.Object{}}
 	pkg, _ := conf.Check(path, gofset, gofs, info)
+	maps.Copy(imp.types, info.Types)
+	maps.Copy(imp.implicits, info.Implicits)
 	maps.Copy(imp.objects, info.Uses)
 	maps.Copy(imp.objects, info.Defs)
 	for _, f := range gofs {

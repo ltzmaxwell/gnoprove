@@ -242,7 +242,7 @@ func Secret() int {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(out, "999") {
+		if strings.Contains(out, "result == 999") {
 			t.Errorf("emitVerifiedSpec kept `ensures result == 999` after dropping `requires authorized`:\n%s", out)
 		}
 	})

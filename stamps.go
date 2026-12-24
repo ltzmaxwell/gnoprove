@@ -2805,30 +2805,16 @@ func (t *translator) valueOfRealm(e gnolang.Expr, r string) bool {
 	return isValueOfRealmType(t.ti.at(e.GetSpan()), r)
 }
 
-// foreignWritesThrough: the callee's body (directly, via local aliases,
-// composites, closures/IIFEs, or helper/method/imported calls) assigns a
-// field, element or pointee of its parameter (or receiver) i, read from the
-// import's parsed AST.
+// foreignWritesThrough: the callee may write through its i-th parameter,
+// counting a method's receiver first (whowrites.go).
 func (t *translator) foreignWritesThrough(fn *types.Func, i int) bool {
-	if fn == nil || fn.Pkg() == nil || t.ti == nil {
+	if fn == nil || t.ti == nil {
 		return false
 	}
-	files := t.ti.impAST[fn.Pkg().Path()]
-	funcs, methods := astFuncs(files)
-	root := findFunc(fn, funcs, methods)
-	if root == nil || root.Body == nil {
-		return false
+	if sig, ok := fn.Type().(*types.Signature); ok && sig.Recv() != nil {
+		i--
 	}
-	paramIdx := i
-	if root.Recv != nil && len(root.Recv.List) > 0 {
-		if i == 0 {
-			paramIdx = -1
-		} else {
-			paramIdx = i - 1
-		}
-	}
-	impMap := pkgImportMap(files, fn.Pkg())
-	return t.funcWritesParam(fn.Pkg(), root, paramIdx, nil, funcs, methods, impMap, map[string]bool{})
+	return t.mayWrite(fn, []int{i}, false, true)
 }
 
 // rootIdent is the variable an assignment's left side writes through.

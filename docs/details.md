@@ -59,7 +59,7 @@ files                        230             159             160             che
   parsed                     230             159             160             checked
   translated                 136  (59.1%)     73  (45.9%)     96  (60.0%)    checked
 functions                   1861            1119            1601             checked
-  translated                1505  (80.9%)    817  (73.0%)   1225  (76.5%)    checked
+  translated                1505  (80.9%)    820  (73.3%)   1225  (76.5%)    checked
 the backend, at the stamp (percentages are of that measure's own counts)
   files checked              137              77              96             `e8177a4`
   functions well-formed     1499 (100.0%)    834  (99.9%)   1136  (93.7%)    `e8177a4`
