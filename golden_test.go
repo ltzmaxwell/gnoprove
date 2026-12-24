@@ -312,7 +312,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gnoland/ghverify/contract.gno":                       1,    // a contract-less call may write through its any argument, whose reach the model cannot boun
 		"corpus/gno.land/r/gnoland/home" + "/home.gno":                          0,    // a contract-less call may write through its func() string argument, whose reach the model c
 		"corpus/gno.land/r/gnops/valopers/valopers.gno":                         15,   // a contract-less call may write through its any argument, whose reach the model cannot boun
-		"corpus/gno.land/r/gov/dao/treasury/v0/treasury.gno":                    11,   // init func-lit escape + param-global aliasing + R12 C-06 loop slice havoc
+		"corpus/gno.land/r/gov/dao/treasury/v0/treasury.gno":                    6,    // init func-lit escape + param-global aliasing + R12 C-06 loop slice havoc
 		"corpus/tests/zrealm_crossrealm30.gno":                                  2,    // a contract-less call may write through its any argument, whose reach the model cannot boun
 		"corpus/tests/zrealm_crossrealm30b.gno":                                 2,    // a contract-less call may write through its any argument, whose reach the model cannot boun
 		"corpus/tests/zrealm_crossrealm30c.gno":                                 2,    // a contract-less call may write through its any argument, whose reach the model cannot boun

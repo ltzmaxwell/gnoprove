@@ -1,0 +1,263 @@
+package main
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+// Whether the VM panics on each call was checked by running it (FP-56).
+func TestWhoWritesFixedState(t *testing.T) {
+	const panics, runs = true, false
+	// The realm's own code keeps the fixed reference, then hands it on.
+	cases := map[string]bool{
+		`b := box.Get(); b.Set1()`:                                      panics,
+		`f := box.Get().Set1; box.Run(f)`:                               panics,
+		`b := box.Get(); box.Run(b.Set1)`:                               panics,
+		`o := &own{box.Get()}; box.Run(o.run)`:                          panics,
+		`a := box.Get(); b := &box.Box{}; _ = box.Read(a); box.SetV(b)`: runs,
+		`v := *box.Get(); v.V = 3; box.SetV(&v)`:                        runs,
+		`h := box.Holder{B: &box.Box{}}; box.SetH(h)`:                   runs,
+		`o := &own{&box.Box{}}; box.Run(o.run)`:                         runs,
+		`b := &box.Box{}; box.SetV(b)`:                                  runs,
+		`b := box.Get(); _ = box.Read(b)`:                               runs,
+		`n := 0; box.Run(func() { n++ })`:                               runs,
+		`b := box.Get(); box.Run(func() { b.Set1() })`:                  panics,
+		`box.SetV(get())`:                                               panics,
+		`var i any = box.Get(); box.SetAny(i)`:                          panics,
+		`var h box.Holder; h.B = box.Get(); box.SetH(h)`:                panics,
+		`h := box.Holder{B: box.Get()}; box.SetH(h)`:                    panics,
+		`m := map[string]*box.Box{"a": box.Get()}; box.SetV(m["a"])`:    panics,
+		`kept = box.Get(); box.SetV(kept)`:                              panics,
+		`h := &box.Holder{}; h.B = box.Get(); box.SetHP(h)`:             panics,
+		`s := []*box.Box{box.Get()}; box.SetAll(s)`:                     panics,
+		`b := box.Get(); box.SetV(b)`:                                   panics,
+		`h := &box.Holder{}; box.Put(h); box.SetHP(h)`:                  panics,
+		`var h box.Holder; box.Put(&h); box.SetV(h.B)`:                  panics,
+	}
+	inLib := func(want bool, names string) {
+		for _, n := range strings.Fields(names) {
+			cases["lib."+n+"()"] = want
+		}
+	}
+	inLib(panics, `Control GetWrite GetLocal AddrLocal FieldStore MapStore SliceStore MethodVal MethodValDep DepMethod
+		IfaceDep Callback DepId SortIt SelfWrite Closure RangeMap FuncTable VarFunc ViaPtrPtr ViaOut HolderMeth
+		SwapSort Defer ValRecv AppendCap TypeSw TypeOk TwoRes NamedRes Alias2 Variadic FwdMulti RetClosure
+		IncCount LoopAlias`)
+	inLib(runs, `ReadOnly Fresh ShadowOK ReadLocalOK ErrOK`)
+
+	files := map[string]string{}
+	for _, n := range []string{"lib.gno", "dep.gno", "box.gno"} {
+		b, err := os.ReadFile("testdata/whowrites/" + n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[n] = string(b)
+	}
+	for body, want := range cases {
+		src := "// PKGPATH: gno.land/r/whowrites/call\npackage call\n\n"
+		if strings.HasPrefix(body, "lib.") {
+			src += "import \"gno.land/p/whowrites/lib\"\n"
+		} else {
+			src += `import "gno.land/p/whowrites/box"
+
+var kept *box.Box
+
+type own struct{ b *box.Box }
+
+func (o *own) run() { box.SetV(o.b) }
+
+func get() *box.Box { return box.Get() }
+`
+		}
+		files["call.gno"] = src + "\nfunc Do(cur realm) { " + body + " }\n"
+		_, tr := runTempRealms(t, files, "call.gno")
+		errs := strings.Join(tr.errs, "\n")
+		if got := strings.Contains(errs, "writes the frozen state"); got != want {
+			t.Errorf("%s: refused = %v, want %v: %s", body, got, want, errs)
+		}
+	}
+}
+
+const callbackLib = `// PKGPATH: gno.land/p/demo/lib
+package lib
+
+type Box struct{ V int }
+type Hook struct{ F func(*Box) }
+type Seer interface{ See(*Box) }
+type Reg struct{ hooks []func(*Box) }
+
+var G = &Box{V: 1}
+
+func Each(f func(*Box))         { f(G) }
+func EachH(h Hook)              { h.F(G) }
+func EachS(h []Hook)            { h[0].F(G) }
+func EachI(s Seer)              { s.See(G) }
+func Two(n int, r *Reg)         { r.Run() }
+func Maybe(f func(*Box), b bool) {
+	if b {
+		f = func(*Box) {}
+	}
+	f(G)
+}
+func MaybeR(r *Reg, b bool) {
+	for _, h := range r.hooks {
+		if b {
+			h = func(*Box) {}
+		}
+		h(G)
+	}
+}
+func (r *Reg) Add(f func(*Box)) { r.hooks = append(r.hooks, f) }
+func (r *Reg) Len() int         { return len(r.hooks) }
+func (r *Reg) Run() {
+	for _, h := range r.hooks {
+		h(G)
+	}
+}
+`
+
+// A caller may hand over a function no checked package holds, inside a struct,
+// a slice or a receiver. A harmless known function beside it settles nothing.
+func TestUnknownCallbackWritesFixedState(t *testing.T) {
+	for _, c := range []struct {
+		src    string
+		writes bool
+	}{
+		{"func Do(cur realm, f func(*lib.Box)) { lib.Each(f) }", true},
+		{"func Do(cur realm, h lib.Hook) { lib.EachH(h) }", true},
+		{"func Do(cur realm, h []lib.Hook) { lib.EachS(h) }", true},
+		{"func Do(cur realm, s lib.Seer) { lib.EachI(s) }", true},
+		{"func Do(cur realm, r *lib.Reg) { r.Run() }", true},
+		{"func Do(cur realm, r *lib.Reg) { defer r.Run() }", true},
+		{"type R struct{ *lib.Reg }\n\nfunc Do(cur realm, r R) { r.Run() }", true},
+		{"func two(r *lib.Reg) (int, *lib.Reg) { return 1, r }\n\nfunc Do(cur realm, r *lib.Reg) { lib.Two(two(r)) }", true},
+		{"func Do(cur realm, r *lib.Reg, f func(*lib.Box)) { lib.Maybe(f, false) }", true},
+		{"func Do(cur realm, r *lib.Reg) { lib.MaybeR(r, false) }", true},
+		{"func Do(cur realm) { lib.Each(func(b *lib.Box) { _ = b.V }) }", false},
+		{"func Do(cur realm, r *lib.Reg) int { return r.Len() }", false},
+	} {
+		_, tr := runTempRealms(t, map[string]string{"lib.gno": callbackLib, "call.gno": `// PKGPATH: gno.land/r/demo/call
+package call
+
+import "gno.land/p/demo/lib"
+
+type quiet struct{}
+
+func (quiet) See(b *lib.Box) {}
+
+func Quiet(cur realm) {
+	lib.Each(func(b *lib.Box) { _ = b.V })
+	var s lib.Seer = quiet{}
+	s.See(&lib.Box{})
+}
+
+` + c.src + "\n"}, "call.gno")
+		if got := strings.Contains(strings.Join(tr.errs, "\n"), "writes the frozen state"); got != c.writes {
+			t.Errorf("%s\nwrites = %v, want %v: %q", c.src, got, c.writes, tr.errs)
+		}
+	}
+}
+
+// Another realm may run a function anyone registered with it, so its known
+// functions are not all of them: the box passed must be that realm's to write.
+func TestForeignRealmRunsUnknownCallback(t *testing.T) {
+	for _, c := range []struct {
+		src    string
+		writes bool
+	}{
+		{"var cb = func(b *lib.Box) {}\n\nfunc Set(cur realm, f func(*lib.Box)) { cb = f }\n\nfunc Take(cur realm, b *lib.Box) { cb(b) }", true},
+		{"type quiet struct{}\n\nfunc (quiet) See(b *lib.Box) {}\n\nvar s lib.Seer = quiet{}\n\nfunc Set(cur realm, x lib.Seer) { s = x }\n\nfunc Take(cur realm, b *lib.Box) { s.See(b) }", true},
+		{"func quiet(b *lib.Box) int { return b.V }\n\nfunc Take(cur realm, b *lib.Box) { quiet(b) }", false},
+	} {
+		out, _ := runTempRealms(t, map[string]string{"lib.gno": callbackLib,
+			"r.gno": "// PKGPATH: gno.land/r/demo/r\npackage r\n\nimport \"gno.land/p/demo/lib\"\n\n" + c.src + "\n",
+			"call.gno": `// PKGPATH: gno.land/r/demo/call
+package call
+
+import (
+	"gno.land/p/demo/lib"
+	"gno.land/r/demo/r"
+)
+
+func Do(cur realm) {
+	b := &lib.Box{V: 1}
+	r.Take(cross(cur), b)
+}
+`}, "call.gno")
+		_, body, _ := strings.Cut(out, "method Do(")
+		if got := strings.Contains(body, "write check:"); got != c.writes {
+			t.Errorf("%s\nguarded = %v, want %v:\n%s", c.src, got, c.writes, body)
+		}
+	}
+}
+
+const errorLib = `// PKGPATH: gno.land/p/demo/lib
+package lib
+
+import "errors"
+
+type Code struct{ N int }
+
+func (c *Code) Error() string { return "code" }
+
+type Counter struct{ n int }
+
+func (c *Counter) String() string { c.n++; return "n" }
+
+var (
+	ErrPlain       = errors.New("plain")
+	ErrCode  error = &Code{1}
+	ErrReset       = errors.New("reset")
+	ErrAddr        = errors.New("addr")
+	ErrLate        = errors.New("late")
+	late           = &Code{1}
+)
+
+func init() { ErrLate = late }
+
+func Show(v any) {
+	if s, ok := v.(interface{ String() string }); ok {
+		s.String()
+	}
+}
+func Bump(err error) {
+	if c, ok := err.(*Code); ok {
+		c.N++
+	}
+}
+func ShowPlain() { Show(ErrPlain) }
+func BumpPlain() { Bump(ErrPlain) }
+func BumpCode()  { Bump(ErrCode) }
+func Reset()   { ErrReset = nil }
+func ViaAddr() { p := &ErrAddr; *p = nil }
+`
+
+// An errors.New value has nothing to write through, so passing one on is fine;
+// an error of another type, or assigning the variable, is not. Checked on the VM.
+func TestFixedErrorValues(t *testing.T) {
+	for _, c := range []struct {
+		call   string
+		writes bool
+	}{
+		{"lib.ShowPlain()", false},
+		{"lib.BumpPlain()", false},
+		{"lib.Show(&lib.Counter{})", false},
+		{"lib.BumpCode()", true},
+		{"lib.Bump(lib.ErrCode)", true},
+		{"lib.Bump(lib.ErrLate)", true},
+		{"lib.Reset()", true},
+		{"lib.ViaAddr()", true},
+	} {
+		_, tr := runTempRealms(t, map[string]string{"lib.gno": errorLib, "call.gno": `// PKGPATH: gno.land/r/demo/call
+package call
+
+import "gno.land/p/demo/lib"
+
+func Do(cur realm) { ` + c.call + ` }
+`}, "call.gno")
+		if got := strings.Contains(strings.Join(tr.errs, "\n"), "writes the frozen state"); got != c.writes {
+			t.Errorf("%s: writes = %v, want %v: %q", c.call, got, c.writes, tr.errs)
+		}
+	}
+}

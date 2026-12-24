@@ -1,0 +1,1002 @@
+package main
+
+// The one answer to "may this call change what these places reach?". A scan
+// over go/types objects, in no particular order, of every body the call may
+// run. What it cannot follow counts as a write.
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+	"slices"
+	"strings"
+)
+
+// codeUnit is one body the scan may run: a function, a method or a literal.
+type codeUnit struct {
+	node ast.Node // *ast.FuncDecl or *ast.FuncLit
+	sig  *types.Signature
+	typ  *ast.FuncType
+	recv *ast.FieldList
+	body *ast.BlockStmt
+}
+
+// valueUse is one place that uses a function as a value: a method's receiver
+// there, and whether it is this package's code or a variable's first value.
+type valueUse struct {
+	recv     ast.Expr
+	own, top bool
+}
+
+// codeIndex is every body, function value and type the checked packages hold.
+type codeIndex struct {
+	decls   map[*types.Func]*codeUnit
+	lits    map[*ast.FuncLit]*codeUnit
+	values  map[*types.Func][]valueUse // functions and methods used as values
+	named   []*types.Named
+	given   map[types.Object][]ast.Expr // what each variable is assigned; a nil entry is not known
+	addr    map[types.Object]bool       // variables a pointer may lead to
+	own     []*codeUnit                 // this package's bodies, and its variables' first values
+	answers map[string]bool             // mayWrite's answers
+	kept    *writeScan                  // what this package's own code may keep of the fixed state
+}
+
+// writeScan watches a set of places through every body a call may run.
+type writeScan struct {
+	ti      *typeIndex
+	ix      *codeIndex
+	frozen  bool                      // every /p/ package variable is watched too
+	open    bool                      // a function value may be one no checked package holds
+	held    map[types.Object]bool     // variables that may hold a watched reference
+	results map[ast.Node]map[int]bool // the same for each result of a body
+	stored  []types.Type              // types of memory a watched reference was stored in
+	units   map[ast.Node]*codeUnit    // the bodies reached
+	order   []*codeUnit
+	thrown  bool // a panic may carry a watched reference to recover
+	changed bool
+	wrote   bool
+}
+
+func (ti *typeIndex) codeIndexOf() *codeIndex {
+	if ti.code != nil {
+		return ti.code
+	}
+	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, answers: map[string]bool{}}
+	ti.code = ix
+	seen := map[*types.Named]bool{}
+	index := func(files []*ast.File, own bool) {
+		called := map[ast.Expr]bool{}
+		give := func(l, r ast.Expr) {
+			id, ok := ast.Unparen(l).(*ast.Ident)
+			if sel, isSel := ast.Unparen(l).(*ast.SelectorExpr); isSel {
+				id, ok = sel.Sel, true // another package's variable, or a field
+			}
+			if ok {
+				if o := ti.objectOf(id); o != nil {
+					ix.given[o] = append(ix.given[o], r)
+				}
+			}
+		}
+		giveAll := func(ls, rs []ast.Expr) {
+			for i, l := range ls {
+				if len(ls) == len(rs) {
+					give(l, rs[i])
+				} else if len(rs) > 0 {
+					give(l, nil)
+				}
+			}
+		}
+		recvOf := map[*ast.Ident]ast.Expr{}
+		for _, f := range files {
+			for _, d := range f.Decls {
+				if gd, ok := d.(*ast.GenDecl); ok && own && gd.Tok == token.VAR {
+					body := &ast.BlockStmt{List: []ast.Stmt{&ast.DeclStmt{Decl: gd}}}
+					ix.own = append(ix.own, &codeUnit{node: gd, typ: &ast.FuncType{}, body: body})
+				}
+			}
+			var fd *ast.FuncDecl
+			ast.Inspect(f, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.SelectorExpr:
+					recvOf[x.Sel] = x.X
+					if fn, ok := ti.objectOf(x.Sel).(*types.Func); ok {
+						if r := fn.Type().(*types.Signature).Recv(); r != nil && isPointer(r.Type()) && !isPointer(ti.typeOfAST(x.X)) {
+							ix.addr[ti.direct(x.X)] = true
+						}
+					}
+				case *ast.SliceExpr:
+					ix.addr[ti.direct(x.X)] = true
+				case *ast.AssignStmt:
+					giveAll(x.Lhs, x.Rhs)
+				case *ast.RangeStmt:
+					giveAll([]ast.Expr{x.Key, x.Value}, []ast.Expr{nil})
+				case *ast.UnaryExpr:
+					if x.Op == token.AND {
+						give(x.X, nil)
+						ix.addr[ti.direct(x.X)] = true
+					}
+				case *ast.ValueSpec:
+					for i, id := range x.Names {
+						if len(x.Values) == len(x.Names) {
+							give(id, x.Values[i])
+						} else if len(x.Values) > 0 {
+							give(id, nil)
+						}
+					}
+				case *ast.Field: // a parameter or result: the caller or a return gives it
+					for _, id := range x.Names {
+						give(id, nil)
+					}
+				case *ast.FuncDecl:
+					fd = x
+					if fn, ok := ti.objectOf(x.Name).(*types.Func); ok && x.Body != nil {
+						ix.decls[fn] = &codeUnit{x, fn.Type().(*types.Signature), x.Type, x.Recv, x.Body}
+						if own {
+							ix.own = append(ix.own, ix.decls[fn])
+						}
+					}
+				case *ast.FuncLit:
+					sig, _ := typeUnder(ti.typeOfAST(x)).(*types.Signature)
+					ix.lits[x] = &codeUnit{x, sig, x.Type, nil, x.Body}
+				case *ast.CallExpr:
+					switch fun := ast.Unparen(x.Fun).(type) {
+					case *ast.Ident:
+						called[fun] = true
+					case *ast.SelectorExpr:
+						called[fun.Sel] = true
+					}
+				case *ast.Ident:
+					switch o := ti.objectOf(x).(type) {
+					case *types.Func:
+						if !called[x] && o.Pos() != x.Pos() {
+							top := fd == nil || x.Pos() > fd.End()
+							ix.values[o] = append(ix.values[o], valueUse{recvOf[x], own, top})
+						}
+					case *types.TypeName:
+						if nt, ok := types.Unalias(o.Type()).(*types.Named); ok && !seen[nt] {
+							seen[nt] = true
+							ix.named = append(ix.named, nt)
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+	for _, files := range ti.impAST {
+		index(files, false)
+	}
+	index(ti.goFiles, true)
+	return ix
+}
+
+// methodsFor is each checked type's body for the interface method fn, nil
+// where a type has none.
+func (ix *codeIndex) methodsFor(fn *types.Func) (out []*codeUnit) {
+	it, _ := typeUnder(fn.Type().(*types.Signature).Recv().Type()).(*types.Interface)
+	if it == nil {
+		return []*codeUnit{nil}
+	}
+	for _, nt := range ix.named {
+		if types.IsInterface(nt) || !types.Implements(types.NewPointer(nt), it) {
+			continue
+		}
+		o, _, _ := types.LookupFieldOrMethod(types.NewPointer(nt), true, fn.Pkg(), fn.Name())
+		m, _ := o.(*types.Func)
+		if m == nil {
+			out = append(out, nil)
+		} else if !types.IsInterface(m.Type().(*types.Signature).Recv().Type()) { // an embedded one: its own types are listed too
+			out = append(out, ix.decls[m])
+		}
+	}
+	return out
+}
+
+// typeOfAST is the checked type of e, in this package or an imported one.
+func (ti *typeIndex) typeOfAST(e ast.Expr) types.Type {
+	if ti.goInfo != nil {
+		if tv, ok := ti.goInfo.Types[e]; ok {
+			return tv.Type
+		}
+	}
+	if tv, ok := ti.impTypes[e]; ok {
+		return tv.Type
+	}
+	if id, ok := e.(*ast.Ident); ok {
+		if o := ti.objectOf(id); o != nil {
+			return o.Type()
+		}
+	}
+	return nil
+}
+
+// direct is the variable e is inline in, nil when a pointer, slice or map lies
+// between them.
+func (ti *typeIndex) direct(e ast.Expr) types.Object {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.Ident:
+		if v, ok := ti.objectOf(x).(*types.Var); ok {
+			return v
+		}
+	case *ast.SelectorExpr:
+		if v, ok := ti.objectOf(x.Sel).(*types.Var); ok && !v.IsField() {
+			return v // a package's variable
+		}
+		if _, ok := typeUnder(ti.typeOfAST(x.X)).(*types.Struct); ok {
+			v, _ := ti.objectOf(x.Sel).(*types.Var)
+			if v == nil {
+				return nil
+			}
+			if _, _, indirect := types.LookupFieldOrMethod(ti.typeOfAST(x.X), true, v.Pkg(), v.Name()); !indirect {
+				return ti.direct(x.X)
+			}
+		}
+	case *ast.IndexExpr:
+		if _, ok := typeUnder(ti.typeOfAST(x.X)).(*types.Array); ok {
+			return ti.direct(x.X)
+		}
+	}
+	return nil
+}
+
+func (ti *typeIndex) isTypeAST(e ast.Expr) bool {
+	if ti.goInfo != nil {
+		if tv, ok := ti.goInfo.Types[e]; ok {
+			return tv.IsType()
+		}
+	}
+	return ti.impTypes[e].IsType()
+}
+
+func typeUnder(typ types.Type) types.Type {
+	if typ == nil {
+		return nil
+	}
+	return types.Unalias(typ).Underlying()
+}
+
+// holdsRef: a value of typ may hold a reference. An unknown type may.
+func holdsRef(typ types.Type) bool {
+	switch u := typeUnder(typ).(type) {
+	case *types.Basic:
+		return u.Kind() == types.Invalid || u.Kind() == types.UnsafePointer
+	case *types.Array:
+		return holdsRef(u.Elem())
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if holdsRef(u.Field(i).Type()) {
+				return true
+			}
+		}
+		return false
+	case *types.Tuple:
+		for i := 0; i < u.Len(); i++ {
+			if holdsRef(u.At(i).Type()) {
+				return true
+			}
+		}
+		return false
+	}
+	return true
+}
+
+func isLibPath(path string) bool { return !isRealmPath(path) && strings.Contains(path, "/p/") }
+
+// watchedVar: obj is a /p/ package variable, fixed once its package is loaded.
+func (s *writeScan) watchedVar(obj types.Object) bool {
+	v, ok := obj.(*types.Var)
+	return s.frozen && ok && isPkgLevel(v) && v.Pkg() != s.ti.pkg && isLibPath(v.Pkg().Path())
+}
+
+// plainError: v only ever holds an errors.New result, whose one hidden field no
+// code writes. Passing it on changes nothing; assigning v still does.
+func (s *writeScan) plainError(v *types.Var) bool {
+	for _, e := range s.ix.given[v] {
+		call, ok := e.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		fn, ok := s.ti.objectOf(sel.Sel).(*types.Func)
+		if !ok || fn.FullName() != "errors.New" {
+			return false
+		}
+	}
+	return len(s.ix.given[v]) > 0
+}
+
+func isPkgLevel(v *types.Var) bool {
+	return !v.IsField() && v.Pkg() != nil && v.Parent() == v.Pkg().Scope()
+}
+
+func (s *writeScan) hold(obj types.Object) {
+	if obj != nil && !s.held[obj] && holdsRef(obj.Type()) {
+		s.held[obj], s.changed = true, true
+	}
+}
+
+// store notes that memory of type typ, and of each type inline in it, may
+// hold a watched reference.
+func (s *writeScan) store(typ types.Type) {
+	if typ == nil {
+		typ = types.Typ[types.Invalid]
+	}
+	if !holdsRef(typ) || s.inStore(typ) {
+		return
+	}
+	s.stored, s.changed = append(s.stored, typ), true
+	switch u := typeUnder(typ).(type) {
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			s.store(u.Field(i).Type())
+		}
+	case *types.Array:
+		s.store(u.Elem())
+	}
+}
+
+func (s *writeScan) inStore(typ types.Type) bool {
+	for _, m := range s.stored {
+		if m == types.Typ[types.Invalid] || types.Identical(m, typ) {
+			return true
+		}
+	}
+	return false
+}
+
+// reads: memory of type typ may hold a watched reference, inline in it.
+func (s *writeScan) reads(typ types.Type) bool {
+	if len(s.stored) == 0 {
+		return false
+	}
+	if typ == nil || s.inStore(typ) {
+		return true
+	}
+	switch u := typeUnder(typ).(type) {
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if s.reads(u.Field(i).Type()) {
+				return true
+			}
+		}
+	case *types.Array:
+		return s.reads(u.Elem())
+	}
+	return false
+}
+
+// loads: e reads memory that may hold a watched reference. A variable no
+// pointer leads to is followed by name instead.
+func (s *writeScan) loads(e ast.Expr) bool {
+	if o := s.ti.direct(e); o != nil && !s.ix.addr[o] {
+		return false
+	}
+	return s.reads(s.ti.typeOfAST(e))
+}
+
+// holds: the value of e may hold a reference into a watched place.
+func (s *writeScan) holds(e ast.Expr) bool {
+	if e == nil || !s.ti.isTypeAST(e) && !holdsRef(s.ti.typeOfAST(e)) {
+		return false
+	}
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return s.holds(x.X)
+	case *ast.Ident:
+		return s.objHolds(s.ti.objectOf(x), x)
+	case *ast.SelectorExpr:
+		if o := s.ti.objectOf(x.Sel); s.qualified(x) {
+			return s.objHolds(o, x.Sel)
+		}
+		if s.ti.isTypeAST(x.X) {
+			return false // a method expression
+		}
+		return s.place(x.X) || s.holds(x.X) || s.loads(x)
+	case *ast.IndexExpr:
+		return s.place(x.X) || s.holds(x.X) || s.loads(x)
+	case *ast.StarExpr:
+		return s.holds(x.X) || s.reads(s.ti.typeOfAST(x))
+	case *ast.SliceExpr:
+		return s.place(x.X) || s.holds(x.X)
+	case *ast.TypeAssertExpr:
+		return s.holds(x.X)
+	case *ast.UnaryExpr:
+		return x.Op == token.AND && (s.place(x.X) || s.holds(x.X))
+	case *ast.CompositeLit:
+		for _, el := range x.Elts {
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				if _, isStruct := typeUnder(s.ti.typeOfAST(x)).(*types.Struct); !isStruct && s.holds(kv.Key) {
+					return true
+				}
+				el = kv.Value
+			}
+			if s.holds(el) {
+				return true
+			}
+		}
+		return false
+	case *ast.CallExpr:
+		return s.callHolds(x, -1)
+	case *ast.BasicLit, *ast.FuncLit, *ast.BinaryExpr:
+		return false
+	}
+	return true
+}
+
+func (s *writeScan) objHolds(obj types.Object, id *ast.Ident) bool {
+	switch o := obj.(type) {
+	case *types.Var:
+		return s.held[o] || s.watchedVar(o) && !s.plainError(o) || s.ix.addr[o] && s.reads(o.Type())
+	case nil:
+		return id.Name != "_"
+	}
+	return false // a function, a type, nil, a constant
+}
+
+// qualified: x names a declaration of an imported package.
+func (s *writeScan) qualified(x *ast.SelectorExpr) bool {
+	id, ok := ast.Unparen(x.X).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	_, isPkg := s.ti.objectOf(id).(*types.PkgName)
+	return isPkg
+}
+
+// place: assigning to e changes a watched place.
+func (s *writeScan) place(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return s.place(x.X)
+	case *ast.Ident:
+		o := s.ti.objectOf(x)
+		return s.watchedVar(o) || o == nil && x.Name != "_"
+	case *ast.SelectorExpr:
+		if s.qualified(x) {
+			o := s.ti.objectOf(x.Sel)
+			return o == nil || s.watchedVar(o)
+		}
+		bt := s.ti.typeOfAST(x.X)
+		v, _ := s.ti.objectOf(x.Sel).(*types.Var)
+		if bt == nil || v == nil {
+			return s.place(x.X) || s.holds(x.X)
+		}
+		_, _, indirect := types.LookupFieldOrMethod(bt, true, v.Pkg(), v.Name())
+		if indirect {
+			return s.holds(x.X)
+		}
+		return s.place(x.X)
+	case *ast.IndexExpr:
+		if _, isArr := typeUnder(s.ti.typeOfAST(x.X)).(*types.Array); isArr {
+			return s.place(x.X)
+		}
+		return s.holds(x.X)
+	case *ast.StarExpr:
+		return s.holds(x.X)
+	case *ast.CompositeLit, *ast.BasicLit, *ast.FuncLit:
+		return false
+	}
+	return s.holds(e)
+}
+
+// assign moves a value that may hold a watched reference into l.
+func (s *writeScan) assign(l ast.Expr, held bool) {
+	if l == nil || !held {
+		return
+	}
+	if id, ok := ast.Unparen(l).(*ast.Ident); ok {
+		s.hold(s.ti.objectOf(id))
+		return
+	}
+	if o := s.ti.direct(l); o != nil && !s.ix.addr[o] {
+		s.hold(o)
+		return
+	}
+	s.store(s.ti.typeOfAST(l))
+}
+
+func (s *writeScan) reach(u *codeUnit) {
+	if u != nil && s.units[u.node] == nil {
+		s.units[u.node], s.changed = u, true
+		s.order = append(s.order, u)
+	}
+}
+
+// callee is one body a call may run; recvArg says args[0] is the receiver.
+type callee struct {
+	unit *codeUnit
+	fn   *types.Func
+	recv ast.Expr // the receiver, nil when there is none or it is unknown
+	args []ast.Expr
+}
+
+// callees are the bodies x may run, and whether that is all of them.
+func (s *writeScan) callees(x *ast.CallExpr) (out []callee, all bool) {
+	fun := ast.Unparen(x.Fun)
+	if lit, ok := fun.(*ast.FuncLit); ok {
+		return []callee{{unit: s.ix.lits[lit], args: x.Args}}, s.ix.lits[lit] != nil
+	}
+	one := func(fn *types.Func, recv ast.Expr, args []ast.Expr) ([]callee, bool) {
+		u := s.ix.decls[fn]
+		return []callee{{u, fn, recv, args}}, u != nil
+	}
+	switch f := fun.(type) {
+	case *ast.Ident:
+		if fn, ok := s.ti.objectOf(f).(*types.Func); ok {
+			return one(fn, nil, x.Args)
+		}
+	case *ast.SelectorExpr:
+		fn, ok := s.ti.objectOf(f.Sel).(*types.Func)
+		if !ok {
+			break
+		}
+		sig, _ := fn.Type().(*types.Signature)
+		if sig == nil || sig.Recv() == nil {
+			return one(fn, nil, x.Args)
+		}
+		recv, args := f.X, x.Args
+		if s.ti.isTypeAST(f.X) { // a method expression: the receiver comes first
+			if len(args) == 0 {
+				return nil, false
+			}
+			recv, args = args[0], args[1:]
+		}
+		if !types.IsInterface(sig.Recv().Type()) {
+			return one(fn, recv, args)
+		}
+		if isRealmValueType(sig.Recv().Type()) {
+			return nil, true // the VM's own realm value: its methods only read
+		}
+		all = !s.open || s.fromLib(recv) || hasHiddenMethod(sig.Recv().Type())
+		for _, u := range s.ix.methodsFor(fn) {
+			out, all = append(out, callee{unit: u, recv: recv, args: args}), all && u != nil
+		}
+		return out, all && len(out) > 0
+	}
+	if cs, ok := s.exactly(fun, x.Args); ok {
+		return cs, true
+	}
+	// A function value: any function of this type that is used as a value.
+	sig, _ := typeUnder(s.ti.typeOfAST(fun)).(*types.Signature)
+	if sig == nil {
+		return nil, false
+	}
+	same := func(g *types.Signature) bool {
+		return g != nil && types.Identical(types.NewSignatureType(nil, nil, nil, g.Params(), g.Results(), g.Variadic()),
+			types.NewSignatureType(nil, nil, nil, sig.Params(), sig.Results(), sig.Variadic()))
+	}
+	for _, u := range s.ix.lits {
+		if same(u.sig) {
+			out = append(out, callee{unit: u, args: x.Args})
+		}
+	}
+	for fn := range s.ix.values {
+		if same(fn.Type().(*types.Signature)) {
+			out = append(out, callee{unit: s.ix.decls[fn], fn: fn, args: x.Args})
+		}
+	}
+	return out, (!s.open || s.fromLib(fun)) && len(out) > 0
+}
+
+// exactly is the callees of a variable that is only ever given literals and
+// named functions.
+func (s *writeScan) exactly(fun ast.Expr, args []ast.Expr) (out []callee, ok bool) {
+	id, isID := fun.(*ast.Ident)
+	if !isID {
+		return nil, false
+	}
+	o := s.ti.objectOf(id)
+	for _, r := range s.ix.given[o] {
+		switch r := r.(type) {
+		case *ast.FuncLit:
+			out = append(out, callee{unit: s.ix.lits[r], args: args})
+		case *ast.Ident:
+			fn, isFn := s.ti.objectOf(r).(*types.Func)
+			if !isFn || s.ix.decls[fn] == nil {
+				return nil, false
+			}
+			out = append(out, callee{unit: s.ix.decls[fn], fn: fn, args: args})
+		default:
+			return nil, false
+		}
+	}
+	return out, len(out) > 0
+}
+
+// hasHiddenMethod: only the package declaring typ, an interface, can implement it.
+func hasHiddenMethod(typ types.Type) bool {
+	it, _ := typeUnder(typ).(*types.Interface)
+	for i := 0; it != nil && i < it.NumMethods(); i++ {
+		if !it.Method(i).Exported() {
+			return true
+		}
+	}
+	return false
+}
+
+// fromLib: e is read from fixed /p/ state, so checked code made its value.
+func (s *writeScan) fromLib(e ast.Expr) bool { return s.frozen && s.holds(e) }
+
+// callHolds: result slot of x (any, when negative) may hold a watched reference.
+func (s *writeScan) callHolds(x *ast.CallExpr, slot int) bool {
+	if s.ti.isTypeAST(x.Fun) {
+		return len(x.Args) > 0 && s.holds(x.Args[0])
+	}
+	if b := s.ti.builtinAST(x.Fun); b != "" && len(x.Args) > 0 || b == "recover" {
+		if b == "append" {
+			sl, ok := typeUnder(s.ti.typeOfAST(x)).(*types.Slice)
+			return s.holds(x.Args[0]) || (!ok || holdsRef(sl.Elem())) && s.anyHolds(x.Args[1:])
+		}
+		return b == "recover" && s.thrown
+	}
+	cs, all := s.callees(x)
+	for _, c := range cs {
+		if c.unit == nil {
+			continue
+		}
+		for i := range s.results[c.unit.node] {
+			if slot < 0 || i == slot {
+				return true
+			}
+		}
+	}
+	return !all && s.handed(x)
+}
+
+func (s *writeScan) anyHolds(es []ast.Expr) bool {
+	for _, e := range es {
+		if s.holds(e) {
+			return true
+		}
+	}
+	return false
+}
+
+// handed: the call passes on a watched reference, as an argument or receiver,
+// or a pointer to memory that may hold one.
+func (s *writeScan) handed(x *ast.CallExpr) bool {
+	es := x.Args
+	if sel, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && !s.qualified(sel) {
+		es = append([]ast.Expr{sel.X}, es...)
+	}
+	for _, e := range es {
+		if s.holds(e) || s.place(e) && holdsRef(s.ti.typeOfAST(e)) || s.reachesStored(s.ti.typeOfAST(e), map[types.Type]bool{}) {
+			return true
+		}
+	}
+	return false
+}
+
+// reachesStored: a value of typ may lead to memory a watched reference was stored in.
+func (s *writeScan) reachesStored(typ types.Type, seen map[types.Type]bool) bool {
+	if len(s.stored) == 0 || seen[typ] || typ != nil && isRealmValueType(typ) {
+		return false
+	}
+	seen[typ] = true
+	if s.reads(typ) {
+		return true
+	}
+	switch u := typeUnder(typ).(type) {
+	case *types.Basic:
+		return false
+	case *types.Pointer:
+		return s.reachesStored(u.Elem(), seen)
+	case *types.Slice:
+		return s.reachesStored(u.Elem(), seen)
+	case *types.Array:
+		return s.reachesStored(u.Elem(), seen)
+	case *types.Map:
+		return s.reachesStored(u.Key(), seen) || s.reachesStored(u.Elem(), seen)
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if s.reachesStored(u.Field(i).Type(), seen) {
+				return true
+			}
+		}
+		return false
+	}
+	return true // an interface or a function may hold anything
+}
+
+func paramObjs(ti *typeIndex, fl *ast.FieldList) []types.Object {
+	var out []types.Object
+	if fl == nil {
+		return nil
+	}
+	for _, f := range fl.List {
+		if len(f.Names) == 0 {
+			out = append(out, nil)
+		}
+		for _, id := range f.Names {
+			out = append(out, ti.objectOf(id))
+		}
+	}
+	return out
+}
+
+// keptRecv: a method value made outside the scanned bodies may hold a watched
+// receiver. One made in a scanned body is bound where walk meets it.
+func (s *writeScan) keptRecv(fn *types.Func) bool {
+	for _, u := range s.ix.values[fn] {
+		by := s
+		if u.own && s.frozen {
+			by = s.ix.keptByOwn(s.ti) // it has followed the calls the receiver comes from
+		}
+		if u.recv != nil && !s.ti.isTypeAST(u.recv) && (u.own || u.top) && (by.holds(u.recv) || by.place(u.recv)) {
+			return true
+		}
+	}
+	return false
+}
+
+// bind hands the call's arguments to the callee's parameters.
+func (s *writeScan) bind(c callee) {
+	if c.unit == nil {
+		return
+	}
+	s.reach(c.unit)
+	if ro := paramObjs(s.ti, c.unit.recv); len(ro) == 1 && ro[0] != nil {
+		if c.recv == nil && s.keptRecv(c.fn) || c.recv != nil && (s.holds(c.recv) || s.place(c.recv) && isPointer(ro[0].Type())) {
+			s.hold(ro[0])
+		}
+	}
+	ps := paramObjs(s.ti, c.unit.typ.Params)
+	at := func(i int, held bool) {
+		if i >= len(ps) {
+			i = len(ps) - 1 // variadic
+		}
+		if held && i >= 0 {
+			s.hold(ps[i])
+		}
+	}
+	if len(c.args) == 1 && len(ps) > 1 {
+		if inner, ok := ast.Unparen(c.args[0]).(*ast.CallExpr); ok { // f(g())
+			for i := range ps {
+				at(i, s.callHolds(inner, i))
+			}
+			return
+		}
+	}
+	for i, a := range c.args {
+		at(i, s.holds(a))
+	}
+}
+
+func (s *writeScan) call(x *ast.CallExpr) {
+	if s.ti.isTypeAST(x.Fun) {
+		return
+	}
+	if b := s.ti.builtinAST(x.Fun); b != "" {
+		if len(x.Args) == 0 {
+			return
+		}
+		switch b {
+		case "delete", "clear", "copy", "append":
+			if s.holds(x.Args[0]) || b != "append" && s.place(x.Args[0]) {
+				s.wrote = true
+			}
+			if sl, ok := typeUnder(s.ti.typeOfAST(x.Args[0])).(*types.Slice); ok && len(x.Args) > 1 && s.anyHolds(x.Args[1:]) {
+				s.store(sl.Elem())
+			}
+		case "panic":
+			if !s.thrown && s.holds(x.Args[0]) {
+				s.thrown, s.changed = true, true
+			}
+		}
+		return
+	}
+	cs, all := s.callees(x)
+	for _, c := range cs {
+		s.bind(c)
+		// Code with no body here runs outside Gno: only a modelled one is known.
+		if c.unit == nil && c.fn != nil && c.fn.Pkg() != nil && stdPkgModeled(c.fn.Pkg().Path()) && len(cs) == 1 {
+			return
+		}
+	}
+	if !all && s.handed(x) {
+		s.wrote = true
+	}
+}
+
+// walk applies every statement of u once.
+func (s *writeScan) walk(u *codeUnit) {
+	res := paramObjs(s.ti, u.typ.Results)
+	setRes := func(i int, held bool) {
+		if held && !s.results[u.node][i] {
+			if s.results[u.node] == nil {
+				s.results[u.node] = map[int]bool{}
+			}
+			s.results[u.node][i], s.changed = true, true
+		}
+	}
+	for i, o := range res { // a named result may be returned by a bare return or a defer
+		setRes(i, o != nil && (s.held[o] || s.ix.addr[o] && s.reads(o.Type())))
+	}
+	pairs := func(ls, rs []ast.Expr) {
+		if len(ls) == len(rs) {
+			for i := range ls {
+				s.assign(ls[i], s.holds(rs[i]))
+			}
+			return
+		}
+		if len(rs) != 1 {
+			return
+		}
+		for i, l := range ls {
+			if c, ok := ast.Unparen(rs[0]).(*ast.CallExpr); ok {
+				s.assign(l, s.callHolds(c, i))
+			} else {
+				s.assign(l, i == 0 && s.holds(rs[0])) // v, ok := m[k] or x.(T)
+			}
+		}
+	}
+	ast.Inspect(u.body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.FuncLit:
+			s.reach(s.ix.lits[x])
+			return false
+		case *ast.AssignStmt:
+			for _, l := range x.Lhs {
+				if x.Tok != token.DEFINE && s.place(l) {
+					s.wrote = true
+				}
+			}
+			pairs(x.Lhs, x.Rhs)
+		case *ast.IncDecStmt:
+			if s.place(x.X) {
+				s.wrote = true
+			}
+		case *ast.ValueSpec:
+			ls := make([]ast.Expr, len(x.Names))
+			for i, id := range x.Names {
+				ls[i] = id
+			}
+			pairs(ls, x.Values)
+		case *ast.RangeStmt:
+			held := s.holds(x.X) || s.place(x.X)
+			for _, l := range []ast.Expr{x.Key, x.Value} {
+				if l == nil {
+					continue
+				}
+				if x.Tok == token.ASSIGN && s.place(l) {
+					s.wrote = true
+				}
+				s.assign(l, held || s.reads(s.ti.typeOfAST(l)))
+			}
+		case *ast.TypeSwitchStmt:
+			as, ok := x.Assign.(*ast.AssignStmt)
+			if !ok || len(as.Rhs) != 1 || !s.holds(as.Rhs[0]) {
+				return true
+			}
+			for _, c := range x.Body.List {
+				s.hold(s.ti.implicitOf(c))
+			}
+		case *ast.ReturnStmt:
+			for i, r := range x.Results {
+				if c, ok := ast.Unparen(r).(*ast.CallExpr); ok && len(x.Results) == 1 && len(res) > 1 {
+					for j := range res {
+						setRes(j, s.callHolds(c, j))
+					}
+					break
+				}
+				setRes(i, s.holds(r))
+			}
+		case *ast.SelectorExpr: // a method value keeps its receiver
+			if fn, ok := s.ti.objectOf(x.Sel).(*types.Func); ok && !s.qualified(x) && !s.ti.isTypeAST(x.X) && len(s.ix.values[fn]) > 0 && (s.holds(x.X) || s.place(x.X)) {
+				if types.IsInterface(fn.Type().(*types.Signature).Recv().Type()) {
+					s.wrote = true
+				}
+				s.bind(callee{unit: s.ix.decls[fn], fn: fn, recv: x.X})
+			}
+		case *ast.CallExpr:
+			s.call(x)
+		}
+		return true
+	})
+}
+
+func (ti *typeIndex) implicitOf(n ast.Node) types.Object {
+	if ti.goInfo != nil {
+		if o := ti.goInfo.Implicits[n]; o != nil {
+			return o
+		}
+	}
+	return ti.impImplicits[n]
+}
+
+// mayWrite: running fn may change a watched place. held lists the parameters
+// that hold one (-1 is the receiver); frozen watches every /p/ package variable.
+func (t *translator) mayWrite(fn *types.Func, held []int, frozen, open bool) bool {
+	if fn == nil || t.ti == nil {
+		return true
+	}
+	ix := t.ti.codeIndexOf()
+	key := fmt.Sprintf("%p %v %v %v", fn, held, frozen, open)
+	w, ok := ix.answers[key]
+	if !ok {
+		w = t.scanWrites(ix, fn, held, frozen, open)
+		ix.answers[key] = w
+	}
+	return w
+}
+
+func (t *translator) scanWrites(ix *codeIndex, fn *types.Func, held []int, frozen, open bool) bool {
+	roots := []*codeUnit{ix.decls[fn]}
+	if sig := fn.Type().(*types.Signature); sig.Recv() != nil && types.IsInterface(sig.Recv().Type()) {
+		roots = ix.methodsFor(fn)
+	}
+	if len(held) > 0 && (len(roots) == 0 || slices.Contains(roots, nil)) {
+		return true // no body to read
+	}
+	s := newWriteScan(t.ti, ix, frozen, open)
+	for _, u := range roots {
+		if u == nil {
+			continue // no body: native code, which writes no Gno variable
+		}
+		s.reach(u)
+		ps := paramObjs(t.ti, u.typ.Params)
+		if frozen { // this package's own code may hand it one
+			for _, o := range append(paramObjs(t.ti, u.recv), ps...) {
+				if ix.keptByOwn(t.ti).held[o] {
+					s.hold(o)
+				}
+			}
+		}
+		for _, i := range held {
+			if i < 0 {
+				for _, o := range paramObjs(t.ti, u.recv) {
+					s.hold(o)
+				}
+			} else if len(ps) > 0 {
+				s.hold(ps[min(i, len(ps)-1)])
+			}
+		}
+	}
+	if frozen {
+		s.keep(ix.keptByOwn(t.ti))
+	}
+	s.run(true)
+	return s.wrote
+}
+
+// run walks the reached bodies until nothing changes, or to the first write.
+func (s *writeScan) run(stop bool) {
+	for s.changed = true; s.changed && !(stop && s.wrote); {
+		s.changed = false
+		for i := 0; i < len(s.order) && !(stop && s.wrote); i++ {
+			s.walk(s.order[i])
+		}
+	}
+}
+
+// keptByOwn scans all of this package's code for what it may keep of the fixed
+// state. Its writes are not counted: each is checked where it stands.
+func (ix *codeIndex) keptByOwn(ti *typeIndex) *writeScan {
+	if ix.kept == nil {
+		ix.kept = newWriteScan(ti, ix, true, true)
+		for _, u := range ix.own {
+			ix.kept.reach(u)
+		}
+		ix.kept.run(false)
+	}
+	return ix.kept
+}
+
+// keep starts s with the variables and memory k found.
+func (s *writeScan) keep(k *writeScan) {
+	for o := range k.held {
+		if o.Pkg() == s.ti.pkg {
+			s.held[o] = true
+		}
+	}
+	s.stored = append(s.stored, k.stored...)
+}
+
+func newWriteScan(ti *typeIndex, ix *codeIndex, frozen, open bool) *writeScan {
+	return &writeScan{ti: ti, ix: ix, frozen: frozen, open: open, held: map[types.Object]bool{},
+		results: map[ast.Node]map[int]bool{}, units: map[ast.Node]*codeUnit{}}
+}

@@ -2,6 +2,11 @@
 
 All notable changes to `gnoprove` are documented here.
 
+## Unreleased
+
+### Security / Soundness
+- **A library that writes its own fixed state (`FP-56`):** a `/p/` package's variables are fixed once it is deployed, and the VM panics on a write. Many such writes were not seen, for example `get().V = 2` with `get` returning a package variable, a realm that keeps a library's pointer in a local and hands it back, or a caller's function that the library runs. The call was proved, unless the function promised `nopanic`. One scan now follows everything the call may run and refuses what it cannot follow ([docs/false-proofs.md](docs/false-proofs.md)).
+
 ## v0.7.2 (2026-12-24)
 
 **Upgrade from v0.7.1 or earlier.** Those versions can print `verified` for a false contract when a package uses one name for two things, or when a rule compares floats.

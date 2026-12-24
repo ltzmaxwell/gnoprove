@@ -152,6 +152,10 @@ if [ "$MODE" = vm ]; then
 		vd=$tmp/vmd.$name
 		rm -rf "$vd"; mkdir -p "$vd"
 		cp "fp/$name"/*.gno "$vd"/ 2>/dev/null || true
+		if [ -d "fp/$name/realms/p" ]; then # the realm and the library it imports
+			cp -R "fp/$name/realms/." "$vd"/
+			: >"$vd/gnowork.toml"
+		fi
 		pkg=$(awk '/^package /{print $2; exit}' "$vd/vm_test.gno" 2>/dev/null || true)
 		if [ -n "$pkg" ] && [ ${#pkg} -lt 2 ]; then
 			for f in "$vd"/*.gno; do sed "s/^package $pkg\$/package zz/" "$f" >"$f.new" && mv "$f.new" "$f"; done
@@ -159,7 +163,9 @@ if [ "$MODE" = vm ]; then
 		fi
 		printf 'module = "gno.land/r/%s"\n' "$pkg" >"$vd/gnomod.toml"
 		( cd "$vd" && "$GNOBIN" test . ) >"$out" 2>&1 || true
-		if ! grep -q '^ok' "$out"; then
+		# "// PANICS: text": the VM stops the test with that panic.
+		want=$(sed -n 's|^// PANICS: ||p' "$vm")
+		if { [ -n "$want" ] && ! grep -qF "$want" "$out"; } || { [ -z "$want" ] && ! grep -q '^ok' "$out"; }; then
 			if [ "$status" = closed ]; then
 				echo "fp-count: closed row $name VM test failed" >&2
 				sed -n '1,6p' "$out" >&2

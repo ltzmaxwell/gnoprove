@@ -155,18 +155,6 @@ func (ti *typeIndex) objectOf(id *ast.Ident) types.Object {
 	return ti.impObjects[id]
 }
 
-// ownDecl is the declaration in funcs that id calls, nil when a local or a
-// variable took the function's name. An unresolved name keeps the match by
-// text, so a scan still reads the body it may run.
-func (ti *typeIndex) ownDecl(id *ast.Ident, funcs map[string]*ast.FuncDecl) *ast.FuncDecl {
-	if obj := ti.objectOf(id); obj != nil {
-		if _, ok := obj.(*types.Func); !ok {
-			return nil
-		}
-	}
-	return funcs[id.Name]
-}
-
 // builtinAST is builtin over go/ast. An unresolved name is not a built-in, so
 // a scan treats it as an unknown function.
 func (ti *typeIndex) builtinAST(e ast.Expr) string {
