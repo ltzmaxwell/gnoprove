@@ -5,7 +5,7 @@ in [`specs/`](./specs/), and [`gnoprove.toml`](./gnoprove.toml) runs them all wi
 `-vacuity` and `-auto-fold`. [`REPORT.md`](./REPORT.md) is the last measured run.
 
 <!-- wave-status:begin -->
-**5 of 10 prove today.** Not proved: `p/nt/accesscontrol/v0` (`refused`), `p/samcrew/tablesort/v0` (`refused`), `r/demo/closuretest` (`vacuous`), `r/nt/grc20reg/v0` (`strict_ai_rejected`), `r/gnoland/coins` (`strict_ai_rejected`).
+**5 of 10 prove today.** Not proved: `p/nt/accesscontrol/v0` (`refused`), `p/samcrew/tablesort/v0` (`refused`), `r/demo/closuretest` (`vacuous`), `r/nt/grc20reg/v0` (`strict_ai_rejected`), `r/gnoland/coins` (`failed`).
 
 Why: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
 <!-- wave-status:end -->
@@ -25,7 +25,7 @@ The last column says what each rules file promises. The promise is proved only o
 | 7 | `p/samcrew/tablesort/v0` | ❌ `refused` | Exact `rowSorter.{Len,Less,Swap}` (`Less` asc/desc `colIndex` comparison, `Swap` transposition) + `SortRows`/`buildHeader`/`Render` framing (`sort.Sort` abstracted via `sort/sort`) |
 | 8 | `r/demo/closuretest` | ❌ `vacuous` | Captured-variable closure & global state framing (`init`, `Step`, `Record`, `GetState`, `Render`, 4 named + 2 closures) |
 | 9 | `r/nt/grc20reg/v0` | ❌ `strict_ai_rejected` | Official GRC20 registry: `Register` unique-key insertion + non-interference, `Get`/`MustGet` exact lookup, `Render` typed token iteration (11 named + 1 closure) |
-| 10 | `r/gnoland/coins` | ❌ `strict_ai_rejected` | Official coin balance explorer realm: `getSortField` exact `"denom"`/`"balance"` normalization, `init`/`Render`/`renderBalances`/`renderSortLink` framing & re-entrancy preservation across `mux` and `r/sys/users` (9 named + 5 closures) |
+| 10 | `r/gnoland/coins` | ❌ `failed` | Official coin balance explorer realm: `getSortField` exact `"denom"`/`"balance"` normalization, `init`/`Render`/`renderBalances`/`renderSortLink` framing & re-entrancy preservation across `mux` and `r/sys/users` (9 named + 5 closures) |
 
 ## Mutation Testing Spot-Check (`gnoprove -mutate`)
 
