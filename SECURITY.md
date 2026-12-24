@@ -115,7 +115,7 @@ gnoprove -recheck path/to/cert.json path/to/pkg
 gnoprove -cert path/to/cert.json -pkgpath <pkgpath> [-spec path/to/file.spec.gno] path/to/pkg
 ```
 
-For concrete precedent, see the six pre-2026-11-12 legacy certificates noted in
+For concrete precedent, see the four pre-2026-11-12 legacy certificates noted in
 [docs/details.md](docs/details.md#what-it-does-not-promise): they were
 invalidated by the cross-package opaque-call havoc fix and fail `-recheck`
 until their foreign calls carry VM-tested contracts and they are re-issued.
