@@ -1,7 +1,7 @@
 {
   "schema": "gnoprove/cert/v2",
   "package": {
-    "path": "(unnamed source at examples/verified/realms/defi_foo20/foo20.gno)",
+    "path": "gno.land/r/demo/defi/foo20",
     "source": [
       "examples/verified/realms/defi_foo20/foo20.gno"
     ],
@@ -17,8 +17,8 @@
   },
   "prover": {
     "name": "gnoprove",
-    "version": "0.0.0-dev",
-    "commit": "3d048bbdf581",
+    "version": "v0.7.2",
+    "commit": "5806e3454fe9",
     "args": [
       "-auto-fold=true",
       "-strict-ai=true",
@@ -40,7 +40,14 @@
   },
   "result": {
     "verdict": "PARTIAL",
+    "grade": "conditional",
+    "uncheckedAssumptions": [
+      "1 unchecked premise (gno0p9_realm_IsCurrent)",
+      "14 oracle-tested premises (VM-sampled, not formally proved)",
+      "7 pure-read assumptions assumed functional"
+    ],
     "summary": "5 of 5 functions proved on 1 premise assumed that nothing checks, 14 premises assumed and tested on the VM by an oracle (check-premises.sh), 7 reads assumed to be functions; vacuity PASS/PASS",
+    "viperScanned": true,
     "proved": [
       "BalanceOf",
       "Burn",
@@ -91,6 +98,7 @@
       "grc20_NewToken: no body, so nothing checks it terminates (an assumed or external stub)",
       "grc20_PrivateLedger_Burn: no body, so nothing checks it terminates (an assumed or external stub)",
       "grc20_PrivateLedger_Mint: no body, so nothing checks it terminates (an assumed or external stub)",
+      "inI64: terminates (not recursive, no measure needed)",
       "init: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "ownable_NewWithAddress: no body, so nothing checks it terminates (an assumed or external stub)",
       "ownable_Ownable_DropOwnership: no body, so nothing checks it terminates (an assumed or external stub)",
@@ -103,7 +111,7 @@
       "strLtTotalF: |a|",
       "strLtTrans: |a|",
       "strLtTransF: |a|",
-      "26 bodiless functions (uninterpreted, nothing runs)"
+      "24 bodiless functions (uninterpreted, nothing runs)"
     ],
     "invariants": [
       "(admin != nil ==\u003e Owned(admin)) \u0026\u0026 (token != nil ==\u003e acc(token.id) \u0026\u0026 acc(token.name) \u0026\u0026 acc(token.symbol) \u0026\u0026 acc(token.decimals) \u0026\u0026 acc(token.ledger) \u0026\u0026 acc(token.origRealm) \u0026\u0026 Ledger(privateLedger) \u0026\u0026 gsupply(privateLedger) \u003e= 0 \u0026\u0026 token.ledger == privateLedger) -- over admin, token, privateLedger; not over anything held in a tree, shared with another realm, or orphaned"

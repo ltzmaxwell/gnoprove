@@ -8,6 +8,7 @@
     ],
     "scope": "package",
     "srcHash": "sha256:c9d103164ef730c94ad9526df901e7c803a563bd04daaf04af108f3064ceae12",
+    "speclibHash": "\u003clocal\u003e@sha256:4fd587b89c6c99a159cc5799fc30ff489e67ceeda43f693666fd5733b49b7d7a",
     "files": [
       {
         "name": "dao.gno",
@@ -20,12 +21,12 @@
         "lines": 373
       }
     ],
-    "coverage": "36 of 39 exported functions of gno.land/r/gov/dao"
+    "coverage": "34 of 39 exported functions of gno.land/r/gov/dao"
   },
   "prover": {
     "name": "gnoprove",
-    "version": "0.0.0-dev",
-    "commit": "unknown",
+    "version": "v0.7.2",
+    "commit": "5806e3454fe9",
     "args": [
       "-partial=true",
       "-speclib=corpus/gno.land/r/gov/dao/spec"
@@ -45,9 +46,21 @@
   },
   "result": {
     "verdict": "FAILED",
-    "summary": "the backend did not verify this file; vacuity PASS/NOT-CHECKED",
+    "summary": "the backend did not verify this file; vacuity VACUOUS/NOT-CHECKED",
+    "usesFloats": true,
+    "viperScanned": true,
+    "rawViper": [
+      "raw block",
+      "raw clause: requires acc(globals().glob_allowedDAOs, wildcard)",
+      "raw clause: requires acc(r.UpdateRequest_v_AllowedDAOs.slice_arr) \u0026\u0026 acc(r.UpdateRequest_v_AllowedDAOs.slice_off) \u0026\u0026 acc(r.UpdateRequest_v_AllowedDAOs.slice_len) \u0026\u0026 acc(r.UpdateRequest_v_AllowedDAOs.slice_cap) \u0026\u0026 0 \u003c= r.UpdateRequest_v_AllowedDAOs.slice_off \u0026\u0026 r.UpdateRequest_v_AllowedDAOs.slice_len \u003c= r.UpdateRequest_v_AllowedDAOs.slice_cap \u0026\u0026 (forall q: Int :: { aloc(r.UpdateRequest_v_AllowedDAOs.slice_arr, q) } r.UpdateRequest_v_AllowedDAOs.slice_off \u003c= q \u0026\u0026 q \u003c r.UpdateRequest_v_AllowedDAOs.slice_off + r.UpdateRequest_v_AllowedDAOs.slice_cap ==\u003e acc(aloc(r.UpdateRequest_v_AllowedDAOs.slice_arr, q).elem_Str)) // a struct value's slice field: ownsAll cannot name it",
+      "raw clause: requires p.Proposal_allowedDAOs.slice_off \u003e= 0 // a slice header's offset, which no sugar names",
+      "raw stmt: assume typeOf(pv) == 1 // the proposals tree holds only *Proposal values (SetProposal is its one writer)",
+      "raw stmt: inhale acc(glob_proposals().Proposals_BPTree, wildcard) // proposals is set once at genesis and only read: its tree pointer is readable",
+      "raw stmt: inhale acc(glob_proposals().Proposals_seq) \u0026\u0026 acc(glob_proposals().Proposals_seq.ptr_Int) \u0026\u0026 acc(glob_proposals().Proposals_BPTree, wildcard) // the realm's own table: SetProposal, called only here, is the one writer of its seq",
+      "raw stmt: inhale acc(prop.Proposal_executor, wildcard) // a Proposal's fields are written once, by CreateProposal's literal",
+      "raw stmt: invariant acc(r.UpdateRequest_v_AllowedDAOs.slice_arr) \u0026\u0026 acc(r.UpdateRequest_v_AllowedDAOs.slice_off) \u0026\u0026 acc(r.UpdateRequest_v_AllowedDAOs.slice_len) \u0026\u0026 acc(r.UpdateRequest_v_AllowedDAOs.slice_cap) \u0026\u0026 0 \u003c= r.UpdateRequest_v_AllowedDAOs.slice_off \u0026\u0026 r.UpdateRequest_v_AllowedDAOs.slice_len \u003c= r.UpdateRequest_v_AllowedDAOs.slice_cap \u0026\u0026 (forall q: Int :: { aloc(r.UpdateRequest_v_AllowedDAOs.slice_arr, q) } r.UpdateRequest_v_AllowedDAOs.slice_off \u003c= q \u0026\u0026 q \u003c r.UpdateRequest_v_AllowedDAOs.slice_off + r.UpdateRequest_v_AllowedDAOs.slice_cap ==\u003e acc(aloc(r.UpdateRequest_v_AllowedDAOs.slice_arr, q).elem_Str))"
+    ],
     "proved": [
-      "(*Proposal).AllowedDAOs",
       "(*Proposal).Author",
       "(*Proposal).Description",
       "(*Proposal).ExecutorCreationRealm",
@@ -82,11 +95,12 @@
       "NewVoteRequest",
       "NewVoteRequestWithMetadata",
       "Render",
-      "UpdateImpl",
       "init"
     ],
     "assumed": [
-      "(*Proposals).SetProposal"
+      "(*Proposal).AllowedDAOs",
+      "(*Proposals).SetProposal",
+      "UpdateImpl"
     ],
     "notCovered": [
       "CreateProposal",
@@ -128,20 +142,65 @@
       "separation: ps assumed disjoint from package state and from the other permissions of (*Proposals).SetProposal"
     ],
     "premisesTested": [
+      "chain_CoinDenom",
+      "chain_Coin_IsNegative",
+      "chain_Coin_IsPositive",
+      "chain_Coin_IsZero",
+      "chain_Coin_String",
+      "chain_Coins_Add",
+      "chain_Coins_IsZero",
+      "chain_Coins_String",
       "chain_Emit",
+      "chain_NewCoin",
+      "chain_PackageAddress",
       "dao: allowedDAOs holds only objects passed to this realm's entries: unreal at entry and this realm's once stored (fresh-argument premise, gno-interrealm-v2 §3.2); a caller realm passing a persisted object of its own is outside this certificate",
+      "dao: x holds only objects passed to this realm's entries: unreal at entry and this realm's once stored (fresh-argument premise, gno-interrealm-v2 §3.2); a caller realm passing a persisted object of its own is outside this certificate",
+      "errors_New",
+      "gno0p9_address_String",
       "gno0p9_realm_IsCode",
       "gno0p9_realm_IsUser",
       "gno0p9_realm_IsUserCall",
       "strconv_Atoi",
+      "strconv_FormatBool",
+      "strconv_FormatInt",
       "strconv_FormatUint",
       "strconv_Itoa",
+      "strconv_ParseBool",
+      "strconv_ParseInt",
+      "strconv_ParseUint",
+      "strings_Builder_Grow",
+      "strings_Builder_Len",
+      "strings_Builder_Reset",
+      "strings_Builder_String",
+      "strings_Builder_WriteByte",
+      "strings_Builder_WriteRune",
+      "strings_Builder_WriteString",
+      "strings_Compare",
       "strings_Contains",
+      "strings_Count",
+      "strings_Cut",
+      "strings_CutPrefix",
+      "strings_CutSuffix",
+      "strings_EqualFold",
+      "strings_Fields",
       "strings_HasPrefix",
       "strings_HasSuffix",
       "strings_Index",
+      "strings_Join",
+      "strings_LastIndex",
       "strings_Repeat",
-      "strings_TrimSpace"
+      "strings_Replace",
+      "strings_ReplaceAll",
+      "strings_Split",
+      "strings_SplitN",
+      "strings_ToLower",
+      "strings_ToUpper",
+      "strings_Trim",
+      "strings_TrimLeft",
+      "strings_TrimPrefix",
+      "strings_TrimRight",
+      "strings_TrimSpace",
+      "strings_TrimSuffix"
     ],
     "reads": [
       "gno0p9_realm_Address",
@@ -149,7 +208,8 @@
       "gno0p9_realm_Previous",
       "gno0p9_realm_IsUserRun",
       "gno0p9_realm_IsEphemeral",
-      "gno0p9_realm_Subpath"
+      "gno0p9_realm_Subpath",
+      "gno0p9_address_IsValid"
     ],
     "reentrancy": [
       "(*Proposal).ExecutorCreationRealm at Executor.CreationRealm: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off), acc(p.Proposal_executor)",
@@ -202,7 +262,7 @@
       "ProposalRequest_Description: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "ProposalRequest_Filter: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "ProposalRequest_Title: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
-      "Proposal_AllowedDAOs: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Proposal_AllowedDAOs: no body, so nothing checks it terminates (an assumed or external stub)",
       "Proposal_Author: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "Proposal_Description: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "Proposal_ExecutorCreationRealm: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
@@ -217,13 +277,16 @@
       "SimpleExecutor_CreationRealm: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "SimpleExecutor_Execute: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "SimpleExecutor_String: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
-      "UpdateImpl: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "UpdateImpl: no body, so nothing checks it terminates (an assumed or external stub)",
       "VoteOnProposal: no body, so nothing checks it terminates (an assumed or external stub)",
       "appendAllStr: no body, so nothing checks it terminates (an assumed or external stub)",
       "bptree_BPTree_Get: no body, so nothing checks it terminates (an assumed or external stub)",
       "bptree_BPTree_Set_g: no body, so nothing checks it terminates (an assumed or external stub)",
       "bptree_NewBPTree32: no body, so nothing checks it terminates (an assumed or external stub)",
       "callerOf: terminates (not recursive, no measure needed)",
+      "chain_Coins_Add: no body, so nothing checks it terminates (an assumed or external stub)",
+      "chain_Coins_IsZero: no body, so nothing checks it terminates (an assumed or external stub)",
+      "chain_Coins_String: no body, so nothing checks it terminates (an assumed or external stub)",
       "chain_Emit_3: no body, so nothing checks it terminates (an assumed or external stub)",
       "copyStr: no body, so nothing checks it terminates (an assumed or external stub)",
       "cross: no body, so nothing checks it terminates (an assumed or external stub)",
@@ -234,8 +297,12 @@
       "gno0p9_realm_IsCurrent: no body, so nothing checks it terminates (an assumed or external stub)",
       "gnoQuo: terminates (not recursive, no measure needed)",
       "gnoRem: terminates (not recursive, no measure needed)",
+      "ifaceRefEq: terminates (not recursive, no measure needed)",
+      "inI64: terminates (not recursive, no measure needed)",
+      "inU64: terminates (not recursive, no measure needed)",
       "init: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "listed: terminates (not recursive, no measure needed)",
+      "refEqTag: terminates (not recursive, no measure needed)",
       "seqid_ID_Next: no body, so nothing checks it terminates (an assumed or external stub)",
       "seqid_ID_String: no body, so nothing checks it terminates (an assumed or external stub)",
       "slot_reentry: no body, so nothing checks it terminates (an assumed or external stub)",
@@ -247,10 +314,26 @@
       "strLtTrans: |a|",
       "strLtTransF: |a|",
       "strconv_Atoi: no body, so nothing checks it terminates (an assumed or external stub)",
-      "strconv_FormatInt: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strconv_ParseBool: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strconv_ParseInt: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strconv_ParseUint: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strings_Builder_Grow: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strings_Builder_Len: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strings_Builder_Reset: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strings_Builder_String: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strings_Builder_WriteByte: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strings_Builder_WriteRune: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strings_Builder_WriteString: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strings_Cut: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strings_CutPrefix: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strings_CutSuffix: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strings_Fields: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strings_Join: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strings_Split: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strings_SplitN: no body, so nothing checks it terminates (an assumed or external stub)",
       "ufmt_Sprintf_2: no body, so nothing checks it terminates (an assumed or external stub)",
       "wrapU64: terminates (not recursive, no measure needed)",
-      "32 bodiless functions (uninterpreted, nothing runs)"
+      "54 bodiless functions (uninterpreted, nothing runs)"
     ],
     "invariants": [
       "accAll(allowedDAOs) \u0026\u0026 len(allowedDAOs) \u003c= cap(allowedDAOs) -- over allowedDAOs; not over anything held in a tree, shared with another realm, or orphaned",
@@ -274,33 +357,35 @@
     "callbacks": [],
     "refused": [
       "112: passing r to dao.VoteOnProposal is unsupported: it is a function value with no static target, so the callee may run what the forget cannot name",
+      "138: requires over p and allowedDAOs is unsupported: a caller may pass the object allowedDAOs holds, and the contract would then hold no state (grant the global's state or the parameter's, not both)",
       "155: passing p to ps.Set is unsupported: it is a function value with no static target, so the callee may run what the forget cannot name",
+      "168: requires over r and allowedDAOs is unsupported: a caller may pass the object allowedDAOs holds, and the contract would then hold no state (grant the global's state or the parameter's, not both)",
+      "256: unsupported: invariant for each k, x in allowedDAOs: x == old(x) names x, which left the realm by returned by (*Proposals).GetProposal (as dao[*]) and may change between transactions (borrow rule #2); state it as a type invariant of bptree.BPTree (T105+) or drop it",
       "285: passing prop.executor to dao.ExecuteProposal is unsupported: it is a function value with no static target, so the callee may run what the forget cannot name",
       "75: passing r to dao.PreCreateProposal is unsupported: it is a function value with no static target, so the callee may run what the forget cannot name",
       "90: passing r to dao.PostCreateProposal is unsupported: it is a function value with no static target, so the callee may run what the forget cannot name"
     ],
     "vacuity": {
-      "contracts": "PASS",
+      "contracts": "VACUOUS",
       "bodies": "NOT-CHECKED",
-      "vacuous": [],
+      "vacuous": [
+        "UpdateImpl (assume)"
+      ],
       "unread": [
         "ExecuteOrRejectProposal",
         "ExecuteProposal",
-        "GetProposal",
         "MustCreateProposal",
         "MustGetProposal",
         "MustVoteOnProposal",
         "MustVoteOnProposalSimple",
         "NewProposals",
+        "NewUpdateRequest",
         "ProposalID_String",
         "Proposal_ExecutorCreationRealm",
         "Proposal_ExecutorString",
         "Proposals_GetProposal",
         "SafeExecutor_CreationRealm",
-        "SafeExecutor_Execute",
-        "SafeExecutor_String",
-        "SimpleExecutor_Execute",
-        "UpdateImpl"
+        "SafeExecutor_String"
       ]
     },
     "model": [
