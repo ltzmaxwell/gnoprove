@@ -1565,7 +1565,7 @@ func (t *translator) opaqueForgetExtra(span gnolang.Span, callee string, pre []s
 		flush()
 		cells := t.cellLocs(n)
 		add(cells...)
-		for _, typ := range typs {
+		for _, typ := range t.typesThatFit(typs, t.heldType(n, cells)) {
 			switch {
 			case len(cells) == 0:
 				v := ident(n)
@@ -1707,6 +1707,40 @@ func (t *translator) opaqueForgetExtra(span gnolang.Span, callee string, pre []s
 		return boolInt(nestedLocs(a)) - boolInt(nestedLocs(b))
 	})
 	return groups
+}
+
+// heldType is the Viper type of the place local n lives in: its variable, or
+// its one cell. "" when that is not a single place, or is not known.
+func (t *translator) heldType(n string, cells []string) string {
+	if t.boxedStruct[n] != "" || len(cells) > 1 {
+		return ""
+	}
+	if len(cells) == 1 {
+		return t.captureType(cells[0])
+	}
+	if r, ok := t.rename[n]; ok {
+		return t.types[r]
+	}
+	return t.types[ident(n)]
+}
+
+// typesThatFit drops the Go types a place of Viper type held cannot have: they
+// belong to another local of the same Go name, which lives under its own Viper
+// name. With no fit all stay, so a misfit is a loud error, not a lost forget.
+func (t *translator) typesThatFit(typs []types.Type, held string) []types.Type {
+	if held == "" || len(typs) < 2 {
+		return typs
+	}
+	var fit []types.Type
+	for _, typ := range typs {
+		if vt := t.viperOf(typ); vt == "" || vt == held {
+			fit = append(fit, typ)
+		}
+	}
+	if len(fit) == 0 {
+		return typs
+	}
+	return fit
 }
 
 func boolInt(b bool) int {
@@ -1962,6 +1996,9 @@ func (t *translator) cellViperType(l, seg string) string {
 	for _, key := range slices.Sorted(maps.Keys(t.fields)) {
 		for _, f := range t.fields[key] {
 			// The heap field is key_field, the ADT's is key_v_field.
+			if key+"_"+f.name == seg && f.cell != "" {
+				return "Ref" // its address is taken: the field holds its cell
+			}
 			if key+"_"+f.name == seg || destructor(key, f.name) == seg {
 				return f.viper
 			}

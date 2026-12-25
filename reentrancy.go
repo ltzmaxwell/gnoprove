@@ -1540,7 +1540,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 				if t.locals[cell] {
 					cellLoc := cell + "." + pf
 					addLoc(cellLoc)
-					for _, typ := range t.localGo[n] {
+					for _, typ := range t.typesThatFit(t.localGo[n], t.captureType(cellLoc)) {
 						walkLocalHeap(cellLoc, typ, 0, map[string]bool{})
 					}
 				}
@@ -1567,7 +1567,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 			if !t.locals[v] {
 				continue
 			}
-			for _, typ := range t.localGo[n] {
+			for _, typ := range t.typesThatFit(t.localGo[n], t.types[v]) {
 				if !isRefCarrying(typ) {
 					continue
 				}
