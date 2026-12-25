@@ -22,6 +22,11 @@ trap 'rm -f "$got" "$others" "$others.want"' EXIT
 # A whole/ directory is one package of several files: checked as one below.
 FILES=$(find corpus/gno.land -name '*.gno' | grep -v -e '/whole/' -e 'corpus/gno.land/r/gnoland/blog/blog.gno' -e 'corpus/gno.land/r/gnoland/blog/gnoblog.gno' -e 'corpus/gno.land/r/gnoland/blog/util.gno' -e 'corpus/gno.land/r/gnoland/wugnot/wugnot.gno' -e 'corpus/gno.land/r/gov/dao/dao.gno' -e 'corpus/gno.land/r/gov/dao/types.gno' | sort)
 WHOLE=$(find corpus/gno.land -type d -name whole | sort)
+# ask <limit>: probe $f, giving each backend run that long.
+ask() {
+  rc=0
+  out=$(GNOPROVE_TIMEOUT=$1 ./gnoprove -partial -vacuity $Z3FLAG "$f" 2>&1) || rc=$?
+}
 for f in testdata/*.gno $FILES $WHOLE; do
   # bad.gno is a file of deliberate failures -- its contracts are meant not
   # to hold, so asking whether they are satisfiable is the wrong question.
@@ -30,8 +35,13 @@ for f in testdata/*.gno $FILES $WHOLE; do
   # soundness negative run.sh gates by -verify, not a vacuity question.
   case "$f" in *vacuous.gno|*unreachable.gno|*bad.gno|*badinvariant.gno|*loops-raw.gno|*loops-view.gno|*f3witness.gno) continue;; esac
   mine || { echo "$f" >> "$others"; continue; }
-  rc=0
-  out=$(./gnoprove -partial -vacuity $Z3FLAG "$f" 2>&1) || rc=$?
+  ask "${GNOPROVE_TIMEOUT:-10m}"
+  # The pin has an answer and this run has none: a slow machine can run out of
+  # time (cford32 takes minutes), so ask once more. None twice still fails.
+  if echo "$out" | grep -q INCONCLUSIVE && ! grep -qF "$f: INCONCLUSIVE" scripts/vacuity.want; then
+    echo "  no answer, asking again with 20m: $f"
+    ask 20m
+  fi
   found=$(echo "$out" | grep -E "^(VACUOUS|UNREACHABLE|NOT CHECKED|INCONCLUSIVE)" || true)
   [ -n "$found" ] && echo "$found" | sed "s|^|$f: |" >> "$got"
   if [ "$rc" -ne 0 ] && [ -z "$found" ]; then
