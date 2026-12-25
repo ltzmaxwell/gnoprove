@@ -307,10 +307,16 @@ method fnvalue_Int_r_Bool(fval: Ref, a0: Int)
 function globals(): Ref
 // e1, declared in another file of this package.
 field glob_e1: Ref
+// *checkpoint_Entry, declared outside this file: its heap fields
+field checkpoint_Entry_Height: Int
+field checkpoint_Entry_Value: Int
 // e2, declared in another file of this package.
 field glob_e2: Ref
 // g, declared in another file of this package.
 field glob_g: Ref
+// *Pos, declared outside this file: its heap fields
+field Pos_x: Int
+field Pos_y: Int
 // h, declared in another file of this package.
 field glob_h: Ref
 // last, declared in another file of this package.
@@ -325,9 +331,41 @@ method unicode_IsSpace(a0: Int)
 method apply_g(f: Ref, r: Int) returns (res0: Bool)
 {
   var tmp0: Bool
+  var held1: Perm
+  var held2: Perm
+  var held3: Perm
+  var held4: Perm
+  var held5: Perm
+  var held6: Perm
+  var held7: Perm
+  var held8: Perm
   inhale inI32(r)
   tmp0 := fnvalue_Int_r_Bool(f, r)
   slot_reentry()
+  held1 := perm(globals().glob_e1.checkpoint_Entry_Height)
+  exhale acc(globals().glob_e1.checkpoint_Entry_Height, held1) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_e1.checkpoint_Entry_Height, held1)
+  held2 := perm(globals().glob_e1.checkpoint_Entry_Value)
+  exhale acc(globals().glob_e1.checkpoint_Entry_Value, held2) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_e1.checkpoint_Entry_Value, held2)
+  held3 := perm(globals().glob_e2.checkpoint_Entry_Height)
+  exhale acc(globals().glob_e2.checkpoint_Entry_Height, held3) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_e2.checkpoint_Entry_Height, held3)
+  held4 := perm(globals().glob_e2.checkpoint_Entry_Value)
+  exhale acc(globals().glob_e2.checkpoint_Entry_Value, held4) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_e2.checkpoint_Entry_Value, held4)
+  held5 := perm(globals().glob_g.Pos_x)
+  exhale acc(globals().glob_g.Pos_x, held5) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_g.Pos_x, held5)
+  held6 := perm(globals().glob_g.Pos_y)
+  exhale acc(globals().glob_g.Pos_y, held6) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_g.Pos_y, held6)
+  held7 := perm(globals().glob_h.Pos_x)
+  exhale acc(globals().glob_h.Pos_x, held7) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_h.Pos_x, held7)
+  held8 := perm(globals().glob_h.Pos_y)
+  exhale acc(globals().glob_h.Pos_y, held8) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_h.Pos_y, held8)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
@@ -336,34 +374,90 @@ method apply_g(f: Ref, r: Int) returns (res0: Bool)
 
 method Direct(r: Int) returns (res0: Bool)
 {
-  var tmp7: Bool
-  var held8: Perm
-  var held9: Perm
-  var held10: Perm
-  var held11: Perm
-  var held12: Perm
+  var tmp27: Bool
+  var tmp28: Ref
+  var tmp29: Ref
+  var tmp30: Ref
+  var tmp31: Ref
+  var held32: Perm
+  var held33: Perm
+  var held34: Perm
+  var held35: Perm
+  var held36: Perm
+  var held37: Perm
+  var held38: Perm
+  var held39: Perm
+  var held40: Perm
+  var held41: Perm
+  var held42: Perm
+  var held43: Perm
+  var held44: Perm
   inhale inI32(r)
-  tmp7 := unicode_IsSpace(r)
+  tmp27 := unicode_IsSpace(r)
+  if (perm(globals().glob_e1) > none) {
+    tmp28 := globals().glob_e1
+  } else {
+    tmp28 := null
+  }
+  if (perm(globals().glob_e2) > none) {
+    tmp29 := globals().glob_e2
+  } else {
+    tmp29 := null
+  }
+  if (perm(globals().glob_g) > none) {
+    tmp30 := globals().glob_g
+  } else {
+    tmp30 := null
+  }
+  if (perm(globals().glob_h) > none) {
+    tmp31 := globals().glob_h
+  } else {
+    tmp31 := null
+  }
   slot_reentry()
-  held8 := perm(globals().glob_e1)
-  exhale acc(globals().glob_e1, held8) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_e1, held8)
-  held9 := perm(globals().glob_e2)
-  exhale acc(globals().glob_e2, held9) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_e2, held9)
-  held10 := perm(globals().glob_g)
-  exhale acc(globals().glob_g, held10) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_g, held10)
-  held11 := perm(globals().glob_h)
-  exhale acc(globals().glob_h, held11) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_h, held11)
-  held12 := perm(globals().glob_last)
-  exhale acc(globals().glob_last, held12) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_last, held12)
+  held32 := perm(globals().glob_last)
+  exhale acc(globals().glob_last, held32) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_last, held32)
+  held33 := perm(globals().glob_e1)
+  exhale acc(globals().glob_e1, held33) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_e1, held33)
+  held34 := perm(tmp28.checkpoint_Entry_Height)
+  exhale acc(tmp28.checkpoint_Entry_Height, held34) // opaque call: only private locals keep their facts
+  inhale acc(tmp28.checkpoint_Entry_Height, held34)
+  held35 := perm(tmp28.checkpoint_Entry_Value)
+  exhale acc(tmp28.checkpoint_Entry_Value, held35) // opaque call: only private locals keep their facts
+  inhale acc(tmp28.checkpoint_Entry_Value, held35)
+  held36 := perm(globals().glob_e2)
+  exhale acc(globals().glob_e2, held36) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_e2, held36)
+  held37 := perm(tmp29.checkpoint_Entry_Height)
+  exhale acc(tmp29.checkpoint_Entry_Height, held37) // opaque call: only private locals keep their facts
+  inhale acc(tmp29.checkpoint_Entry_Height, held37)
+  held38 := perm(tmp29.checkpoint_Entry_Value)
+  exhale acc(tmp29.checkpoint_Entry_Value, held38) // opaque call: only private locals keep their facts
+  inhale acc(tmp29.checkpoint_Entry_Value, held38)
+  held39 := perm(globals().glob_g)
+  exhale acc(globals().glob_g, held39) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_g, held39)
+  held40 := perm(tmp30.Pos_x)
+  exhale acc(tmp30.Pos_x, held40) // opaque call: only private locals keep their facts
+  inhale acc(tmp30.Pos_x, held40)
+  held41 := perm(tmp30.Pos_y)
+  exhale acc(tmp30.Pos_y, held41) // opaque call: only private locals keep their facts
+  inhale acc(tmp30.Pos_y, held41)
+  held42 := perm(globals().glob_h)
+  exhale acc(globals().glob_h, held42) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_h, held42)
+  held43 := perm(tmp31.Pos_x)
+  exhale acc(tmp31.Pos_x, held43) // opaque call: only private locals keep their facts
+  inhale acc(tmp31.Pos_x, held43)
+  held44 := perm(tmp31.Pos_y)
+  exhale acc(tmp31.Pos_y, held44) // opaque call: only private locals keep their facts
+  inhale acc(tmp31.Pos_y, held44)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := tmp7
+  res0 := tmp27
 }
 
 // ViaValue: not translated, so it promises nothing

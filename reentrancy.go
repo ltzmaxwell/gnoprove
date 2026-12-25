@@ -1775,6 +1775,33 @@ func (t *translator) havocLocList(locs []string, covered map[string]bool, pre *[
 	}
 }
 
+// pathReadable: what must hold for every step of path to be read, and with end
+// for its value to be non-null too. A step out of a struct value (an ADT
+// destructor) holds no ticket, and the value it is read from is never null.
+func (t *translator) pathReadable(path string, end bool) []string {
+	parts := splitTopDot(path)
+	value := func(i int) bool { return i+1 < len(parts) && t.adtDestructor(strings.Join(parts[:i+2], ".")) }
+	var conds []string
+	cur := parts[0]
+	if i := strings.IndexByte(cur, '('); i > 0 && strings.Contains(cur[i:], ".") {
+		// a value taken out of an interface: the cell that holds it is read first
+		conds = t.pathReadable(cur[i+1:len(cur)-1], false)
+	}
+	if cur != "globals()" && !value(0) && (end || len(parts) > 1) {
+		conds = append(conds, cur+" != null")
+	}
+	for i := 1; i < len(parts); i++ {
+		cur += "." + parts[i]
+		if !t.adtDestructor(cur) {
+			conds = append(conds, "perm("+cur+") > none")
+		}
+		if !value(i) && (end || i+1 < len(parts)) {
+			conds = append(conds, cur+" != null")
+		}
+	}
+	return conds
+}
+
 // freezeQuant captures the slice header a quantified forget ranges over, so
 // the exhale and its take-back name the same cells; it returns the exhaled and
 // inhaled texts and a fresh label. ok is false for a term whose range is not
@@ -1833,26 +1860,7 @@ func (t *translator) freezeQuant(pre *[]string, indent, term string) (snap, ex, 
 	g = t.freshNamed("opqg", "Bool")
 	baseGuard := base + " != null"
 	if strings.Contains(base, ".") {
-		// A step read out of a struct value (an ADT destructor) holds no
-		// ticket, and the value it is read from is never null.
-		parts := strings.Split(base, ".")
-		var conds []string
-		cur := parts[0]
-		value := func(i int) bool { return i+1 < len(parts) && t.adtDestructor(strings.Join(parts[:i+2], ".")) }
-		if cur != "globals()" && !value(0) {
-			conds = append(conds, cur+" != null")
-		}
-		for i := 1; i < len(parts); i++ {
-			next := cur + "." + parts[i]
-			if !t.adtDestructor(next) {
-				conds = append(conds, "perm("+next+") > none")
-			}
-			if !value(i) {
-				conds = append(conds, next+" != null")
-			}
-			cur = next
-		}
-		baseGuard = strings.Join(conds, " && ")
+		baseGuard = strings.Join(t.pathReadable(base, true), " && ")
 		if baseGuard == "" {
 			baseGuard = "true"
 		}

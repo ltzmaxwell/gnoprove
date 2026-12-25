@@ -1648,11 +1648,20 @@ func (t *translator) opaqueForgetExtra(span gnolang.Span, callee string, pre []s
 			refuse(g, "the package variable's type is unknown")
 			return
 		}
-		if _, written := t.globals[g]; written {
-			reach(g, globalLoc(g), obj.Type(), true)
-		} else if isRefCarrying(obj.Type()) {
-			reach(g, t.constGlobal(g, obj.Type()), obj.Type(), false)
+		typ, loc := obj.Type(), globalLoc(g)
+		_, written := t.globals[g]
+		if !written {
+			if !isRefCarrying(typ) {
+				return
+			}
+			loc = t.constGlobal(g, typ)
 		}
+		if t.globals[g] == "Ref" && isStructValue(typ) && isRefCarrying(typ) {
+			// Stored behind a reference, like a boxed local. One with no reference
+			// inside is forgotten whole with the cell that holds it.
+			typ = types.NewPointer(typ)
+		}
+		reach(g, loc, typ, written)
 	}
 	for _, g := range t.globalNeed[t.inMethod] {
 		forgetGlobal(g, t.ti.pkg.Scope().Lookup(g))

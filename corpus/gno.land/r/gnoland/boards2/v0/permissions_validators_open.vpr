@@ -1623,20 +1623,20 @@ method checkAccountHasAmount(addr: Seq[Int], amount: Int) returns (res0: Ref)
   ensures acc(globals().glob_RequiredAccountAmount, 1/2)
 {
   var amount_l: Int
-  var tmp857: Ref
+  var tmp886: Ref
   var bnk: Ref
-  var tmp858: Ref
+  var tmp887: Ref
   inhale inI64(amount)
   amount_l := amount
-  tmp857 := banker_NewReadonlyBanker()
-  bnk := tmp857
+  tmp886 := banker_NewReadonlyBanker()
+  bnk := tmp886
   inhale validDenom(strLit_dcefcd182e7de8fa()) // "ugnot": valid by the chain's rule
   assert validDenom(strLit_dcefcd182e7de8fa()) // banker: invalid denom
   inhale inI64(globals().glob_RequiredAccountAmount)
   if ((banker_Banker_GetCoin(bnk, addr, strLit_dcefcd182e7de8fa()) < globals().glob_RequiredAccountAmount)) {
     amount_l := (1000000 == -1 ? wrapI64(-(amount_l)) : gnoQuo(amount_l, 1000000))
-    tmp858 := ufmt_Errorf_2(strLit_d289d374733a0e7d(), boxN_int64(amount_l))
-    res0 := tmp858
+    tmp887 := ufmt_Errorf_2(strLit_d289d374733a0e7d(), boxN_int64(amount_l))
+    res0 := tmp887
     goto ret_end
   }
   res0 := null
