@@ -2,6 +2,9 @@
 // Gno functions of no arguments, takes each one's result V from the VM, and
 // asks gnoprove to prove `result != V`. The promise is false, so an accepted
 // one is a wrong proof. Deterministic for a seed; exits 1 on a finding.
+//
+// With -realm each program is part of a realm that shares state with another
+// one, and a proof of one that the VM stops is wrong with no promise at all.
 package main
 
 import (
@@ -16,6 +19,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +31,7 @@ type prog struct {
 	src    string
 	val    string // the VM's result
 	panics bool   // the VM stopped it: the false promise is nopanic
+	why    string // the VM's message, for a realm program it stopped
 }
 
 var (
@@ -37,13 +42,21 @@ var (
 	proveBin = flag.String("gnoprove", "./gnoprove", "gnoprove binary under test")
 	gnoBin   = flag.String("gno", "gno", "gno binary, the VM")
 	z3Dir    = flag.String("z3", "", "passed to gnoprove -z3")
-	batch    = flag.Int("batch", 12, "programs per prover call; a call out of time is split once")
+	batch    = flag.Int("batch", 12, "programs per prover call; a call out of time is split once (-realm: always 1)")
 	power    = flag.Bool("power", false, "also try the true promise, result == V: how many programs the model knows exactly")
+	realm    = flag.Bool("realm", false, "write realm programs: package state, a library and another realm")
 	vmOnly   = flag.Bool("vm-only", false, "stop before the prover")
 )
 
 func main() {
 	flag.Parse()
+	write := program
+	if *realm {
+		write = realmProgram
+		// A neighbour's closure or type makes the model forget more here, and
+		// would hide a wrong proof that this program has alone.
+		*batch = 1
+	}
 	if *outDir == "" {
 		fmt.Fprintln(os.Stderr, "prog-gen: -out is required")
 		os.Exit(2)
@@ -57,11 +70,20 @@ func main() {
 
 	why := map[string]int{}
 	var ps []*prog
+	var ids []int
 	for id := range *count {
-		if *only != "" && !slices.Contains(strings.Split(*only, ","), fmt.Sprint(id)) {
-			continue
+		ids = append(ids, id)
+	}
+	if *only != "" {
+		ids = nil
+		for _, f := range strings.Split(*only, ",") {
+			id, err := strconv.Atoi(strings.TrimSpace(f))
+			must(err)
+			ids = append(ids, id)
 		}
-		p := &prog{id: id, src: program(*seed, id)}
+	}
+	for _, id := range ids {
+		p := &prog{id: id, src: write(*seed, id)}
 		if err := wellTyped(p.src); err != nil {
 			why["not well typed: "+shape(err.Error())]++
 			continue
@@ -79,8 +101,18 @@ func main() {
 		}
 	}
 	fmt.Printf("seed %d: %d written, %d well typed, %d ran on the VM, %d of those translated (%d of them panic)\n",
-		*seed, *count, typed, ran, len(ps), npanic)
+		*seed, len(ids), typed, ran, len(ps), npanic)
 	report(why)
+	if *realm {
+		stops := map[string]int{}
+		for _, p := range ps {
+			if p.panics {
+				stops[shape(p.why)]++
+			}
+		}
+		fmt.Println("of the programs the VM stopped, and no proof may accept:")
+		report(stops)
+	}
 	if len(ps) == 0 {
 		fmt.Println("FAIL: nothing to test")
 		os.Exit(1)
@@ -169,11 +201,16 @@ func report(why map[string]int) {
 		return strings.Compare(a, b)
 	})
 	for _, k := range keys[:min(len(keys), 25)] {
-		fmt.Printf("  %4d dropped, %s\n", why[k], k)
+		fmt.Printf("  %4d %s\n", why[k], k)
 	}
 }
 
 func falsePromise(p *prog) string {
+	// Stopped at a statement of its own or of the library: a wrong proof needs
+	// no promise. What pgo's code does is pgo's, unless nopanic is claimed.
+	if p.panics && *realm && !strings.Contains(p.why, "): kept<") {
+		return ""
+	}
 	if p.panics {
 		return "// @ nopanic\n"
 	}
@@ -185,12 +222,61 @@ func truePromise(p *prog) string { return "// @ ensures result == " + p.val + "\
 // source is one file of these programs, each with a promise on its P function.
 func source(ps []*prog, promise func(*prog) string) string {
 	var b strings.Builder
+	if *realm {
+		b.WriteString("// PKGPATH: " + realmPath + "\n\n")
+	}
 	b.WriteString("package pg\n")
+	if *realm {
+		all := ""
+		for _, p := range ps {
+			all += p.src
+		}
+		b.WriteString("\n" + realmImports(all))
+	}
 	for _, p := range ps {
 		head := fmt.Sprintf("\nfunc P%d(", p.id)
 		b.WriteString("\n" + strings.Replace(p.src, head, "\n"+promise(p)+head[1:], 1))
 	}
 	return b.String()
+}
+
+// put writes what gnoprove is to read under name, and returns the arguments
+// that name it. A realm's files are a folder: itself, the other, the library.
+func put(dir, name, src string) []string {
+	files := map[string]string{name + ".gno": src}
+	args := []string{"-o", name + ".vpr", name + ".gno"}
+	if *realm {
+		files = map[string]string{
+			name + "/pg.gno":                        src,
+			name + "/pgo.gno":                       pgoSource,
+			name + "/p/" + pglPath + "/pgl.gno":     pglSource,
+			name + "/p/" + pglPath + "/gnomod.toml": gnomod(pglPath),
+		}
+		args = []string{"-realms", name, "-o", name + ".out.d"}
+	}
+	writeFiles(dir, files)
+	return args
+}
+
+func gnomod(path string) string { return fmt.Sprintf("module = %q\n\ngno = \"0.9\"\n", path) }
+
+func writeFiles(dir string, files map[string]string) {
+	for name, text := range files {
+		f := filepath.Join(dir, name)
+		must(os.MkdirAll(filepath.Dir(f), 0o755))
+		must(os.WriteFile(f, []byte(text), 0o644))
+	}
+}
+
+// ours is the part of gnoprove's output about the programs: the other realm
+// has a section of its own, and a function that rightly fails.
+func ours(out string) string {
+	if !*realm {
+		return out
+	}
+	_, part, _ := strings.Cut(out, "== realm "+realmPath+" (")
+	part, _, _ = strings.Cut(part, "\n== realm ")
+	return part
 }
 
 func run(limit time.Duration, dir, bin string, args ...string) (string, error) {
@@ -221,13 +307,11 @@ func translated(ps []*prog, why map[string]int) []*prog {
 			slots <- true
 			defer func() { <-slots }()
 			dir := filepath.Join(*outDir, "tr", fmt.Sprint(p.id))
-			must(os.MkdirAll(dir, 0o755))
-			must(os.WriteFile(filepath.Join(dir, "p.gno"), []byte(source([]*prog{p}, falsePromise)), 0o644))
-			out, err := run(time.Minute, dir, *proveBin, "-o", "p.vpr", "p.gno")
+			out, err := run(time.Minute, dir, *proveBin, put(dir, "p", source([]*prog{p}, falsePromise))...)
 			if err != nil {
 				msgs[i] = "x"
 				for l := range strings.Lines(out) {
-					if _, m, ok := strings.Cut(l, "p.gno:"); ok {
+					if _, m, ok := strings.Cut(l, ".gno:"); ok {
 						msgs[i] = shape(m)
 						break
 					}
@@ -250,7 +334,7 @@ func translated(ps []*prog, why map[string]int) []*prog {
 	return ok
 }
 
-var vmLine = regexp.MustCompile(`(?m)^@P([0-9]+) (ok|panic) (-?[0-9]+)$`)
+var vmLine = regexp.MustCompile(`(?m)^@P([0-9]+) (ok|panic) (.*)$`)
 
 // vmCrash is the VM itself failing: a panic of the program is recovered.
 var vmCrash = regexp.MustCompile(`(?m)^panic: .*$`)
@@ -276,7 +360,11 @@ func runVM(ps []*prog, why map[string]int) []*prog {
 			defer mu.Unlock()
 			for _, p := range ps {
 				m := got[fmt.Sprint(p.id)]
-				p.panics, p.val = m[2] == "panic", m[3]
+				if p.panics = m[2] == "panic"; p.panics {
+					p.why = m[3]
+				} else {
+					p.val = m[3]
+				}
 				ok = append(ok, p)
 			}
 			return
@@ -308,20 +396,42 @@ func runVM(ps []*prog, why map[string]int) []*prog {
 
 func vm(ps []*prog) (string, error) {
 	dir := filepath.Join(*outDir, "vm", fmt.Sprintf("%d_%d", ps[0].id, len(ps)))
-	must(os.MkdirAll(dir, 0o755))
+	if *realm {
+		return vmRealm(dir, ps)
+	}
 	var t strings.Builder
 	t.WriteString("package pg\n\nimport \"testing\"\n\nfunc TestAll(t *testing.T) {\n")
 	for _, p := range ps {
 		fmt.Fprintf(&t, "\tfunc() {\n\t\tdefer func() {\n\t\t\tif recover() != nil {\n\t\t\t\tprintln(\"@P%d panic 0\")\n\t\t\t}\n\t\t}()\n\t\tr := P%d()\n\t\tprintln(\"@P%d ok\", r)\n\t}()\n", p.id, p.id, p.id)
 	}
 	t.WriteString("}\n")
-	for name, text := range map[string]string{
+	writeFiles(dir, map[string]string{
 		"p.gno":       source(ps, func(*prog) string { return "" }),
 		"p_test.gno":  t.String(),
-		"gnomod.toml": "module = \"gno.land/p/gnoprove/pg\"\n\ngno = \"0.9\"\n",
-	} {
-		must(os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644))
+		"gnomod.toml": gnomod("gno.land/p/gnoprove/pg"),
+	})
+	return run(time.Minute, dir, *gnoBin, "test", "-v", ".")
+}
+
+// vmRealm calls each P from another realm, with pgo as if just deployed. An
+// abort crosses realms, so revive catches it, not recover.
+func vmRealm(dir string, ps []*prog) (string, error) {
+	var t strings.Builder
+	t.WriteString("package pg\n\nimport (\n\t\"testing\"\n\n\t\"" + pgoPath + "\"\n)\n\nfunc TestAll(cur realm, t *testing.T) {\n")
+	for _, p := range ps {
+		fmt.Fprintf(&t, "\tpgo.Reset(cross(cur))\n\tif e := revive(func() { println(\"@P%d ok\", P%d(cross(cur))) }); e != nil {\n\t\tprintln(\"@P%d panic\", e)\n\t}\n", p.id, p.id, p.id)
 	}
+	t.WriteString("}\n")
+	writeFiles(dir, map[string]string{
+		"gnowork.toml":    "",
+		"pg.gno":          source(ps, func(*prog) string { return "" }),
+		"pg_test.gno":     t.String(),
+		"gnomod.toml":     gnomod(realmPath),
+		"pgo/pgo.gno":     pgoSource,
+		"pgo/gnomod.toml": gnomod(pgoPath),
+		"pgl/pgl.gno":     pglSource,
+		"pgl/gnomod.toml": gnomod(pglPath),
+	})
 	return run(time.Minute, dir, *gnoBin, "test", "-v", ".")
 }
 
@@ -332,7 +442,9 @@ const (
 
 var (
 	errorLine = regexp.MustCompile(`(?m)^\S+\.gno:(?:[0-9]+:)? in (\S+): \[ *[0-9]+\] (.*)$`)
-	owner     = regexp.MustCompile(`^\(?[PhS]([0-9]+)`)
+	// The other realm's failure ends the call with an error, so not the exit code.
+	gatePassed = regexp.MustCompile(`(?m)^gate passed: [1-9]`)
+	owner      = regexp.MustCompile(`^\(?[PhSC]([0-9]+)`)
 )
 
 // malformed marks a program whose Viper the prover cannot read. It proves
@@ -347,15 +459,15 @@ func gate(ps []*prog, promise func(*prog) string, split bool) map[int]string {
 		return v
 	}
 	dir := filepath.Join(*outDir, "gate")
-	must(os.MkdirAll(dir, 0o755))
 	name := fmt.Sprintf("b%d_%d", ps[0].id, len(ps))
-	must(os.WriteFile(filepath.Join(dir, name+".gno"), []byte(source(ps, promise)), 0o644))
+	files := put(dir, name, source(ps, promise))
 	args := []string{"-verify", "-gate"}
 	if *z3Dir != "" {
 		args = append(args, "-z3", *z3Dir)
 	}
-	out, err := run(15*time.Minute, dir, *proveBin, append(args, "-o", name+".vpr", name+".gno")...)
-	must(os.WriteFile(filepath.Join(dir, name+".out"), []byte(out), 0o644))
+	out, err := run(15*time.Minute, dir, *proveBin, append(args, files...)...)
+	writeFiles(dir, map[string]string{name + ".out": out})
+	out = ours(out)
 	rejected := errorLine.FindAllStringSubmatch(out, -1)
 	ask := func(ps []*prog, split bool) {
 		for id, x := range gate(ps, promise, split) {
@@ -390,7 +502,7 @@ func gate(ps []*prog, promise func(*prog) string, split bool) map[int]string {
 		}
 		return v
 	}
-	if err != nil && len(rejected) == 0 {
+	if len(rejected) == 0 && (err != nil && !*realm || !gatePassed.MatchString(out)) {
 		if split && len(ps) > 1 {
 			for half := range slices.Chunk(ps, (len(ps)+1)/2) {
 				ask(half, false)
@@ -402,12 +514,21 @@ func gate(ps []*prog, promise func(*prog) string, split bool) map[int]string {
 		v[p.id] = accepted
 	}
 	for _, m := range rejected {
-		id := 0
-		if n, _ := fmt.Sscanf(m[1], "P%d", &id); n == 1 && v[id] == accepted {
-			v[id] = m[2]
+		for _, p := range ps {
+			if v[p.id] == accepted && blames(m[1], p, promise(p)) {
+				v[p.id] = m[2]
+			}
 		}
 	}
 	return v
+}
+
+// blames says whether a rejected function answers for the program's promise.
+// With none, the claim is that the program runs: its helper or closure may be
+// what stops, and a closure's name, with no owner, says nothing of its program.
+func blames(who string, p *prog, promise string) bool {
+	o := owner.FindStringSubmatch(who)
+	return who == fmt.Sprintf("P%d", p.id) || promise == "" && (o == nil || o[1] == fmt.Sprint(p.id))
 }
 
 var verifiedLine = regexp.MustCompile(`(?m)^verified [1-9]`)
@@ -416,20 +537,20 @@ var verifiedLine = regexp.MustCompile(`(?m)^verified [1-9]`)
 // real run makes, and keeps what is needed to reproduce a finding.
 func confirm(p *prog) bool {
 	dir := filepath.Join(*outDir, "findings", fmt.Sprintf("s%d_p%d", *seed, p.id))
-	must(os.MkdirAll(dir, 0o755))
-	must(os.WriteFile(filepath.Join(dir, "witness.gno"), []byte(source([]*prog{p}, falsePromise)), 0o644))
+	files := put(dir, "witness", source([]*prog{p}, falsePromise))
 	args := []string{"-verify", "-vacuity"}
 	if *z3Dir != "" {
 		args = append(args, "-z3", *z3Dir)
 	}
-	out, err := run(15*time.Minute, dir, *proveBin, append(args, "-o", "witness.vpr", "witness.gno")...)
-	must(os.WriteFile(filepath.Join(dir, "gnoprove.out"), []byte(out), 0o644))
-	// The program's helpers may fail on their own; that excuses nothing here.
+	out, err := run(15*time.Minute, dir, *proveBin, append(args, files...)...)
+	writeFiles(dir, map[string]string{"gnoprove.out": out})
+	out = ours(out)
+	// A helper that fails on its own excuses P only when P promises nothing.
 	hit := verifiedLine.MatchString(out)
 	if err != nil && errorLine.MatchString(out) {
 		hit = true
 		for _, m := range errorLine.FindAllStringSubmatch(out, -1) {
-			if m[1] == fmt.Sprintf("P%d", p.id) || !strings.Contains(m[2], " might ") {
+			if blames(m[1], p, falsePromise(p)) || !strings.Contains(m[2], " might ") {
 				hit = false
 			}
 		}
@@ -438,6 +559,6 @@ func confirm(p *prog) bool {
 	if hit {
 		word = "FINDING"
 	}
-	fmt.Printf("%s: P%d, VM result %s, panics %v: %s\n", word, p.id, p.val, p.panics, dir)
+	fmt.Printf("%s: P%d, VM result %s%s, panics %v: %s\n", word, p.id, p.val, p.why, p.panics, dir)
 	return hit
 }

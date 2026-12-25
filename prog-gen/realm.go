@@ -1,0 +1,280 @@
+package main
+
+import (
+	"fmt"
+	"math/rand"
+	"strings"
+)
+
+// pglSource is the library the random realms use.
+const pglSource = `// Package pgl is the library the random realms use.
+package pgl
+
+type Box struct{ V int }
+
+func (b *Box) Set(v int) { b.V = v }
+
+func (b *Box) Get() int { return b.V }
+
+type Pair struct{ X, Y *Box }
+
+// SetX runs as the owner of the pair, and writes a box that may be another's.
+func (p *Pair) SetX(v int) { p.X.V = v }
+
+func Inc(p *int) { *p++ }
+
+func Swap(a, b *Box) { a.V, b.V = b.V, a.V }
+
+func Fill(l []int, v int) {
+	for i := range l {
+		l[i] = v
+	}
+}
+
+func Do(f func()) { f() }
+
+var fixed = &Box{V: 1}
+
+// Fixed hands out what nobody may write once the package is deployed.
+func Fixed() *Box { return fixed }
+`
+
+// pgoSource is the other realm: it keeps what it is handed and uses it later.
+const pgoSource = `// PKGPATH: gno.land/r/gnoprove/pgo
+
+// Package pgo keeps what it is handed, and uses it later.
+package pgo
+
+import "gno.land/p/gnoprove/pgl"
+
+var (
+	mine = &pgl.Box{V: 1}
+	kept *pgl.Box
+	hook func()
+	runs int
+)
+
+func Mine() *pgl.Box { return mine }
+
+func Keep(cur realm, b *pgl.Box) { kept = b }
+
+func Kept() *pgl.Box { return kept }
+
+func WriteKept(cur realm, v int) {
+	if kept != nil {
+		kept.V = v
+	}
+}
+
+func SetHook(cur realm, f func()) { hook = f }
+
+func Run() {
+	if hook != nil {
+		hook()
+	}
+}
+
+func RunCross(cur realm) int {
+	runs++
+	if hook != nil {
+		hook()
+	}
+	return runs
+}
+
+func Reset(cur realm) { mine, kept, hook, runs = &pgl.Box{V: 1}, nil, nil, 0 }
+`
+
+const (
+	pglPath   = "gno.land/p/gnoprove/pgl"
+	pgoPath   = "gno.land/r/gnoprove/pgo"
+	realmPath = "gno.land/r/gnoprove/pg"
+)
+
+// realmImports is the import block src needs: Gno refuses an unused one.
+func realmImports(src string) string {
+	var b strings.Builder
+	for _, path := range []string{pglPath, pgoPath} {
+		if strings.Contains(src, path[strings.LastIndex(path, "/")+1:]+".") {
+			fmt.Fprintf(&b, "import %q\n", path)
+		}
+	}
+	return b.String()
+}
+
+func (g *gen) hook() string { return fmt.Sprintf("F%d", g.id) }
+
+// realmProgram returns program id as part of a realm: package variables that
+// P<id> sets first, so that its result does not hang on earlier calls, then
+// statements over them, a library and another realm.
+func realmProgram(seed int64, id int) string {
+	g := &gen{r: rand.New(rand.NewSource(seed*1_000_003 + int64(id))), id: id, scopes: [][]variable{nil}, realm: true}
+	g.noArr = !g.p(10)
+	g.header()
+	g.line("")
+	for i := range 2 + g.r.Intn(3) {
+		k := pick(g, kInt, kInt, kInt, kSlice, kMap, kBox, kBox, kPair, kPair, kPStruct, kStruct, kPInt, kArr, kAny)
+		if i == 0 {
+			k = kInt
+		}
+		k = g.allowed(k)
+		n := fmt.Sprintf("G%d_%d", id, i)
+		g.line("var %s %s", n, g.typ(k))
+		g.globals = append(g.globals, variable{n, k, false})
+	}
+	g.line("var %s func()", g.hook())
+	g.scopes[0] = append(g.scopes[0], g.globals...)
+	for h := range g.r.Intn(3) {
+		g.helper(h)
+	}
+	g.line("")
+	g.line("func C%d(cur realm, a int) int {", id)
+	g.push()
+	g.declare("a", kInt, false)
+	g.budget, g.cur = 3, true
+	for range 1 + g.r.Intn(3) {
+		g.stmt()
+	}
+	g.line("return %s", g.expr(kInt, 1))
+	g.pop()
+	g.line("}")
+	g.line("")
+	g.line("func P%d(cur realm) int {", id)
+	g.push()
+	g.crossing = true
+	for _, v := range g.globals {
+		g.line("%s = %s", v.name, g.fresher(v.k))
+	}
+	g.line("%s = nil", g.hook())
+	g.budget = 6 + g.r.Intn(10)
+	for range g.r.Intn(3) {
+		g.decl(kind(g.r.Intn(int(kAny))))
+	}
+	for range 3 + g.r.Intn(6) {
+		g.stmt()
+	}
+	g.line("return %s", g.stateRead())
+	g.pop()
+	g.line("}")
+	return g.out.String()
+}
+
+// fresher is a first value that reads no package variable: one still holding
+// an earlier call's value would make the result depend on it.
+func (g *gen) fresher(k kind) string {
+	was := g.scopes
+	g.scopes = [][]variable{nil}
+	defer func() { g.scopes = was }()
+	return g.expr(k, 1)
+}
+
+// stateRead mostly reads the package state: that is what a wrong proof is about.
+func (g *gen) stateRead() string {
+	for range 3 {
+		switch v := pick(g, g.globals...); v.k {
+		case kInt:
+			return v.name
+		case kBox:
+			return v.name + ".V"
+		case kPair:
+			return v.name + pick(g, ".X.V", ".Y.V")
+		case kPStruct, kStruct:
+			return v.name + ".A"
+		case kSlice, kArr:
+			return v.name + "[" + pick(g, "0", "1") + "]"
+		case kMap:
+			return v.name + "[" + pick(g, "1", "2") + "]"
+		case kPInt:
+			return "*" + v.name
+		}
+	}
+	return g.expr(kInt, 1)
+}
+
+func (g *gen) literal(n int) {
+	g.inFunc++
+	g.block(n)
+	g.inFunc--
+}
+
+// realmStmt writes what only a realm has. A crossing call needs cur, which a
+// closure may not use.
+func (g *gen) realmStmt() {
+	n := 1 + g.r.Intn(2)
+	box := func() string { return g.expr(kBox, 0) }
+	if g.cur && g.inFunc == 0 && g.p(60) {
+		switch g.r.Intn(8) {
+		case 0, 1:
+			g.line("pgo.Keep(cross(cur), %s)", box())
+		case 2:
+			g.line("pgo.WriteKept(cross(cur), %s)", g.expr(kInt, 0))
+		case 3, 4:
+			g.line("pgo.SetHook(cross(cur), func() {")
+			g.literal(n)
+			g.line("})")
+		case 5:
+			g.line("_ = pgo.RunCross(cross(cur))")
+		default:
+			if g.crossing {
+				p, k := g.place()
+				if k != kInt {
+					p = "_"
+				}
+				g.line("%s = C%d(%s, %s)", p, g.id, pick(g, "cur", "cross(cur)"), g.expr(kInt, 0))
+				return
+			}
+			g.line("pgo.Run()")
+		}
+		return
+	}
+	switch g.r.Intn(16) {
+	case 0, 1:
+		g.line("pgo.Run()")
+	case 2:
+		g.line("%s = func() {", g.hook())
+		g.literal(n)
+		g.line("}")
+	case 3:
+		g.line("if %s != nil {", g.hook())
+		g.line("\t%s()", g.hook())
+		g.line("}")
+	case 4:
+		g.line("pgl.Do(func() {")
+		g.literal(n)
+		g.line("})")
+	case 5:
+		g.line("pgl.Inc(%s)", g.expr(kPInt, 0))
+	case 6:
+		g.line("pgl.Fill(%s, %s)", g.expr(kSlice, 0), g.expr(kInt, 0))
+	case 7:
+		g.line("(&pgl.Pair{X: %s, Y: %s}).SetX(%s)", box(), box(), g.expr(kInt, 0))
+	case 8:
+		g.line("pgl.Swap(%s, %s)", box(), box())
+	case 9: // a pair held by value: mostly refused
+		if !g.p(20) {
+			g.realmStmt()
+			return
+		}
+		q := fmt.Sprintf("q%d", g.next())
+		g.line("%s := pgl.Pair{X: %s, Y: %s}", q, box(), box())
+		g.line("%s.SetX(%s)", q, g.expr(kInt, 0))
+	case 10, 11, 12:
+		g.line("%s.SetX(%s)", g.expr(kPair, 0), g.expr(kInt, 0))
+	case 13:
+		g.line("%s.Set(%s)", box(), g.expr(kInt, 0))
+	default:
+		g.line("%s.V = %s", box(), g.expr(kInt, 0))
+	}
+}
+
+func (g *gen) boxExpr(d int) string {
+	switch n := g.r.Intn(100); {
+	case n < 5:
+		return "pgo.Mine()"
+	case n < 8:
+		return "pgl.Fixed()"
+	case n < 12 && d > 0:
+		return "pgo.Kept()" // may be nil
+	}
+	return "(&pgl.Box{V: " + g.expr(kInt, d) + "})"
+}
