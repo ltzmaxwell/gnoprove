@@ -123,7 +123,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/moul/addrset/v0/readonly.gno":                        4,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/moul/authz/v0/authz.gno":                             19,   // opaque + non-frame IsCurrent in specs (R9-5)
 		"corpus/gno.land/p/moul/md/v0/md.gno":                                   8,   // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/moul/typeutil/v0/typeutil.gno":                       157,  // opaque + non-pure IsZero in spec (R9-3 F-11B)
+		"corpus/gno.land/p/moul/typeutil/v0/typeutil.gno":                       143,  // opaque + non-pure IsZero in spec (R9-3 F-11B)
 		"corpus/gno.land/p/moul/ulist/v0/ulist.gno":                             7,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/avl/rotree/v0/rotree.gno":                         1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/bptree/list/v0/list.gno":                          17,   // T247: one nested reach is forgotten type-wide now
