@@ -76,7 +76,7 @@ func TestErrorLines(t *testing.T) {
 		t.Fatalf("a closure's error has no line and no owner: %q", m)
 	}
 	p := &prog{id: 12}
-	if !blames("P12", p, "x") || blames("h12_0", p, "x") || !blames("h12_0", p, "") || blames("h1_0", p, "") {
+	if !blames("P12", p, "x") || blames("h12_0", p, "x") || !blames("h12_0", p, "") || !blames("lit1", p, "") || blames("lit1", p, "x") || blames("h1_0", p, "") {
 		t.Error("a helper answers only for a program with no promise of its own")
 	}
 	for _, who := range []string{"h12_0", "S12_get", "P12", "C12"} {

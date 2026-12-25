@@ -524,10 +524,11 @@ func gate(ps []*prog, promise func(*prog) string, split bool) map[int]string {
 }
 
 // blames says whether a rejected function answers for the program's promise.
-// With none, the claim is that the program runs: a helper may be what stops.
+// With none, the claim is that the program runs: its helper or closure may be
+// what stops, and a closure's name, with no owner, says nothing of its program.
 func blames(who string, p *prog, promise string) bool {
 	o := owner.FindStringSubmatch(who)
-	return who == fmt.Sprintf("P%d", p.id) || promise == "" && o != nil && o[1] == fmt.Sprint(p.id)
+	return who == fmt.Sprintf("P%d", p.id) || promise == "" && (o == nil || o[1] == fmt.Sprint(p.id))
 }
 
 var verifiedLine = regexp.MustCompile(`(?m)^verified [1-9]`)
@@ -544,14 +545,12 @@ func confirm(p *prog) bool {
 	out, err := run(15*time.Minute, dir, *proveBin, append(args, files...)...)
 	writeFiles(dir, map[string]string{"gnoprove.out": out})
 	out = ours(out)
-	// A helper that fails on its own excuses P only when P promises nothing:
-	// alone here, any function of the file may be the one that stops, or a
-	// closure, whose name says nothing of its program.
+	// A helper that fails on its own excuses P only when P promises nothing.
 	hit := verifiedLine.MatchString(out)
 	if err != nil && errorLine.MatchString(out) {
 		hit = true
 		for _, m := range errorLine.FindAllStringSubmatch(out, -1) {
-			if blames(m[1], p, falsePromise(p)) || falsePromise(p) == "" || !strings.Contains(m[2], " might ") {
+			if blames(m[1], p, falsePromise(p)) || !strings.Contains(m[2], " might ") {
 				hit = false
 			}
 		}
