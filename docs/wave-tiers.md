@@ -147,7 +147,7 @@ Each package's tier is then assigned mechanically from its function counts (no m
 
 ### GnoSwap Mainnet (Viper+Z3 Sidecars)
 
-4 of these 9 pass with `v0.7.2`: `gov/xgns` (it assumes the rules of `access/v1`, which do not prove), `safe_math`, `sqrt_price_math` and `liquidity_math`. [Why the others stop](../examples/gnoswap/README.md#what-proves-today).
+4 of these 9 pass with `v0.7.3`: `gov/xgns` (it assumes the rules of `access/v1`, which do not prove), `safe_math`, `sqrt_price_math` and `liquidity_math`. [Why the others stop](../examples/gnoswap/README.md#what-proves-today).
 
 | Group | Package | Source Funcs | Annotated | Functional | Framing-Only | `ensures true` | `ensures` Clauses | Mechanical Tier |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
