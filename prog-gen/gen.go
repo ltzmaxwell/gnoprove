@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"go/ast"
-	"go/importer"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -28,6 +27,8 @@ const (
 	kPInt
 	kAny
 	kinds
+	kBox  // *pgl.Box, in a realm only
+	kPair // *pgl.Pair, in a realm only
 )
 
 type variable struct {
@@ -55,6 +56,12 @@ type gen struct {
 	fresh     int
 	budget    int
 	inFunc    int // inside a closure or helper: no return of the program's result
+
+	realm    bool       // the program is part of a realm
+	globals  []variable // its package variables
+	cur      bool       // the function being written has a cur realm
+	crossing bool       // it is P, which may call C
+	noArr    bool       // no arrays: gnoprove refuses most realms that have one
 }
 
 // Reused names on purpose: wrong proofs have come from one name for two things.
@@ -65,7 +72,21 @@ var toolNames = []string{"result", "old", "res0", "tmp", "acc", "perm", "this", 
 
 func (g *gen) typ(k kind) string {
 	return [...]string{"int", "int8", "uint8", "bool", "string", "[]int", "[3]int",
-		"map[int]int", g.s(), "*" + g.s(), "*int", "any"}[k]
+		"map[int]int", g.s(), "*" + g.s(), "*int", "any", "", "*pgl.Box", "*pgl.Pair"}[k]
+}
+
+func (g *gen) allowed(k kind) kind {
+	if g.noArr && k == kArr {
+		return kSlice
+	}
+	return k
+}
+
+func (g *gen) field(f string) string {
+	if g.noArr && strings.HasPrefix(f, ".Q") {
+		return ".A"
+	}
+	return f
 }
 
 func (g *gen) s() string { return fmt.Sprintf("S%d", g.id) }
@@ -139,6 +160,9 @@ func (g *gen) newName() string {
 			return g.helpers[0].name
 		}
 	}
+	if g.realm && g.p(12) {
+		pool = []string{pick(g, g.globals...).name} // hides a package variable
+	}
 	n := pick(g, pool...)
 	for _, v := range g.scopes[len(g.scopes)-1] {
 		if v.name == n {
@@ -197,6 +221,12 @@ func (g *gen) expr(k kind, d int) string {
 				if v, ok := g.variable(kInt); ok && g.p(15) {
 					return "(" + g.small() + " / " + v + ")" // may divide by zero
 				}
+				if v, ok := g.variable(kBox); ok {
+					return v + pick(g, ".V", ".Get()")
+				}
+				if v, ok := g.variable(kPair); ok {
+					return v + pick(g, ".X.V", ".Y.V", ".X.Get()")
+				}
 				if v, ok := g.variable(pick(g, kI8, kU8)); ok {
 					return "int(" + v + ")"
 				}
@@ -214,7 +244,7 @@ func (g *gen) expr(k kind, d int) string {
 				}
 			case 8, 9:
 				if v, ok := g.variable(pick(g, kStruct, kPStruct)); ok {
-					return v + pick(g, ".A", ".A", ".L["+g.index()+"]", ".Q["+g.index()+"]", ".get()")
+					return v + g.field(pick(g, ".A", ".A", ".L["+g.index()+"]", ".Q["+g.index()+"]", ".get()"))
 				}
 			case 10:
 				if v, ok := g.variable(kPInt); ok {
@@ -315,6 +345,10 @@ func (g *gen) expr(k kind, d int) string {
 			return v
 		}
 		return "new(int)"
+	case kBox:
+		return g.boxExpr(d)
+	case kPair:
+		return "(&pgl.Pair{X: " + sub(kBox) + ", Y: " + sub(kBox) + "})"
 	case kAny:
 		return "any(" + pick(g, sub(kInt), sub(kI8), sub(kU8), "byte(3)", "int32(3)", "rune(3)", sub(kStr), sub(kBool), sub(kPInt)) + ")"
 	}
@@ -346,6 +380,9 @@ func (g *gen) place() (string, kind) {
 		if g.p(35) {
 			k = kInt
 		}
+		if g.realm && g.p(12) {
+			k = pick(g, kBox, kPair)
+		}
 		vs := g.visible(k, true)
 		if len(vs) == 0 {
 			continue
@@ -364,11 +401,19 @@ func (g *gen) place() (string, kind) {
 			return v + "[" + pick(g, "0", "1", "2") + "]", kInt
 		case kStruct, kPStruct:
 			if g.p(80) {
-				return v + pick(g, ".A", ".A", ".L["+g.index()+"]", ".Q["+g.index()+"]"), kInt
+				return v + g.field(pick(g, ".A", ".A", ".L["+g.index()+"]", ".Q["+g.index()+"]")), kInt
 			}
 		case kPInt:
 			if g.p(80) {
 				return "*" + v, kInt
+			}
+		case kBox:
+			if g.p(70) {
+				return v + ".V", kInt
+			}
+		case kPair:
+			if g.p(80) {
+				return v + pick(g, ".X.V", ".Y.V"), kInt
 			}
 		}
 		return v, k
@@ -385,6 +430,7 @@ func (g *gen) block(n int) {
 }
 
 func (g *gen) decl(k kind) {
+	k = g.allowed(k)
 	n := g.newName()
 	// A second variable of one name keeps its type: read for the other, it
 	// gives a wrong value, where a wrong type would only be an error.
@@ -423,6 +469,10 @@ func (g *gen) assign() {
 func (g *gen) stmt() {
 	if g.budget--; g.budget < 0 || g.depth > 4 {
 		g.assign()
+		return
+	}
+	if g.realm && g.p(40) {
+		g.realmStmt()
 		return
 	}
 	n := 1 + g.r.Intn(3)
@@ -567,9 +617,8 @@ func (g *gen) loop(n int) {
 	g.line("}")
 }
 
-// program returns the source of program id; its function is P<id>.
-func program(seed int64, id int) string {
-	g := &gen{r: rand.New(rand.NewSource(seed*1_000_003 + int64(id))), id: id, scopes: [][]variable{nil}}
+// header writes the constant, the struct type and its method.
+func (g *gen) header() {
 	// Typed: the VM crashes on `const K = 1` when a function writes `K := K`.
 	g.line("const %s int = %d", g.limit(), 13+g.r.Intn(50))
 	g.scopes[0] = []variable{{g.limit(), kInt, true}}
@@ -577,15 +626,23 @@ func program(seed int64, id int) string {
 	g.line("type %s struct {", g.s())
 	g.line("\tA int")
 	g.line("\tL []int")
-	g.line("\tQ [2]int")
+	if !g.noArr {
+		g.line("\tQ [2]int")
+	}
 	g.line("}")
 	g.line("")
 	if g.p(50) {
-		g.line("func (s %s) get() int { return %s }", g.s(), pick(g, "s.A", "s.Q[1]", "s.A + 1"))
+		g.line("func (s %s) get() int { return %s }", g.s(), "s"+g.field(pick(g, ".A", ".Q[1]", ".A + 1")))
 	} else {
 		g.line("// @ preserves s != nil && reads(s.A, 1/4)")
 		g.line("func (s *%s) get() int { return s.A }", g.s())
 	}
+}
+
+// program returns the source of program id; its function is P<id>.
+func program(seed int64, id int) string {
+	g := &gen{r: rand.New(rand.NewSource(seed*1_000_003 + int64(id))), id: id, scopes: [][]variable{nil}}
+	g.header()
 	for h := range g.r.Intn(3) {
 		g.helper(h)
 	}
@@ -623,6 +680,10 @@ func (g *gen) helper(i int) {
 	g.push()
 	for j := range 1 + g.r.Intn(2) {
 		k := pick(g, kInt, kPInt, kPInt, kSlice, kPStruct, kStruct, kArr, kMap)
+		if g.realm && g.p(30) {
+			k = pick(g, kBox, kPair)
+		}
+		k = g.allowed(k)
 		n := plainNames[j]
 		h.params = append(h.params, k)
 		g.declare(n, k, false)
@@ -643,15 +704,43 @@ func (g *gen) helper(i int) {
 	g.helpers = append(g.helpers, h)
 }
 
-// wellTyped drops what the generator got wrong; programs import nothing, so
-// go/types accepts what gno accepts here.
+// wellTyped drops what the generator got wrong. Go accepts what Gno accepts
+// here, once it knows Gno's realm type and cross.
 func wellTyped(src string) error {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "p.go", "package pg\n"+src, 0)
-	if err != nil {
-		return err
-	}
-	conf := types.Config{Importer: importer.Default()}
-	_, err = conf.Check("pg", fset, []*ast.File{f}, nil)
+	_, err := checked("pg", realmImports(src)+src, nil)
 	return err
+}
+
+type importMap map[string]*types.Package
+
+func (m importMap) Import(path string) (*types.Package, error) {
+	if p := m[path]; p != nil {
+		return p, nil
+	}
+	return nil, fmt.Errorf("no package %s", path)
+}
+
+func checked(name, src string, imports importMap) (*types.Package, error) {
+	if imports == nil && strings.Contains(src, "import ") {
+		imports = importMap{}
+		for _, dep := range []struct{ path, name, src string }{{pglPath, "pgl", pglSource}, {pgoPath, "pgo", pgoSource}} {
+			_, body, _ := strings.Cut(dep.src, "\npackage "+dep.name+"\n")
+			p, err := checked(dep.name, body, imports)
+			if err != nil {
+				return nil, err
+			}
+			imports[dep.path] = p
+		}
+	}
+	fset := token.NewFileSet()
+	var files []*ast.File
+	for _, text := range []string{src, "type realm = any\nfunc cross(r realm) realm { return r }\n"} {
+		f, err := parser.ParseFile(fset, fmt.Sprintf("f%d.go", len(files)), "package "+name+"\n"+text, 0)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, f)
+	}
+	conf := types.Config{Importer: imports}
+	return conf.Check(name, fset, files, nil)
 }
