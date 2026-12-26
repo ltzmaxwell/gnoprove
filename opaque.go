@@ -1513,7 +1513,9 @@ func (t *translator) opaqueForgetExtra(span gnolang.Span, callee string, pre []s
 		if t.refuseSiblingUse(typ, span, isPointer(typ)) {
 			return
 		}
+		t.reachPkgVar = strings.HasPrefix(expr, "globals().")
 		locs, ok := t.strictReach(expr, typ)
+		t.reachPkgVar = false
 		if !ok {
 			refuse(v, locs[0])
 			return
@@ -1658,10 +1660,8 @@ func (t *translator) opaqueForgetExtra(span gnolang.Span, callee string, pre []s
 			}
 			loc = t.constGlobal(g, typ)
 		}
-		if t.globals[g] == "Ref" && isStructValue(typ) && holdsRef(typ) {
-			// Stored behind a reference, like a boxed local. One with no reference
-			// inside is forgotten whole with the cell that holds it.
-			typ = types.NewPointer(typ)
+		if t.globals[g] == "Ref" && isStructValue(typ) {
+			typ = types.NewPointer(typ) // stored behind a reference, like a boxed local
 		}
 		reach(g, loc, typ, written)
 	}
@@ -1909,6 +1909,7 @@ var reLitEnvSeg = regexp.MustCompile(`^lit[0-9]+_env_`)
 // predicates keep havocLocList's handling).
 func (t *translator) captureOpaque(groups [][]string, pre *[]string, indent string) (others, flat [][]string, caps map[string]string) {
 	caps = map[string]string{}
+	t.keptCells, t.capturedVar = map[string]bool{}, map[string]bool{}
 	for _, group := range groups {
 		var plain, other []string
 		for _, l := range group {
@@ -1952,7 +1953,14 @@ func (t *translator) captureOpaque(groups [][]string, pre *[]string, indent stri
 			*pre = append(*pre, indent+"var "+c+": "+typ,
 				fmt.Sprintf("%sif (perm(%s) > none) {\n%s  %s := %s\n%s}%s", indent, locs[i], indent, c, locs[i], indent, orNull))
 			capOf[l] = c
+			t.capturedVar[c] = true
+			if fs := t.structCellFields(l); len(fs) > 0 &&
+				!slices.ContainsFunc(fs, func(f string) bool { return !slices.Contains(plain, f) }) {
+				t.keptCells[l] = true
+				locs[i] = ""
+			}
 		}
+		locs = slices.DeleteFunc(locs, func(l string) bool { return l == "" })
 		// a quantified or marked term reads through the captured value too
 		ps := slices.SortedFunc(maps.Keys(capOf), func(a, b string) int { return len(b) - len(a) })
 		for i, o := range other {
@@ -1970,6 +1978,32 @@ func (t *translator) captureOpaque(groups [][]string, pre *[]string, indent stri
 		}
 	}
 	return others, flat, caps
+}
+
+// structCellFields: the fields of the package struct variable whose cell l is,
+// nil for any other place. Assigning the variable writes its fields and never
+// moves it (`p := &G` stays G), so a forget of every field may keep the cell.
+func (t *translator) structCellFields(l string) []string {
+	name, ok := strings.CutPrefix(l, "globals().")
+	if !ok || strings.ContainsAny(name, ".[") || t.ti == nil || t.ti.pkg == nil {
+		return nil
+	}
+	for g, vt := range t.globals {
+		if vt != "Ref" || globalField(g) != name {
+			continue
+		}
+		v, ok := t.ti.pkg.Scope().Lookup(g).(*types.Var)
+		if !ok || !isStructValue(v.Type()) {
+			return nil
+		}
+		key := t.structKeyOf(v.Type())
+		var out []string
+		for _, f := range t.fields[key] {
+			out = append(out, l+"."+t.heapOwner(key)+"_"+f.name)
+		}
+		return out
+	}
+	return nil
 }
 
 // captureType is the Viper type of the value a captured cell path holds: a

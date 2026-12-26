@@ -395,7 +395,7 @@ method Call() returns (res0: Int)
   held14 := perm(tmp4.slice_off)
   exhale acc(tmp4.slice_off, held14) // a call through an interface can re-enter and change this
   inhale acc(tmp4.slice_off, held14)
-  inhale tmp4.slice_off >= 0 && 0 <= tmp4.slice_len && tmp4.slice_len <= tmp4.slice_cap
+  inhale perm(tmp4.slice_off) > none && perm(tmp4.slice_len) > none && perm(tmp4.slice_cap) > none ==> tmp4.slice_off >= 0 && 0 <= tmp4.slice_len && tmp4.slice_len <= tmp4.slice_cap
   if (tmp3 != null) {
     if (perm(tmp3.slice_arr) > none && perm(tmp3.slice_off) > none && perm(tmp3.slice_len) > none && perm(tmp3.slice_cap) > none) {
       opqg19 := true
@@ -424,8 +424,8 @@ method Call() returns (res0: Int)
     exhale (tmp3 != null ==> (forall hq1: Int :: { aloc(opqh15, hq1) } opqh16 <= hq1 && hq1 < opqh16 + opqh18 ==> acc(aloc(opqh15, hq1).elem_Str, opqP_opq_l20(opqs20, hq1)))) // opaque call: only private locals keep their facts
     inhale (tmp3 != null ==> (forall hq1: Int :: { aloc(opqh15, hq1) } opqh16 <= hq1 && hq1 < opqh16 + opqh18 ==> acc(aloc(opqh15, hq1).elem_Str, opqP_opq_l20(opqs20, hq1))))
   } else {
-    exhale (tmp3 != null ==> (forall hq1: Int :: { aloc(tmp3.slice_arr, hq1) } tmp3.slice_off <= hq1 && hq1 < tmp3.slice_off + tmp3.slice_cap ==> acc(aloc(tmp3.slice_arr, hq1).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp3 != null ==> (forall hq1: Int :: { aloc(tmp3.slice_arr, hq1) } tmp3.slice_off <= hq1 && hq1 < tmp3.slice_off + tmp3.slice_cap ==> acc(aloc(tmp3.slice_arr, hq1).elem_Str)))
+    exhale (tmp3 != null ==> (perm(tmp3.slice_arr) > none || perm(tmp3.slice_off) > none || perm(tmp3.slice_len) > none || perm(tmp3.slice_cap) > none) ==> (forall hq1: Int :: { aloc(tmp3.slice_arr, hq1) } tmp3.slice_off <= hq1 && hq1 < tmp3.slice_off + tmp3.slice_cap ==> acc(aloc(tmp3.slice_arr, hq1).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp3 != null ==> (perm(tmp3.slice_arr) > none || perm(tmp3.slice_off) > none || perm(tmp3.slice_len) > none || perm(tmp3.slice_cap) > none) ==> (forall hq1: Int :: { aloc(tmp3.slice_arr, hq1) } tmp3.slice_off <= hq1 && hq1 < tmp3.slice_off + tmp3.slice_cap ==> acc(aloc(tmp3.slice_arr, hq1).elem_Str)))
   }
   held21 := perm(globals().glob_g1)
   exhale acc(globals().glob_g1, held21) // opaque call: only private locals keep their facts

@@ -48,8 +48,8 @@ func TestForgetPlacesParse(t *testing.T) {
 	}{
 		"package struct": {
 			"f()\n\treturn G.A",
-			[]string{`tmp\d+\.S_v_`, `glob_G\.S_v_`},
-			[]string{`exhale acc\(globals\(\)\.glob_G, `, `exhale acc\(tmp\d+\.S_A, `, `opqh\d+ := tmp\d+\.slice_arr`},
+			[]string{`tmp\d+\.S_v_`, `glob_G\.S_v_`, `exhale acc\(globals\(\)\.glob_G, `},
+			[]string{`exhale acc\(tmp\d+\.S_A, `, `exhale acc\(tmp\d+\.S_L, `, `opqh\d+ := tmp\d+\.slice_arr`},
 		},
 		"package struct in a struct": {
 			"f()\n\treturn H.S.A",
@@ -64,8 +64,8 @@ func TestForgetPlacesParse(t *testing.T) {
 		},
 		"package struct with no reference": {
 			"f()\n\treturn B.X",
-			[]string{`tmp\d+ := globals\(\)\.glob_B\b`},
 			[]string{`exhale acc\(globals\(\)\.glob_B, `},
+			[]string{`tmp\d+ := globals\(\)\.glob_B\b`, `exhale acc\(tmp\d+\.\w+_X, `, `exhale acc\(tmp\d+\.\w+_Y, `},
 		},
 		"package any": {
 			"X = any(S{A: 1})\n\tf()\n\treturn 1",
@@ -79,6 +79,30 @@ func TestForgetPlacesParse(t *testing.T) {
 		},
 	} {
 		checkForget(t, name, decl+"func P(f func()) int {\n\t"+c.body+"\n}\n", c.bad, c.want)
+	}
+}
+
+// TestForgetGivesCoveredFieldOnce: the invariant gives a package struct's field
+// back after an unknown call, so the forget itself must not give it back too.
+func TestForgetGivesCoveredFieldOnce(t *testing.T) {
+	const decl = "package p\n\n// @ invariant owns(g.A) && g.A >= 0\n\ntype S struct{ A int }\n\n" +
+		"func (s *S) Nop() {}\n\nvar g S\n\nfunc Set() { g.A = 1 }\n\n"
+	checkForget(t, "covered", decl+"func P(f func()) int {\n\tf()\n\treturn g.A\n}\n",
+		[]string{`(held\d+) := perm\((tmp\d+)\.S_A\)\n  exhale acc\(tmp\d+\.S_A, held\d+\) // a call through.*\n  inhale`},
+		[]string{`exhale acc\(tmp\d+\.S_A, held\d+\) // a call through`, `inhale acc\(globals\(\)\.glob_g\.S_A\)`})
+}
+
+// TestSecondForgetAsksForNoHeader: after one unknown call a package slice is
+// some other slice, of which nothing is held. A second call must not fail on it;
+// a local copy of the old one is forgotten under its own name.
+func TestSecondForgetAsksForNoHeader(t *testing.T) {
+	for name, decl := range map[string]string{
+		"slice":     "package p\n\nvar g []int\n\nfunc Set(l []int) { g = l }\n\n",
+		"in struct": "package p\n\ntype S struct{ L []int }\n\nvar g S\n\nfunc Set(l []int) { g.L = l }\n\n",
+	} {
+		checkForget(t, name, decl+"func P(f func()) int {\n\ts := []int{1}\n\tSet(s)\n\tf()\n\tf()\n\treturn s[0]\n}\n",
+			[]string{`exhale \(tmp\d+(\.S_L)? != null ==> \(forall \w+: Int :: \{ aloc\(tmp`},
+			[]string{`!= null ==> \(perm\(tmp\d+(\.S_L)?\.slice_arr\) > none \|\|`, `aloc\(s\.slice_arr, \w+\)\.elem_Int`})
 	}
 }
 

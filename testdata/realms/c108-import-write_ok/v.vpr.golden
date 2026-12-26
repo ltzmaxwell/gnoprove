@@ -309,17 +309,23 @@ method main(top: Int)
   ensures acc(globals().glob_b, 1/2)
 {
   var tmp0: Seq[Int]
-  var held1: Perm
+  var tmp1: Ref
   var held2: Perm
+  var held3: Perm
   inhale rlm(globals().glob_b) == 1 // an own package var
   tmp0 := r_Read(globals().glob_b)
+  if (perm(globals().glob_b) > none) {
+    tmp1 := globals().glob_b
+  } else {
+    tmp1 := null
+  }
   slot_reentry()
-  held1 := perm(globals().glob_b.tests_TestRealmObject2_Field)
-  exhale acc(globals().glob_b.tests_TestRealmObject2_Field, held1) // a call with no contract can change this
-  inhale acc(globals().glob_b.tests_TestRealmObject2_Field, held1)
-  held2 := perm(globals().glob_b)
-  exhale acc(globals().glob_b, held2) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_b, held2)
+  held2 := perm(globals().glob_b.tests_TestRealmObject2_Field)
+  exhale acc(globals().glob_b.tests_TestRealmObject2_Field, held2) // a call with no contract can change this
+  inhale acc(globals().glob_b.tests_TestRealmObject2_Field, held2)
+  held3 := perm(tmp1.tests_TestRealmObject2_Field)
+  exhale acc(tmp1.tests_TestRealmObject2_Field, held3) // opaque call: only private locals keep their facts
+  inhale acc(tmp1.tests_TestRealmObject2_Field, held3)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))

@@ -1416,7 +1416,7 @@ method Render(cur: Ref, p: Seq[Int]) returns (res0: Seq[Int])
   inhale acc(tmp11.slice_off, held22)
   inhale acc(globals().glob_dao, held23)
   inhale acc(globals().glob_proposals, held24)
-  inhale tmp11.slice_off >= 0 && 0 <= tmp11.slice_len && tmp11.slice_len <= tmp11.slice_cap
+  inhale perm(tmp11.slice_off) > none && perm(tmp11.slice_len) > none && perm(tmp11.slice_cap) > none ==> tmp11.slice_off >= 0 && 0 <= tmp11.slice_len && tmp11.slice_len <= tmp11.slice_cap
   held28 := perm(globals().glob_allowedDAOs)
   exhale acc(globals().glob_allowedDAOs, held28) // opaque call: only private locals keep their facts
   inhale acc(globals().glob_allowedDAOs, held28)
@@ -2058,7 +2058,7 @@ method MustCreateProposal(cur: Ref, r: ProposalRequest_v) returns (res0: Int)
   inhale acc(tmp34.slice_off, held65)
   inhale acc(globals().glob_dao, held66)
   inhale acc(globals().glob_proposals, held67)
-  inhale tmp34.slice_off >= 0 && 0 <= tmp34.slice_len && tmp34.slice_len <= tmp34.slice_cap
+  inhale perm(tmp34.slice_off) > none && perm(tmp34.slice_len) > none && perm(tmp34.slice_cap) > none ==> tmp34.slice_off >= 0 && 0 <= tmp34.slice_len && tmp34.slice_len <= tmp34.slice_cap
   label opq_f71
   exhale forall hr0: Ref :: { hr0.ProposalRequest_description } acc(hr0.ProposalRequest_description, perm(hr0.ProposalRequest_description)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.ProposalRequest_description } acc(hr0.ProposalRequest_description, old[opq_f71](perm(hr0.ProposalRequest_description)))
@@ -4000,7 +4000,7 @@ method ExecuteProposal(cur: Ref, pid: Int) returns (res0: Bool)
   inhale acc(tmp530.slice_off, held542)
   inhale acc(globals().glob_dao, held543)
   inhale acc(globals().glob_proposals, held544)
-  inhale tmp530.slice_off >= 0 && 0 <= tmp530.slice_len && tmp530.slice_len <= tmp530.slice_cap
+  inhale perm(tmp530.slice_off) > none && perm(tmp530.slice_len) > none && perm(tmp530.slice_cap) > none ==> tmp530.slice_off >= 0 && 0 <= tmp530.slice_len && tmp530.slice_len <= tmp530.slice_cap
   if (tmp529 != null) {
     if (perm(tmp529.slice_arr) > none && perm(tmp529.slice_off) > none && perm(tmp529.slice_len) > none && perm(tmp529.slice_cap) > none) {
       opqg552 := true
@@ -4029,8 +4029,8 @@ method ExecuteProposal(cur: Ref, pid: Int) returns (res0: Bool)
     exhale (tmp529 != null ==> (forall hq59: Int :: { aloc(opqh548, hq59) } opqh549 <= hq59 && hq59 < opqh549 + opqh551 ==> acc(aloc(opqh548, hq59).elem_Str, opqP_opq_l553(opqs553, hq59)))) // opaque call: only private locals keep their facts
     inhale (tmp529 != null ==> (forall hq59: Int :: { aloc(opqh548, hq59) } opqh549 <= hq59 && hq59 < opqh549 + opqh551 ==> acc(aloc(opqh548, hq59).elem_Str, opqP_opq_l553(opqs553, hq59))))
   } else {
-    exhale (tmp529 != null ==> (forall hq59: Int :: { aloc(tmp529.slice_arr, hq59) } tmp529.slice_off <= hq59 && hq59 < tmp529.slice_off + tmp529.slice_cap ==> acc(aloc(tmp529.slice_arr, hq59).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp529 != null ==> (forall hq59: Int :: { aloc(tmp529.slice_arr, hq59) } tmp529.slice_off <= hq59 && hq59 < tmp529.slice_off + tmp529.slice_cap ==> acc(aloc(tmp529.slice_arr, hq59).elem_Str)))
+    exhale (tmp529 != null ==> (perm(tmp529.slice_arr) > none || perm(tmp529.slice_off) > none || perm(tmp529.slice_len) > none || perm(tmp529.slice_cap) > none) ==> (forall hq59: Int :: { aloc(tmp529.slice_arr, hq59) } tmp529.slice_off <= hq59 && hq59 < tmp529.slice_off + tmp529.slice_cap ==> acc(aloc(tmp529.slice_arr, hq59).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp529 != null ==> (perm(tmp529.slice_arr) > none || perm(tmp529.slice_off) > none || perm(tmp529.slice_len) > none || perm(tmp529.slice_cap) > none) ==> (forall hq59: Int :: { aloc(tmp529.slice_arr, hq59) } tmp529.slice_off <= hq59 && hq59 < tmp529.slice_off + tmp529.slice_cap ==> acc(aloc(tmp529.slice_arr, hq59).elem_Str)))
   }
   held554 := perm(globals().glob_allowedDAOs)
   exhale acc(globals().glob_allowedDAOs, held554) // opaque call: only private locals keep their facts
@@ -4200,7 +4200,7 @@ method ExecuteOrRejectProposal(cur: Ref, pid: Int) returns (res0: Bool)
   inhale acc(tmp570.slice_off, held582)
   inhale acc(globals().glob_dao, held583)
   inhale acc(globals().glob_proposals, held584)
-  inhale tmp570.slice_off >= 0 && 0 <= tmp570.slice_len && tmp570.slice_len <= tmp570.slice_cap
+  inhale perm(tmp570.slice_off) > none && perm(tmp570.slice_len) > none && perm(tmp570.slice_cap) > none ==> tmp570.slice_off >= 0 && 0 <= tmp570.slice_len && tmp570.slice_len <= tmp570.slice_cap
   if (tmp569 != null) {
     if (perm(tmp569.slice_arr) > none && perm(tmp569.slice_off) > none && perm(tmp569.slice_len) > none && perm(tmp569.slice_cap) > none) {
       opqg592 := true
@@ -4229,8 +4229,8 @@ method ExecuteOrRejectProposal(cur: Ref, pid: Int) returns (res0: Bool)
     exhale (tmp569 != null ==> (forall hq63: Int :: { aloc(opqh588, hq63) } opqh589 <= hq63 && hq63 < opqh589 + opqh591 ==> acc(aloc(opqh588, hq63).elem_Str, opqP_opq_l593(opqs593, hq63)))) // opaque call: only private locals keep their facts
     inhale (tmp569 != null ==> (forall hq63: Int :: { aloc(opqh588, hq63) } opqh589 <= hq63 && hq63 < opqh589 + opqh591 ==> acc(aloc(opqh588, hq63).elem_Str, opqP_opq_l593(opqs593, hq63))))
   } else {
-    exhale (tmp569 != null ==> (forall hq63: Int :: { aloc(tmp569.slice_arr, hq63) } tmp569.slice_off <= hq63 && hq63 < tmp569.slice_off + tmp569.slice_cap ==> acc(aloc(tmp569.slice_arr, hq63).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp569 != null ==> (forall hq63: Int :: { aloc(tmp569.slice_arr, hq63) } tmp569.slice_off <= hq63 && hq63 < tmp569.slice_off + tmp569.slice_cap ==> acc(aloc(tmp569.slice_arr, hq63).elem_Str)))
+    exhale (tmp569 != null ==> (perm(tmp569.slice_arr) > none || perm(tmp569.slice_off) > none || perm(tmp569.slice_len) > none || perm(tmp569.slice_cap) > none) ==> (forall hq63: Int :: { aloc(tmp569.slice_arr, hq63) } tmp569.slice_off <= hq63 && hq63 < tmp569.slice_off + tmp569.slice_cap ==> acc(aloc(tmp569.slice_arr, hq63).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp569 != null ==> (perm(tmp569.slice_arr) > none || perm(tmp569.slice_off) > none || perm(tmp569.slice_len) > none || perm(tmp569.slice_cap) > none) ==> (forall hq63: Int :: { aloc(tmp569.slice_arr, hq63) } tmp569.slice_off <= hq63 && hq63 < tmp569.slice_off + tmp569.slice_cap ==> acc(aloc(tmp569.slice_arr, hq63).elem_Str)))
   }
   held594 := perm(globals().glob_allowedDAOs)
   exhale acc(globals().glob_allowedDAOs, held594) // opaque call: only private locals keep their facts
@@ -4932,7 +4932,7 @@ method MustVoteOnProposal(cur: Ref, r: VoteRequest_v)
   inhale acc(tmp1101.slice_off, held1135)
   inhale acc(globals().glob_dao, held1136)
   inhale acc(globals().glob_proposals, held1137)
-  inhale tmp1101.slice_off >= 0 && 0 <= tmp1101.slice_len && tmp1101.slice_len <= tmp1101.slice_cap
+  inhale perm(tmp1101.slice_off) > none && perm(tmp1101.slice_len) > none && perm(tmp1101.slice_cap) > none ==> tmp1101.slice_off >= 0 && 0 <= tmp1101.slice_len && tmp1101.slice_len <= tmp1101.slice_cap
   label opq_f1141
   exhale forall hr0: Ref :: { hr0.ProposalRequest_description } acc(hr0.ProposalRequest_description, perm(hr0.ProposalRequest_description)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.ProposalRequest_description } acc(hr0.ProposalRequest_description, old[opq_f1141](perm(hr0.ProposalRequest_description)))
@@ -6958,7 +6958,7 @@ method MustVoteOnProposalSimple(cur: Ref, pid: Int, option: Seq[Int])
   inhale acc(tmp1619.slice_off, held1631)
   inhale acc(globals().glob_dao, held1632)
   inhale acc(globals().glob_proposals, held1633)
-  inhale tmp1619.slice_off >= 0 && 0 <= tmp1619.slice_len && tmp1619.slice_len <= tmp1619.slice_cap
+  inhale perm(tmp1619.slice_off) > none && perm(tmp1619.slice_len) > none && perm(tmp1619.slice_cap) > none ==> tmp1619.slice_off >= 0 && 0 <= tmp1619.slice_len && tmp1619.slice_len <= tmp1619.slice_cap
   if (tmp1618 != null) {
     if (perm(tmp1618.slice_arr) > none && perm(tmp1618.slice_off) > none && perm(tmp1618.slice_len) > none && perm(tmp1618.slice_cap) > none) {
       opqg1641 := true
@@ -6987,8 +6987,8 @@ method MustVoteOnProposalSimple(cur: Ref, pid: Int, option: Seq[Int])
     exhale (tmp1618 != null ==> (forall hq179: Int :: { aloc(opqh1637, hq179) } opqh1638 <= hq179 && hq179 < opqh1638 + opqh1640 ==> acc(aloc(opqh1637, hq179).elem_Str, opqP_opq_l1642(opqs1642, hq179)))) // opaque call: only private locals keep their facts
     inhale (tmp1618 != null ==> (forall hq179: Int :: { aloc(opqh1637, hq179) } opqh1638 <= hq179 && hq179 < opqh1638 + opqh1640 ==> acc(aloc(opqh1637, hq179).elem_Str, opqP_opq_l1642(opqs1642, hq179))))
   } else {
-    exhale (tmp1618 != null ==> (forall hq179: Int :: { aloc(tmp1618.slice_arr, hq179) } tmp1618.slice_off <= hq179 && hq179 < tmp1618.slice_off + tmp1618.slice_cap ==> acc(aloc(tmp1618.slice_arr, hq179).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp1618 != null ==> (forall hq179: Int :: { aloc(tmp1618.slice_arr, hq179) } tmp1618.slice_off <= hq179 && hq179 < tmp1618.slice_off + tmp1618.slice_cap ==> acc(aloc(tmp1618.slice_arr, hq179).elem_Str)))
+    exhale (tmp1618 != null ==> (perm(tmp1618.slice_arr) > none || perm(tmp1618.slice_off) > none || perm(tmp1618.slice_len) > none || perm(tmp1618.slice_cap) > none) ==> (forall hq179: Int :: { aloc(tmp1618.slice_arr, hq179) } tmp1618.slice_off <= hq179 && hq179 < tmp1618.slice_off + tmp1618.slice_cap ==> acc(aloc(tmp1618.slice_arr, hq179).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp1618 != null ==> (perm(tmp1618.slice_arr) > none || perm(tmp1618.slice_off) > none || perm(tmp1618.slice_len) > none || perm(tmp1618.slice_cap) > none) ==> (forall hq179: Int :: { aloc(tmp1618.slice_arr, hq179) } tmp1618.slice_off <= hq179 && hq179 < tmp1618.slice_off + tmp1618.slice_cap ==> acc(aloc(tmp1618.slice_arr, hq179).elem_Str)))
   }
   held1643 := perm(globals().glob_allowedDAOs)
   exhale acc(globals().glob_allowedDAOs, held1643) // opaque call: only private locals keep their facts
@@ -7212,7 +7212,7 @@ method MustGetProposal(pid: Int) returns (res0: Ref)
   inhale acc(tmp1658.slice_off, held1674)
   inhale acc(globals().glob_dao, held1675)
   inhale acc(globals().glob_proposals, held1676)
-  inhale tmp1658.slice_off >= 0 && 0 <= tmp1658.slice_len && tmp1658.slice_len <= tmp1658.slice_cap
+  inhale perm(tmp1658.slice_off) > none && perm(tmp1658.slice_len) > none && perm(tmp1658.slice_cap) > none ==> tmp1658.slice_off >= 0 && 0 <= tmp1658.slice_len && tmp1658.slice_len <= tmp1658.slice_cap
   label opq_f1680
   exhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, perm(hr0.SafeExecutor_e)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, old[opq_f1680](perm(hr0.SafeExecutor_e)))
@@ -7253,8 +7253,8 @@ method MustGetProposal(pid: Int) returns (res0: Ref)
     exhale (tmp1657 != null ==> (forall hq187: Int :: { aloc(opqh1684, hq187) } opqh1685 <= hq187 && hq187 < opqh1685 + opqh1687 ==> acc(aloc(opqh1684, hq187).elem_Str, opqP_opq_l1689(opqs1689, hq187)))) // opaque call: only private locals keep their facts
     inhale (tmp1657 != null ==> (forall hq187: Int :: { aloc(opqh1684, hq187) } opqh1685 <= hq187 && hq187 < opqh1685 + opqh1687 ==> acc(aloc(opqh1684, hq187).elem_Str, opqP_opq_l1689(opqs1689, hq187))))
   } else {
-    exhale (tmp1657 != null ==> (forall hq187: Int :: { aloc(tmp1657.slice_arr, hq187) } tmp1657.slice_off <= hq187 && hq187 < tmp1657.slice_off + tmp1657.slice_cap ==> acc(aloc(tmp1657.slice_arr, hq187).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp1657 != null ==> (forall hq187: Int :: { aloc(tmp1657.slice_arr, hq187) } tmp1657.slice_off <= hq187 && hq187 < tmp1657.slice_off + tmp1657.slice_cap ==> acc(aloc(tmp1657.slice_arr, hq187).elem_Str)))
+    exhale (tmp1657 != null ==> (perm(tmp1657.slice_arr) > none || perm(tmp1657.slice_off) > none || perm(tmp1657.slice_len) > none || perm(tmp1657.slice_cap) > none) ==> (forall hq187: Int :: { aloc(tmp1657.slice_arr, hq187) } tmp1657.slice_off <= hq187 && hq187 < tmp1657.slice_off + tmp1657.slice_cap ==> acc(aloc(tmp1657.slice_arr, hq187).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp1657 != null ==> (perm(tmp1657.slice_arr) > none || perm(tmp1657.slice_off) > none || perm(tmp1657.slice_len) > none || perm(tmp1657.slice_cap) > none) ==> (forall hq187: Int :: { aloc(tmp1657.slice_arr, hq187) } tmp1657.slice_off <= hq187 && hq187 < tmp1657.slice_off + tmp1657.slice_cap ==> acc(aloc(tmp1657.slice_arr, hq187).elem_Str)))
   }
   held1690 := perm(globals().glob_allowedDAOs)
   exhale acc(globals().glob_allowedDAOs, held1690) // opaque call: only private locals keep their facts
@@ -7580,7 +7580,7 @@ method GetProposal(pid: Int) returns (res0: Ref, res1: Ref)
   inhale acc(tmp1737.slice_off, held1751)
   inhale acc(globals().glob_dao, held1752)
   inhale acc(globals().glob_proposals, held1753)
-  inhale tmp1737.slice_off >= 0 && 0 <= tmp1737.slice_len && tmp1737.slice_len <= tmp1737.slice_cap
+  inhale perm(tmp1737.slice_off) > none && perm(tmp1737.slice_len) > none && perm(tmp1737.slice_cap) > none ==> tmp1737.slice_off >= 0 && 0 <= tmp1737.slice_len && tmp1737.slice_len <= tmp1737.slice_cap
   label opq_f1757
   exhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, perm(hr0.SafeExecutor_e)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, old[opq_f1757](perm(hr0.SafeExecutor_e)))
@@ -7621,8 +7621,8 @@ method GetProposal(pid: Int) returns (res0: Ref, res1: Ref)
     exhale (tmp1736 != null ==> (forall hq193: Int :: { aloc(opqh1761, hq193) } opqh1762 <= hq193 && hq193 < opqh1762 + opqh1764 ==> acc(aloc(opqh1761, hq193).elem_Str, opqP_opq_l1766(opqs1766, hq193)))) // opaque call: only private locals keep their facts
     inhale (tmp1736 != null ==> (forall hq193: Int :: { aloc(opqh1761, hq193) } opqh1762 <= hq193 && hq193 < opqh1762 + opqh1764 ==> acc(aloc(opqh1761, hq193).elem_Str, opqP_opq_l1766(opqs1766, hq193))))
   } else {
-    exhale (tmp1736 != null ==> (forall hq193: Int :: { aloc(tmp1736.slice_arr, hq193) } tmp1736.slice_off <= hq193 && hq193 < tmp1736.slice_off + tmp1736.slice_cap ==> acc(aloc(tmp1736.slice_arr, hq193).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp1736 != null ==> (forall hq193: Int :: { aloc(tmp1736.slice_arr, hq193) } tmp1736.slice_off <= hq193 && hq193 < tmp1736.slice_off + tmp1736.slice_cap ==> acc(aloc(tmp1736.slice_arr, hq193).elem_Str)))
+    exhale (tmp1736 != null ==> (perm(tmp1736.slice_arr) > none || perm(tmp1736.slice_off) > none || perm(tmp1736.slice_len) > none || perm(tmp1736.slice_cap) > none) ==> (forall hq193: Int :: { aloc(tmp1736.slice_arr, hq193) } tmp1736.slice_off <= hq193 && hq193 < tmp1736.slice_off + tmp1736.slice_cap ==> acc(aloc(tmp1736.slice_arr, hq193).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp1736 != null ==> (perm(tmp1736.slice_arr) > none || perm(tmp1736.slice_off) > none || perm(tmp1736.slice_len) > none || perm(tmp1736.slice_cap) > none) ==> (forall hq193: Int :: { aloc(tmp1736.slice_arr, hq193) } tmp1736.slice_off <= hq193 && hq193 < tmp1736.slice_off + tmp1736.slice_cap ==> acc(aloc(tmp1736.slice_arr, hq193).elem_Str)))
   }
   held1767 := perm(globals().glob_allowedDAOs)
   exhale acc(globals().glob_allowedDAOs, held1767) // opaque call: only private locals keep their facts
@@ -7956,7 +7956,7 @@ method ProposalID_String(pid: Int) returns (res0: Seq[Int])
   inhale acc(tmp1869.slice_len, held1880)
   inhale acc(tmp1869.slice_off, held1881)
   inhale acc(globals().glob_proposals, held1882)
-  inhale tmp1869.slice_off >= 0 && 0 <= tmp1869.slice_len && tmp1869.slice_len <= tmp1869.slice_cap
+  inhale perm(tmp1869.slice_off) > none && perm(tmp1869.slice_len) > none && perm(tmp1869.slice_cap) > none ==> tmp1869.slice_off >= 0 && 0 <= tmp1869.slice_len && tmp1869.slice_len <= tmp1869.slice_cap
   if (tmp1868 != null) {
     if (perm(tmp1868.slice_arr) > none && perm(tmp1868.slice_off) > none && perm(tmp1868.slice_len) > none && perm(tmp1868.slice_cap) > none) {
       opqg1890 := true
@@ -7985,8 +7985,8 @@ method ProposalID_String(pid: Int) returns (res0: Seq[Int])
     exhale (tmp1868 != null ==> (forall hq207: Int :: { aloc(opqh1886, hq207) } opqh1887 <= hq207 && hq207 < opqh1887 + opqh1889 ==> acc(aloc(opqh1886, hq207).elem_Str, opqP_opq_l1891(opqs1891, hq207)))) // opaque call: only private locals keep their facts
     inhale (tmp1868 != null ==> (forall hq207: Int :: { aloc(opqh1886, hq207) } opqh1887 <= hq207 && hq207 < opqh1887 + opqh1889 ==> acc(aloc(opqh1886, hq207).elem_Str, opqP_opq_l1891(opqs1891, hq207))))
   } else {
-    exhale (tmp1868 != null ==> (forall hq207: Int :: { aloc(tmp1868.slice_arr, hq207) } tmp1868.slice_off <= hq207 && hq207 < tmp1868.slice_off + tmp1868.slice_cap ==> acc(aloc(tmp1868.slice_arr, hq207).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp1868 != null ==> (forall hq207: Int :: { aloc(tmp1868.slice_arr, hq207) } tmp1868.slice_off <= hq207 && hq207 < tmp1868.slice_off + tmp1868.slice_cap ==> acc(aloc(tmp1868.slice_arr, hq207).elem_Str)))
+    exhale (tmp1868 != null ==> (perm(tmp1868.slice_arr) > none || perm(tmp1868.slice_off) > none || perm(tmp1868.slice_len) > none || perm(tmp1868.slice_cap) > none) ==> (forall hq207: Int :: { aloc(tmp1868.slice_arr, hq207) } tmp1868.slice_off <= hq207 && hq207 < tmp1868.slice_off + tmp1868.slice_cap ==> acc(aloc(tmp1868.slice_arr, hq207).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp1868 != null ==> (perm(tmp1868.slice_arr) > none || perm(tmp1868.slice_off) > none || perm(tmp1868.slice_len) > none || perm(tmp1868.slice_cap) > none) ==> (forall hq207: Int :: { aloc(tmp1868.slice_arr, hq207) } tmp1868.slice_off <= hq207 && hq207 < tmp1868.slice_off + tmp1868.slice_cap ==> acc(aloc(tmp1868.slice_arr, hq207).elem_Str)))
   }
   held1892 := perm(globals().glob_allowedDAOs)
   exhale acc(globals().glob_allowedDAOs, held1892) // opaque call: only private locals keep their facts
@@ -8314,7 +8314,7 @@ method Proposal_ExecutorString(p: Ref) returns (res0: Seq[Int])
     inhale acc(tmp1927.slice_off, held1940)
     inhale acc(globals().glob_proposals, held1941)
     inhale acc(p.Proposal_executor, held1945)
-    inhale tmp1927.slice_off >= 0 && 0 <= tmp1927.slice_len && tmp1927.slice_len <= tmp1927.slice_cap
+    inhale perm(tmp1927.slice_off) > none && perm(tmp1927.slice_len) > none && perm(tmp1927.slice_cap) > none ==> tmp1927.slice_off >= 0 && 0 <= tmp1927.slice_len && tmp1927.slice_len <= tmp1927.slice_cap
     label opq_f1946
     exhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, perm(hr0.SafeExecutor_e)) // opaque call: only private locals keep their facts
     inhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, old[opq_f1946](perm(hr0.SafeExecutor_e)))
@@ -8541,7 +8541,7 @@ method Proposal_ExecutorCreationRealm(p: Ref) returns (res0: Seq[Int])
     inhale acc(tmp1972.slice_off, held1985)
     inhale acc(globals().glob_proposals, held1986)
     inhale acc(p.Proposal_executor, held1990)
-    inhale tmp1972.slice_off >= 0 && 0 <= tmp1972.slice_len && tmp1972.slice_len <= tmp1972.slice_cap
+    inhale perm(tmp1972.slice_off) > none && perm(tmp1972.slice_len) > none && perm(tmp1972.slice_cap) > none ==> tmp1972.slice_off >= 0 && 0 <= tmp1972.slice_len && tmp1972.slice_len <= tmp1972.slice_cap
     label opq_f1991
     exhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, perm(hr0.SafeExecutor_e)) // opaque call: only private locals keep their facts
     inhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, old[opq_f1991](perm(hr0.SafeExecutor_e)))
@@ -8758,7 +8758,7 @@ method NewProposals() returns (res0: Ref)
   inhale acc(tmp2018.slice_len, held2029)
   inhale acc(tmp2018.slice_off, held2030)
   inhale acc(globals().glob_proposals, held2031)
-  inhale tmp2018.slice_off >= 0 && 0 <= tmp2018.slice_len && tmp2018.slice_len <= tmp2018.slice_cap
+  inhale perm(tmp2018.slice_off) > none && perm(tmp2018.slice_len) > none && perm(tmp2018.slice_cap) > none ==> tmp2018.slice_off >= 0 && 0 <= tmp2018.slice_len && tmp2018.slice_len <= tmp2018.slice_cap
   held2035 := perm(res0.Proposals_seq.ptr_Int)
   exhale acc(res0.Proposals_seq.ptr_Int, held2035) // opaque call: only private locals keep their facts
   inhale acc(res0.Proposals_seq.ptr_Int, held2035)
@@ -8793,8 +8793,8 @@ method NewProposals() returns (res0: Ref)
     exhale (tmp2017 != null ==> (forall hq223: Int :: { aloc(opqh2037, hq223) } opqh2038 <= hq223 && hq223 < opqh2038 + opqh2040 ==> acc(aloc(opqh2037, hq223).elem_Str, opqP_opq_l2042(opqs2042, hq223)))) // opaque call: only private locals keep their facts
     inhale (tmp2017 != null ==> (forall hq223: Int :: { aloc(opqh2037, hq223) } opqh2038 <= hq223 && hq223 < opqh2038 + opqh2040 ==> acc(aloc(opqh2037, hq223).elem_Str, opqP_opq_l2042(opqs2042, hq223))))
   } else {
-    exhale (tmp2017 != null ==> (forall hq223: Int :: { aloc(tmp2017.slice_arr, hq223) } tmp2017.slice_off <= hq223 && hq223 < tmp2017.slice_off + tmp2017.slice_cap ==> acc(aloc(tmp2017.slice_arr, hq223).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp2017 != null ==> (forall hq223: Int :: { aloc(tmp2017.slice_arr, hq223) } tmp2017.slice_off <= hq223 && hq223 < tmp2017.slice_off + tmp2017.slice_cap ==> acc(aloc(tmp2017.slice_arr, hq223).elem_Str)))
+    exhale (tmp2017 != null ==> (perm(tmp2017.slice_arr) > none || perm(tmp2017.slice_off) > none || perm(tmp2017.slice_len) > none || perm(tmp2017.slice_cap) > none) ==> (forall hq223: Int :: { aloc(tmp2017.slice_arr, hq223) } tmp2017.slice_off <= hq223 && hq223 < tmp2017.slice_off + tmp2017.slice_cap ==> acc(aloc(tmp2017.slice_arr, hq223).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp2017 != null ==> (perm(tmp2017.slice_arr) > none || perm(tmp2017.slice_off) > none || perm(tmp2017.slice_len) > none || perm(tmp2017.slice_cap) > none) ==> (forall hq223: Int :: { aloc(tmp2017.slice_arr, hq223) } tmp2017.slice_off <= hq223 && hq223 < tmp2017.slice_off + tmp2017.slice_cap ==> acc(aloc(tmp2017.slice_arr, hq223).elem_Str)))
   }
   held2043 := perm(globals().glob_allowedDAOs)
   exhale acc(globals().glob_allowedDAOs, held2043) // opaque call: only private locals keep their facts
@@ -9027,7 +9027,7 @@ method SimpleExecutor_Execute(e: Ref, cur: Ref) returns (res0: Ref)
   inhale acc(tmp2227.slice_len, held2239)
   inhale acc(tmp2227.slice_off, held2240)
   inhale acc(globals().glob_proposals, held2241)
-  inhale tmp2227.slice_off >= 0 && 0 <= tmp2227.slice_len && tmp2227.slice_len <= tmp2227.slice_cap
+  inhale perm(tmp2227.slice_off) > none && perm(tmp2227.slice_len) > none && perm(tmp2227.slice_cap) > none ==> tmp2227.slice_off >= 0 && 0 <= tmp2227.slice_len && tmp2227.slice_len <= tmp2227.slice_cap
   held2245 := perm(e.SimpleExecutor_callback)
   exhale acc(e.SimpleExecutor_callback, held2245) // opaque call: only private locals keep their facts
   inhale acc(e.SimpleExecutor_callback, held2245)
@@ -9065,8 +9065,8 @@ method SimpleExecutor_Execute(e: Ref, cur: Ref) returns (res0: Ref)
     exhale (tmp2226 != null ==> (forall hq251: Int :: { aloc(opqh2248, hq251) } opqh2249 <= hq251 && hq251 < opqh2249 + opqh2251 ==> acc(aloc(opqh2248, hq251).elem_Str, opqP_opq_l2253(opqs2253, hq251)))) // opaque call: only private locals keep their facts
     inhale (tmp2226 != null ==> (forall hq251: Int :: { aloc(opqh2248, hq251) } opqh2249 <= hq251 && hq251 < opqh2249 + opqh2251 ==> acc(aloc(opqh2248, hq251).elem_Str, opqP_opq_l2253(opqs2253, hq251))))
   } else {
-    exhale (tmp2226 != null ==> (forall hq251: Int :: { aloc(tmp2226.slice_arr, hq251) } tmp2226.slice_off <= hq251 && hq251 < tmp2226.slice_off + tmp2226.slice_cap ==> acc(aloc(tmp2226.slice_arr, hq251).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp2226 != null ==> (forall hq251: Int :: { aloc(tmp2226.slice_arr, hq251) } tmp2226.slice_off <= hq251 && hq251 < tmp2226.slice_off + tmp2226.slice_cap ==> acc(aloc(tmp2226.slice_arr, hq251).elem_Str)))
+    exhale (tmp2226 != null ==> (perm(tmp2226.slice_arr) > none || perm(tmp2226.slice_off) > none || perm(tmp2226.slice_len) > none || perm(tmp2226.slice_cap) > none) ==> (forall hq251: Int :: { aloc(tmp2226.slice_arr, hq251) } tmp2226.slice_off <= hq251 && hq251 < tmp2226.slice_off + tmp2226.slice_cap ==> acc(aloc(tmp2226.slice_arr, hq251).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp2226 != null ==> (perm(tmp2226.slice_arr) > none || perm(tmp2226.slice_off) > none || perm(tmp2226.slice_len) > none || perm(tmp2226.slice_cap) > none) ==> (forall hq251: Int :: { aloc(tmp2226.slice_arr, hq251) } tmp2226.slice_off <= hq251 && hq251 < tmp2226.slice_off + tmp2226.slice_cap ==> acc(aloc(tmp2226.slice_arr, hq251).elem_Str)))
   }
   held2254 := perm(globals().glob_allowedDAOs)
   exhale acc(globals().glob_allowedDAOs, held2254) // opaque call: only private locals keep their facts
@@ -9295,7 +9295,7 @@ method SafeExecutor_Execute(e: Ref, cur: Ref) returns (res0: Ref)
   inhale acc(tmp2282.slice_len, held2294)
   inhale acc(tmp2282.slice_off, held2295)
   inhale acc(globals().glob_proposals, held2296)
-  inhale tmp2282.slice_off >= 0 && 0 <= tmp2282.slice_len && tmp2282.slice_len <= tmp2282.slice_cap
+  inhale perm(tmp2282.slice_off) > none && perm(tmp2282.slice_len) > none && perm(tmp2282.slice_cap) > none ==> tmp2282.slice_off >= 0 && 0 <= tmp2282.slice_len && tmp2282.slice_len <= tmp2282.slice_cap
   label opq_f2300
   exhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, perm(hr0.SafeExecutor_e)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, old[opq_f2300](perm(hr0.SafeExecutor_e)))
@@ -9454,7 +9454,7 @@ method SafeExecutor_String(e: Ref) returns (res0: Seq[Int])
   inhale acc(tmp2315.slice_len, held2327)
   inhale acc(tmp2315.slice_off, held2328)
   inhale acc(globals().glob_proposals, held2329)
-  inhale tmp2315.slice_off >= 0 && 0 <= tmp2315.slice_len && tmp2315.slice_len <= tmp2315.slice_cap
+  inhale perm(tmp2315.slice_off) > none && perm(tmp2315.slice_len) > none && perm(tmp2315.slice_cap) > none ==> tmp2315.slice_off >= 0 && 0 <= tmp2315.slice_len && tmp2315.slice_len <= tmp2315.slice_cap
   label opq_f2333
   exhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, perm(hr0.SafeExecutor_e)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, old[opq_f2333](perm(hr0.SafeExecutor_e)))
@@ -9612,7 +9612,7 @@ method SafeExecutor_CreationRealm(e: Ref) returns (res0: Seq[Int])
   inhale acc(tmp2348.slice_len, held2360)
   inhale acc(tmp2348.slice_off, held2361)
   inhale acc(globals().glob_proposals, held2362)
-  inhale tmp2348.slice_off >= 0 && 0 <= tmp2348.slice_len && tmp2348.slice_len <= tmp2348.slice_cap
+  inhale perm(tmp2348.slice_off) > none && perm(tmp2348.slice_len) > none && perm(tmp2348.slice_cap) > none ==> tmp2348.slice_off >= 0 && 0 <= tmp2348.slice_len && tmp2348.slice_len <= tmp2348.slice_cap
   label opq_f2366
   exhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, perm(hr0.SafeExecutor_e)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, old[opq_f2366](perm(hr0.SafeExecutor_e)))
@@ -9809,7 +9809,7 @@ method init()
   inhale acc(tmp2389.slice_len, held2400)
   inhale acc(tmp2389.slice_off, held2401)
   inhale acc(globals().glob_proposals, held2402)
-  inhale tmp2389.slice_off >= 0 && 0 <= tmp2389.slice_len && tmp2389.slice_len <= tmp2389.slice_cap
+  inhale perm(tmp2389.slice_off) > none && perm(tmp2389.slice_len) > none && perm(tmp2389.slice_cap) > none ==> tmp2389.slice_off >= 0 && 0 <= tmp2389.slice_len && tmp2389.slice_len <= tmp2389.slice_cap
   if (tmp2388 != null) {
     if (perm(tmp2388.slice_arr) > none && perm(tmp2388.slice_off) > none && perm(tmp2388.slice_len) > none && perm(tmp2388.slice_cap) > none) {
       opqg2410 := true
@@ -9838,8 +9838,8 @@ method init()
     exhale (tmp2388 != null ==> (forall hq267: Int :: { aloc(opqh2406, hq267) } opqh2407 <= hq267 && hq267 < opqh2407 + opqh2409 ==> acc(aloc(opqh2406, hq267).elem_Str, opqP_opq_l2411(opqs2411, hq267)))) // opaque call: only private locals keep their facts
     inhale (tmp2388 != null ==> (forall hq267: Int :: { aloc(opqh2406, hq267) } opqh2407 <= hq267 && hq267 < opqh2407 + opqh2409 ==> acc(aloc(opqh2406, hq267).elem_Str, opqP_opq_l2411(opqs2411, hq267))))
   } else {
-    exhale (tmp2388 != null ==> (forall hq267: Int :: { aloc(tmp2388.slice_arr, hq267) } tmp2388.slice_off <= hq267 && hq267 < tmp2388.slice_off + tmp2388.slice_cap ==> acc(aloc(tmp2388.slice_arr, hq267).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp2388 != null ==> (forall hq267: Int :: { aloc(tmp2388.slice_arr, hq267) } tmp2388.slice_off <= hq267 && hq267 < tmp2388.slice_off + tmp2388.slice_cap ==> acc(aloc(tmp2388.slice_arr, hq267).elem_Str)))
+    exhale (tmp2388 != null ==> (perm(tmp2388.slice_arr) > none || perm(tmp2388.slice_off) > none || perm(tmp2388.slice_len) > none || perm(tmp2388.slice_cap) > none) ==> (forall hq267: Int :: { aloc(tmp2388.slice_arr, hq267) } tmp2388.slice_off <= hq267 && hq267 < tmp2388.slice_off + tmp2388.slice_cap ==> acc(aloc(tmp2388.slice_arr, hq267).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp2388 != null ==> (perm(tmp2388.slice_arr) > none || perm(tmp2388.slice_off) > none || perm(tmp2388.slice_len) > none || perm(tmp2388.slice_cap) > none) ==> (forall hq267: Int :: { aloc(tmp2388.slice_arr, hq267) } tmp2388.slice_off <= hq267 && hq267 < tmp2388.slice_off + tmp2388.slice_cap ==> acc(aloc(tmp2388.slice_arr, hq267).elem_Str)))
   }
   held2412 := perm(globals().glob_allowedDAOs)
   exhale acc(globals().glob_allowedDAOs, held2412) // opaque call: only private locals keep their facts

@@ -419,12 +419,20 @@ type translator struct {
 	argLocs    map[*gnolang.CallExpr][]string // a no-contract call's forget reach, walked before its lend
 	reachSpan  gnolang.Span                   // the call whose reach is being walked (refusals anchor here)
 	reachValue bool                           // inside structValueReach: the current expr is a pure struct value, not a re-aimed heap field
+	// reachPkgVar: the forget of a package variable, whose slices may have no
+	// held header after an earlier forget.
+	reachPkgVar bool
 	// elemProbe: elemReach answers a nested-container refusal probe, so it
 	// keeps the per-slot walk the emitted formula no longer uses (T331).
 	elemProbe bool
 	// widePending holds the heap fields a self-referring own type reaches:
 	// the next opaque forget takes them type-wide (T246 W1-W3).
 	widePending map[string]bool
+	// keptCells: the package struct cells the current opaque forget leaves
+	// alone, because it forgets every field behind them.
+	keptCells map[string]bool
+	// capturedVar: the variables captureOpaque copied a place into.
+	capturedVar map[string]bool
 	lends       int // numbers those markers
 	// calls through a package-level slot: they may re-enter
 	reenterCalls map[*gnolang.CallExpr]bool
@@ -466,6 +474,7 @@ type translator struct {
 	straight bool
 
 	fieldShapes map[string]shapeFields // owner -> its heap fields' shape (T298)
+	fieldRename map[string]string      // Owner_field -> the name unifyShapeFields emitted for it
 	// T235r2: a named struct type some file selects a field on is not sealed;
 	// a Viper name two foreign functions share is refused; a ghost contract
 	// binds to the Go object it was written for.

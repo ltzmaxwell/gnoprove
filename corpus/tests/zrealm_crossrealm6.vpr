@@ -334,18 +334,24 @@ method main(cur: Ref)
   ensures acc(globals().glob_somevalue, 1/2)
 {
   var top1: Int
-  var held0: Perm
+  var tmp0: Ref
   var held1: Perm
+  var held2: Perm
   inhale frameOf(cur) == top1
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 99, 114, 111, 115, 115, 114, 101, 97, 108, 109) // the crossing entry runs in its own realm
   tests_TestRealmObject2_Modify(globals().glob_somevalue)
+  if (perm(globals().glob_somevalue) > none) {
+    tmp0 := globals().glob_somevalue
+  } else {
+    tmp0 := null
+  }
   slot_reentry()
-  held0 := perm(globals().glob_somevalue.tests_TestRealmObject2_Field)
-  exhale acc(globals().glob_somevalue.tests_TestRealmObject2_Field, held0) // a call with no contract can change this
-  inhale acc(globals().glob_somevalue.tests_TestRealmObject2_Field, held0)
-  held1 := perm(globals().glob_somevalue)
-  exhale acc(globals().glob_somevalue, held1) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_somevalue, held1)
+  held1 := perm(globals().glob_somevalue.tests_TestRealmObject2_Field)
+  exhale acc(globals().glob_somevalue.tests_TestRealmObject2_Field, held1) // a call with no contract can change this
+  inhale acc(globals().glob_somevalue.tests_TestRealmObject2_Field, held1)
+  held2 := perm(tmp0.tests_TestRealmObject2_Field)
+  exhale acc(tmp0.tests_TestRealmObject2_Field, held2) // opaque call: only private locals keep their facts
+  inhale acc(tmp0.tests_TestRealmObject2_Field, held2)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))

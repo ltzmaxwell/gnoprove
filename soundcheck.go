@@ -17,6 +17,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -45,7 +46,8 @@ func selfCheckWithTranslator(vpr string, t *translator) []string {
 //     forget window must unconditionally exhale the full held permission of
 //     `g`'s exact mutable location:
 //       - `globals().glob_<g>.<cell>` when `t.globalCell[g] != ""`
-//       - every field of `t.globalStructFields(g, "")` (or whole `loc`) for struct globals
+//       - every field of `t.globalStructFields(g, "")` (or whole `loc`) for struct globals,
+//         or every field through a copy of `loc` taken between the call and slot_reentry
 //       - `havoc_<ident(g)>` / `havoc_<ident(g)>_*` or whole `loc` for objects trees
 //       - `globals().glob_<g>` otherwise (including pointer globals `var P *T`)
 //     unless an upheld `noreentry` latch assert guards the call.
@@ -195,9 +197,19 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 							mb.name, callee, g, want))
 						continue
 					}
+					// A struct global never moves, so its cell may stay when every
+					// field is forgotten through a copy of it taken after the call.
+					if fs := t.emittedFields(t.structCellFields(loc)); len(fs) > 0 {
+						if v := capturedCell(mb.bodyLines, i+1, loc); v != "" &&
+							!slices.ContainsFunc(fs, func(f string) bool {
+								return !windowExhalesFullLoc(window, v+strings.TrimPrefix(f, loc))
+							}) {
+							continue
+						}
+					}
 					// Struct-value global held as individual fields: every field
 					// must be forgotten (or whole loc).
-					if sf := t.globalStructFields(g, ""); len(sf) > 0 {
+					if sf := t.emittedFields(t.globalStructFields(g, "")); len(sf) > 0 {
 						if windowExhalesFullLoc(window, loc) || windowExhalesAllStructFields(window, sf) {
 							continue
 						}
@@ -685,6 +697,34 @@ func exhalesFullExactLoc(line, loc string, heldVars map[string]string) bool {
 		}
 		idx = after
 	}
+}
+
+// emittedFields spells field places as the finished file does: structs of one
+// shape share one set of field names there (unifyShapeFields).
+func (t *translator) emittedFields(places []string) []string {
+	out := make([]string, len(places))
+	for i, p := range places {
+		out[i] = renameFieldRefs(p, t.fieldRename)
+	}
+	return out
+}
+
+// capturedCell is the variable that holds loc's value from just after a call:
+// `if (perm(loc) > none) { v := loc } ...`, before the call's slot_reentry()
+// and before any other call. "" when there is none.
+func capturedCell(lines []string, start int, loc string) string {
+	for i := start; i+1 < len(lines); i++ {
+		if callStmtTarget(lines[i]) != "" {
+			return ""
+		}
+		if strings.TrimSpace(lines[i]) != "if (perm("+loc+") > none) {" {
+			continue
+		}
+		if v, rhs, ok := strings.Cut(strings.TrimSpace(lines[i+1]), " := "); ok && rhs == loc && isIdent(v) {
+			return v
+		}
+	}
+	return ""
 }
 
 func windowExhalesFullLoc(window []string, loc string) bool {

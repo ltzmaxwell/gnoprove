@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -231,12 +232,20 @@ func Read(h Hook) int {
 		if faults := checkEmittedSoundness(vpr, tr); len(faults) != 0 {
 			t.Fatalf("clean struct global reported faults: %v", faults)
 		}
-		// Drop only s.B's exhale (and any whole glob_s exhale), leaving s.A forgotten.
-		onlyA := strings.ReplaceAll(vpr, "exhale acc(globals().glob_s.S_B, ", "// dropped ")
-		onlyA = strings.ReplaceAll(onlyA, "exhale acc(globals().glob_s, ", "// dropped ")
-		if faults := checkEmittedSoundness(onlyA, tr); len(faults) == 0 ||
-			!strings.Contains(strings.Join(faults, "\n"), "struct global s") {
-			t.Errorf("H2: forgetting only S.A while leaving S.B stale was not caught: %v", faults)
+		// The cell stays and each field is forgotten through a copy of it taken
+		// after the call: s.B left out, or the copy taken too late, is stale.
+		exhaleB := regexp.MustCompile(`exhale acc\(tmp\d+\.S_B, `)
+		if !exhaleB.MatchString(vpr) || strings.Contains(vpr, "exhale acc(globals().glob_s, ") {
+			t.Fatalf("want the fields forgotten and not the cell:\n%s", vpr)
+		}
+		const copied = "  if (perm(globals().glob_s) > none) {\n"
+		for name, bad := range map[string]string{
+			"only S.A forgotten": exhaleB.ReplaceAllString(vpr, "// dropped "),
+			"copy taken late":    strings.ReplaceAll(vpr, copied, "  slot_reentry()\n"+copied),
+		} {
+			if faults := checkEmittedSoundness(bad, tr); !strings.Contains(strings.Join(faults, "\n"), "struct global s") {
+				t.Errorf("H2: %s: not caught: %v", name, faults)
+			}
 		}
 	})
 
@@ -483,5 +492,44 @@ func TestCheckEmittedSoundnessFixtures(t *testing.T) {
 				t.Errorf("soundness check faults:\n%s", strings.Join(res.soundFaults, "\n"))
 			}
 		})
+	}
+}
+
+// Two package structs of one shape share field names in the file; the check
+// must look for the shared name, and still see a field that is not forgotten.
+func TestSoundcheckUnifiedFieldNames(t *testing.T) {
+	vpr, tr := translateSrcWithTranslator(t, `package p
+
+type A struct{ X *int }
+type B struct{ X *int }
+
+var a A
+var b B
+var hook func()
+
+func Set(p *int) { a.X = p; b.X = p; hook = nil }
+
+func F() bool {
+	same := a.X == b.X
+	hook()
+	return same
+}
+`)
+	if len(tr.errs) > 0 {
+		t.Fatalf("refused: %v", tr.errs)
+	}
+	if faults := checkEmittedSoundness(vpr, tr); len(faults) != 0 {
+		t.Fatalf("faults on a file that forgets both structs: %v", faults)
+	}
+	if len(tr.fieldRename) == 0 {
+		t.Fatal("the two structs were not given one set of field names")
+	}
+	// Forget only part of every field: both structs must now be reported.
+	bad := regexp.MustCompile(`(exhale acc\(\S+\.[AB]_X, )held\d+\)`).ReplaceAllString(vpr, "${1}1/4)")
+	faults := strings.Join(checkEmittedSoundness(bad, tr), "\n")
+	for _, g := range []string{"global a ", "global b "} {
+		if bad == vpr || !strings.Contains(faults, g) {
+			t.Errorf("a field of %sis kept, and the check said: %s", g, faults)
+		}
 	}
 }

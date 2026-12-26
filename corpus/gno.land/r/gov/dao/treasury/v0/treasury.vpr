@@ -840,7 +840,7 @@ method History(bankerID: Seq[Int], pageNumber: Int, pageSize: Int) returns (res0
   held88 := perm(globals().glob_treasury)
   exhale acc(globals().glob_treasury, held88) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_treasury, held88)
-  inhale tmp76.slice_off >= 0 && 0 <= tmp76.slice_len && tmp76.slice_len <= tmp76.slice_cap
+  inhale perm(tmp76.slice_off) > none && perm(tmp76.slice_len) > none && perm(tmp76.slice_cap) > none ==> tmp76.slice_off >= 0 && 0 <= tmp76.slice_len && tmp76.slice_len <= tmp76.slice_cap
   if (history != null) {
     if (perm(history.slice_arr) > none && perm(history.slice_off) > none && perm(history.slice_len) > none && perm(history.slice_cap) > none) {
       opqg93 := true
@@ -931,8 +931,8 @@ method History(bankerID: Seq[Int], pageNumber: Int, pageSize: Int) returns (res0
     exhale (tmp75 != null ==> (forall hq21: Int :: { aloc(opqh101, hq21) } opqh102 <= hq21 && hq21 < opqh102 + opqh104 ==> acc(aloc(opqh101, hq21).elem_Str, opqP_opq_l106(opqs106, hq21)))) // opaque call: only private locals keep their facts
     inhale (tmp75 != null ==> (forall hq21: Int :: { aloc(opqh101, hq21) } opqh102 <= hq21 && hq21 < opqh102 + opqh104 ==> acc(aloc(opqh101, hq21).elem_Str, opqP_opq_l106(opqs106, hq21))))
   } else {
-    exhale (tmp75 != null ==> (forall hq21: Int :: { aloc(tmp75.slice_arr, hq21) } tmp75.slice_off <= hq21 && hq21 < tmp75.slice_off + tmp75.slice_cap ==> acc(aloc(tmp75.slice_arr, hq21).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp75 != null ==> (forall hq21: Int :: { aloc(tmp75.slice_arr, hq21) } tmp75.slice_off <= hq21 && hq21 < tmp75.slice_off + tmp75.slice_cap ==> acc(aloc(tmp75.slice_arr, hq21).elem_Str)))
+    exhale (tmp75 != null ==> (perm(tmp75.slice_arr) > none || perm(tmp75.slice_off) > none || perm(tmp75.slice_len) > none || perm(tmp75.slice_cap) > none) ==> (forall hq21: Int :: { aloc(tmp75.slice_arr, hq21) } tmp75.slice_off <= hq21 && hq21 < tmp75.slice_off + tmp75.slice_cap ==> acc(aloc(tmp75.slice_arr, hq21).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp75 != null ==> (perm(tmp75.slice_arr) > none || perm(tmp75.slice_off) > none || perm(tmp75.slice_len) > none || perm(tmp75.slice_cap) > none) ==> (forall hq21: Int :: { aloc(tmp75.slice_arr, hq21) } tmp75.slice_off <= hq21 && hq21 < tmp75.slice_off + tmp75.slice_cap ==> acc(aloc(tmp75.slice_arr, hq21).elem_Str)))
   }
   held107 := perm(globals().glob_tokenKeys)
   exhale acc(globals().glob_tokenKeys, held107) // opaque call: only private locals keep their facts
@@ -1075,7 +1075,7 @@ method Balances(bankerID: Seq[Int]) returns (res0: Ref)
   held130 := perm(globals().glob_treasury)
   exhale acc(globals().glob_treasury, held130) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_treasury, held130)
-  inhale tmp118.slice_off >= 0 && 0 <= tmp118.slice_len && tmp118.slice_len <= tmp118.slice_cap
+  inhale perm(tmp118.slice_off) > none && perm(tmp118.slice_len) > none && perm(tmp118.slice_cap) > none ==> tmp118.slice_off >= 0 && 0 <= tmp118.slice_len && tmp118.slice_len <= tmp118.slice_cap
   if (balances != null) {
     if (perm(balances.slice_arr) > none && perm(balances.slice_off) > none && perm(balances.slice_len) > none && perm(balances.slice_cap) > none) {
       opqg135 := true
@@ -1166,8 +1166,8 @@ method Balances(bankerID: Seq[Int]) returns (res0: Ref)
     exhale (tmp117 != null ==> (forall hq29: Int :: { aloc(opqh143, hq29) } opqh144 <= hq29 && hq29 < opqh144 + opqh146 ==> acc(aloc(opqh143, hq29).elem_Str, opqP_opq_l148(opqs148, hq29)))) // opaque call: only private locals keep their facts
     inhale (tmp117 != null ==> (forall hq29: Int :: { aloc(opqh143, hq29) } opqh144 <= hq29 && hq29 < opqh144 + opqh146 ==> acc(aloc(opqh143, hq29).elem_Str, opqP_opq_l148(opqs148, hq29))))
   } else {
-    exhale (tmp117 != null ==> (forall hq29: Int :: { aloc(tmp117.slice_arr, hq29) } tmp117.slice_off <= hq29 && hq29 < tmp117.slice_off + tmp117.slice_cap ==> acc(aloc(tmp117.slice_arr, hq29).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp117 != null ==> (forall hq29: Int :: { aloc(tmp117.slice_arr, hq29) } tmp117.slice_off <= hq29 && hq29 < tmp117.slice_off + tmp117.slice_cap ==> acc(aloc(tmp117.slice_arr, hq29).elem_Str)))
+    exhale (tmp117 != null ==> (perm(tmp117.slice_arr) > none || perm(tmp117.slice_off) > none || perm(tmp117.slice_len) > none || perm(tmp117.slice_cap) > none) ==> (forall hq29: Int :: { aloc(tmp117.slice_arr, hq29) } tmp117.slice_off <= hq29 && hq29 < tmp117.slice_off + tmp117.slice_cap ==> acc(aloc(tmp117.slice_arr, hq29).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp117 != null ==> (perm(tmp117.slice_arr) > none || perm(tmp117.slice_off) > none || perm(tmp117.slice_len) > none || perm(tmp117.slice_cap) > none) ==> (forall hq29: Int :: { aloc(tmp117.slice_arr, hq29) } tmp117.slice_off <= hq29 && hq29 < tmp117.slice_off + tmp117.slice_cap ==> acc(aloc(tmp117.slice_arr, hq29).elem_Str)))
   }
   held149 := perm(globals().glob_tokenKeys)
   exhale acc(globals().glob_tokenKeys, held149) // opaque call: only private locals keep their facts
@@ -1298,7 +1298,7 @@ method Address(bankerID: Seq[Int]) returns (res0: Seq[Int])
   held172 := perm(globals().glob_treasury)
   exhale acc(globals().glob_treasury, held172) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_treasury, held172)
-  inhale tmp160.slice_off >= 0 && 0 <= tmp160.slice_len && tmp160.slice_len <= tmp160.slice_cap
+  inhale perm(tmp160.slice_off) > none && perm(tmp160.slice_len) > none && perm(tmp160.slice_cap) > none ==> tmp160.slice_off >= 0 && 0 <= tmp160.slice_len && tmp160.slice_len <= tmp160.slice_cap
   if (tmp159 != null) {
     if (perm(tmp159.slice_arr) > none && perm(tmp159.slice_off) > none && perm(tmp159.slice_len) > none && perm(tmp159.slice_cap) > none) {
       opqg177 := true
@@ -1327,8 +1327,8 @@ method Address(bankerID: Seq[Int]) returns (res0: Seq[Int])
     exhale (tmp159 != null ==> (forall hq33: Int :: { aloc(opqh173, hq33) } opqh174 <= hq33 && hq33 < opqh174 + opqh176 ==> acc(aloc(opqh173, hq33).elem_Str, opqP_opq_l178(opqs178, hq33)))) // opaque call: only private locals keep their facts
     inhale (tmp159 != null ==> (forall hq33: Int :: { aloc(opqh173, hq33) } opqh174 <= hq33 && hq33 < opqh174 + opqh176 ==> acc(aloc(opqh173, hq33).elem_Str, opqP_opq_l178(opqs178, hq33))))
   } else {
-    exhale (tmp159 != null ==> (forall hq33: Int :: { aloc(tmp159.slice_arr, hq33) } tmp159.slice_off <= hq33 && hq33 < tmp159.slice_off + tmp159.slice_cap ==> acc(aloc(tmp159.slice_arr, hq33).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp159 != null ==> (forall hq33: Int :: { aloc(tmp159.slice_arr, hq33) } tmp159.slice_off <= hq33 && hq33 < tmp159.slice_off + tmp159.slice_cap ==> acc(aloc(tmp159.slice_arr, hq33).elem_Str)))
+    exhale (tmp159 != null ==> (perm(tmp159.slice_arr) > none || perm(tmp159.slice_off) > none || perm(tmp159.slice_len) > none || perm(tmp159.slice_cap) > none) ==> (forall hq33: Int :: { aloc(tmp159.slice_arr, hq33) } tmp159.slice_off <= hq33 && hq33 < tmp159.slice_off + tmp159.slice_cap ==> acc(aloc(tmp159.slice_arr, hq33).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp159 != null ==> (perm(tmp159.slice_arr) > none || perm(tmp159.slice_off) > none || perm(tmp159.slice_len) > none || perm(tmp159.slice_cap) > none) ==> (forall hq33: Int :: { aloc(tmp159.slice_arr, hq33) } tmp159.slice_off <= hq33 && hq33 < tmp159.slice_off + tmp159.slice_cap ==> acc(aloc(tmp159.slice_arr, hq33).elem_Str)))
   }
   held179 := perm(globals().glob_tokenKeys)
   exhale acc(globals().glob_tokenKeys, held179) // opaque call: only private locals keep their facts
@@ -1458,7 +1458,7 @@ method HasBanker(bankerID: Seq[Int]) returns (res0: Bool)
   held203 := perm(globals().glob_treasury)
   exhale acc(globals().glob_treasury, held203) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_treasury, held203)
-  inhale tmp191.slice_off >= 0 && 0 <= tmp191.slice_len && tmp191.slice_len <= tmp191.slice_cap
+  inhale perm(tmp191.slice_off) > none && perm(tmp191.slice_len) > none && perm(tmp191.slice_cap) > none ==> tmp191.slice_off >= 0 && 0 <= tmp191.slice_len && tmp191.slice_len <= tmp191.slice_cap
   if (tmp190 != null) {
     if (perm(tmp190.slice_arr) > none && perm(tmp190.slice_off) > none && perm(tmp190.slice_len) > none && perm(tmp190.slice_cap) > none) {
       opqg208 := true
@@ -1487,8 +1487,8 @@ method HasBanker(bankerID: Seq[Int]) returns (res0: Bool)
     exhale (tmp190 != null ==> (forall hq37: Int :: { aloc(opqh204, hq37) } opqh205 <= hq37 && hq37 < opqh205 + opqh207 ==> acc(aloc(opqh204, hq37).elem_Str, opqP_opq_l209(opqs209, hq37)))) // opaque call: only private locals keep their facts
     inhale (tmp190 != null ==> (forall hq37: Int :: { aloc(opqh204, hq37) } opqh205 <= hq37 && hq37 < opqh205 + opqh207 ==> acc(aloc(opqh204, hq37).elem_Str, opqP_opq_l209(opqs209, hq37))))
   } else {
-    exhale (tmp190 != null ==> (forall hq37: Int :: { aloc(tmp190.slice_arr, hq37) } tmp190.slice_off <= hq37 && hq37 < tmp190.slice_off + tmp190.slice_cap ==> acc(aloc(tmp190.slice_arr, hq37).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp190 != null ==> (forall hq37: Int :: { aloc(tmp190.slice_arr, hq37) } tmp190.slice_off <= hq37 && hq37 < tmp190.slice_off + tmp190.slice_cap ==> acc(aloc(tmp190.slice_arr, hq37).elem_Str)))
+    exhale (tmp190 != null ==> (perm(tmp190.slice_arr) > none || perm(tmp190.slice_off) > none || perm(tmp190.slice_len) > none || perm(tmp190.slice_cap) > none) ==> (forall hq37: Int :: { aloc(tmp190.slice_arr, hq37) } tmp190.slice_off <= hq37 && hq37 < tmp190.slice_off + tmp190.slice_cap ==> acc(aloc(tmp190.slice_arr, hq37).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp190 != null ==> (perm(tmp190.slice_arr) > none || perm(tmp190.slice_off) > none || perm(tmp190.slice_len) > none || perm(tmp190.slice_cap) > none) ==> (forall hq37: Int :: { aloc(tmp190.slice_arr, hq37) } tmp190.slice_off <= hq37 && hq37 < tmp190.slice_off + tmp190.slice_cap ==> acc(aloc(tmp190.slice_arr, hq37).elem_Str)))
   }
   held210 := perm(globals().glob_tokenKeys)
   exhale acc(globals().glob_tokenKeys, held210) // opaque call: only private locals keep their facts
@@ -1621,7 +1621,7 @@ method ListBankerIDs() returns (res0: Ref)
   held234 := perm(globals().glob_treasury)
   exhale acc(globals().glob_treasury, held234) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_treasury, held234)
-  inhale tmp222.slice_off >= 0 && 0 <= tmp222.slice_len && tmp222.slice_len <= tmp222.slice_cap
+  inhale perm(tmp222.slice_off) > none && perm(tmp222.slice_len) > none && perm(tmp222.slice_cap) > none ==> tmp222.slice_off >= 0 && 0 <= tmp222.slice_len && tmp222.slice_len <= tmp222.slice_cap
   if (res0 != null) {
     if (perm(res0.slice_arr) > none && perm(res0.slice_off) > none && perm(res0.slice_len) > none && perm(res0.slice_cap) > none) {
       opqg239 := true
@@ -1681,8 +1681,8 @@ method ListBankerIDs() returns (res0: Ref)
     exhale (tmp221 != null ==> (forall hq43: Int :: { aloc(opqh241, hq43) } opqh242 <= hq43 && hq43 < opqh242 + opqh244 ==> acc(aloc(opqh241, hq43).elem_Str, opqP_opq_l246(opqs246, hq43)))) // opaque call: only private locals keep their facts
     inhale (tmp221 != null ==> (forall hq43: Int :: { aloc(opqh241, hq43) } opqh242 <= hq43 && hq43 < opqh242 + opqh244 ==> acc(aloc(opqh241, hq43).elem_Str, opqP_opq_l246(opqs246, hq43))))
   } else {
-    exhale (tmp221 != null ==> (forall hq43: Int :: { aloc(tmp221.slice_arr, hq43) } tmp221.slice_off <= hq43 && hq43 < tmp221.slice_off + tmp221.slice_cap ==> acc(aloc(tmp221.slice_arr, hq43).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp221 != null ==> (forall hq43: Int :: { aloc(tmp221.slice_arr, hq43) } tmp221.slice_off <= hq43 && hq43 < tmp221.slice_off + tmp221.slice_cap ==> acc(aloc(tmp221.slice_arr, hq43).elem_Str)))
+    exhale (tmp221 != null ==> (perm(tmp221.slice_arr) > none || perm(tmp221.slice_off) > none || perm(tmp221.slice_len) > none || perm(tmp221.slice_cap) > none) ==> (forall hq43: Int :: { aloc(tmp221.slice_arr, hq43) } tmp221.slice_off <= hq43 && hq43 < tmp221.slice_off + tmp221.slice_cap ==> acc(aloc(tmp221.slice_arr, hq43).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp221 != null ==> (perm(tmp221.slice_arr) > none || perm(tmp221.slice_off) > none || perm(tmp221.slice_len) > none || perm(tmp221.slice_cap) > none) ==> (forall hq43: Int :: { aloc(tmp221.slice_arr, hq43) } tmp221.slice_off <= hq43 && hq43 < tmp221.slice_off + tmp221.slice_cap ==> acc(aloc(tmp221.slice_arr, hq43).elem_Str)))
   }
   held247 := perm(globals().glob_tokenKeys)
   exhale acc(globals().glob_tokenKeys, held247) // opaque call: only private locals keep their facts
@@ -1809,7 +1809,7 @@ method Render(path: Seq[Int]) returns (res0: Seq[Int])
   held271 := perm(globals().glob_treasury)
   exhale acc(globals().glob_treasury, held271) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_treasury, held271)
-  inhale tmp259.slice_off >= 0 && 0 <= tmp259.slice_len && tmp259.slice_len <= tmp259.slice_cap
+  inhale perm(tmp259.slice_off) > none && perm(tmp259.slice_len) > none && perm(tmp259.slice_cap) > none ==> tmp259.slice_off >= 0 && 0 <= tmp259.slice_len && tmp259.slice_len <= tmp259.slice_cap
   if (tmp258 != null) {
     if (perm(tmp258.slice_arr) > none && perm(tmp258.slice_off) > none && perm(tmp258.slice_len) > none && perm(tmp258.slice_cap) > none) {
       opqg276 := true
@@ -1838,8 +1838,8 @@ method Render(path: Seq[Int]) returns (res0: Seq[Int])
     exhale (tmp258 != null ==> (forall hq47: Int :: { aloc(opqh272, hq47) } opqh273 <= hq47 && hq47 < opqh273 + opqh275 ==> acc(aloc(opqh272, hq47).elem_Str, opqP_opq_l277(opqs277, hq47)))) // opaque call: only private locals keep their facts
     inhale (tmp258 != null ==> (forall hq47: Int :: { aloc(opqh272, hq47) } opqh273 <= hq47 && hq47 < opqh273 + opqh275 ==> acc(aloc(opqh272, hq47).elem_Str, opqP_opq_l277(opqs277, hq47))))
   } else {
-    exhale (tmp258 != null ==> (forall hq47: Int :: { aloc(tmp258.slice_arr, hq47) } tmp258.slice_off <= hq47 && hq47 < tmp258.slice_off + tmp258.slice_cap ==> acc(aloc(tmp258.slice_arr, hq47).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp258 != null ==> (forall hq47: Int :: { aloc(tmp258.slice_arr, hq47) } tmp258.slice_off <= hq47 && hq47 < tmp258.slice_off + tmp258.slice_cap ==> acc(aloc(tmp258.slice_arr, hq47).elem_Str)))
+    exhale (tmp258 != null ==> (perm(tmp258.slice_arr) > none || perm(tmp258.slice_off) > none || perm(tmp258.slice_len) > none || perm(tmp258.slice_cap) > none) ==> (forall hq47: Int :: { aloc(tmp258.slice_arr, hq47) } tmp258.slice_off <= hq47 && hq47 < tmp258.slice_off + tmp258.slice_cap ==> acc(aloc(tmp258.slice_arr, hq47).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp258 != null ==> (perm(tmp258.slice_arr) > none || perm(tmp258.slice_off) > none || perm(tmp258.slice_len) > none || perm(tmp258.slice_cap) > none) ==> (forall hq47: Int :: { aloc(tmp258.slice_arr, hq47) } tmp258.slice_off <= hq47 && hq47 < tmp258.slice_off + tmp258.slice_cap ==> acc(aloc(tmp258.slice_arr, hq47).elem_Str)))
   }
   held278 := perm(globals().glob_tokenKeys)
   exhale acc(globals().glob_tokenKeys, held278) // opaque call: only private locals keep their facts

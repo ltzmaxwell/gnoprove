@@ -430,7 +430,7 @@ method Call() returns (res0: Seq[Int])
   held18 := perm(globals().glob_saved)
   exhale acc(globals().glob_saved, held18) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_saved, held18)
-  inhale tmp7.slice_off >= 0 && 0 <= tmp7.slice_len && tmp7.slice_len <= tmp7.slice_cap
+  inhale perm(tmp7.slice_off) > none && perm(tmp7.slice_len) > none && perm(tmp7.slice_cap) > none ==> tmp7.slice_off >= 0 && 0 <= tmp7.slice_len && tmp7.slice_len <= tmp7.slice_cap
   if (tmp5 != null) {
     if (perm(tmp5.slice_arr) > none && perm(tmp5.slice_off) > none && perm(tmp5.slice_len) > none && perm(tmp5.slice_cap) > none) {
       opqg23 := true
@@ -459,8 +459,8 @@ method Call() returns (res0: Seq[Int])
     exhale (tmp5 != null ==> (forall hq1: Int :: { aloc(opqh19, hq1) } opqh20 <= hq1 && hq1 < opqh20 + opqh22 ==> acc(aloc(opqh19, hq1).elem_Str, opqP_opq_l24(opqs24, hq1)))) // opaque call: only private locals keep their facts
     inhale (tmp5 != null ==> (forall hq1: Int :: { aloc(opqh19, hq1) } opqh20 <= hq1 && hq1 < opqh20 + opqh22 ==> acc(aloc(opqh19, hq1).elem_Str, opqP_opq_l24(opqs24, hq1))))
   } else {
-    exhale (tmp5 != null ==> (forall hq1: Int :: { aloc(tmp5.slice_arr, hq1) } tmp5.slice_off <= hq1 && hq1 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, hq1).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp5 != null ==> (forall hq1: Int :: { aloc(tmp5.slice_arr, hq1) } tmp5.slice_off <= hq1 && hq1 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, hq1).elem_Str)))
+    exhale (tmp5 != null ==> (perm(tmp5.slice_arr) > none || perm(tmp5.slice_off) > none || perm(tmp5.slice_len) > none || perm(tmp5.slice_cap) > none) ==> (forall hq1: Int :: { aloc(tmp5.slice_arr, hq1) } tmp5.slice_off <= hq1 && hq1 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, hq1).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp5 != null ==> (perm(tmp5.slice_arr) > none || perm(tmp5.slice_off) > none || perm(tmp5.slice_len) > none || perm(tmp5.slice_cap) > none) ==> (forall hq1: Int :: { aloc(tmp5.slice_arr, hq1) } tmp5.slice_off <= hq1 && hq1 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, hq1).elem_Str)))
   }
   held25 := perm(globals().glob_g1)
   exhale acc(globals().glob_g1, held25) // opaque call: only private locals keep their facts
@@ -493,8 +493,8 @@ method Call() returns (res0: Seq[Int])
     exhale (tmp6 != null ==> (forall hq3: Int :: { aloc(opqh26, hq3) } opqh27 <= hq3 && hq3 < opqh27 + opqh29 ==> acc(aloc(opqh26, hq3).elem_Str, opqP_opq_l31(opqs31, hq3)))) // opaque call: only private locals keep their facts
     inhale (tmp6 != null ==> (forall hq3: Int :: { aloc(opqh26, hq3) } opqh27 <= hq3 && hq3 < opqh27 + opqh29 ==> acc(aloc(opqh26, hq3).elem_Str, opqP_opq_l31(opqs31, hq3))))
   } else {
-    exhale (tmp6 != null ==> (forall hq3: Int :: { aloc(tmp6.slice_arr, hq3) } tmp6.slice_off <= hq3 && hq3 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq3).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp6 != null ==> (forall hq3: Int :: { aloc(tmp6.slice_arr, hq3) } tmp6.slice_off <= hq3 && hq3 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq3).elem_Str)))
+    exhale (tmp6 != null ==> (perm(tmp6.slice_arr) > none || perm(tmp6.slice_off) > none || perm(tmp6.slice_len) > none || perm(tmp6.slice_cap) > none) ==> (forall hq3: Int :: { aloc(tmp6.slice_arr, hq3) } tmp6.slice_off <= hq3 && hq3 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq3).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp6 != null ==> (perm(tmp6.slice_arr) > none || perm(tmp6.slice_off) > none || perm(tmp6.slice_len) > none || perm(tmp6.slice_cap) > none) ==> (forall hq3: Int :: { aloc(tmp6.slice_arr, hq3) } tmp6.slice_off <= hq3 && hq3 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq3).elem_Str)))
   }
   held32 := perm(globals().glob_saved)
   exhale acc(globals().glob_saved, held32) // opaque call: only private locals keep their facts
