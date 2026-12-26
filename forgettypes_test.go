@@ -41,7 +41,7 @@ func TestForgetTypesFit(t *testing.T) {
 // behind, and through the box of an any without cutting inside its brackets.
 func TestForgetPlacesParse(t *testing.T) {
 	const decl = "package p\n\ntype S struct {\n\tA int\n\tL []int\n}\n\ntype T struct{ S S }\n\n" +
-		"var G S\n\nvar H T\n\nvar X any\n\nvar k = S{A: 1, L: []int{1, 2}}\n\n"
+		"var G S\n\nvar B struct{ X, Y int }\n\nvar H T\n\nvar X any\n\nvar k = S{A: 1, L: []int{1, 2}}\n\n"
 	for name, c := range map[string]struct {
 		body      string
 		bad, want []string
@@ -58,8 +58,14 @@ func TestForgetPlacesParse(t *testing.T) {
 		},
 		"package struct nothing writes": {
 			"f()\n\treturn k.L[0]",
-			[]string{`glob_k\.S_v_`, `tmp\d+\.S_v_`},
-			[]string{`opqh\d+ := (tmp\d+|globals\(\)\.glob_k\.S_L)\.slice_arr`},
+			// P may hold no share of k's cell: reading past it needs the check
+			[]string{`glob_k\.S_v_`, `tmp\d+\.S_v_`, `perm\(globals\(\)\.glob_k\.`},
+			[]string{`if \(perm\(globals\(\)\.glob_k\) > none\) \{`, `opqh\d+ := tmp\d+\.slice_arr`},
+		},
+		"package struct with no reference": {
+			"f()\n\treturn B.X",
+			[]string{`tmp\d+ := globals\(\)\.glob_B\b`},
+			[]string{`exhale acc\(globals\(\)\.glob_B, `},
 		},
 		"package any": {
 			"X = any(S{A: 1})\n\tf()\n\treturn 1",

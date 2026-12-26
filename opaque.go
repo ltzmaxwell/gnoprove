@@ -1518,8 +1518,10 @@ func (t *translator) opaqueForgetExtra(span gnolang.Span, callee string, pre []s
 			refuse(v, locs[0])
 			return
 		}
-		if !own {
-			locs = locs[1:] // expr is a Viper variable, not a heap cell
+		if !own && (len(locs) == 1 || !strings.HasPrefix(expr, "globals().")) {
+			// expr is a Viper variable, or a cell nothing writes. A cell with a
+			// path through it goes too: only then is the path read under a check.
+			locs = locs[1:]
 		}
 		for _, l := range locs {
 			if !strings.HasPrefix(l, envMarker) { // the environment is lent (C45)
@@ -1656,7 +1658,7 @@ func (t *translator) opaqueForgetExtra(span gnolang.Span, callee string, pre []s
 			}
 			loc = t.constGlobal(g, typ)
 		}
-		if t.globals[g] == "Ref" && isStructValue(typ) && isRefCarrying(typ) {
+		if t.globals[g] == "Ref" && isStructValue(typ) && holdsRef(typ) {
 			// Stored behind a reference, like a boxed local. One with no reference
 			// inside is forgotten whole with the cell that holds it.
 			typ = types.NewPointer(typ)
