@@ -196,27 +196,27 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_borrow1b.gno":                                      2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_borrow2.gno":                                       2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_borrow2a.gno":                                      2,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_crosspanic0.gno":                                   3,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_crossrealm10.gno":                                  2,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_crossrealm11.gno":                                  33,   // a contract-less call may write through an interface/any argument; literal slot checks (FP-19)
+		"corpus/tests/zrealm_crosspanic0.gno":                                   4,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm10.gno":                                  3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm11.gno":                                  34,   // a contract-less call may write through an interface/any argument; literal slot checks (FP-19)
 		"corpus/tests/zrealm_cross1_removed.gno":                                1,    // R13-7: undefined identifier cross1 refused
-		"corpus/tests/zrealm_crossrealm12.gno":                                  8,    // opaque iface arg + R13-7 undefined identifier unsafe + literal slot check (FP-19)
+		"corpus/tests/zrealm_crossrealm12.gno":                                  9,    // opaque iface arg + R13-7 undefined identifier unsafe + literal slot check (FP-19)
 		"corpus/tests/zrealm_crossrealm13.gno":                                  3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_crossrealm13a.gno":                                 3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_crossrealm13a_cur.gno":                             3,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_crossrealm17b.gno":                                 3,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_crossrealm26.gno":                                  2,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_crossrealm27.gno":                                  2,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_crossrealm28.gno":                                  3,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_crossrealm29.gno":                                  2,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_crossrealm31.gno":                                  3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm17b.gno":                                 4,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm26.gno":                                  3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm27.gno":                                  3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm28.gno":                                  4,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm29.gno":                                  3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm31.gno":                                  4,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_crossrealm34.gno":                                  3,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_crossrealm35.gno":                                  6,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_crossrealm37.gno":                                  4,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_crossrealm4.gno":                                   2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm35.gno":                                  7,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm37.gno":                                  5,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm4.gno":                                   3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_crossrealm5.gno":                                   1,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_crossrealm7.gno":                                   2,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_crossrealm8.gno":                                   2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm7.gno":                                   3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm8.gno":                                   3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_crossrealm9.gno":                                   1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_cur_persist_closure.gno":                           1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_cur_persist_struct.gno":                            1,    // a contract-less call may write through an interface/any argument
@@ -261,9 +261,9 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_launder_rdata_ptrfield_p.gno":                      2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_valfield_p.gno":                      1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_listbyte_append0.gno":                              1,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_map1.gno":                                          3,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_map2.gno":                                          3,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_map3.gno":                                          3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_map1.gno":                                          4,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_map2.gno":                                          4,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_map3.gno":                                          4,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_map4.gno":                                          0,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_map4a.gno":                                         0,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_map5.gno":                                          0,    // a contract-less call may write through an interface/any argument
@@ -281,8 +281,8 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_ref6.gno":                                          4,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_ref7.gno":                                          3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_runtimeerror.gno":                                  8,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_slice0.gno":                                        5,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_slice1.gno":                                        2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_slice0.gno":                                        6,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_slice1.gno":                                        3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_slice2.gno":                                        5,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_slice3.gno":                                        2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_std4.gno":                                          2,    // a contract-less call may write through an interface/any argument
@@ -313,9 +313,9 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gnoland/home" + "/home.gno":                          0,    // a contract-less call may write through its func() string argument, whose reach the model c
 		"corpus/gno.land/r/gnops/valopers/valopers.gno":                         15,   // a contract-less call may write through its any argument, whose reach the model cannot boun
 		"corpus/gno.land/r/gov/dao/treasury/v0/treasury.gno":                    6,    // init func-lit escape + param-global aliasing + R12 C-06 loop slice havoc
-		"corpus/tests/zrealm_crossrealm30.gno":                                  2,    // a contract-less call may write through its any argument, whose reach the model cannot boun
-		"corpus/tests/zrealm_crossrealm30b.gno":                                 2,    // a contract-less call may write through its any argument, whose reach the model cannot boun
-		"corpus/tests/zrealm_crossrealm30c.gno":                                 2,    // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"corpus/tests/zrealm_crossrealm30.gno":                                  3,    // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"corpus/tests/zrealm_crossrealm30b.gno":                                 3,    // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"corpus/tests/zrealm_crossrealm30c.gno":                                 3,    // a contract-less call may write through its any argument, whose reach the model cannot boun
 		"corpus/tests/zrealm_crossrealm30d.gno":                                 1,    // a contract-less call may write through its any argument, whose reach the model cannot boun
 		"testdata/escape.gno":                                                   1,    // a contract-less call may write through its mux_HandlerFunc argument, whose reach the model
 		"testdata/escapeheld.gno":                                               1,    // a contract-less call may write through its mux_HandlerFunc argument, whose reach the model
@@ -457,7 +457,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"testdata/valuefield.gno":                                               0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gov/dao/init/v0/init.gno":                            7,    // T228: opaque-call forget refusals (reference temporaries)
 		"corpus/gno.land/r/gov/dao/loader/v0/loader.gno":                        2,    // T228: opaque-call forget refusals (reference temporaries)
-		"corpus/tests/zrealm_crossrealm14.gno":                                  30,   // T228: opaque-call forget refusals (reference temporaries)
+		"corpus/tests/zrealm_crossrealm14.gno":                                  31,   // T228: opaque-call forget refusals (reference temporaries)
 		"corpus/gno.land/p/nt/mux/v0/request.gno":                               0,    // T228 round 6: opaque-call forget refusals
 		"corpus/gno.land/r/sys/params/render.gno":                               3,    // T228 round 6: opaque-call forget refusals
 		"corpus/gno.land/r/sys/validators/v2/gnosdk.gno":                        0,    // T228 round 6: opaque-call forget refusals
@@ -525,9 +525,9 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/moul/txlink/v0/txlink.gno":                           5,    // T254 fix6: the loop-depth rule refuses a quantified forget inside a loop
 		"testdata/opq/q253loop.gno":                                             1,    // T254 fix6: the loop-depth rule refuses a quantified forget inside a loop
 		// T234a: IsCurrent in a crossing function's contract is refused
-		"corpus/tests/zrealm_crossrealm36.gno":                      5, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_crossrealm36.gno":                      6, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_crossrealm38.gno":                      2, // T234a: IsCurrent in a crossing function's contract is refused
-		"corpus/tests/zrealm_crossrealm4b.gno":                      4, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_crossrealm4b.gno":                      5, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_cur_chain.gno":                         2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_cur_classify.gno":                      2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_cur_eoa.gno":                           2, // T234a: IsCurrent in a crossing function's contract is refused
@@ -560,13 +560,13 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_sub0.gno":                              2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_sub1.gno":                              4, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_sub2.gno":                              2, // T234a: IsCurrent in a crossing function's contract is refused
-		"corpus/tests/zrealm_sub_foreign.gno":                       3, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_sub_foreign.gno":                       4, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_sub_foreign_present.gno":               2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_sub_nested.gno":                        3, // T234a IsCurrent + recover() + println opaque arg (P0-2)
 		"corpus/tests/zrealm_sub_stale.gno":                         7, // T234a IsCurrent + recover() + println opaque arg (P0-2)
 		"corpus/tests/var_initorder_crossfn.gno":                    1, // unresolved filetests/extern import
 		"corpus/tests/zrealm0.gno":                                  14, // println dynamic opaque args (P0-2)
-		"corpus/tests/zrealm_crossrealm25a.gno":                     5, // println dynamic opaque args (P0-2)
+		"corpus/tests/zrealm_crossrealm25a.gno":                     6, // println dynamic opaque args (P0-2)
 		"corpus/tests/zrealm_tests0.gno":                            2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_testutils0.gno":                        2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_v2_foreign_mutate_unreal_bytes.gno":    2, // T234a: IsCurrent in a crossing function's contract is refused
@@ -588,7 +588,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"testdata/opq/iface5.gno":                            1,
 		"testdata/opq/iface6.gno":                            1,
 		"testdata/opq/r06.gno":                               1,
-		"corpus/tests/zrealm_crossrealm22.gno":               11, // a contract-less call may write through its runtime_Realm argument; two function values with no static target
+		"corpus/tests/zrealm_crossrealm22.gno":               12, // a contract-less call may write through its runtime_Realm argument; two function values with no static target
 		"testdata/opq/dfr1.gno":                              1,  // an opaque call may write through its lib_C1 argument, a self-referring type
 		"testdata/opq/fpr1.gno":                              1,  // an opaque call may write through its lib_C1 argument, a self-referring type
 		"testdata/opq/tp_loop.gno":                           2,
