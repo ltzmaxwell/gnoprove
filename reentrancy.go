@@ -2121,10 +2121,6 @@ func nestedLocs(locs []string) bool {
 	return false
 }
 
-// havocNested forgets locations read through one another: every share is
-// read while all are held, the deepest is given up first, and each is
-// taken back outermost first, so x.f.g is the field of x.f's new value.
-// One whose parent is not held is not even read: x.f could not be.
 func hasADTOrIndexLoc(locs []string) bool {
 	for _, l := range locs {
 		if strings.Contains(l, "[") || strings.Contains(l, "_v_") {
@@ -2350,9 +2346,54 @@ func locSafetyGuard(loc string) string {
 	return strings.Join(conds, " && ")
 }
 
+// valueReceiver: loc is a field of a reference read out of a struct value, with
+// no heap read on the way, and its guard only says that reference is not null.
+func (t *translator) valueReceiver(loc, guard string) bool {
+	parts := splitTopDot(loc)
+	recv := strings.Join(parts[:len(parts)-1], ".")
+	if guard != recv+" != null" || !reValueRoot.MatchString(parts[0]) {
+		return false
+	}
+	for i := 2; i < len(parts); i++ {
+		if !t.adtDestructor(strings.Join(parts[:i], ".")) {
+			return false
+		}
+	}
+	return len(parts) > 2
+}
+
+var reValueRoot = regexp.MustCompile(`^(unbox_\w+\(\w+\)|\w+)$`)
+
+// mayShareCell marks each place whose cell a later place may also name (the
+// same field of another base): the later one is given up first, so what is left
+// to give up must be read then. Not when an invariant gives one of them back:
+// the other would take the shared cell back a second time.
+func mayShareCell(locs []string, covered map[string]bool) []bool {
+	out := make([]bool, len(locs))
+	field := func(l string) string { return l[strings.LastIndexByte(l, '.')+1:] }
+	given := map[string]bool{}
+	for _, l := range locs {
+		given[field(l)] = given[field(l)] || covered[l]
+	}
+	seen := map[string]bool{}
+	for i := len(locs) - 1; i >= 0; i-- {
+		f := field(locs[i])
+		out[i] = seen[f] && !given[f]
+		seen[f] = true
+	}
+	return out
+}
+
+// havocNested forgets locations read through one another: every share is
+// read while all are held, the deepest is given up first, and each is
+// taken back outermost first, so x.f.g is the field of x.f's new value.
+// One whose parent is not held is not even read: x.f could not be.
 func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered map[string]bool, pre *[]string, indent, why string) {
 	held := make([]string, len(locs))
 	guard := make([]string, len(locs))
+	late := mayShareCell(locs, covered)
+	readOf := make([]string, len(locs))
+	parent := make([]bool, len(locs))
 	for i, loc := range locs {
 		held[i] = t.escapeDerived(fmt.Sprintf("held%d", t.tmp))
 		t.tmp++
@@ -2360,6 +2401,7 @@ func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered
 		for j := i - 1; j >= 0; j-- {
 			if strings.HasPrefix(loc, locs[j]+".") || strings.HasPrefix(loc, locs[j]+"[") {
 				guard[i] = held[j] + " > none"
+				parent[j] = true
 				break
 			}
 		}
@@ -2376,7 +2418,16 @@ func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered
 		if guard[i] != "" {
 			read = "(" + guard[i] + " ? " + read + " : none)"
 		}
+		readOf[i] = read
 		*pre = append(*pre, indent+held[i]+" := "+read)
+	}
+	// What a guard above asks of a parent is what was held at the start; what
+	// is given up and taken back may be less.
+	amount := slices.Clone(held)
+	for i, loc := range locs {
+		if guard[i] != "" && t.valueReceiver(loc, guard[i]) {
+			guard[i] = "" // a null receiver held nothing: no share moves, no branch
+		}
 	}
 	wrap := func(i int, stmt string) string {
 		if guard[i] == "" {
@@ -2385,7 +2436,14 @@ func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered
 		return indent + "if (" + guard[i] + ") {\n" + indent + "  " + stmt + "\n" + indent + "}"
 	}
 	for i := len(locs) - 1; i >= 0; i-- {
-		*pre = append(*pre, wrap(i, "exhale acc("+locs[i]+", "+held[i]+") // "+why))
+		if late[i] {
+			if parent[i] {
+				amount[i] = t.escapeDerived(held[i] + "_left")
+				*pre = append(*pre, indent+"var "+amount[i]+": Perm")
+			}
+			*pre = append(*pre, indent+amount[i]+" := "+readOf[i])
+		}
+		*pre = append(*pre, wrap(i, "exhale acc("+locs[i]+", "+amount[i]+") // "+why))
 	}
 	// A re-inhaled array field's element cells need the array's length, which
 	// an arbitrary value of the field's type still has.
@@ -2404,9 +2462,9 @@ func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered
 			// top-level locations already exhaled unguarded above, and
 			// inhale acc(x.f, none) is a no-op without forking symbolic execution.
 			if guard[i] == "" {
-				*pre = append(*pre, indent+"inhale acc("+loc+", "+held[i]+")")
+				*pre = append(*pre, indent+"inhale acc("+loc+", "+amount[i]+")")
 			} else {
-				*pre = append(*pre, indent+"if ("+guard[i]+") { inhale acc("+loc+", "+held[i]+") }")
+				*pre = append(*pre, indent+"if ("+guard[i]+") { inhale acc("+loc+", "+amount[i]+") }")
 			}
 			if n, ok := arrLen[loc]; ok {
 				*pre = append(*pre, wrap(i, fmt.Sprintf("inhale |%s| == %d", loc, n)))

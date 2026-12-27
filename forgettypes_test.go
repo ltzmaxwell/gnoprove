@@ -2,6 +2,7 @@ package main
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -103,6 +104,28 @@ func TestSecondForgetAsksForNoHeader(t *testing.T) {
 		checkForget(t, name, decl+"func P(f func()) int {\n\ts := []int{1}\n\tSet(s)\n\tf()\n\tf()\n\treturn s[0]\n}\n",
 			[]string{`exhale \(tmp\d+(\.S_L)? != null ==> \(forall \w+: Int :: \{ aloc\(tmp`},
 			[]string{`!= null ==> \(perm\(tmp\d+(\.S_L)?\.slice_arr\) > none \|\|`, `aloc\(s\.slice_arr, \w+\)\.elem_Int`})
+	}
+}
+
+// TestForgetSharedCell: X and Y of a pair in an any may be one box. What is left
+// of X.V must be read after Y.V is given up, or the exhale asks for it twice.
+func TestForgetSharedCell(t *testing.T) {
+	checkForget(t, "shared", "package p\n\ntype Box struct{ V int }\ntype Pair struct{ X, Y *Box }\n\n"+
+		"func P(f func(), b *Box) {\n\tvar x any = Pair{b, b}\n\t_ = x\n\tf()\n\tb.V = 1\n}\n",
+		[]string{`if \(unbox_\w+\(x\)\.\w+_v_X != null\)`}, // one proof path each, for a share of none
+		[]string{`exhale acc\(unbox_\w+\(x\)\.\w+_v_Y\.Box_V, held\d+\).*\n` +
+			`\s*held\d+ := \(.*perm\(unbox_\w+\(x\)\.\w+_v_X\.Box_V\) : none\)`})
+}
+
+// An invariant that gives one of the two back must not meet a second share of
+// it, so the late read is off there and the forget fails safe.
+func TestMayShareCell(t *testing.T) {
+	locs := []string{"a.B_V", "a.B_W", "b.B_V", "c.B_V"}
+	if got := mayShareCell(locs, nil); !slices.Equal(got, []bool{true, false, true, false}) {
+		t.Errorf("uncovered: %v", got)
+	}
+	if got := mayShareCell(locs, map[string]bool{"b.B_V": true}); slices.Contains(got, true) {
+		t.Errorf("one given back: %v", got)
 	}
 }
 
