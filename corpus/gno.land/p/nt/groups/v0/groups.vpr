@@ -775,6 +775,7 @@ method ReadonlyRole_Members(rr: ReadonlyRole_v) returns (res0: Ref)
   var held55: Perm
   var held56: Perm
   var held57: Perm
+  var held46_left: Perm
   var held58: Perm
   var held59: Perm
   var held60: Perm
@@ -849,10 +850,8 @@ method ReadonlyRole_Members(rr: ReadonlyRole_v) returns (res0: Ref)
   }
   slot_reentry()
   held20 := (rr.ReadonlyRole_v_role != null ? perm(rr.ReadonlyRole_v_role.Role_members) : none)
-  if (rr.ReadonlyRole_v_role != null) {
-    exhale acc(rr.ReadonlyRole_v_role.Role_members, held20) // a call through an interface can re-enter and change this
-  }
-  if (rr.ReadonlyRole_v_role != null) { inhale acc(rr.ReadonlyRole_v_role.Role_members, held20) }
+  exhale acc(rr.ReadonlyRole_v_role.Role_members, held20) // a call through an interface can re-enter and change this
+  inhale acc(rr.ReadonlyRole_v_role.Role_members, held20)
   label opq_f21
   exhale forall hr0: Ref :: { hr0.Group_base } acc(hr0.Group_base, perm(hr0.Group_base)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.Group_base } acc(hr0.Group_base, old[opq_f21](perm(hr0.Group_base)))
@@ -947,36 +946,47 @@ method ReadonlyRole_Members(rr: ReadonlyRole_v) returns (res0: Ref)
   if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group != null) {
     exhale acc(unbox_anone4a0a4ba5c37d3ab(rr.ReadonlyRole_v_role.Role_meta).anone4a0a4ba5c37d3ab_v_group.Group_base, held53) // opaque call: only private locals keep their facts
   }
+  held52 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles != null ? perm(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_fanout) : none)
   if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles != null) {
     exhale acc(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_fanout, held52) // opaque call: only private locals keep their facts
   }
+  held51 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles != null ? perm(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_size) : none)
   if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles != null) {
     exhale acc(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_size, held51) // opaque call: only private locals keep their facts
   }
+  held50 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles != null ? perm(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_root) : none)
   if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles != null) {
     exhale acc(unbox_anondc5148f431015d48(rr.ReadonlyRole_v_role.Role_meta).anondc5148f431015d48_v_roles.bptree_BPTree_root, held50) // opaque call: only private locals keep their facts
   }
+  held49 := (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null ? perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_fanout) : none)
   if (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null) {
     exhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_fanout, held49) // opaque call: only private locals keep their facts
   }
+  held48 := (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null ? perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_size) : none)
   if (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null) {
     exhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_size, held48) // opaque call: only private locals keep their facts
   }
+  held47 := (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null ? perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_root) : none)
   if (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null) {
     exhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_root, held47) // opaque call: only private locals keep their facts
   }
+  held46_left := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null ? perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) : none)
   if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null) {
-    exhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles, held46) // opaque call: only private locals keep their facts
+    exhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles, held46_left) // opaque call: only private locals keep their facts
   }
+  held45 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null ? perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_base) : none)
   if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null) {
     exhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_base, held45) // opaque call: only private locals keep their facts
   }
+  held44 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null ? perm(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_fanout) : none)
   if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null) {
     exhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_fanout, held44) // opaque call: only private locals keep their facts
   }
+  held43 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null ? perm(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_size) : none)
   if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null) {
     exhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_size, held43) // opaque call: only private locals keep their facts
   }
+  held42 := (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null ? perm(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_root) : none)
   if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null) {
     exhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_root, held42) // opaque call: only private locals keep their facts
   }
@@ -984,7 +994,7 @@ method ReadonlyRole_Members(rr: ReadonlyRole_v) returns (res0: Ref)
   if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null) { inhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_size, held43) }
   if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles != null) { inhale acc(unbox_Group(rr.ReadonlyRole_v_role.Role_meta).Group_v_roles.bptree_BPTree_fanout, held44) }
   if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null) { inhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_base, held45) }
-  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null) { inhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles, held46) }
+  if (rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null) { inhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles, held46_left) }
   if (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null) { inhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_root, held47) }
   if (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null) { inhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_size, held48) }
   if (held46 > none && rr.ReadonlyRole_v_role != null && perm(rr.ReadonlyRole_v_role.Role_meta) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group != null && perm(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles) > none && unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles != null) { inhale acc(unbox_ReadonlyGroup(rr.ReadonlyRole_v_role.Role_meta).ReadonlyGroup_v_group.Group_roles.bptree_BPTree_fanout, held49) }

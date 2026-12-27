@@ -371,16 +371,12 @@ method ReadonlySet_Has(r: ReadonlySet_v, addr: Seq[Int]) returns (res0: Bool)
   var held9: Perm
   tmp7 := Set_Has(r.ReadonlySet_v_set, addr)
   held10 := (r.ReadonlySet_v_set != null ? perm(r.ReadonlySet_v_set.Set_tree) : none)
-  if (r.ReadonlySet_v_set != null) {
-    exhale acc(r.ReadonlySet_v_set.Set_tree, held10) // an escaped receiver or address left the frame: a re-entry may write it
-  }
-  if (r.ReadonlySet_v_set != null) { inhale acc(r.ReadonlySet_v_set.Set_tree, held10) }
+  exhale acc(r.ReadonlySet_v_set.Set_tree, held10) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(r.ReadonlySet_v_set.Set_tree, held10)
   slot_reentry()
   held8 := (r.ReadonlySet_v_set != null ? perm(r.ReadonlySet_v_set.Set_tree) : none)
-  if (r.ReadonlySet_v_set != null) {
-    exhale acc(r.ReadonlySet_v_set.Set_tree, held8) // a call through an interface can re-enter and change this
-  }
-  if (r.ReadonlySet_v_set != null) { inhale acc(r.ReadonlySet_v_set.Set_tree, held8) }
+  exhale acc(r.ReadonlySet_v_set.Set_tree, held8) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlySet_v_set.Set_tree, held8)
   held9 := perm(r.ReadonlySet_v_set.Set_tree)
   exhale acc(r.ReadonlySet_v_set.Set_tree, held9) // opaque call: only private locals keep their facts
   inhale acc(r.ReadonlySet_v_set.Set_tree, held9)
@@ -400,16 +396,12 @@ method ReadonlySet_Size(r: ReadonlySet_v) returns (res0: Int)
   var held13: Perm
   tmp11 := Set_Size(r.ReadonlySet_v_set)
   held14 := (r.ReadonlySet_v_set != null ? perm(r.ReadonlySet_v_set.Set_tree) : none)
-  if (r.ReadonlySet_v_set != null) {
-    exhale acc(r.ReadonlySet_v_set.Set_tree, held14) // an escaped receiver or address left the frame: a re-entry may write it
-  }
-  if (r.ReadonlySet_v_set != null) { inhale acc(r.ReadonlySet_v_set.Set_tree, held14) }
+  exhale acc(r.ReadonlySet_v_set.Set_tree, held14) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(r.ReadonlySet_v_set.Set_tree, held14)
   slot_reentry()
   held12 := (r.ReadonlySet_v_set != null ? perm(r.ReadonlySet_v_set.Set_tree) : none)
-  if (r.ReadonlySet_v_set != null) {
-    exhale acc(r.ReadonlySet_v_set.Set_tree, held12) // a call through an interface can re-enter and change this
-  }
-  if (r.ReadonlySet_v_set != null) { inhale acc(r.ReadonlySet_v_set.Set_tree, held12) }
+  exhale acc(r.ReadonlySet_v_set.Set_tree, held12) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlySet_v_set.Set_tree, held12)
   held13 := perm(r.ReadonlySet_v_set.Set_tree)
   exhale acc(r.ReadonlySet_v_set.Set_tree, held13) // opaque call: only private locals keep their facts
   inhale acc(r.ReadonlySet_v_set.Set_tree, held13)
