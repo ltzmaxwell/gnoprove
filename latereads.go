@@ -206,6 +206,8 @@ func (t *translator) unheldLocal(e gnolang.Expr) bool {
 
 // writesReceiver: the value-receiver method m assigns its receiver or lets
 // something hold it. The VM keeps a method value's receiver between calls.
+// Not mayWrite's question: that one follows references, and this copy may hold
+// none.
 func (t *translator) writesReceiver(m *types.Func) bool {
 	sig, _ := m.Type().(*types.Signature)
 	if sig == nil || sig.Recv() == nil || t.ti == nil || t.ti.goInfo == nil {
