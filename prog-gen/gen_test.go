@@ -34,11 +34,54 @@ func TestRealmProgramSetsItsState(t *testing.T) {
 		src := realmProgram(7, id)
 		_, body, _ := strings.Cut(src, fmt.Sprintf("func P%d(cur realm) int {\n", id))
 		lines := strings.Split(body, "\n")
-		for i := range strings.Count(src, fmt.Sprintf("\nvar G%d_", id)) {
-			if !strings.HasPrefix(lines[i], fmt.Sprintf("\tG%d_%d = ", id, i)) || strings.Count(lines[i], fmt.Sprintf("G%d_", id)) != 1 {
+		low := strings.ToLower(src)
+		for i := range strings.Count(low, fmt.Sprintf("\nvar g%d_", id)) {
+			l := strings.ToLower(lines[i])
+			if !strings.HasPrefix(l, fmt.Sprintf("\tg%d_%d = ", id, i)) || strings.Count(l, fmt.Sprintf("g%d_", id)) != 1 {
 				t.Fatalf("line %d of P%d is %q:\n%s", i, id, lines[i], src)
 			}
 		}
+	}
+}
+
+// Loops with rules and helpers with promises must keep being written: without
+// them the hunt says nothing of invariants, or of what several calls add up to.
+func TestProgramsCarryRules(t *testing.T) {
+	for name, write := range map[string]func(int64, int) string{"plain": program, "realm": realmProgram} {
+		loops, promises := 0, 0
+		for id := range 300 {
+			src := write(7, id)
+			if strings.Contains(src, "// @ invariant 0 <= i") {
+				loops++
+			}
+			if strings.Contains(src, "// @ ensures") {
+				promises++
+			}
+		}
+		if loops < 30 || promises < 60 {
+			t.Errorf("%s: %d of 300 programs have a loop with rules, %d a helper with a promise", name, loops, promises)
+		}
+	}
+}
+
+// A claim about the state stands above the package, and any function may be
+// what rejects it.
+func TestStateClaim(t *testing.T) {
+	*realm = true
+	defer func() { *realm = false }()
+	p := &prog{id: 2, src: realmProgram(7, 2), val: "4", state: "9"}
+	src := source([]*prog{p}, falsePromise)
+	if !strings.Contains(src, "// @ invariant g2_0 != 9\npackage pg\n") || strings.Contains(src, "ensures result != 4") {
+		t.Fatalf("the claim is not above the package:\n%s", src)
+	}
+	for _, who := range []string{"P2", "C2", "h2_0", "init", "lit1"} {
+		if !blames(who, p, falsePromise(p)) {
+			t.Errorf("%s does not answer for the state", who)
+		}
+	}
+	p.state = "0" // it holds 0 before any call: the claim would be false at once
+	if got := falsePromise(p); got != "// @ ensures result != 4\n" {
+		t.Errorf("got %q", got)
 	}
 }
 
