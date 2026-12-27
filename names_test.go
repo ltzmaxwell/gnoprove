@@ -1,9 +1,6 @@
 package main
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -496,16 +493,14 @@ func TestRuleNameMeansItsDeclaration(t *testing.T) {
 // A library function that stores its argument in a package variable is seen to,
 // also when another of its blocks has a local of that name.
 func TestStoreBesideBlockLocalIsSeen(t *testing.T) {
-	const src = "package lib\n\nvar saved *int\n\nfunc Keep(b *int, n int) {\n\tif n > 0 {\n\t\tsaved := 1\n\t\t_ = saved\n\t}\n\tkept := b\n\tSTORE\n}\n"
+	const src = "// PKGPATH: gno.land/p/demo/lib\npackage lib\n\nvar saved *int\n\nfunc Keep(b *int, n int) {\n\tif n > 0 {\n\t\tsaved := 1\n\t\t_ = saved\n\t}\n\tkept := b\n\tSTORE\n}\n"
 	for store, want := range map[string]bool{"saved = kept": true, "kept = b": false} {
-		f, err := parser.ParseFile(token.NewFileSet(), "lib.go", strings.Replace(src, "STORE", store, 1), 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		fd := f.Decls[1].(*ast.FuncDecl)
-		tr := &translator{ti: &typeIndex{}}
-		if got := tr.launderBodyWrites([]*ast.File{f}, fd.Body, fd.Type, nil, "b", "lib", map[string]bool{}, 0); got != want {
-			t.Errorf("%s: writes = %v, want %v", store, got, want)
+		_, tr := runTempRealms(t, map[string]string{
+			"lib.gno":  strings.Replace(src, "STORE", store, 1),
+			"call.gno": "// PKGPATH: gno.land/r/demo/call\npackage call\n\nimport \"gno.land/p/demo/lib\"\n\nfunc Do(cur realm) { lib.Keep(new(int), 1) }\n",
+		}, "call.gno")
+		if got := strings.Contains(strings.Join(tr.errs, "\n"), "writes the frozen state"); got != want {
+			t.Errorf("%s: writes = %v, want %v: %q", store, got, want, tr.errs)
 		}
 	}
 }

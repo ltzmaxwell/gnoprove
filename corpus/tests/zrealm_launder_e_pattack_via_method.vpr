@@ -334,9 +334,6 @@ function strLit_9a088e2fae0ea628(): Seq[Int]
   ensures result[21] == 111
   ensures result[22] == 100
 
-// rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/laundere.
-function rlm(o: Ref): Int
-
 // ---- declared outside this package ----
 // laundervictim_ReadPtr, declared in package laundervictim: no contract, so it promises nothing
 method laundervictim_ReadPtr()
@@ -375,7 +372,6 @@ method main(cur: Ref)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   p := tmp1
-  assert rlm(p) == 1 // write check: a /p/ call may write its argument p: the VM rejects a write to another realm's object
   launderattack_TamperViaMethod(p, strLit_9a088e2fae0ea628())
   slot_reentry()
   held2 := perm(p.launderpkg_Object_Field)

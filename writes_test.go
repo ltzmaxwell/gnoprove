@@ -211,8 +211,8 @@ func TestWriteThroughScan(t *testing.T) {
 		if fn == nil {
 			t.Fatalf("%s is not declared", name)
 		}
-		if got := tr.writesThrough(fn, 0); got != want {
-			t.Errorf("writesThrough(%s, 0) = %v, want %v", name, got, want)
+		if got := tr.mayWrite(fn, []int{0}, false, true); got != want {
+			t.Errorf("mayWrite(%s, 0) = %v, want %v", name, got, want)
 		}
 	}
 	holder, _ := la.Scope().Lookup("Holder").(*types.TypeName)
@@ -221,7 +221,7 @@ func TestWriteThroughScan(t *testing.T) {
 	if fn == nil {
 		t.Fatal("Holder.Tamper is not declared")
 	}
-	if !tr.writesThrough(fn, 0) {
-		t.Error("writesThrough(Holder.Tamper, 0) = false, want true")
+	if !tr.mayWrite(fn, []int{0}, false, true) {
+		t.Error("mayWrite(Holder.Tamper, 0) = false, want true")
 	}
 }
