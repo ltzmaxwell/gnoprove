@@ -356,12 +356,18 @@ method withCallback(fn: Ref, top2: Int)
   requires acc(globals().glob_gTree, 1/2)
   ensures acc(globals().glob_gTree, 1/2)
 {
-  var held0: Perm
+  var tmp0: Ref
+  var held1: Perm
   fnvalue_r(fn, top2)
+  if (perm(globals().glob_gTree) > none) {
+    tmp0 := globals().glob_gTree
+  } else {
+    tmp0 := null
+  }
   slot_reentry()
-  held0 := perm(globals().glob_gTree)
-  exhale acc(globals().glob_gTree, held0) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gTree, held0)
+  held1 := perm(tmp0.Tree_size)
+  exhale acc(tmp0.Tree_size, held1) // opaque call: only private locals keep their facts
+  inhale acc(tmp0.Tree_size, held1)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
@@ -371,18 +377,24 @@ method init(top3: Int)
   requires acc(globals().glob_gTree, 1/2)
   ensures acc(globals().glob_gTree, 1/2)
 {
-  var tmp1: Ref
-  var held2: Perm
+  var tmp2: Ref
+  var tmp3: Ref
+  var held4: Perm
   inhale rlm(globals().glob_gTree) == 1 // an own package var
   Tree_Set_g(globals().glob_gTree, Seq(97), 1, top3)
-  tmp1 := new()
-  inhale closureTag(tmp1) == 1
-  fold ClosureEnv(tmp1)
-  withCallback(tmp1, top3)
+  tmp2 := new()
+  inhale closureTag(tmp2) == 1
+  fold ClosureEnv(tmp2)
+  withCallback(tmp2, top3)
+  if (perm(globals().glob_gTree) > none) {
+    tmp3 := globals().glob_gTree
+  } else {
+    tmp3 := null
+  }
   slot_reentry()
-  held2 := perm(globals().glob_gTree)
-  exhale acc(globals().glob_gTree, held2) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gTree, held2)
+  held4 := perm(tmp3.Tree_size)
+  exhale acc(tmp3.Tree_size, held4) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.Tree_size, held4)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
@@ -393,26 +405,32 @@ method main(cur: Ref)
   ensures acc(globals().glob_gTree, 1/2)
 {
   var top5: Int
-  var tmp3: Ref
-  var held4: Perm
-  var tmp5: Int
+  var tmp5: Ref
+  var tmp6: Ref
+  var held7: Perm
+  var tmp8: Int
   inhale frameOf(cur) == top5
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 116, 101, 115, 116) // the crossing entry runs in its own realm
   inhale rlm(globals().glob_gTree) == 1 // an own package var
   Tree_Set_g(globals().glob_gTree, Seq(99), 3, top5)
-  tmp3 := new()
-  inhale closureTag(tmp3) == 2
-  fold ClosureEnv(tmp3)
-  withCallback(tmp3, top5)
+  tmp5 := new()
+  inhale closureTag(tmp5) == 2
+  fold ClosureEnv(tmp5)
+  withCallback(tmp5, top5)
+  if (perm(globals().glob_gTree) > none) {
+    tmp6 := globals().glob_gTree
+  } else {
+    tmp6 := null
+  }
   slot_reentry()
-  held4 := perm(globals().glob_gTree)
-  exhale acc(globals().glob_gTree, held4) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gTree, held4)
+  held7 := perm(tmp6.Tree_size)
+  exhale acc(tmp6.Tree_size, held7) // opaque call: only private locals keep their facts
+  inhale acc(tmp6.Tree_size, held7)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   inhale rlm(globals().glob_gTree) == 1 // an own package var
-  tmp5 := Tree_Size(globals().glob_gTree, top5)
+  tmp8 := Tree_Size(globals().glob_gTree, top5)
 }
 
 // a function literal, lifted out of test

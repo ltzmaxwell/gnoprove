@@ -671,7 +671,7 @@ method TxBuilder_URL(b: Ref) returns (res0: Seq[Int])
   held73 := perm(b.TxBuilder_send)
   exhale acc(b.TxBuilder_send, held73) // a call through an interface can re-enter and change this
   inhale acc(b.TxBuilder_send, held73)
-  inhale tmp66.slice_off >= 0 && 0 <= tmp66.slice_len && tmp66.slice_len <= tmp66.slice_cap
+  inhale perm(tmp66.slice_off) > none && perm(tmp66.slice_len) > none && perm(tmp66.slice_cap) > none ==> tmp66.slice_off >= 0 && 0 <= tmp66.slice_len && tmp66.slice_len <= tmp66.slice_cap
   if (args != null) {
     if (perm(args.slice_arr) > none && perm(args.slice_off) > none && perm(args.slice_len) > none && perm(args.slice_cap) > none) {
       opqg78 := true

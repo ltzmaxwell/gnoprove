@@ -109,7 +109,7 @@ trap 'release; exit 130' INT TERM
 acquire() {
 	waited=0
 	until [ -e /tmp/prover-free ] &&
-		[ "$(docker ps --filter name=gnoprove- --format '{{.Names}}' | grep -c . || true)" = 0 ]; do
+		[ "$(docker ps --filter name=gnoprove- --format '{{.Names}}' | grep -v '^gnoprove-warm-' | grep -c . || true)" = 0 ]; do
 		[ "$waited" -lt 600 ] || { echo "check-shapes: BLOCKED prover busy" >&2; exit 1; }
 		sleep 5
 		waited=$((waited + 5))

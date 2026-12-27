@@ -376,7 +376,7 @@ PY
 			go build -o gnoprove .
 			gp=./gnoprove
 			until [ -e /tmp/prover-free ] &&
-				[ "$(docker ps --filter name=gnoprove- --format '{{.Names}}' | grep -c . || true)" = 0 ]; do
+				[ "$(docker ps --filter name=gnoprove- --format '{{.Names}}' | grep -v '^gnoprove-warm-' | grep -c . || true)" = 0 ]; do
 				sleep 5
 			done
 			rm -f /tmp/prover-free

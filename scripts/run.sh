@@ -80,7 +80,7 @@ trap 'release; rm -rf "$fails" "$GNOPROVE_ROUND"' EXIT
 trap 'release; exit 130' INT TERM
 acquire() {
 	until [ -e /tmp/prover-free ] && { [ "${LOCAL:-}" = 1 ] ||
-		[ "$(docker ps --filter name=gnoprove- --format '{{.Names}}' | grep -c . || true)" = 0 ]; }; do
+		[ "$(docker ps --filter name=gnoprove- --format '{{.Names}}' | grep -v '^gnoprove-warm-' | grep -c . || true)" = 0 ]; }; do
 		sleep 5
 	done
 	rm -f /tmp/prover-free

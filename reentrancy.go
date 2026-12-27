@@ -1589,6 +1589,11 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 			t.emitWideForget(pre, indent, why)
 		}
 	}
+	if opaque {
+		// The opaque forget takes every field of these. One the invariant gives
+		// back must still be given up here, or it would be held twice.
+		locs = slices.DeleteFunc(slices.Clone(locs), func(l string) bool { return t.keptCells[l] && !covered[l] })
+	}
 	t.havocLocList(locs, covered, pre, indent, why)
 }
 
@@ -1752,6 +1757,10 @@ func (t *translator) havocLocList(locs []string, covered map[string]bool, pre *[
 				// its header comes back with the invariant: read it after
 				t.pendingShapes = append(t.pendingShapes, indent+"inhale "+sh)
 				continue
+			}
+			if b := shapeBase[i]; t.capturedVar[b] {
+				// a package variable an earlier call re-aimed: its header may not be held
+				sh = fmt.Sprintf("perm(%s.slice_off) > none && perm(%s.slice_len) > none && perm(%s.slice_cap) > none ==> %s", b, b, b, sh)
 			}
 			*pre = append(*pre, indent+"inhale "+sh)
 		}

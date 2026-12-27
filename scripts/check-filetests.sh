@@ -35,7 +35,7 @@ if [ "$MODE" = full ]; then
 	VERIFY="-warm -verify -gate -z3 $Z"
 	export GNOPROVE_TIMEOUT="${GNOPROVE_TIMEOUT:-10m}"
 	until [ -e /tmp/prover-free ] &&
-		[ "$(docker ps --filter name=gnoprove- --format '{{.Names}}' | grep -c . || true)" = 0 ]; do
+		[ "$(docker ps --filter name=gnoprove- --format '{{.Names}}' | grep -v '^gnoprove-warm-' | grep -c . || true)" = 0 ]; do
 		sleep 10
 	done
 	rm -f /tmp/prover-free

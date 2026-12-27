@@ -874,7 +874,7 @@ method Permissions_SetPublicPermissions(ps: Ref, permissions: Ref)
   held97 := perm(tmp85.slice_off)
   exhale acc(tmp85.slice_off, held97) // a call through an interface can re-enter and change this
   inhale acc(tmp85.slice_off, held97)
-  inhale tmp85.slice_off >= 0 && 0 <= tmp85.slice_len && tmp85.slice_len <= tmp85.slice_cap
+  inhale perm(tmp85.slice_off) > none && perm(tmp85.slice_len) > none && perm(tmp85.slice_cap) > none ==> tmp85.slice_off >= 0 && 0 <= tmp85.slice_len && tmp85.slice_len <= tmp85.slice_cap
   held98 := perm(ps.Permissions_public)
   exhale acc(ps.Permissions_public, held98) // opaque call: only private locals keep their facts
   inhale acc(ps.Permissions_public, held98)

@@ -87,6 +87,7 @@ func (t *translator) unifyShapeFields(all string) string {
 			}
 		}
 	}
+	t.fieldRename = rename
 	if len(rename) == 0 {
 		return all
 	}

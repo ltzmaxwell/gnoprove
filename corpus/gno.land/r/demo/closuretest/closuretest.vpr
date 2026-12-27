@@ -567,8 +567,8 @@ method Step() returns (res0: Seq[Int])
     exhale (tmp10 != null ==> (forall hq1: Int :: { aloc(opqh14, hq1) } opqh15 <= hq1 && hq1 < opqh15 + opqh17 ==> acc(aloc(opqh14, hq1).elem_Int, opqP_opq_l19(opqs19, hq1)))) // opaque call: only private locals keep their facts
     inhale (tmp10 != null ==> (forall hq1: Int :: { aloc(opqh14, hq1) } opqh15 <= hq1 && hq1 < opqh15 + opqh17 ==> acc(aloc(opqh14, hq1).elem_Int, opqP_opq_l19(opqs19, hq1))))
   } else {
-    exhale (tmp10 != null ==> (forall hq1: Int :: { aloc(tmp10.slice_arr, hq1) } tmp10.slice_off <= hq1 && hq1 < tmp10.slice_off + tmp10.slice_cap ==> acc(aloc(tmp10.slice_arr, hq1).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (tmp10 != null ==> (forall hq1: Int :: { aloc(tmp10.slice_arr, hq1) } tmp10.slice_off <= hq1 && hq1 < tmp10.slice_off + tmp10.slice_cap ==> acc(aloc(tmp10.slice_arr, hq1).elem_Int)))
+    exhale (tmp10 != null ==> (perm(tmp10.slice_arr) > none || perm(tmp10.slice_off) > none || perm(tmp10.slice_len) > none || perm(tmp10.slice_cap) > none) ==> (forall hq1: Int :: { aloc(tmp10.slice_arr, hq1) } tmp10.slice_off <= hq1 && hq1 < tmp10.slice_off + tmp10.slice_cap ==> acc(aloc(tmp10.slice_arr, hq1).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (tmp10 != null ==> (perm(tmp10.slice_arr) > none || perm(tmp10.slice_off) > none || perm(tmp10.slice_len) > none || perm(tmp10.slice_cap) > none) ==> (forall hq1: Int :: { aloc(tmp10.slice_arr, hq1) } tmp10.slice_off <= hq1 && hq1 < tmp10.slice_off + tmp10.slice_cap ==> acc(aloc(tmp10.slice_arr, hq1).elem_Int)))
   }
   held20 := perm(globals().glob_history)
   exhale acc(globals().glob_history, held20) // opaque call: only private locals keep their facts
@@ -651,7 +651,7 @@ method Accumulate(val: Int) returns (res0: Seq[Int])
   held31 := perm(tmp25.slice_off)
   exhale acc(tmp25.slice_off, held31) // a call through an interface can re-enter and change this
   inhale acc(tmp25.slice_off, held31)
-  inhale tmp25.slice_off >= 0 && 0 <= tmp25.slice_len && tmp25.slice_len <= tmp25.slice_cap
+  inhale perm(tmp25.slice_off) > none && perm(tmp25.slice_len) > none && perm(tmp25.slice_cap) > none ==> tmp25.slice_off >= 0 && 0 <= tmp25.slice_len && tmp25.slice_len <= tmp25.slice_cap
   held32 := perm(globals().glob_accumulator)
   exhale acc(globals().glob_accumulator, held32) // opaque call: only private locals keep their facts
   inhale acc(globals().glob_accumulator, held32)
@@ -686,8 +686,8 @@ method Accumulate(val: Int) returns (res0: Seq[Int])
     exhale (tmp24 != null ==> (forall hq3: Int :: { aloc(opqh34, hq3) } opqh35 <= hq3 && hq3 < opqh35 + opqh37 ==> acc(aloc(opqh34, hq3).elem_Int, opqP_opq_l39(opqs39, hq3)))) // opaque call: only private locals keep their facts
     inhale (tmp24 != null ==> (forall hq3: Int :: { aloc(opqh34, hq3) } opqh35 <= hq3 && hq3 < opqh35 + opqh37 ==> acc(aloc(opqh34, hq3).elem_Int, opqP_opq_l39(opqs39, hq3))))
   } else {
-    exhale (tmp24 != null ==> (forall hq3: Int :: { aloc(tmp24.slice_arr, hq3) } tmp24.slice_off <= hq3 && hq3 < tmp24.slice_off + tmp24.slice_cap ==> acc(aloc(tmp24.slice_arr, hq3).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (tmp24 != null ==> (forall hq3: Int :: { aloc(tmp24.slice_arr, hq3) } tmp24.slice_off <= hq3 && hq3 < tmp24.slice_off + tmp24.slice_cap ==> acc(aloc(tmp24.slice_arr, hq3).elem_Int)))
+    exhale (tmp24 != null ==> (perm(tmp24.slice_arr) > none || perm(tmp24.slice_off) > none || perm(tmp24.slice_len) > none || perm(tmp24.slice_cap) > none) ==> (forall hq3: Int :: { aloc(tmp24.slice_arr, hq3) } tmp24.slice_off <= hq3 && hq3 < tmp24.slice_off + tmp24.slice_cap ==> acc(aloc(tmp24.slice_arr, hq3).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (tmp24 != null ==> (perm(tmp24.slice_arr) > none || perm(tmp24.slice_off) > none || perm(tmp24.slice_len) > none || perm(tmp24.slice_cap) > none) ==> (forall hq3: Int :: { aloc(tmp24.slice_arr, hq3) } tmp24.slice_off <= hq3 && hq3 < tmp24.slice_off + tmp24.slice_cap ==> acc(aloc(tmp24.slice_arr, hq3).elem_Int)))
   }
   held40 := perm(globals().glob_history)
   exhale acc(globals().glob_history, held40) // opaque call: only private locals keep their facts

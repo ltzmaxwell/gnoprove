@@ -62,6 +62,7 @@ type gen struct {
 	cur      bool       // the function being written has a cur realm
 	crossing bool       // it is P, which may call C
 	noArr    bool       // no arrays: gnoprove refuses most realms that have one
+	ptrGet   bool       // the struct type has a pointer method
 }
 
 // Reused names on purpose: wrong proofs have come from one name for two things.
@@ -634,6 +635,7 @@ func (g *gen) header() {
 	if g.p(50) {
 		g.line("func (s %s) get() int { return %s }", g.s(), "s"+g.field(pick(g, ".A", ".Q[1]", ".A + 1")))
 	} else {
+		g.ptrGet = true
 		g.line("// @ preserves s != nil && reads(s.A, 1/4)")
 		g.line("func (s *%s) get() int { return s.A }", g.s())
 	}
@@ -691,6 +693,7 @@ func (g *gen) helper(i int) {
 	}
 	g.depth = 0
 	g.line("")
+	g.owned()
 	g.line("func %s(%s) int {", h.name, strings.Join(ps, ", "))
 	g.depth, g.budget, g.inFunc = 1, 3, 1
 	for range 1 + g.r.Intn(3) {

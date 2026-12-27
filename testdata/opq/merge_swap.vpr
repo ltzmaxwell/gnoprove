@@ -426,8 +426,8 @@ method W(cb: Ref) returns (res0: Int)
     exhale (tmp6 != null ==> (forall hq3: Int :: { aloc(opqh14, hq3) } opqh15 <= hq3 && hq3 < opqh15 + opqh17 ==> acc(aloc(opqh14, hq3).elem_Int, opqP_opq_l19(opqs19, hq3)))) // opaque call: only private locals keep their facts
     inhale (tmp6 != null ==> (forall hq3: Int :: { aloc(opqh14, hq3) } opqh15 <= hq3 && hq3 < opqh15 + opqh17 ==> acc(aloc(opqh14, hq3).elem_Int, opqP_opq_l19(opqs19, hq3))))
   } else {
-    exhale (tmp6 != null ==> (forall hq3: Int :: { aloc(tmp6.slice_arr, hq3) } tmp6.slice_off <= hq3 && hq3 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq3).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (tmp6 != null ==> (forall hq3: Int :: { aloc(tmp6.slice_arr, hq3) } tmp6.slice_off <= hq3 && hq3 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq3).elem_Int)))
+    exhale (tmp6 != null ==> (perm(tmp6.slice_arr) > none || perm(tmp6.slice_off) > none || perm(tmp6.slice_len) > none || perm(tmp6.slice_cap) > none) ==> (forall hq3: Int :: { aloc(tmp6.slice_arr, hq3) } tmp6.slice_off <= hq3 && hq3 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq3).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (tmp6 != null ==> (perm(tmp6.slice_arr) > none || perm(tmp6.slice_off) > none || perm(tmp6.slice_len) > none || perm(tmp6.slice_cap) > none) ==> (forall hq3: Int :: { aloc(tmp6.slice_arr, hq3) } tmp6.slice_off <= hq3 && hq3 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq3).elem_Int)))
   }
   held20 := perm(globals().glob_s)
   exhale acc(globals().glob_s, held20) // opaque call: only private locals keep their facts

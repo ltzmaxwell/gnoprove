@@ -128,6 +128,7 @@ func realmProgram(seed int64, id int) string {
 		g.helper(h)
 	}
 	g.line("")
+	g.owned()
 	g.line("func C%d(cur realm, a int) int {", id)
 	g.push()
 	g.declare("a", kInt, false)
@@ -139,6 +140,7 @@ func realmProgram(seed int64, id int) string {
 	g.pop()
 	g.line("}")
 	g.line("")
+	g.owned()
 	g.line("func P%d(cur realm) int {", id)
 	g.push()
 	g.crossing = true
@@ -151,12 +153,54 @@ func realmProgram(seed int64, id int) string {
 		g.decl(kind(g.r.Intn(int(kAny))))
 	}
 	for range 3 + g.r.Intn(6) {
+		at := g.out.Len()
 		g.stmt()
+		if g.unknownCall(g.out.String()[at:]) && g.p(60) {
+			g.refresh()
+		}
 	}
 	g.line("return %s", g.stateRead())
 	g.pop()
 	g.line("}")
 	return g.out.String()
+}
+
+// owned writes the rule for package structs whose type has a pointer method:
+// gnoprove grants a function no field of those unless a rule does.
+func (g *gen) owned() {
+	if !g.ptrGet {
+		return
+	}
+	for _, v := range g.globals {
+		if v.k != kStruct {
+			continue
+		}
+		rule := fmt.Sprintf("// @ preserves owns(%s.A) && owns(%s.L)", v.name, v.name)
+		if !g.noArr {
+			rule += fmt.Sprintf(" && owns(%s.Q)", v.name)
+		}
+		g.line("%s", rule)
+	}
+}
+
+// unknownCall: src may run code gnoprove does not see.
+func (g *gen) unknownCall(src string) bool {
+	for _, s := range []string{"pgo.", "pgl.Do(", g.hook() + "()", fmt.Sprintf("C%d(", g.id)} {
+		if strings.Contains(src, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// refresh sets the references again: such a call may have aimed them anywhere,
+// so the first read of one stops the proof and what follows is never tested.
+func (g *gen) refresh() {
+	for _, v := range g.globals {
+		if v.k != kInt && v.k != kStruct && v.k != kArr {
+			g.line("%s = %s", v.name, g.fresher(v.k))
+		}
+	}
 }
 
 // fresher is a first value that reads no package variable: one still holding

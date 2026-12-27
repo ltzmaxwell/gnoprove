@@ -861,10 +861,10 @@ func (t *translator) sliceArgElem(expr string, typ types.Type, union bool) strin
 		q, expr, q, expr, q, q, expr, expr, expr, q, f)
 	if union {
 		body = "(" + sliceHeaderGuard(expr) + " ==> " + body + ")"
-	} else if t.reachValue {
-		// A struct value's slice field gets no automatic header permission;
-		// skip the fail-safe exhale only when ZERO header cells are held so
-		// partial-header cases (e.g. arr/off/len without cap) still fail safe.
+	} else if t.reachValue || t.reachPkgVar {
+		// A slice in a struct value, or in a package variable an earlier call
+		// may have re-aimed, can have no held header: then it reaches nothing
+		// held. A header held in part (arr/off/len, no cap) still fails safe.
 		body = sliceAnyHeaderGuard(expr) + " ==> " + body
 	}
 	return quantPrefix + fmt.Sprintf("(%s != null ==> %s)", expr, body)
@@ -878,8 +878,8 @@ func sliceHeaderGuard(expr string) string {
 }
 
 // sliceAnyHeaderGuard holds when at least one cell of a slice header is held.
-// Used on struct-value slice fields (where the function may hold no permission
-// to the slice at all) so zero-permission slices are skipped while partial
+// Used on slices of a struct value or a package variable, where the function
+// may hold no permission to the slice at all: those are skipped, while partial
 // headers (e.g. arr/off/len without cap) still hit the fail-safe exhale.
 func sliceAnyHeaderGuard(expr string) string {
 	return fmt.Sprintf("(perm(%s.slice_arr) > none || perm(%s.slice_off) > none || perm(%s.slice_len) > none || perm(%s.slice_cap) > none)",
@@ -906,7 +906,7 @@ func (t *translator) sliceArgReach(expr string, typ types.Type, path []string, u
 		q, expr, q, expr, q, q, expr, expr, reach)
 	if union {
 		body = "(" + sliceHeaderGuard(expr) + " ==> " + body + ")"
-	} else if t.reachValue {
+	} else if t.reachValue || t.reachPkgVar {
 		body = sliceAnyHeaderGuard(expr) + " ==> " + body
 	}
 	return keepPrefix + fmt.Sprintf("(%s != null ==> %s)", expr, body)
