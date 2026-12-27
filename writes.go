@@ -67,7 +67,7 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 	// Regular method call receiver (borrow rule #5 applies when receiver is
 	// foreign; method expressions do NOT borrow in GnoVM).
 	if sig.Recv() != nil && !isMethodExpr && argBase > 0 {
-		items = append(items, callArgItem{
+		it := callArgItem{
 			expr:     sel.X,
 			typ:      t.ti.at(sel.X.GetSpan()),
 			viperArg: args[0],
@@ -75,7 +75,17 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 			label:    "receiver",
 			isRecv:   true,
 			paramIdx: -1,
-		})
+		}
+		// args[0] is already the embedded field that declares the method, and
+		// for a value receiver the copy, not the pointer to it.
+		for _, e := range t.ti.embedPath(sel.GetSpan(), string(sel.Sel)) {
+			it.expr, it.typ, it.objs = nil, e.Type(), t.launderFieldObjects(it.objs, e.Name())
+			it.label += "." + e.Name()
+		}
+		if p, ok := nonNilRaw(it.typ).Underlying().(*types.Pointer); ok && isValueRecv(sig.Recv().Type()) {
+			it.expr, it.typ = nil, p.Elem()
+		}
+		items = append(items, it)
 	}
 
 	// Arguments (either forwarded from a multi-return inner call or direct).

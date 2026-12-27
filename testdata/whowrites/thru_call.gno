@@ -35,6 +35,11 @@ func P20(cur realm) { r := other.Row(); r.Set() }
 func P21(cur realm) { e := other.Emb(); e.Do() }
 func P22(cur realm) { r := other.Ref(); r.Give(other.Get()) }
 
+func P23(cur realm) { r := other.RefP(); r.Do() }
+func P24(cur realm) { e := other.EmbR(); e.Do() }
+func P25(cur realm) { e := other.EmbP(); e.Do() }
+func P26(cur realm) { t := thru.Pair{&thru.Box{}, other.Ref()}; t.Do() }
+
 func R1(cur realm) { thru.Inc(other.Get()) }
 func R2(cur realm) { f := thru.IncLater(other.Get()); f() }
 func R3(cur realm) { thru.Shadow(other.Get()) }
@@ -52,3 +57,4 @@ func R13(cur realm) { r := thru.MkRef(&thru.Box{}); r.Do() }
 func R14(cur realm) { r := other.Ref(); r.Give(&thru.Box{}) }
 func R15(cur realm) { other.RefP().Give(&thru.Box{}) }
 func R16(cur realm) { r := other.Ref(); r.Inc() }
+func R17(cur realm) { t := thru.Pair{other.Get(), thru.MkRef(&thru.Box{})}; t.Do() }

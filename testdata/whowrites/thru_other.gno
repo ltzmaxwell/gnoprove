@@ -23,3 +23,8 @@ func Ref() thru.Ref   { return ref }
 func RefP() *thru.Ref { return &ref }
 func Row() thru.Row   { return row }
 func Emb() thru.Emb   { return emb }
+
+var embp = thru.EmbP{&ref}
+
+func EmbR() *thru.Emb { return &emb }
+func EmbP() thru.EmbP { return embp }

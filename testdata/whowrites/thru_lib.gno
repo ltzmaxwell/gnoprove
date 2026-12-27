@@ -61,3 +61,10 @@ type Emb struct{ Ref }
 func MkRef(b *Box) Ref    { return Ref{b} }
 func (r Ref) Give(b *Box) { b.V = 9 }
 func (r Ref) Inc()        { r.B.Inc() }
+
+type EmbP struct{ *Ref }
+
+type Pair struct {
+	Other *Box
+	Ref
+}
