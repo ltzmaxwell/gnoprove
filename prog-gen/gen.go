@@ -720,10 +720,7 @@ func (g *gen) ruledLoop(n int) {
 		w := fmt.Sprintf("w%d", g.next())
 		g.line("%s := %s", w, p)
 		g.line("_ = %s", w)
-		if o != own {
-			rules = append(rules, o)
-		}
-		rules = append(rules, p+" == "+w)
+		rules = append(rules, o, p+" == "+w)
 	}
 	i := fmt.Sprintf("i%d", g.next())
 	g.line("// @ invariant 0 <= %s && %s <= %d", i, i, turns)
@@ -738,8 +735,12 @@ func (g *gen) ruledLoop(n int) {
 	g.declare(i, kInt, true)
 	g.line("_ = %s", i)
 	at := g.out.Len()
-	for range n - 1 {
-		g.stmt()
+	if !slices.ContainsFunc(rules, func(r string) bool { return strings.HasPrefix(r, "owns(") }) {
+		for range n - 1 {
+			g.stmt()
+		}
+	} else if g.p(30) { // a rule that owns one place takes the others away
+		g.assign()
 	}
 	// The step comes last, and by the outer name: a variable of the body may hide it.
 	body := g.out.String()[at:]
@@ -754,7 +755,7 @@ func (g *gen) ruledLoop(n int) {
 	g.loopDepth--
 	g.line("}")
 	if local {
-		g.declare(acc, kInt, false)
+		g.declare(acc, kInt, true) // its address or a closure would turn it into a cell the rule must own
 	}
 }
 
@@ -770,7 +771,7 @@ func (g *gen) cell() (place, own string, ok bool) {
 		return "", "", false
 	}
 	v := pick(g, vs...)
-	if k == kInt && (g.isGlobal(v) || loopLocal.MatchString(v)) {
+	if k == kInt && g.isGlobal(v) {
 		return v, "", true
 	}
 	q, e, f := fmt.Sprintf("q%d", g.next()), v, ""
@@ -788,8 +789,6 @@ func (g *gen) cell() (place, own string, ok bool) {
 	}
 	return place, "owns(" + place + ")", true
 }
-
-var loopLocal = regexp.MustCompile(`^s[0-9]+$`)
 
 // header writes the constant, the struct type and its method.
 func (g *gen) header() {
@@ -870,7 +869,7 @@ func (g *gen) promised(h helper) {
 		g.line("func %s(a *int) int {\n\tr := *a\n\t*a += %d\n\treturn r\n}", h.name, c)
 	case 2:
 		h.params = []kind{kSlice}
-		g.line("// @ preserves len(a) >= 2 && owns(a[0]) && owns(a[1])")
+		g.line("// @ preserves reads(a, 1/2) && len(a) >= 2 && owns(a[0]) && owns(a[1])")
 		g.line("// @ ensures %sa[0] == old(a[0]) + %d", small("a[0]"), c)
 		g.line("// @ ensures a[1] == old(a[1]) && result == a[1]")
 		g.line("func %s(a []int) int {\n\ta[0] += %d\n\treturn a[1]\n}", h.name, c)
@@ -885,7 +884,9 @@ func (g *gen) promised(h helper) {
 
 func (g *gen) helper(i int) {
 	h := helper{name: fmt.Sprintf("h%d_%d", g.id, i)}
-	if g.p(40) {
+	// A claim on the state is every function's, and one with no rules mostly
+	// fails for want of permission, which tests nothing.
+	if g.inv || g.p(40) {
 		g.promised(h)
 		return
 	}

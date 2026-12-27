@@ -128,3 +128,16 @@ func TestErrorLines(t *testing.T) {
 		}
 	}
 }
+
+// A helper that writes with no rule for it is rejected itself: its caller is
+// asked only what holds if the helper is right.
+func TestLeansOn(t *testing.T) {
+	p := &prog{id: 3, src: "func h3_0(a map[int]int) int {}\nfunc h3_1() int {}\nfunc P3() int { return h3_0(nil) }"}
+	const perm = "There might be insufficient permission to access a.map_Int_Int"
+	if !leansOn(p, "h3_0", perm) || !leansOn(p, "lit2", perm) {
+		t.Error("a helper P calls, or a closure, excuses it")
+	}
+	if leansOn(p, "h3_1", perm) || leansOn(p, "h3_0", "Postcondition of h3_0 might not hold.") {
+		t.Error("one P does not call, or that fails for another reason, does not")
+	}
+}

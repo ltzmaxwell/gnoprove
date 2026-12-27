@@ -563,6 +563,16 @@ func blames(who string, p *prog, promise string) bool {
 	return who == fmt.Sprintf("P%d", p.id) || promise == "" && (o == nil || o[1] == fmt.Sprint(p.id))
 }
 
+// leansOn: P calls a helper, or makes a closure, that writes what no rule lets
+// it write. gnoprove rejects that one, so the run proves nothing; P was only
+// asked what holds if the helper is right.
+func leansOn(p *prog, who, why string) bool {
+	if !strings.Contains(why, "insufficient permission") {
+		return false
+	}
+	return strings.HasPrefix(who, "lit") || strings.Count(p.src, who+"(") > 1
+}
+
 var verifiedLine = regexp.MustCompile(`(?m)^verified [1-9]`)
 
 // confirm asks again about one accepted program, alone and with the checks a
@@ -590,6 +600,11 @@ func confirm(p *prog) bool {
 	word := "accepted in the batch, not alone"
 	if hit {
 		word = "FINDING"
+	}
+	for _, m := range errorLine.FindAllStringSubmatch(out, -1) {
+		if hit && leansOn(p, m[1], m[2]) {
+			hit, word = false, "accepted beside a helper that fails: "+m[1]
+		}
 	}
 	fmt.Printf("%s: P%d, VM result %s%s, panics %v: %s\n", word, p.id, p.val, p.why, p.panics, dir)
 	return hit
