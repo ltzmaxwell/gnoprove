@@ -381,7 +381,7 @@ func TestLibraryMethodMixedOwners(t *testing.T) {
 // handed, not when it reads it, stores it, or lets the object write itself
 // (testdata/whowrites/thru_call.gno).
 func TestLibraryWritesArgument(t *testing.T) {
-	checkShapes(t, "thru", 28)
+	checkShapes(t, "thru", 38)
 }
 
 // checkShapes translates each P* and R* of <name>_call.gno alone: a P* must

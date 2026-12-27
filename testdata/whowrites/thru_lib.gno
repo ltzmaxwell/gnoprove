@@ -51,3 +51,13 @@ func (b *Box) Self() *Twin { return (*Twin)(b) }
 func Same(b *Box) *Box     { return (*Box)(b) }
 func Value(b *Box) Twin    { return Twin(*b) }
 func Text(s []byte) string { return string(s) }
+
+type Row [1]*Box
+
+func (r Row) Set() { r[0].V = 9 }
+
+type Emb struct{ Ref }
+
+func MkRef(b *Box) Ref    { return Ref{b} }
+func (r Ref) Give(b *Box) { b.V = 9 }
+func (r Ref) Inc()        { r.B.Inc() }

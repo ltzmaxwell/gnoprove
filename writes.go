@@ -833,8 +833,8 @@ func writableArgType(typ types.Type) bool {
 	return false
 }
 
-// writableRecv: a receiver whose object the method may write: a pointer,
-// slice or map, or a struct this encoding holds as a Ref.
+// writableRecv: a receiver the method may write through: a pointer, slice or
+// map, or a struct or array that may hold one.
 func writableRecv(typ types.Type) bool {
 	if writableArgType(typ) {
 		return true
@@ -842,15 +842,24 @@ func writableRecv(typ types.Type) bool {
 	if typ == nil {
 		return false
 	}
-	_, structValue := types.Unalias(typ).Underlying().(*types.Struct)
-	return structValue
+	return isValueRecv(typ)
+}
+
+// isValueRecv: a struct or array receiver, which a call copies.
+func isValueRecv(typ types.Type) bool {
+	switch types.Unalias(typ).Underlying().(type) {
+	case *types.Struct, *types.Array:
+		return true
+	}
+	return false
 }
 
 // launderBorrows: a /p/ method on a receiver stamped another realm runs
 // under that realm (row 5), not the caller's, so the caller owes nothing on
-// the receiver. A stdlib method never borrows (row 6).
+// the receiver. A stdlib method never borrows (row 6), nor does a struct or
+// array receiver: the call copies it, and a copy has no owner.
 func (t *translator) launderBorrows(f *types.Func, recvObjs []string) bool {
-	if f.Pkg() == nil || !strings.Contains(f.Pkg().Path(), "/p/") {
+	if f.Pkg() == nil || !strings.Contains(f.Pkg().Path(), "/p/") || isValueRecv(f.Type().(*types.Signature).Recv().Type()) {
 		return false
 	}
 	for _, o := range recvObjs {

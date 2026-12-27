@@ -14,3 +14,12 @@ func Ints() []int  { return ints }
 func Text() []byte { return text }
 
 func Twin(cur realm, b *thru.Box) int { return (*thru.Twin)(b).V }
+
+var ref = thru.Ref{box}
+var row = thru.Row{box}
+var emb = thru.Emb{ref}
+
+func Ref() thru.Ref   { return ref }
+func RefP() *thru.Ref { return &ref }
+func Row() thru.Row   { return row }
+func Emb() thru.Emb   { return emb }

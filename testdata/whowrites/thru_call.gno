@@ -6,9 +6,9 @@ import (
 	"gno.land/r/demo/other"
 )
 
-// Run on the VM one by one: every P* panics, P1 to P12 with "cannot directly
-// modify readonly tainted object", the others with "illegal conversion of
-// readonly or externally stored value". Every R* runs.
+// Run on the VM one by one: every P* panics, P13 to P17 with "illegal
+// conversion of readonly or externally stored value", the others with "cannot
+// directly modify readonly tainted object". Every R* runs.
 
 func P1(cur realm) { thru.Set(other.Get()) }
 func P2(cur realm) { thru.Loop(other.Get()) }
@@ -29,6 +29,12 @@ func P15(cur realm) { _ = thru.ToList(other.Ints()) }
 func P16(cur realm) { _ = thru.FixedTwin() }
 func P17(cur realm) { _ = other.Twin(cross(cur), &thru.Box{}) }
 
+func P18(cur realm) { r := thru.MkRef(other.Get()); r.Do() }
+func P19(cur realm) { r := other.Ref(); r.Do() }
+func P20(cur realm) { r := other.Row(); r.Set() }
+func P21(cur realm) { e := other.Emb(); e.Do() }
+func P22(cur realm) { r := other.Ref(); r.Give(other.Get()) }
+
 func R1(cur realm) { thru.Inc(other.Get()) }
 func R2(cur realm) { f := thru.IncLater(other.Get()); f() }
 func R3(cur realm) { thru.Shadow(other.Get()) }
@@ -40,3 +46,9 @@ func R8(cur realm) { _ = thru.Same(other.Get()) }
 func R9(cur realm) { _ = thru.Value(other.Get()) }
 func R10(cur realm) { _ = thru.Text(other.Text()) }
 func R11(cur realm) { _ = thru.ToTwin(&thru.Box{}) }
+
+func R12(cur realm) { r := other.Ref(); _ = r.Get() }
+func R13(cur realm) { r := thru.MkRef(&thru.Box{}); r.Do() }
+func R14(cur realm) { r := other.Ref(); r.Give(&thru.Box{}) }
+func R15(cur realm) { other.RefP().Give(&thru.Box{}) }
+func R16(cur realm) { r := other.Ref(); r.Inc() }
