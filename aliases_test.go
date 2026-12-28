@@ -6,7 +6,8 @@ import (
 )
 
 // TestSiblingWritesByAnotherName: a file of the package that is not in this run
-// breaks an invariant through a second name for the object, or in its init.
+// breaks an invariant through a second name for the object, or in its init. No
+// scan finds every way to, so any code there refuses every invariant.
 func TestSiblingWritesByAnotherName(t *testing.T) {
 	const main = `// PKGPATH: gno.land/r/demo/wit
 package wit
@@ -60,31 +61,40 @@ func Keep() { p2 := p; _ = p2; m2 := m; _ = m2; b2 := b; _ = b2; s2 := s; _ = s2
 		`func Put() { _ = append(s[:0], 5) }`,
 		`type L []int; func Put() { x := L(s); x[0] = 5 }`,
 	}
-	good := []string{
-		`func Put() { x := map[string]int{}; x["a"] = 1 }`,
-		`func Put() { x := new(int); *x = 1 }`,
-		`func Put() { other["a"] = 1 }`,
-		`func Put() { x := []int{1}; x[0] = 2; x = append(x, 3) }`,
-		`var mine = map[string]int{}; func Put() { mine["a"] = 1; for k := range mine { delete(mine, k) } }`,
-		`func init() { other["a"] = 1 }`,
-		`func Get() int { return *p + n + b.n }`,
-		`func Get() int { x := m; return x["a"] }`,
-		`func Get() []int { return append([]int(nil), s...) }`,
-		`func Put() { x := append([]int{}, s...); x[0] = 5 }`,
-	}
 	caught := func(sibling string) bool {
 		src := strings.NewReplacer("; func", "\nfunc", "; type", "\ntype").Replace(sibling)
 		_, tr := translateIn(t, map[string]string{"w.gno": main, "sib.gno": "package wit\n\n" + src + "\n"}, "w.gno")
-		return strings.Contains(strings.Join(tr.refusals(), "\n"), "not checked in this run")
+		return strings.Count(strings.Join(tr.refusals(), "\n"), "not checked in this run") == 5
 	}
 	for _, s := range bad {
 		if !caught(s) {
 			t.Errorf("not refused: %s", s)
 		}
 	}
-	for _, s := range good {
-		if caught(s) {
-			t.Errorf("refused: %s", s)
+	if caught("type Money int; const Max Money = 9") {
+		t.Error("refused for a file without code")
+	}
+}
+
+// TestLiteralWritesByAnotherName: a function kept in a package variable owes
+// nothing, so an invariant it can break through a second name is refused.
+func TestLiteralWritesByAnotherName(t *testing.T) {
+	const src = "package p\n\n// @ invariant m != nil && owns(m) && !has(m, \"a\")\nvar m = map[string]int{}\n\nvar other = map[string]int{}\n\nvar hook = func() { BODY }\n\nfunc Run() { hook() }\n"
+	for body, bad := range map[string]bool{
+		`x := m; x["a"] = 1`:                                    true,
+		`x := m; delete(x, "b")`:                                true,
+		`var x map[string]int; x = m; x["a"]++`:                 true,
+		`x := []map[string]int{m}; x[0]["a"] = 1`:               true,
+		`x := struct{ q map[string]int }{m}; x.q["a"]++`:        true,
+		`var i any = m; i.(map[string]int)["a"] = 1`:            true,
+		`f := func() map[string]int { return m }; f()["a"] = 1`: true,
+		`x := map[string]int{}; x["a"] = 1`:                     false,
+		`other["a"] = 1`:                                        false,
+		`x := m; _ = x["a"]`:                                    false,
+	} {
+		_, errs := translateSrc(t, strings.Replace(src, "BODY", body, 1))
+		if got := strings.Contains(strings.Join(errs, "\n"), "owes no promise"); got != bad {
+			t.Errorf("%s: refused %v, want %v: %v", body, got, bad, errs)
 		}
 	}
 }

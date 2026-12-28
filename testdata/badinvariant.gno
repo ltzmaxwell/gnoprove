@@ -2,7 +2,7 @@
 // file is the half that must FAIL. The other half -- a withdraw that
 // checks, and so keeps it -- is in testdata/globals.gno.
 // @ invariant balance >= 0
-package vault
+package badinvariant
 
 var balance int
 

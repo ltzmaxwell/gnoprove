@@ -1,5 +1,5 @@
 // @ invariant ownsAll(g1)
-package demo
+package c5
 
 type I interface{ M() }
 

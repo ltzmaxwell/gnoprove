@@ -133,6 +133,9 @@ func checkForgetWellFormed(t *testing.T, path, text string, reInhale, reExhale *
 	// is per call (A235): the next non-forget statement ends the block, and a
 	// wide exhale may not follow a one-hop or predicate forget of its call.
 	wide, blockNonWide, justAfterInv := false, false, false
+	// A deferred call forgets twice, whole both times: once as any call, once
+	// for the body's own locals, so its second pass may start wide again.
+	deferPass := 0
 	reSnapInhale := regexp.MustCompile(`^inhale .*opqP_(opq_l[0-9]+)\([^()]*, [^()]*\) == perm\(`)
 	reSnapUse := regexp.MustCompile(`acc\([^()]*opqP_(opq_l[0-9]+)\(`)
 	reWideExhale := regexp.MustCompile(`^exhale forall \w+: Ref :: \{ \w+\.\w+ \} acc\(\w+\.\w+, perm\(\w+\.\w+\)\)`)
@@ -144,6 +147,13 @@ func checkForgetWellFormed(t *testing.T, path, text string, reInhale, reExhale *
 			seenLoc = map[string]bool{}
 			snapped = map[string]bool{}
 			wide, blockNonWide, justAfterInv = false, false, false
+			deferPass = 0
+		}
+		switch {
+		case strings.Contains(raw, "// deferred from line"):
+			deferPass = 1
+		case deferPass == 1 && blockNonWide && strings.HasPrefix(line, "label opq_f"):
+			deferPass, blockNonWide = 2, false
 		}
 		if reWideExhale.MatchString(line) {
 			if blockNonWide {

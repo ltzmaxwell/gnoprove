@@ -517,36 +517,34 @@ func TestEscapeRoutes(t *testing.T) {
 	}
 }
 
-// TestEscapeSiblings pins a method value taken in a sibling file (the
-// declaring file alone proves it as an entry) and an escape in a sibling
-// file's init (refused by name).
+// TestEscapeSiblings pins a method value taken in another file of the package
+// (an entry where it is declared) and an escape in another file's init
+// (refused by name). One file alone keeps no invariant: a sibling may break it.
 func TestEscapeSiblings(t *testing.T) {
-	vpr, _, err := translatePackage([]string{"testdata/escsib/decl.gno"}, false)
+	vpr, _, err := translatePackage([]string{"testdata/escsib/decl.gno", "testdata/escsib/use.gno"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(methodHeadOf(vpr, "T_breaks"), "ensures globals().glob_n >= 0") {
 		t.Error("a method value taken in a sibling file is not an entry where it is declared")
 	}
-	// A call to a sibling-file function re-enters: assert before, havoc,
-	// and no assume after, since the sibling owes nothing here.
-	vpr, tr, err := translatePackage([]string{"testdata/escsibcall/main.gno"}, false)
-	if err != nil {
-		t.Fatal(err)
+	for file, sib := range map[string]string{"testdata/escsibcall/main.gno": "sib.gno", "testdata/escsibfit/main.gno": "sib.gno", "testdata/escsib/decl.gno": "use.gno"} {
+		_, tr, err := translatePackage([]string{file}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(strings.Join(tr.errs, "\n"), "because "+sib+" may break it") {
+			t.Errorf("%s alone keeps its invariant: %v", file, tr.errs)
+		}
 	}
-	do := methodHeadOf(vpr, "Do")
-	if !strings.Contains(do, reentryOwes+"\n  bump()") || !strings.Contains(do, "exhale acc(globals().glob_a") ||
-		strings.Contains(do, "every entry re-establishes it") || !strings.Contains(strings.Join(tr.dynamicHavocs(vpr), "\n"), "calls to sibling-file functions re-enter: bump") {
-		t.Errorf("a call to a sibling-file function does not re-enter:\n%s", do)
-	}
-	vpr, _, err = translatePackage([]string{"testdata/escsibfit/main.gno"}, false)
+	vpr, _, err = translatePackage([]string{"testdata/escsibfit/main.gno", "testdata/escsibfit/sib.gno"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(methodHeadOf(vpr, "run1"), reentryOwes+"\n  C1_call(") {
-		t.Errorf("a contract fitted by a function calling a sibling is not re-entering:\n%s", methodHeadOf(vpr, "run1"))
+		t.Errorf("a contract fitted by a function calling a stored one is not re-entering:\n%s", methodHeadOf(vpr, "run1"))
 	}
-	_, tr, err = translatePackage([]string{"testdata/escsibinit/a.gno", "testdata/escsibinit/b.gno"}, false)
+	_, tr, err := translatePackage([]string{"testdata/escsibinit/a.gno", "testdata/escsibinit/b.gno"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

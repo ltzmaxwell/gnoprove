@@ -1222,8 +1222,9 @@ func (t *translator) emitMultiInitGenesis(files []*gnolang.FileNode) {
 		fmt.Fprintf(t.out, "  %s\n", spec)
 	}
 	t.out.WriteString("{\n")
+	quiet := len(files) > 0 && files[0].HasAttribute(genesisQuietAttr)
 	for _, g := range needed {
-		if !hasExplicitInit[g] {
+		if quiet && !hasExplicitInit[g] {
 			z := ""
 			if t.ti != nil && t.ti.pkg != nil {
 				if obj, ok := t.ti.pkg.Scope().Lookup(g).(*types.Var); ok {

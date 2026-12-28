@@ -255,13 +255,26 @@ func (t *translator) refuseLooseInvariants(bodies map[string]string, reachable f
 		}
 	}
 	for _, inv := range t.tinv.invs {
-		p, via, bad := check(inv.clause, func(p loosePart) bool {
+		p, via, bad := check(t.typeInvViper(inv), func(p loosePart) bool {
 			return p.typ == inv.typ && regexp.MustCompile(`\b`+regexp.QuoteMeta(inv.binder)+`\.`+regexp.QuoteMeta(p.field)+`\b`).MatchString(inv.clause)
 		})
 		if bad && !slices.ContainsFunc(t.errs, func(e string) bool { return strings.Contains(e, inv.clause) }) {
 			t.refuseInv(inv.key(), msg(fmt.Sprintf("%s(%s): %s", inv.typ, inv.binder, inv.clause), p, via))
 		}
 	}
+}
+
+// typeInvViper is inv's clause as Viper, after its Gno text: memory with no
+// field of its own (`*t.p`) has a name only there.
+func (t *translator) typeInvViper(inv typeInv) string {
+	sc := t.typeInvScope(inv.typ, inv.binder, inv.clause)
+	if sc == nil {
+		return inv.clause
+	}
+	errs, premises := t.errs, t.premises
+	out, _ := t.specBoolExpr(inv.clause, sc, nil)
+	t.errs, t.premises = errs, premises
+	return inv.clause + " " + out
 }
 
 // give notes that the object ref is the address of e, or of a part of it.

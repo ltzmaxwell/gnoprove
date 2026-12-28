@@ -396,7 +396,7 @@ func (t *translator) reachableFromOutside(methods map[string]reentrantFn) map[st
 // In Go/Gno init() runs once at deployment and cannot be re-entered, so no
 // re-entering call can overwrite globals().glob_<g>.
 func (t *translator) isInitOnlyGlobal(g string) bool {
-	if g == "" || (g[0] >= 'A' && g[0] <= 'Z') || t.pkgRefused || t.globalAddressed[g] || t.globalCell[g] != "" || t.outside.globals[g] != "" {
+	if g == "" || (g[0] >= 'A' && g[0] <= 'Z') || t.pkgRefused || t.globalAddressed[g] || t.globalCell[g] != "" || t.outside.globals[g] != "" || len(t.siblings) > 0 {
 		return false
 	}
 	for m, ws := range t.globalWrit {

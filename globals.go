@@ -1102,14 +1102,19 @@ func (t *translator) findWrittenGlobals(files []*gnolang.FileNode, srcs [][]stri
 			}
 		}
 		mark := func(e gnolang.Expr) {
-			// a[i] = v on an array value rewrites the whole sequence, so
-			// the array global needs a location too.
-			for {
-				ix, ok := e.(*gnolang.IndexExpr)
-				if !ok || !t.isArrayExpr(ix.X) {
+			// a[i] = v and a[i].f = v on an array value rewrite the whole
+			// sequence, so the array global needs a location too.
+			for at := e; ; {
+				if ix, ok := at.(*gnolang.IndexExpr); ok && t.isArrayExpr(ix.X) {
+					at = ix.X
+					e = at
+					continue
+				}
+				sel, ok := at.(*gnolang.SelectorExpr)
+				if !ok || isPointer(t.ti.at(sel.X.GetSpan())) {
 					break
 				}
-				e = ix.X
+				at = sel.X
 			}
 			// m[k] = v writes the map's object: the global holds it.
 			if ix, ok := e.(*gnolang.IndexExpr); ok && isMapType(t.ti.at(ix.X.GetSpan())) {
@@ -1283,6 +1288,7 @@ func (t *translator) untranslatedWrites(tis []*typeIndex) {
 			}
 		}
 		root := func(e ast.Expr) {
+			field := false
 		strip:
 			for {
 				switch x := e.(type) {
@@ -1290,8 +1296,13 @@ func (t *translator) untranslatedWrites(tis []*typeIndex) {
 					e = x.X
 				case *ast.IndexExpr:
 					e = x.X
-				case *ast.SelectorExpr, *ast.StarExpr:
-					return // a heap field or pointee, not the variable
+				case *ast.SelectorExpr:
+					if s := ti.goInfo.Selections[x]; s == nil || s.Indirect() || isPointer(s.Recv()) {
+						return // a field of an object, not the variable
+					}
+					e, field = x.X, true
+				case *ast.StarExpr:
+					return // a pointee, not the variable
 				default:
 					break strip
 				}
@@ -1302,6 +1313,11 @@ func (t *translator) untranslatedWrites(tis []*typeIndex) {
 			}
 			v, ok := ti.goInfo.Uses[id].(*types.Var)
 			if !ok || !named[v] || v.Pkg() != ti.pkg || ti.pkg.Scope().Lookup(v.Name()) != v {
+				return
+			}
+			// An array variable is one value, its elements' fields included; a
+			// struct variable is an object, whose fields are held one by one.
+			if _, arr := v.Type().Underlying().(*types.Array); field && !arr {
 				return
 			}
 			t.noteGlobal(v.Name(), t.viperOf(v.Type()))

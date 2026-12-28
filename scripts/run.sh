@@ -618,9 +618,9 @@ prove -partial -verify -vacuity $Z3FLAG testdata/opq/latch5.gno
 refuses testdata/opq/latch6.gno '`noreentry busy` is not upheld: the function literal at latch6.gno:19'
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/latch9.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/latchpre.gno
-refuses testdata/opq/latchsib3/a.gno '`noreentry busy` is not upheld: Arm in b.gno'
-refuses testdata/opq/latchsib5/a.gno '`noreentry busy` is not upheld: (*Ctr).Set in b.gno'
-refuses testdata/opq/latchsib10/a.gno '`noreentry busy` is not upheld: Arm in b.gno'
+refuses testdata/opq/latchsib3/a.gno '`noreentry busy` is not upheld: a file not checked in this run (b.gno)'
+refuses testdata/opq/latchsib5/a.gno '`noreentry busy` is not upheld: a file not checked in this run (b.gno)'
+refuses testdata/opq/latchsib10/a.gno '`noreentry busy` is not upheld: a file not checked in this run (b.gno)'
 refuses testdata/opq/anyu1.gno 'with no static target'
 refuses testdata/opq/e02.gno 'with no static target'
 # T222: forget-term binder names are fresh at construction; keyref proves, and
@@ -790,7 +790,7 @@ refuses testdata/opq/q253loop.gno 'inside a loop with a quantified invariant: th
 # T256: the exit rebuild of a deferred opaque forget covers locals declared after it.
 refuses testdata/opq/dfr1.gno 'whose reach the model cannot bound'
 # T256: a contract-less sibling call that re-enters is not given the invariant back.
-refuses testdata/opq/sib1/a.gno 'because poke in b.gno writes g'
+refuses testdata/opq/sib1/a.gno 'because b.gno may break it'
 # T256 fix: C is refused only in the final pass; its caller B loses g's invariant.
 refuses testdata/opq/fpr1.gno 'whose reach the model cannot bound'
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/fpr1.gno
@@ -1292,7 +1292,7 @@ refuses testdata/lit_invariant/lit_param.gno 'a result of (*Ledger).Check holds 
 provemsg -verify -vacuity $Z3FLAG testdata/reentry_arg/broken/broken_arg.gno 'assert x.Ledger_total >= 0'
 prove -verify -vacuity $Z3FLAG testdata/reentry_arg/ok/ok_arg.gno
 # A type invariant a sibling file may break is refused in a one-file run.
-refuses testdata/reentry_arg/sibling/a.gno 'because Break in b.gno writes Ledger.total'
+refuses testdata/reentry_arg/sibling/a.gno 'because b.gno may break it'
 # A variadic tail is checked per element, on the argument's own term.
 prove -verify -vacuity $Z3FLAG testdata/reentry_arg/variadic_ok/v_ok.gno
 provemsg -verify -vacuity $Z3FLAG testdata/reentry_arg/variadic_bad/v_bad.gno 'assert x.Ledger_total >= 0'

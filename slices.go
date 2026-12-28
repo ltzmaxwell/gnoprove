@@ -699,6 +699,18 @@ func (t *translator) sliceLit(x *gnolang.CompositeLitExpr, typ *types.Slice, pre
 		t.errorf(x.GetSpan(), "no element field for %s", describeLit(x))
 		return "null"
 	}
+	if n := len(x.Elts); n > 0 {
+		keyed := 0
+		for _, kv := range x.Elts {
+			if kv.Key != nil {
+				keyed++
+			}
+		}
+		if keyed != 0 && keyed != n {
+			t.errorf(x.GetSpan(), "a slice literal with indices on only some elements panics on the GnoVM: write all the indices or none")
+			return "null"
+		}
+	}
 	at, ok := litIndices(x)
 	if !ok {
 		t.errorf(x.GetSpan(), "a slice literal needs constant indices")

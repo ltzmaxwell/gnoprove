@@ -6,6 +6,7 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
 	"maps"
 	"path/filepath"
@@ -14,21 +15,21 @@ import (
 	"strings"
 )
 
-// outsideWriters is what code outside this run's entries writes: the files of
-// the package not given, and the literals its variables start with. Each map
-// goes from what is written to who writes it.
+// outsideWriters is what code outside this run's entries writes: the
+// literals its variables start with. Each map goes from what is written to who
+// writes it. A file of the package not given is not read for its writes: there
+// are too many ways to write what another file holds.
 type outsideWriters struct {
 	globals map[string]string // a package variable, or what it holds
 	fields  map[string]string // "T.f", a field of the package's own type T
 	calls   map[string]string // a function of this run that is no entry itself
 }
 
-// findOutsideWriters fills t.outside, and t.outsideStart with what a sibling's
-// start-up code writes: it has run before anyone can call in, so only an
-// invariant, which that code can leave broken, has to know of it.
+// findOutsideWriters fills t.outside, and t.siblings with the files of the
+// package that run beside this one and are not checked in this run.
 func (t *translator) findOutsideWriters(tis []*typeIndex) {
 	t.outside = outsideWriters{map[string]string{}, map[string]string{}, map[string]string{}}
-	t.outsideStart = outsideWriters{map[string]string{}, map[string]string{}, map[string]string{}}
+	t.retyped = map[string]string{}
 	here := map[string]bool{".gnobuiltins.gno": true}
 	for _, ti := range tis {
 		if ti != nil {
@@ -69,38 +70,70 @@ func (t *translator) findOutsideWriters(tis []*typeIndex) {
 		if !here[file] && slices.ContainsFunc(topNames(f), func(n string) bool { return mine[n] }) {
 			continue
 		}
+		if !here[file] {
+			if hasCode(f) {
+				t.siblings = append(t.siblings, file)
+			}
+			continue
+		}
+		t.noteRetyped(f, file)
 		for _, d := range f.Decls {
-			switch x := d.(type) {
-			case *ast.FuncDecl:
-				if here[file] || x.Body == nil {
-					continue
-				}
-				if x.Recv == nil && x.Name.Name == "init" {
-					t.outsideLits(x.Body, file, al)
-					t.noteOutside(x.Body, "init in "+file, al, &t.outsideStart)
-					continue
-				}
-				t.noteOutside(x.Body, goFuncName(x)+" in "+file, al, &t.outside)
-			case *ast.GenDecl:
+			if x, ok := d.(*ast.GenDecl); ok {
 				t.outsideLits(x, file, al)
-				if !here[file] {
-					t.noteOutside(x, "a variable's starting value in "+file, al, &t.outsideStart)
-				}
 			}
 		}
 	}
 }
 
+// noteRetyped records the fields of each struct that a pointer conversion in f
+// gives a second type: who writes them through it owes the first type nothing.
+func (t *translator) noteRetyped(f *ast.File, file string) {
+	info := t.ti.goInfo
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) != 1 || !info.Types[call.Fun].IsType() {
+			return true
+		}
+		to, from := info.TypeOf(call), info.TypeOf(call.Args[0])
+		if from == nil || !isPointerType(to) || !isPointerType(from) || types.Identical(pointee(to), pointee(from)) {
+			return true
+		}
+		who := fmt.Sprintf("the conversion to %s at %s:%d", types.ExprString(call.Fun), file, t.ti.goFset.Position(call.Pos()).Line)
+		for _, typ := range []types.Type{to, from} {
+			st, _ := pointee(typ).Underlying().(*types.Struct)
+			for i := 0; st != nil && i < st.NumFields(); i++ {
+				if t.retyped[st.Field(i).Name()] == "" {
+					t.retyped[st.Field(i).Name()] = who
+				}
+			}
+		}
+		return true
+	})
+}
+
+// retypedField names a field a clause reads that a conversion gave a second
+// type, and that conversion.
+func (t *translator) retypedField(clause string) (field, who string) {
+	for _, f := range slices.Sorted(maps.Keys(t.retyped)) {
+		if regexp.MustCompile(`\.` + regexp.QuoteMeta(f) + `\b`).MatchString(clause) {
+			return f, t.retyped[f]
+		}
+	}
+	return "", ""
+}
+
+// hasCode: f declares a function with a body or a variable.
+func hasCode(f *ast.File) bool {
+	return slices.ContainsFunc(f.Decls, func(d ast.Decl) bool {
+		fd, isFunc := d.(*ast.FuncDecl)
+		gd, isGen := d.(*ast.GenDecl)
+		return isFunc && fd.Body != nil || isGen && gd.Tok == token.VAR
+	})
+}
+
 // outsideCallWrites adds what the functions outside code calls write for it:
 // a helper of this run is proved, but owes nothing an entry does.
 func (t *translator) outsideCallWrites() {
-	for c, who := range t.outsideStart.calls {
-		for g := range t.globalWrit[c] {
-			if at := who + " through " + t.displayOf(c); t.outsideStart.globals[g] == "" || at < t.outsideStart.globals[g] {
-				t.outsideStart.globals[g] = at
-			}
-		}
-	}
 	for _, c := range slices.Sorted(maps.Keys(t.outside.calls)) {
 		if t.isEntry(c) {
 			delete(t.outside.calls, c)
@@ -563,22 +596,28 @@ func (t *translator) outsideWriterOf(loc string) string {
 	return ""
 }
 
+// siblingFiles names the files of the package this run does not check.
+func (t *translator) siblingFiles() string {
+	if len(t.siblings) > 3 {
+		return fmt.Sprintf("%s and %d more files", strings.Join(t.siblings[:3], ", "), len(t.siblings)-3)
+	}
+	return strings.Join(t.siblings, ", ")
+}
+
 // outsideBreaker names a writer, outside this run, of what an invariant's
 // clause reads: that code owes the invariant nothing here. typ and binder are
 // a type invariant's, "" for the package's own.
 func (t *translator) outsideBreaker(clause, typ, binder string) (read, who string) {
 	names, _ := bareNames(clause)
-	for _, out := range []outsideWriters{t.outside, t.outsideStart} {
-		for _, n := range slices.Sorted(maps.Keys(names)) {
-			if n != binder && out.globals[n] != "" {
-				return n, out.globals[n]
-			}
+	for _, n := range slices.Sorted(maps.Keys(names)) {
+		if n != binder && t.outside.globals[n] != "" {
+			return n, t.outside.globals[n]
 		}
-		for _, f := range slices.Sorted(maps.Keys(out.fields)) {
-			of, field, _ := strings.Cut(f, ".")
-			if (typ == "" || of == typ) && regexp.MustCompile(`\.`+regexp.QuoteMeta(field)+`\b`).MatchString(clause) {
-				return f, out.fields[f]
-			}
+	}
+	for _, f := range slices.Sorted(maps.Keys(t.outside.fields)) {
+		of, field, _ := strings.Cut(f, ".")
+		if (typ == "" || of == typ) && regexp.MustCompile(`\.`+regexp.QuoteMeta(field)+`\b`).MatchString(clause) {
+			return f, t.outside.fields[f]
 		}
 	}
 	return "", ""
@@ -588,8 +627,16 @@ func (t *translator) outsideBreaker(clause, typ, binder string) (read, who strin
 // outside this run writes: every entry would assume what nothing here checks.
 func (t *translator) refuseOutsideInvariants() {
 	for _, inv := range t.invariants {
+		if len(t.siblings) > 0 {
+			t.refuseInv(inv, fmt.Sprintf("0: unsupported: the invariant `%s`, because %s may break it and is not checked in this run: give the package's directory instead of one file", inv, t.siblingFiles()))
+			continue
+		}
+		if f, who := t.retypedField(inv); f != "" {
+			t.refuseInv(inv, fmt.Sprintf("0: unsupported: the invariant `%s`, because it reads the field %s, and %s lets it be written as another type, which owes no promise", inv, f, who))
+			continue
+		}
 		if read, who := t.outsideBreaker(inv, "", ""); read != "" {
-			t.refuseInv(inv, fmt.Sprintf("0: unsupported: the invariant `%s`, because %s writes %s and is not checked in this run: give the package's directory instead of one file", inv, who, read))
+			t.refuseInv(inv, fmt.Sprintf("0: unsupported: the invariant `%s`, because %s writes %s and owes no promise", inv, who, read))
 		}
 	}
 }

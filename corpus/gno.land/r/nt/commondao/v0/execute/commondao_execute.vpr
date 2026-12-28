@@ -276,7 +276,6 @@ domain Arr {
 }
 
 // Sized integers: the VM wraps on overflow, and so does this model.
-function inU8(a: Int): Bool { 0 <= a && a <= 255 }
 function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
 
 // councilUpdatePropDefinition: heap fields for *councilUpdatePropDefinition, an ADT for councilUpdatePropDefinition by value
@@ -306,217 +305,9 @@ function time_Time_IsZero(t: time_Time_v): Bool
 
 function time_Time_Unix(t: time_Time_v): Int
 
-// ---- std/strconv ----
-// The strconv functions realm code calls most, over a string as its bytes.
-// Every clause is restated in oracle/strconv and run on the VM. Bounds are
-// the VM's int: a Viper Int is unbounded, an int is 64 bits.
-
-function strconv_Itoa(i: Int): Seq[Int]
-  ensures |result| >= 1 && (result[0] == 45) == (i < 0)
-  ensures (forall k: Int :: {result[k]} (0 <= k && k < |result| && (k > 0 || i >= 0) ==> 48 <= result[k] && result[k] <= 57))
-
-// Atoi undoes Itoa on every int.
-method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
-  ensures (forall n: Int :: {strconv_Itoa(n)} (-(9223372036854775808) <= n && n <= 9223372036854775807 && s == strconv_Itoa(n) ==> result0 == n && result1 == null))
-
-// FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
-function strconv_FormatUint(i: Int, base: Int): Seq[Int]
-  requires i >= 0
-  ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
-  ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
-  ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
-  ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
-
-function strconv_FormatInt(i: Int, base: Int): Seq[Int]
-  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
-  ensures (base == 10 ==> result == strconv_Itoa(i))
-
-function strconv_FormatBool(b: Bool): Seq[Int]
-  ensures (b ==> result == Seq(116, 114, 117, 101))
-  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
-
-method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
-  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
-  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
-
-method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
-  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
-
-method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
-  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
-
-// ---- std/chain ----
-// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
-// is restated in oracle/chain and run on the real GnoVM.
-
-function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
-  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
-
-function chain_Coin_IsPositive(c: chain_Coin_v): Bool
-  ensures result == (c.chain_Coin_v_Amount > 0)
-
-function chain_Coin_IsNegative(c: chain_Coin_v): Bool
-  ensures result == (c.chain_Coin_v_Amount < 0)
-
-function chain_Coin_IsZero(c: chain_Coin_v): Bool
-  ensures result == (c.chain_Coin_v_Amount == 0)
-
-function chain_Coin_String(c: chain_Coin_v): Seq[Int]
-  ensures |result| >= 0
-
-method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
-  ensures |res0| >= 0
-
-method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
-  ensures true
-
-method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
-  ensures true
-
-function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
-  ensures |result| >= 0
-
-function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
-  ensures |result| >= 0
-
-// ---- std/strings ----
-// The strings functions realm code calls most, over a string as its bytes.
-// Every clause is restated in oracle/strings and run on the VM. A clause
-// names another function as the code does: strings.Contains.
-
-// Contains: substr occurs in s at some split s == a + (substr + b).
-function strings_Contains(s: Seq[Int], substr: Seq[Int]): Bool
-  ensures (exists a: Seq[Int], b: Seq[Int] :: {(a ++ ((substr ++ b)))} (forall byte1: Int :: {a[byte1]} 0 <= byte1 && byte1 < |a| ==> inU8(a[byte1])) && (forall byte1: Int :: {b[byte1]} 0 <= byte1 && byte1 < |b| ==> inU8(b[byte1])) && ((result ==> s == (a ++ ((substr ++ b))))))
-  ensures (forall a: Seq[Int], b: Seq[Int] :: {(a ++ ((substr ++ b)))} (s == (a ++ ((substr ++ b))) ==> result))
-
-function strings_HasPrefix(s: Seq[Int], prefix: Seq[Int]): Bool
-  ensures (exists b: Seq[Int] :: {(prefix ++ b)} (forall byte1: Int :: {b[byte1]} 0 <= byte1 && byte1 < |b| ==> inU8(b[byte1])) && ((result ==> s == (prefix ++ b))))
-  ensures (forall b: Seq[Int] :: {(prefix ++ b)} (s == (prefix ++ b) ==> result))
-
-function strings_HasSuffix(s: Seq[Int], suffix: Seq[Int]): Bool
-  ensures (exists a: Seq[Int] :: {(a ++ suffix)} (forall byte1: Int :: {a[byte1]} 0 <= byte1 && byte1 < |a| ==> inU8(a[byte1])) && ((result ==> s == (a ++ suffix))))
-  ensures (forall a: Seq[Int] :: {(a ++ suffix)} (s == (a ++ suffix) ==> result))
-
-// Index: -1 exactly when there is no match, else a match starts there.
-function strings_Index(s: Seq[Int], substr: Seq[Int]): Int
-  ensures -(1) <= result
-  ensures (result >= 0 ==> result + |substr| <= |s|)
-  ensures (forall k: Int :: {substr[k]} (result >= 0 && 0 <= k && k < |substr| ==> result + k < |s| && s[result + k] == substr[k]))
-  ensures (result == -(1)) == !(strings_Contains(s, substr))
-
-// Repeat: count copies of s. A negative count panics; nothing is said of it.
-function strings_Repeat(s: Seq[Int], count: Int): Seq[Int]
-  ensures (count >= 0 ==> |result| == |s| * count)
-  ensures (forall k: Int :: {result[k]} (count > 0 && 0 <= k && k < |s| ==> k < |result| && result[k] == s[k]))
-  ensures (forall k: Int :: {result[k]} (count >= 0 && 0 <= k && k + |s| < |result| ==> result[k + |s|] == result[k]))
-
-// TrimSpace: what is checked is byte-level. The result is a contiguous
-// piece of s that neither starts nor ends with an ASCII space byte (9..13,
-// 32), and s comes back whole when its first and last bytes are ASCII and
-// not spaces. Which non-ASCII spaces were cut is not stated.
-function strings_TrimSpace(s: Seq[Int]): Seq[Int]
-  ensures (exists a: Seq[Int], b: Seq[Int] :: {(a ++ ((result ++ b)))} (forall byte1: Int :: {a[byte1]} 0 <= byte1 && byte1 < |a| ==> inU8(a[byte1])) && (forall byte1: Int :: {b[byte1]} 0 <= byte1 && byte1 < |b| ==> inU8(b[byte1])) && (s == (a ++ ((result ++ b)))))
-  ensures (|result| > 0 ==> result[0] != 32 && (result[0] < 9 || result[0] > 13))
-  ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
-  ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
-
-function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
-  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
-  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
-
-function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
-  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
-  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
-
-function strings_ToLower(s: Seq[Int]): Seq[Int]
-  ensures (|s| == 0 ==> |result| == 0)
-
-function strings_ToUpper(s: Seq[Int]): Seq[Int]
-  ensures (|s| == 0 ==> |result| == 0)
-
-function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
-  ensures (s == t ==> result)
-
-method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
-  ensures result0 == |s| && result1 == null
-
-method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
-  ensures result0 >= 1 && result1 == null
-
-method strings_Builder_Len(b: Ref) returns (res0: Int)
-  ensures res0 >= 0
-
-function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
-  ensures result >= 0
-  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
-
-function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
-  ensures -(1) <= result
-  ensures (result >= 0 ==> result + |substr| <= |s|)
-
-function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
-  ensures (result == 0) == (a == b)
-  ensures result == -(1) || result == 0 || result == 1
-
-function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
-  ensures (n == 0 ==> result == s)
-
-function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
-  ensures (old_g == newStr ==> result == s)
-
-function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
-  ensures |result| <= |s|
-
-function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
-  ensures |result| <= |s|
-
-function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
-  ensures |result| <= |s|
-
-method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
-  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
-  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
-
-method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
-  ensures (result1 ==> s == (prefix ++ result0))
-  ensures (!(result1) ==> result0 == s)
-
-method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
-  ensures (result1 ==> s == (result0 ++ suffix))
-  ensures (!(result1) ==> result0 == s)
-
-method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
-  ensures |res0| >= 0
-
-method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
-
-method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
-
-method strings_Fields(s: Seq[Int]) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
-
-method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
-  ensures |res0| >= 0
-
-method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
-  ensures res0 == null
-
-method strings_Builder_Grow(b: Ref, n: Int)
-  ensures true
-
-method strings_Builder_Reset(b: Ref)
-  ensures true
-
 // time_Time, declared in another package
 adt time_Time_v {
   time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
-}
-
-// chain_Coin, declared in another package
-adt chain_Coin_v {
-  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
 }
 
 // What a function value captured, and who may open it.
@@ -548,14 +339,14 @@ function strLit_56f8ee2ede780145(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l10(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l10(sk, i) } opqP_opq_l10(sk, i) >= none }
-  function opqP_opq_l16(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l16(sk, i) } opqP_opq_l16(sk, i) >= none }
-  function opqP_opq_l22(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l22(sk, i) } opqP_opq_l22(sk, i) >= none }
-  function opqP_opq_l28(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l28(sk, i) } opqP_opq_l28(sk, i) >= none }
+  function opqP_opq_l7(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l7(sk, i) } opqP_opq_l7(sk, i) >= none }
+  function opqP_opq_l13(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l13(sk, i) } opqP_opq_l13(sk, i) >= none }
+  function opqP_opq_l19(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l19(sk, i) } opqP_opq_l19(sk, i) >= none }
+  function opqP_opq_l25(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l25(sk, i) } opqP_opq_l25(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -583,162 +374,162 @@ method councilUpdatePropDefinition_Threshold(recv: councilUpdatePropDefinition_v
 
 method councilUpdatePropDefinition_Executor(p: councilUpdatePropDefinition_v) returns (res0: Ref)
 {
-  var tmp3: Ref
-  tmp3 := closure(1)
-  fold ClosureEnv(tmp3)
-  res0 := tmp3
+  var tmp0: Ref
+  tmp0 := closure(1)
+  fold ClosureEnv(tmp0)
+  res0 := tmp0
 }
 
 method councilUpdatePropDefinition_execute(p: councilUpdatePropDefinition_v, a0: Int, sub: Ref) returns (res0: Ref)
 {
-  var tmp4: Ref
-  var opqh5: Ref
-  var opqh6: Int
-  var opqh7: Int
-  var opqh8: Int
-  var opqg9: Bool
-  var opqs10: Ref
-  var opqh11: Ref
-  var opqh12: Int
-  var opqh13: Int
-  var opqh14: Int
-  var opqg15: Bool
-  var opqs16: Ref
-  var opqh17: Ref
-  var opqh18: Int
-  var opqh19: Int
-  var opqh20: Int
-  var opqg21: Bool
-  var opqs22: Ref
-  var opqh23: Ref
-  var opqh24: Int
-  var opqh25: Int
-  var opqh26: Int
-  var opqg27: Bool
-  var opqs28: Ref
+  var tmp1: Ref
+  var opqh2: Ref
+  var opqh3: Int
+  var opqh4: Int
+  var opqh5: Int
+  var opqg6: Bool
+  var opqs7: Ref
+  var opqh8: Ref
+  var opqh9: Int
+  var opqh10: Int
+  var opqh11: Int
+  var opqg12: Bool
+  var opqs13: Ref
+  var opqh14: Ref
+  var opqh15: Int
+  var opqh16: Int
+  var opqh17: Int
+  var opqg18: Bool
+  var opqs19: Ref
+  var opqh20: Ref
+  var opqh21: Int
+  var opqh22: Int
+  var opqh23: Int
+  var opqg24: Bool
+  var opqs25: Ref
   inhale inI64(a0)
-  tmp4 := gno__X2Eland__p__nt__commondao__v0_CommonDAO_UpdateCouncil(p.councilUpdatePropDefinition_v_dao, p.councilUpdatePropDefinition_v_toAdd, p.councilUpdatePropDefinition_v_toRemove)
+  tmp1 := gno__X2Eland__p__nt__commondao__v0_CommonDAO_UpdateCouncil(p.councilUpdatePropDefinition_v_dao, p.councilUpdatePropDefinition_v_toAdd, p.councilUpdatePropDefinition_v_toRemove)
   slot_reentry()
   if (p.councilUpdatePropDefinition_v_toAdd != null) {
     if (perm(p.councilUpdatePropDefinition_v_toAdd.slice_arr) > none && perm(p.councilUpdatePropDefinition_v_toAdd.slice_off) > none && perm(p.councilUpdatePropDefinition_v_toAdd.slice_len) > none && perm(p.councilUpdatePropDefinition_v_toAdd.slice_cap) > none) {
-      opqg9 := true
-      opqh5 := p.councilUpdatePropDefinition_v_toAdd.slice_arr
-      opqh6 := p.councilUpdatePropDefinition_v_toAdd.slice_off
-      opqh7 := p.councilUpdatePropDefinition_v_toAdd.slice_len
-      opqh8 := p.councilUpdatePropDefinition_v_toAdd.slice_cap
+      opqg6 := true
+      opqh2 := p.councilUpdatePropDefinition_v_toAdd.slice_arr
+      opqh3 := p.councilUpdatePropDefinition_v_toAdd.slice_off
+      opqh4 := p.councilUpdatePropDefinition_v_toAdd.slice_len
+      opqh5 := p.councilUpdatePropDefinition_v_toAdd.slice_cap
     } else {
-      opqg9 := false
-      opqh5 := null
-      opqh6 := 0
-      opqh7 := 0
-      opqh8 := 0
+      opqg6 := false
+      opqh2 := null
+      opqh3 := 0
+      opqh4 := 0
+      opqh5 := 0
     }
   } else {
-    opqg9 := false
-    opqh5 := null
-    opqh6 := 0
-    opqh7 := 0
-    opqh8 := 0
+    opqg6 := false
+    opqh2 := null
+    opqh3 := 0
+    opqh4 := 0
+    opqh5 := 0
   }
-  opqs10 := new()
-  if (opqg9) {
-    inhale (opqh5 != null ==> (forall hq3: Int :: { aloc(opqh5, hq3) } opqh6 <= hq3 && hq3 < opqh6 + opqh8 ==> opqP_opq_l10(opqs10, hq3) == perm(aloc(opqh5, hq3).elem_Str)))
-    label opq_l10 // a call with no contract can change this
-    exhale (opqh5 != null ==> (forall hq3: Int :: { aloc(opqh5, hq3) } opqh6 <= hq3 && hq3 < opqh6 + opqh8 ==> acc(aloc(opqh5, hq3).elem_Str, opqP_opq_l10(opqs10, hq3)))) // a call with no contract can change this
-    inhale (opqh5 != null ==> (forall hq3: Int :: { aloc(opqh5, hq3) } opqh6 <= hq3 && hq3 < opqh6 + opqh8 ==> acc(aloc(opqh5, hq3).elem_Str, opqP_opq_l10(opqs10, hq3))))
+  opqs7 := new()
+  if (opqg6) {
+    inhale (opqh2 != null ==> (forall hq3: Int :: { aloc(opqh2, hq3) } opqh3 <= hq3 && hq3 < opqh3 + opqh5 ==> opqP_opq_l7(opqs7, hq3) == perm(aloc(opqh2, hq3).elem_Str)))
+    label opq_l7 // a call with no contract can change this
+    exhale (opqh2 != null ==> (forall hq3: Int :: { aloc(opqh2, hq3) } opqh3 <= hq3 && hq3 < opqh3 + opqh5 ==> acc(aloc(opqh2, hq3).elem_Str, opqP_opq_l7(opqs7, hq3)))) // a call with no contract can change this
+    inhale (opqh2 != null ==> (forall hq3: Int :: { aloc(opqh2, hq3) } opqh3 <= hq3 && hq3 < opqh3 + opqh5 ==> acc(aloc(opqh2, hq3).elem_Str, opqP_opq_l7(opqs7, hq3))))
   } else {
     exhale (p.councilUpdatePropDefinition_v_toAdd != null ==> (forall hq3: Int :: { aloc(p.councilUpdatePropDefinition_v_toAdd.slice_arr, hq3) } p.councilUpdatePropDefinition_v_toAdd.slice_off <= hq3 && hq3 < p.councilUpdatePropDefinition_v_toAdd.slice_off + p.councilUpdatePropDefinition_v_toAdd.slice_cap ==> acc(aloc(p.councilUpdatePropDefinition_v_toAdd.slice_arr, hq3).elem_Str))) // a call with no contract can change this
     inhale (p.councilUpdatePropDefinition_v_toAdd != null ==> (forall hq3: Int :: { aloc(p.councilUpdatePropDefinition_v_toAdd.slice_arr, hq3) } p.councilUpdatePropDefinition_v_toAdd.slice_off <= hq3 && hq3 < p.councilUpdatePropDefinition_v_toAdd.slice_off + p.councilUpdatePropDefinition_v_toAdd.slice_cap ==> acc(aloc(p.councilUpdatePropDefinition_v_toAdd.slice_arr, hq3).elem_Str)))
   }
   if (p.councilUpdatePropDefinition_v_toRemove != null) {
     if (perm(p.councilUpdatePropDefinition_v_toRemove.slice_arr) > none && perm(p.councilUpdatePropDefinition_v_toRemove.slice_off) > none && perm(p.councilUpdatePropDefinition_v_toRemove.slice_len) > none && perm(p.councilUpdatePropDefinition_v_toRemove.slice_cap) > none) {
-      opqg15 := true
-      opqh11 := p.councilUpdatePropDefinition_v_toRemove.slice_arr
-      opqh12 := p.councilUpdatePropDefinition_v_toRemove.slice_off
-      opqh13 := p.councilUpdatePropDefinition_v_toRemove.slice_len
-      opqh14 := p.councilUpdatePropDefinition_v_toRemove.slice_cap
+      opqg12 := true
+      opqh8 := p.councilUpdatePropDefinition_v_toRemove.slice_arr
+      opqh9 := p.councilUpdatePropDefinition_v_toRemove.slice_off
+      opqh10 := p.councilUpdatePropDefinition_v_toRemove.slice_len
+      opqh11 := p.councilUpdatePropDefinition_v_toRemove.slice_cap
     } else {
-      opqg15 := false
-      opqh11 := null
-      opqh12 := 0
-      opqh13 := 0
-      opqh14 := 0
+      opqg12 := false
+      opqh8 := null
+      opqh9 := 0
+      opqh10 := 0
+      opqh11 := 0
     }
   } else {
-    opqg15 := false
-    opqh11 := null
-    opqh12 := 0
-    opqh13 := 0
-    opqh14 := 0
+    opqg12 := false
+    opqh8 := null
+    opqh9 := 0
+    opqh10 := 0
+    opqh11 := 0
   }
-  opqs16 := new()
-  if (opqg15) {
-    inhale (opqh11 != null ==> (forall hq5: Int :: { aloc(opqh11, hq5) } opqh12 <= hq5 && hq5 < opqh12 + opqh14 ==> opqP_opq_l16(opqs16, hq5) == perm(aloc(opqh11, hq5).elem_Str)))
-    label opq_l16 // a call with no contract can change this
-    exhale (opqh11 != null ==> (forall hq5: Int :: { aloc(opqh11, hq5) } opqh12 <= hq5 && hq5 < opqh12 + opqh14 ==> acc(aloc(opqh11, hq5).elem_Str, opqP_opq_l16(opqs16, hq5)))) // a call with no contract can change this
-    inhale (opqh11 != null ==> (forall hq5: Int :: { aloc(opqh11, hq5) } opqh12 <= hq5 && hq5 < opqh12 + opqh14 ==> acc(aloc(opqh11, hq5).elem_Str, opqP_opq_l16(opqs16, hq5))))
+  opqs13 := new()
+  if (opqg12) {
+    inhale (opqh8 != null ==> (forall hq5: Int :: { aloc(opqh8, hq5) } opqh9 <= hq5 && hq5 < opqh9 + opqh11 ==> opqP_opq_l13(opqs13, hq5) == perm(aloc(opqh8, hq5).elem_Str)))
+    label opq_l13 // a call with no contract can change this
+    exhale (opqh8 != null ==> (forall hq5: Int :: { aloc(opqh8, hq5) } opqh9 <= hq5 && hq5 < opqh9 + opqh11 ==> acc(aloc(opqh8, hq5).elem_Str, opqP_opq_l13(opqs13, hq5)))) // a call with no contract can change this
+    inhale (opqh8 != null ==> (forall hq5: Int :: { aloc(opqh8, hq5) } opqh9 <= hq5 && hq5 < opqh9 + opqh11 ==> acc(aloc(opqh8, hq5).elem_Str, opqP_opq_l13(opqs13, hq5))))
   } else {
     exhale (p.councilUpdatePropDefinition_v_toRemove != null ==> (forall hq5: Int :: { aloc(p.councilUpdatePropDefinition_v_toRemove.slice_arr, hq5) } p.councilUpdatePropDefinition_v_toRemove.slice_off <= hq5 && hq5 < p.councilUpdatePropDefinition_v_toRemove.slice_off + p.councilUpdatePropDefinition_v_toRemove.slice_cap ==> acc(aloc(p.councilUpdatePropDefinition_v_toRemove.slice_arr, hq5).elem_Str))) // a call with no contract can change this
     inhale (p.councilUpdatePropDefinition_v_toRemove != null ==> (forall hq5: Int :: { aloc(p.councilUpdatePropDefinition_v_toRemove.slice_arr, hq5) } p.councilUpdatePropDefinition_v_toRemove.slice_off <= hq5 && hq5 < p.councilUpdatePropDefinition_v_toRemove.slice_off + p.councilUpdatePropDefinition_v_toRemove.slice_cap ==> acc(aloc(p.councilUpdatePropDefinition_v_toRemove.slice_arr, hq5).elem_Str)))
   }
   if (p.councilUpdatePropDefinition_v_toAdd != null) {
     if (perm(p.councilUpdatePropDefinition_v_toAdd.slice_arr) > none && perm(p.councilUpdatePropDefinition_v_toAdd.slice_off) > none && perm(p.councilUpdatePropDefinition_v_toAdd.slice_len) > none && perm(p.councilUpdatePropDefinition_v_toAdd.slice_cap) > none) {
-      opqg21 := true
-      opqh17 := p.councilUpdatePropDefinition_v_toAdd.slice_arr
-      opqh18 := p.councilUpdatePropDefinition_v_toAdd.slice_off
-      opqh19 := p.councilUpdatePropDefinition_v_toAdd.slice_len
-      opqh20 := p.councilUpdatePropDefinition_v_toAdd.slice_cap
+      opqg18 := true
+      opqh14 := p.councilUpdatePropDefinition_v_toAdd.slice_arr
+      opqh15 := p.councilUpdatePropDefinition_v_toAdd.slice_off
+      opqh16 := p.councilUpdatePropDefinition_v_toAdd.slice_len
+      opqh17 := p.councilUpdatePropDefinition_v_toAdd.slice_cap
     } else {
-      opqg21 := false
-      opqh17 := null
-      opqh18 := 0
-      opqh19 := 0
-      opqh20 := 0
+      opqg18 := false
+      opqh14 := null
+      opqh15 := 0
+      opqh16 := 0
+      opqh17 := 0
     }
   } else {
-    opqg21 := false
-    opqh17 := null
-    opqh18 := 0
-    opqh19 := 0
-    opqh20 := 0
+    opqg18 := false
+    opqh14 := null
+    opqh15 := 0
+    opqh16 := 0
+    opqh17 := 0
   }
-  opqs22 := new()
-  if (opqg21) {
-    inhale (opqh17 != null ==> (forall hq7: Int :: { aloc(opqh17, hq7) } opqh18 <= hq7 && hq7 < opqh18 + opqh20 ==> opqP_opq_l22(opqs22, hq7) == perm(aloc(opqh17, hq7).elem_Str)))
-    label opq_l22 // opaque call: only private locals keep their facts
-    exhale (opqh17 != null ==> (forall hq7: Int :: { aloc(opqh17, hq7) } opqh18 <= hq7 && hq7 < opqh18 + opqh20 ==> acc(aloc(opqh17, hq7).elem_Str, opqP_opq_l22(opqs22, hq7)))) // opaque call: only private locals keep their facts
-    inhale (opqh17 != null ==> (forall hq7: Int :: { aloc(opqh17, hq7) } opqh18 <= hq7 && hq7 < opqh18 + opqh20 ==> acc(aloc(opqh17, hq7).elem_Str, opqP_opq_l22(opqs22, hq7))))
+  opqs19 := new()
+  if (opqg18) {
+    inhale (opqh14 != null ==> (forall hq7: Int :: { aloc(opqh14, hq7) } opqh15 <= hq7 && hq7 < opqh15 + opqh17 ==> opqP_opq_l19(opqs19, hq7) == perm(aloc(opqh14, hq7).elem_Str)))
+    label opq_l19 // opaque call: only private locals keep their facts
+    exhale (opqh14 != null ==> (forall hq7: Int :: { aloc(opqh14, hq7) } opqh15 <= hq7 && hq7 < opqh15 + opqh17 ==> acc(aloc(opqh14, hq7).elem_Str, opqP_opq_l19(opqs19, hq7)))) // opaque call: only private locals keep their facts
+    inhale (opqh14 != null ==> (forall hq7: Int :: { aloc(opqh14, hq7) } opqh15 <= hq7 && hq7 < opqh15 + opqh17 ==> acc(aloc(opqh14, hq7).elem_Str, opqP_opq_l19(opqs19, hq7))))
   } else {
     exhale (p.councilUpdatePropDefinition_v_toAdd != null ==> (perm(p.councilUpdatePropDefinition_v_toAdd.slice_arr) > none || perm(p.councilUpdatePropDefinition_v_toAdd.slice_off) > none || perm(p.councilUpdatePropDefinition_v_toAdd.slice_len) > none || perm(p.councilUpdatePropDefinition_v_toAdd.slice_cap) > none) ==> (forall hq7: Int :: { aloc(p.councilUpdatePropDefinition_v_toAdd.slice_arr, hq7) } p.councilUpdatePropDefinition_v_toAdd.slice_off <= hq7 && hq7 < p.councilUpdatePropDefinition_v_toAdd.slice_off + p.councilUpdatePropDefinition_v_toAdd.slice_cap ==> acc(aloc(p.councilUpdatePropDefinition_v_toAdd.slice_arr, hq7).elem_Str))) // opaque call: only private locals keep their facts
     inhale (p.councilUpdatePropDefinition_v_toAdd != null ==> (perm(p.councilUpdatePropDefinition_v_toAdd.slice_arr) > none || perm(p.councilUpdatePropDefinition_v_toAdd.slice_off) > none || perm(p.councilUpdatePropDefinition_v_toAdd.slice_len) > none || perm(p.councilUpdatePropDefinition_v_toAdd.slice_cap) > none) ==> (forall hq7: Int :: { aloc(p.councilUpdatePropDefinition_v_toAdd.slice_arr, hq7) } p.councilUpdatePropDefinition_v_toAdd.slice_off <= hq7 && hq7 < p.councilUpdatePropDefinition_v_toAdd.slice_off + p.councilUpdatePropDefinition_v_toAdd.slice_cap ==> acc(aloc(p.councilUpdatePropDefinition_v_toAdd.slice_arr, hq7).elem_Str)))
   }
   if (p.councilUpdatePropDefinition_v_toRemove != null) {
     if (perm(p.councilUpdatePropDefinition_v_toRemove.slice_arr) > none && perm(p.councilUpdatePropDefinition_v_toRemove.slice_off) > none && perm(p.councilUpdatePropDefinition_v_toRemove.slice_len) > none && perm(p.councilUpdatePropDefinition_v_toRemove.slice_cap) > none) {
-      opqg27 := true
-      opqh23 := p.councilUpdatePropDefinition_v_toRemove.slice_arr
-      opqh24 := p.councilUpdatePropDefinition_v_toRemove.slice_off
-      opqh25 := p.councilUpdatePropDefinition_v_toRemove.slice_len
-      opqh26 := p.councilUpdatePropDefinition_v_toRemove.slice_cap
+      opqg24 := true
+      opqh20 := p.councilUpdatePropDefinition_v_toRemove.slice_arr
+      opqh21 := p.councilUpdatePropDefinition_v_toRemove.slice_off
+      opqh22 := p.councilUpdatePropDefinition_v_toRemove.slice_len
+      opqh23 := p.councilUpdatePropDefinition_v_toRemove.slice_cap
     } else {
-      opqg27 := false
-      opqh23 := null
-      opqh24 := 0
-      opqh25 := 0
-      opqh26 := 0
+      opqg24 := false
+      opqh20 := null
+      opqh21 := 0
+      opqh22 := 0
+      opqh23 := 0
     }
   } else {
-    opqg27 := false
-    opqh23 := null
-    opqh24 := 0
-    opqh25 := 0
-    opqh26 := 0
+    opqg24 := false
+    opqh20 := null
+    opqh21 := 0
+    opqh22 := 0
+    opqh23 := 0
   }
-  opqs28 := new()
-  if (opqg27) {
-    inhale (opqh23 != null ==> (forall hq9: Int :: { aloc(opqh23, hq9) } opqh24 <= hq9 && hq9 < opqh24 + opqh26 ==> opqP_opq_l28(opqs28, hq9) == perm(aloc(opqh23, hq9).elem_Str)))
-    label opq_l28 // opaque call: only private locals keep their facts
-    exhale (opqh23 != null ==> (forall hq9: Int :: { aloc(opqh23, hq9) } opqh24 <= hq9 && hq9 < opqh24 + opqh26 ==> acc(aloc(opqh23, hq9).elem_Str, opqP_opq_l28(opqs28, hq9)))) // opaque call: only private locals keep their facts
-    inhale (opqh23 != null ==> (forall hq9: Int :: { aloc(opqh23, hq9) } opqh24 <= hq9 && hq9 < opqh24 + opqh26 ==> acc(aloc(opqh23, hq9).elem_Str, opqP_opq_l28(opqs28, hq9))))
+  opqs25 := new()
+  if (opqg24) {
+    inhale (opqh20 != null ==> (forall hq9: Int :: { aloc(opqh20, hq9) } opqh21 <= hq9 && hq9 < opqh21 + opqh23 ==> opqP_opq_l25(opqs25, hq9) == perm(aloc(opqh20, hq9).elem_Str)))
+    label opq_l25 // opaque call: only private locals keep their facts
+    exhale (opqh20 != null ==> (forall hq9: Int :: { aloc(opqh20, hq9) } opqh21 <= hq9 && hq9 < opqh21 + opqh23 ==> acc(aloc(opqh20, hq9).elem_Str, opqP_opq_l25(opqs25, hq9)))) // opaque call: only private locals keep their facts
+    inhale (opqh20 != null ==> (forall hq9: Int :: { aloc(opqh20, hq9) } opqh21 <= hq9 && hq9 < opqh21 + opqh23 ==> acc(aloc(opqh20, hq9).elem_Str, opqP_opq_l25(opqs25, hq9))))
   } else {
     exhale (p.councilUpdatePropDefinition_v_toRemove != null ==> (perm(p.councilUpdatePropDefinition_v_toRemove.slice_arr) > none || perm(p.councilUpdatePropDefinition_v_toRemove.slice_off) > none || perm(p.councilUpdatePropDefinition_v_toRemove.slice_len) > none || perm(p.councilUpdatePropDefinition_v_toRemove.slice_cap) > none) ==> (forall hq9: Int :: { aloc(p.councilUpdatePropDefinition_v_toRemove.slice_arr, hq9) } p.councilUpdatePropDefinition_v_toRemove.slice_off <= hq9 && hq9 < p.councilUpdatePropDefinition_v_toRemove.slice_off + p.councilUpdatePropDefinition_v_toRemove.slice_cap ==> acc(aloc(p.councilUpdatePropDefinition_v_toRemove.slice_arr, hq9).elem_Str))) // opaque call: only private locals keep their facts
     inhale (p.councilUpdatePropDefinition_v_toRemove != null ==> (perm(p.councilUpdatePropDefinition_v_toRemove.slice_arr) > none || perm(p.councilUpdatePropDefinition_v_toRemove.slice_off) > none || perm(p.councilUpdatePropDefinition_v_toRemove.slice_len) > none || perm(p.councilUpdatePropDefinition_v_toRemove.slice_cap) > none) ==> (forall hq9: Int :: { aloc(p.councilUpdatePropDefinition_v_toRemove.slice_arr, hq9) } p.councilUpdatePropDefinition_v_toRemove.slice_off <= hq9 && hq9 < p.councilUpdatePropDefinition_v_toRemove.slice_off + p.councilUpdatePropDefinition_v_toRemove.slice_cap ==> acc(aloc(p.councilUpdatePropDefinition_v_toRemove.slice_arr, hq9).elem_Str)))
@@ -746,5 +537,5 @@ method councilUpdatePropDefinition_execute(p: councilUpdatePropDefinition_v, a0:
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  res0 := tmp4
+  res0 := tmp1
 }

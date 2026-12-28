@@ -288,7 +288,8 @@ type translator struct {
 
 	// Who else writes this package's state (outsiders.go).
 	outside     outsideWriters
-	outsideStart    outsideWriters // the same for the start-up code of the files not given
+	retyped     map[string]string // a field a pointer conversion gives a second type -> where
+	siblings    []string // files of the package with code, not given
 	checkedHere map[string]bool // the package's files this run proves, by base name
 	heldOutside map[string]bool       // the package's types an importer can hold
 	litDoors    map[string]string     // lifted literal that left the package -> where it is written

@@ -255,7 +255,7 @@ pairs = [
     ("corpus/gno.land/r/gov/dao/treasury/test/v0/workaround.gno", "r/gov/dao/treasury/test/v0"),
     ("corpus/gno.land/r/gov/dao/treasury/v0/treasury.gno",     "r/gov/dao/treasury/v0"),
     ("corpus/gno.land/r/gov/dao/types.gno",                    "r/gov/dao"),
-    ("corpus/gno.land/r/nt/commondao/v0/commondao_execute.gno","r/nt/commondao/v0"),
+    ("corpus/gno.land/r/nt/commondao/v0/execute/commondao_execute.gno","r/nt/commondao/v0"),
     ("corpus/gno.land/r/nt/commondao/v0/commondao_latch.gno",  "r/nt/commondao/v0"),
     ("corpus/gno.land/r/nt/commondao/v0/realm.gno",            "r/nt/commondao/v0"),
     ("corpus/gno.land/r/nt/grc20reg/v0/grc20reg.gno",          "r/nt/grc20reg/v0"),

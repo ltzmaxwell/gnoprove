@@ -1,5 +1,5 @@
 // @ invariant ownsAll(g1)
-package demo
+package bindq
 
 type I interface{ M() }
 

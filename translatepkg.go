@@ -251,8 +251,9 @@ func normalizeSpecCommentPrefix(src []byte) []byte {
 }
 
 // joinFileClauses puts a wrapped margin-level invariant or rule on its first
-// line: its readers take one line each, and dropped the rest. The lines it
-// came from become plain comments, so every line keeps its number.
+// line: its readers take one line each, and dropped the rest. Plain comments
+// and blank lines between do not end it. The lines it came from become plain
+// comments, so every line keeps its number.
 func joinFileClauses(lines []string) bool {
 	changed, head := false, -1
 	st := &lexState{}
@@ -260,7 +261,9 @@ func joinFileClauses(lines []string) bool {
 		quoted := st.inRaw || st.inBlock
 		advanceLex(st, l, 0)
 		if quoted || !strings.HasPrefix(l, "// @") {
-			head = -1
+			if text := strings.TrimSpace(l); quoted || text != "" && !strings.HasPrefix(text, "//") || strings.HasPrefix(text, "// @") {
+				head = -1
+			}
 			continue
 		}
 		clause := specClauseText(l)
