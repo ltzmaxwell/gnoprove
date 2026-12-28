@@ -127,6 +127,8 @@ func TestRuneWithInt(t *testing.T) {
 		"func F(r rune) bool { return r == 'a'+1 || r > M || r-'a' < 3 }": false,
 		"func F() { Rune('a' + 1); Any(int('a' + 1)) }":                   false,
 		"func F() any { return rune('a') + 1 }":                           false,
+		"var g ['a' + 1]int\n\nfunc F() int { return g[0] }":              false,
+		"var g = ['a' + 1]any{'a' + 1}\n\nfunc F() int { return 1 }":      true,
 	} {
 		_, tr := translateSrcWithTranslator(t, head+src+"\n")
 		if got := strings.Contains(strings.Join(tr.errs, "\n"), "an untyped rune with an untyped int"); got != bad {

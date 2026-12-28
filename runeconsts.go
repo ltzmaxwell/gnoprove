@@ -103,13 +103,13 @@ func (m *mixedRune) mark(gofs []*ast.File) {
 	}
 }
 
-// lines are the lines of file self ("" for a library: outside its functions) where a mixed value takes its own type and
-// not one the place gives it: checked again with an int put there, the type
-// is another one.
+// lines are the lines of file self ("" for a library: outside its functions)
+// where a mixed value takes its own type and not one the place gives it:
+// checked again with an int put there, the type is another one.
 func (m *mixedRune) lines(gofs []*ast.File, fset *token.FileSet, pkg, self string, imp types.Importer) []int {
 	was := map[*ast.BinaryExpr]ast.BinaryExpr{}
 	var named []ast.Expr
-	skip := map[ast.Node]bool{} // in a constant's own declaration, or a library's function
+	skip := map[ast.Node]bool{} // where the type does not matter: a constant's declaration, an array length
 	at := map[int]bool{}
 	for _, f := range gofs {
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -117,6 +117,10 @@ func (m *mixedRune) lines(gofs []*ast.File, fset *token.FileSet, pkg, self strin
 			case *ast.GenDecl:
 				if d.Tok == token.CONST {
 					ast.Inspect(d, func(n ast.Node) bool { skip[n] = true; return true })
+				}
+			case *ast.ArrayType:
+				if d.Len != nil {
+					ast.Inspect(d.Len, func(n ast.Node) bool { skip[n] = true; return true })
 				}
 			case *ast.BlockStmt:
 				if self == "" {
