@@ -55,16 +55,18 @@ library_state_by_return FP-56 closed REFUSED fp/library_state_by_return/vm_test.
 library_state_by_local FP-56 closed REFUSED fp/library_state_by_local/vm_test.gno realms:realms A realm keeps a library's fixed box in a local and hands it back to be written; proved, the VM always panics
 library_state_by_callback FP-56 closed REFUSED fp/library_state_by_callback/vm_test.gno realms:realms A caller hands over a registry whose function writes a library's fixed box; proved, the VM panics
 library_method_mixed_owners FP-57 closed FAILS fp/library_method_mixed_owners/vm_test.gno realms:realms A library method writes another realm's box held in this realm's pair; proved, the VM always panics
-assign_struct_replaced FP-58 open VERIFIES fp/assign_struct_replaced/vm_test.gno plain t.X = renew(&t) stores in the struct renew replaced, so the store is lost; result==7 is asserted, VM 3
-assign_op_struct_replaced FP-58 open VERIFIES fp/assign_op_struct_replaced/vm_test.gno plain p.In.X += p.renew() stores in the struct renew replaced; result==10 is asserted, VM 3
-assign_global_replaced FP-58 open VERIFIES fp/assign_global_replaced/vm_test.gno plain g.X = renew() with g a package variable renew assigns whole; result==7 is asserted, VM 3
-return_struct_then_defer FP-59 open VERIFIES fp/return_struct_then_defer/vm_test.gno plain A returned struct is copied only after the defers, so it shows a deferred write; result.X==old(g.X) is asserted, VM 0
-return_named_shares_source FP-60 open VERIFIES fp/return_named_shares_source/vm_test.gno plain return g makes a named result r share g, so a deferred write to r.X changes g; g.X==old(g.X) is asserted, VM 9
-call_result_read_late FP-61 open VERIFIES fp/call_result_read_late/vm_test.gno plain a, _ := get(p), set(p): the struct get returns is copied only after set runs; result==1 is asserted, VM 9
-var_list_read_late FP-62 open VERIFIES fp/var_list_read_late/vm_test.gno plain var a, _ = *p, set(p) is not refused as the same := list is; result==1 is asserted, VM 9
-map_key_read_late FP-63 open VERIFIES fp/map_key_read_late/vm_test.gno plain m[*p] = set(p) reads the struct key after set runs; m[T{1}]==2 is asserted, VM 0
-assign_path_replaced FP-64 open VERIFIES fp/assign_path_replaced/vm_test.gno plain p.Next.X = p.link(b) stores in the node p.Next held before the call; result==2 is asserted, VM 5
-assign_global_pointer_replaced FP-64 open VERIFIES fp/assign_global_pointer_replaced/vm_test.gno plain g.X = renew() with g a package pointer renew reassigns; result==7 is asserted, VM 5
-assign_local_pointer_replaced FP-64 open VERIFIES fp/assign_local_pointer_replaced/vm_test.gno plain p.X = swap(&p, b) stores in the T p pointed to before the call; result==2 is asserted, VM 5
-invariant_unexported_method FP-65 open VERIFIES fp/invariant_unexported_method/vm_test.gno plain An unexported method reached through an interface never owes the package invariant; result==1 is asserted, VM 9
-invariant_promoted_method_value FP-66 open VERIFIES fp/invariant_promoted_method_value/vm_test.gno plain A promoted method value in a package variable is not seen to escape, so owes no invariant; result==1 is asserted, VM 9
+assign_struct_replaced FP-58 closed REFUSED fp/assign_struct_replaced/vm_test.gno plain t.X = renew(&t) stores in the struct renew replaced, so the store is lost; result==7 is asserted, VM 3
+assign_op_struct_replaced FP-58 closed REFUSED fp/assign_op_struct_replaced/vm_test.gno plain p.In.X += p.renew() stores in the struct renew replaced; result==10 is asserted, VM 3
+assign_global_replaced FP-58 closed REFUSED fp/assign_global_replaced/vm_test.gno plain g.X = renew() with g a package variable renew assigns whole; result==7 is asserted, VM 3
+return_struct_then_defer FP-59 closed REFUSED fp/return_struct_then_defer/vm_test.gno plain A returned struct is copied only after the defers, so it shows a deferred write; result.X==old(g.X) is asserted, VM 0
+return_named_shares_source FP-60 closed REFUSED fp/return_named_shares_source/vm_test.gno plain return g makes a named result r share g, so a deferred write to r.X changes g; g.X==old(g.X) is asserted, VM 9
+call_result_read_late FP-61 closed REFUSED fp/call_result_read_late/vm_test.gno plain a, _ := get(p), set(p): the struct get returns is copied only after set runs; result==1 is asserted, VM 9
+var_list_read_late FP-62 closed REFUSED fp/var_list_read_late/vm_test.gno plain var a, _ = *p, set(p) is not refused as the same := list is; result==1 is asserted, VM 9
+map_key_read_late FP-63 closed REFUSED fp/map_key_read_late/vm_test.gno plain m[*p] = set(p) reads the struct key after set runs; m[T{1}]==2 is asserted, VM 0
+assign_path_replaced FP-64 closed FAILS fp/assign_path_replaced/vm_test.gno plain p.Next.X = p.link(b) stores in the node p.Next held before the call; result==2 is asserted, VM 5
+assign_global_pointer_replaced FP-64 closed FAILS fp/assign_global_pointer_replaced/vm_test.gno plain g.X = renew() with g a package pointer renew reassigns; result==7 is asserted, VM 5
+assign_local_pointer_replaced FP-64 closed FAILS fp/assign_local_pointer_replaced/vm_test.gno plain p.X = swap(&p, b) stores in the T p pointed to before the call; result==2 is asserted, VM 5
+invariant_unexported_method FP-65 closed FAILS fp/invariant_unexported_method/vm_test.gno plain An unexported method reached through an interface never owes the package invariant; result==1 is asserted, VM 9
+invariant_promoted_method_value FP-66 closed FAILS fp/invariant_promoted_method_value/vm_test.gno plain A promoted method value in a package variable is not seen to escape, so owes no invariant; result==1 is asserted, VM 9
+library_write_behind_interface FP-67 closed REFUSED fp/library_write_behind_interface/vm_test.gno realms:realms A library method called through an interface writes another realm's box; proved, the VM always panics
+library_moves_foreign_box FP-68 closed FAILS fp/library_moves_foreign_box/vm_test.gno realms:realms A library copies another realm's box from one argument into another, which is then written; proved, the VM always panics

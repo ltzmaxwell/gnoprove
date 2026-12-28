@@ -2025,11 +2025,13 @@ func funcValuesIn(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *
 				}
 			case *ast.SelectorExpr:
 				s := info.Selections[x]
-				if s == nil || s.Kind() != types.MethodVal || callee[x] || len(s.Index()) > 1 || types.IsInterface(s.Recv()) {
+				if s == nil || s.Kind() == types.FieldVal || callee[x] {
 					return true
 				}
-				fn, _ := s.Obj().(*types.Func)
-				add(fn)
+				// Promoted or not, the method is the one its own type declares.
+				if fn, ok := s.Obj().(*types.Func); ok && !types.IsInterface(fn.Type().(*types.Signature).Recv().Type()) {
+					add(fn)
+				}
 			}
 			return true
 		})

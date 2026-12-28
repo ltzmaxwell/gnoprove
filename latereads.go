@@ -20,6 +20,10 @@ type holds struct {
 	ident map[[2]int]types.Object
 	at    map[types.Object][2]int
 	jumps bool // a goto may run a later hold first
+
+	calls     map[[4]int]*ast.CallExpr
+	assigns   map[[2]int]*ast.AssignStmt
+	deferring map[[2]int]*ast.FuncType // returns of a function that defers
 }
 
 func (t *translator) fileHolds() *holds {
@@ -29,7 +33,8 @@ func (t *translator) fileHolds() *holds {
 	if h := t.heldIn[t.ti]; h != nil {
 		return h
 	}
-	h := &holds{ident: map[[2]int]types.Object{}, at: map[types.Object][2]int{}}
+	h := &holds{ident: map[[2]int]types.Object{}, at: map[types.Object][2]int{},
+		calls: map[[4]int]*ast.CallExpr{}, assigns: map[[2]int]*ast.AssignStmt{}, deferring: map[[2]int]*ast.FuncType{}}
 	t.heldIn[t.ti] = h
 	ti := t.ti
 	if ti == nil || ti.goInfo == nil {
@@ -51,8 +56,38 @@ func (t *translator) fileHolds() *holds {
 		if filepath.Base(ti.goFset.PositionFor(f.Pos(), false).Filename) != ti.self {
 			continue
 		}
+		// returns notes the returns of one function, when it defers.
+		returns := func(ft *ast.FuncType, body *ast.BlockStmt) {
+			var at [][2]int
+			defers := false
+			ast.Inspect(body, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.FuncLit:
+					return false
+				case *ast.DeferStmt:
+					defers = true
+				case *ast.ReturnStmt:
+					at = append(at, pos(x.Pos()))
+				}
+				return true
+			})
+			for _, p := range at {
+				if defers {
+					h.deferring[p] = ft
+				}
+			}
+		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch x := n.(type) {
+			case *ast.FuncDecl:
+				if x.Body != nil {
+					returns(x.Type, x.Body)
+				}
+			case *ast.CallExpr:
+				a, b := pos(x.Pos()), pos(x.End())
+				h.calls[[4]int{a[0], a[1], b[0], b[1]}] = x
+			case *ast.AssignStmt:
+				h.assigns[pos(x.Pos())] = x
 			case *ast.Ident:
 				if o := ti.goInfo.ObjectOf(x); o != nil {
 					h.ident[pos(x.Pos())] = o
@@ -60,6 +95,7 @@ func (t *translator) fileHolds() *holds {
 			case *ast.BranchStmt:
 				h.jumps = h.jumps || x.Tok == token.GOTO
 			case *ast.FuncLit:
+				returns(x.Type, x.Body)
 				ast.Inspect(x, func(n ast.Node) bool {
 					if id, ok := n.(*ast.Ident); ok {
 						if o := ti.goInfo.Uses[id]; o != nil && (o.Pos() < x.Pos() || o.Pos() > x.End()) {
@@ -134,28 +170,7 @@ func (t *translator) refuseHeldRedefine(x *gnolang.AssignStmt) bool {
 // refuseLateRead refuses a struct or array op that a call in later may write:
 // the VM copies op only once every operand is read, so it sees that write.
 func (t *translator) refuseLateRead(op gnolang.Expr, later []gnolang.Expr) bool {
-	if op == nil || t.ti == nil {
-		return false
-	}
-	place := op
-	for {
-		c, ok := place.(*gnolang.CallExpr)
-		if !ok || len(c.Args) != 1 || !t.ti.denotesType(c.Func.GetSpan()) {
-			break
-		}
-		place = c.Args[0] // a conversion copies nothing
-	}
-	switch nonNil(t.ti.at(place.GetSpan())).(type) {
-	case *types.Struct, *types.Array:
-	default:
-		return false
-	}
-	switch place.(type) {
-	case *gnolang.NameExpr, *gnolang.SelectorExpr, *gnolang.IndexExpr, *gnolang.StarExpr:
-	default:
-		return false // a fresh value
-	}
-	if t.unheldLocal(place) {
+	if !t.sharesPlace(op) {
 		return false
 	}
 	for _, l := range later {

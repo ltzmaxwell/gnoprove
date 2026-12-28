@@ -21,6 +21,7 @@ package main
 
 import (
 	"fmt"
+	"go/ast"
 	"go/token"
 	"go/types"
 	"maps"
@@ -2597,16 +2598,80 @@ func (t *translator) ownFuncValue(x *gnolang.NameExpr) string {
 // ownMethodValue is the Viper name of the method x.M names, when this
 // package declares it on a named, non-interface receiver, or "".
 func (t *translator) ownMethodValue(x *gnolang.SelectorExpr, m *types.Func) string {
-	sig, _ := m.Type().(*types.Signature)
-	if sig == nil || sig.Recv() == nil || types.IsInterface(sig.Recv().Type()) ||
-		len(t.ti.embedPath(x.GetSpan(), string(x.Sel))) > 0 || m.Pkg() != t.ti.pkg {
+	if len(t.ti.embedPath(x.GetSpan(), string(x.Sel))) > 0 {
 		return ""
 	}
-	name := methodName(t.typeNameOf(sig.Recv().Type()), string(x.Sel))
+	return t.ownMethod(m)
+}
+
+// ownMethod is ownMethodValue however the method is reached, a promotion
+// through an embedded field included.
+func (t *translator) ownMethod(m *types.Func) string {
+	sig, _ := m.Type().(*types.Signature)
+	if sig == nil || sig.Recv() == nil || types.IsInterface(sig.Recv().Type()) || m.Pkg() != t.ti.pkg {
+		return ""
+	}
+	name := methodName(t.typeNameOf(sig.Recv().Type()), m.Name())
 	if t.pure[name] {
 		return ""
 	}
 	return name
+}
+
+// valueMethod is the method x.M or T.M names, nil when it names none.
+func (t *translator) valueMethod(x *gnolang.SelectorExpr) *types.Func {
+	if t.ti.isPackage(x.X.GetSpan()) {
+		return nil
+	}
+	if m := t.ti.methodOf(x.GetSpan(), string(x.Sel)); m != nil {
+		return m
+	}
+	if typ := t.ti.at(x.X.GetSpan()); typ != nil && t.ti.denotesType(x.X.GetSpan()) {
+		o, _, _ := types.LookupFieldOrMethod(typ, true, t.ti.pkg, string(x.Sel))
+		m, _ := o.(*types.Func)
+		return m
+	}
+	return nil
+}
+
+// leaves notes that g's value reaches code that may call it at any time.
+func (t *translator) leaves(g string) {
+	t.escapes[g] = true
+	t.ti.codeIndexOf().valued[g] = true
+}
+
+// noteHiddenCalls marks as entries the methods this package runs through an
+// unexported method of an interface: that call names none of them, so only a
+// proof of each at its declaration keeps the invariant.
+func (t *translator) noteHiddenCalls() {
+	if t.ti == nil || t.ti.goInfo == nil {
+		return
+	}
+	seen := map[*types.Func]bool{}
+	for _, f := range t.ti.goFiles {
+		ast.Inspect(f, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			fn, ok := t.ti.objectOf(sel.Sel).(*types.Func)
+			if !ok || seen[fn] || fn.Exported() || fn.Pkg() != t.ti.pkg {
+				return true
+			}
+			seen[fn] = true
+			if r := fn.Type().(*types.Signature).Recv(); r == nil || !types.IsInterface(r.Type()) {
+				return true
+			}
+			for _, m := range t.ti.codeIndexOf().methodsFor(fn) {
+				if m.fn != nil {
+					if name := t.ownMethod(m.fn); name != "" {
+						t.escapes[name] = true
+					}
+				}
+			}
+			return true
+		})
+	}
 }
 
 // noteElsewhere marks as entries the functions sibling files use as values.
@@ -2625,7 +2690,7 @@ func (t *translator) noteElsewhere(tis []*typeIndex) {
 			if sig, _ := f.Type().(*types.Signature); sig != nil && sig.Recv() != nil {
 				name = methodName(t.typeNameOf(sig.Recv().Type()), f.Name())
 			}
-			t.escapes[name] = true
+			t.leaves(name)
 		}
 	}
 }
@@ -2649,7 +2714,7 @@ func (t *translator) escape(g string, at gnolang.Expr, pre *[]string, indent str
 		return "0"
 	}
 	if t.declared[g] {
-		t.escapes[g] = true
+		t.leaves(g)
 	}
 	return t.namedClosure(pre, indent)
 }
@@ -2704,10 +2769,8 @@ func (t *translator) findInitEscapes(files []*gnolang.FileNode, srcs [][]string,
 							g = "the function value in " + string(x.Name) // may hold one of ours
 						}
 					case *gnolang.SelectorExpr:
-						if !t.ti.isPackage(x.X.GetSpan()) {
-							if m := t.ti.methodOf(x.GetSpan(), string(x.Sel)); m != nil {
-								g = t.ownMethodValue(x, m)
-							}
+						if m := t.valueMethod(x); m != nil {
+							g = t.ownMethod(m)
 						}
 					}
 					if g == "" {
@@ -2721,7 +2784,7 @@ func (t *translator) findInitEscapes(files []*gnolang.FileNode, srcs [][]string,
 						}
 					}
 					if !strings.HasPrefix(g, "the function value in ") {
-						t.escapes[g] = true
+						t.leaves(g)
 					}
 					return n, gnolang.TRANS_CONTINUE
 				})
@@ -2763,10 +2826,7 @@ func (t *translator) passesOwnFunc(call *gnolang.CallExpr) bool {
 				return true
 			}
 		case *gnolang.SelectorExpr:
-			if t.ti.isPackage(v.X.GetSpan()) {
-				continue
-			}
-			if m := t.ti.methodOf(v.GetSpan(), string(v.Sel)); m != nil && t.ownMethodValue(v, m) != "" {
+			if m := t.valueMethod(v); m != nil && t.ownMethod(m) != "" {
 				return true
 			}
 		}

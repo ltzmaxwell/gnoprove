@@ -29,6 +29,7 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 	if t.stampMode() != "r" || t.pt == nil || t.ti == nil {
 		return
 	}
+	t.launderIfaceCall(call, args, argBase, pre, indent)
 	if lib, _ := t.libCallSite(call); !lib {
 		return
 	}
@@ -224,6 +225,72 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 			continue
 		}
 		t.launderCheckValue(it.viperArg, it.typ, it.objs, it.expr, callee, it.label, "", false, byClosure, false, kinds, pre, indent, 0)
+	}
+}
+
+// libMethods are the /p/ methods a call of the interface method m may run.
+func (t *translator) libMethods(m *types.Func) (out []method) {
+	for _, c := range t.ti.codeIndexOf().methodsFor(m) {
+		if c.fn != nil && c.typ != nil && c.fn.Pkg() != nil && isLibPath(c.fn.Pkg().Path()) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// launderIfaceCall is launderCall through an interface. The receiver's own
+// fields are not in the model there, so what may lie inside is refused.
+func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, argBase int, pre *[]string, indent string) {
+	sel, ok := call.Func.(*gnolang.SelectorExpr)
+	if !ok || t.ti.isPackage(sel.X.GetSpan()) || t.ti.denotesType(sel.X.GetSpan()) {
+		return
+	}
+	m := t.ti.methodOf(sel.GetSpan(), string(sel.Sel))
+	if m == nil {
+		return
+	}
+	sig, _ := m.Type().(*types.Signature)
+	if sig == nil || sig.Recv() == nil || !types.IsInterface(sig.Recv().Type()) || isRealmValueType(sig.Recv().Type()) || isRuntimeRealmType(sig.Recv().Type()) {
+		return
+	}
+	recv := t.launderObjects(sel.X)
+	for _, e := range t.ti.embedPath(sel.GetSpan(), string(sel.Sel)) {
+		recv = t.launderFieldObjects(recv, e.Name())
+	}
+	callee := callText(call.Func)
+	done := map[int]bool{}
+	for _, lm := range t.libMethods(m) {
+		borrows := t.launderBorrows(lm.fn, recv)
+		if !borrows && !done[-1] && t.mayWrite(lm.fn, []int{-1}, false, true) && t.launderMayReachForeign(recv, lm.typ, 0) {
+			done[-1] = true
+			t.errorf(call.GetSpan(), "unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write", callee, types.TypeString(lm.typ, nil))
+		}
+		for i, a := range call.Args {
+			pidx := i
+			if n := sig.Params().Len(); sig.Variadic() && i >= n {
+				pidx = n - 1
+			}
+			kinds := t.writeKindsOf(lm.fn, pidx, false)
+			if argBase+i >= len(args) || !t.mayWrite(lm.fn, []int{pidx}, false, true) && kinds.none() {
+				continue
+			}
+			owner := ""
+			if borrows { // it runs as the receiver's owner
+				if argBase == 0 || !isPointer(lm.fn.Type().(*types.Signature).Recv().Type()) {
+					if !done[i] {
+						done[i] = true
+						t.errorf(call.GetSpan(), "unsupported: %s may run a method of %s that writes through %s as the owner of its receiver, which may be another realm: the VM rejects that write", callee, types.TypeString(lm.typ, nil), launderArgName(a, i))
+					}
+					continue
+				}
+				owner = fmt.Sprintf("(%s != null ? rlm(%s) : 1)", args[0], args[0])
+			}
+			arg := args[argBase+i]
+			if u := t.argExprs[call]; i < len(u) && u[i] != "" {
+				arg = u[i]
+			}
+			t.launderCheckValue(arg, t.ti.at(a.GetSpan()), t.launderObjects(a), a, callee, launderArgName(a, i), owner, borrows, false, false, kinds, pre, indent, 0)
+		}
 	}
 }
 

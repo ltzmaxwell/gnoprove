@@ -2933,6 +2933,7 @@ reason about.
 | `requires over %s and %s is unsupported: a caller may pass the object %s holds, and the contract would then hold no state (grant the global's state or the parameter's, not both)` | supply a function literal, package function or method value that fits the contract |
 | `requires over %s and %s is unsupported: the package may make them the same object, and the contract would then hold no state (store only &T{...} or new(T) in pointer globals it grants together)` | supply a function literal, package function or method value that fits the contract |
 | ``return value `%s` cannot be used in a precondition`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `returning %s from a function with a defer is unsupported: the Gno VM copies a struct or array only after the deferred calls, so it sees what they change (copy it into a new variable first and return that)` | move the deferred work into the body, or state it only in `// @raw` |
 | `revive() is unsupported in %s: it runs a callback and catches panics along paths the model cuts` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `same takes two arguments` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `slice literal index %d is unsupported (max %d)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2945,6 +2946,7 @@ reason about.
 | `storing %s in %s, a slot bound to %s, is unsupported: %s` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `storing %s, bound to %s, in %s is unsupported: it is a slot bound to %s` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `storing a value that is not statically a *%s in %s is unsupported: avl/objects holds *%s objects only` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `storing into a part of %s is unsupported here: %s may assign a whole new value over it, and the Gno VM then stores into the old one (compute the right side on its own line first)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `storing into the slot %s in a multiple assignment is unsupported: write it on its own` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `strLtIrreflF takes a string argument` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `strLtIrreflF takes one string argument` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3030,6 +3032,8 @@ reason about.
 | `unsupported%s: for each over %s, a map: there is no map form; write forall k K :: {...} has(%s, k) ==> ...` | write the forall over has(m, k) the message gives |
 | `unsupported%s: for each over %s, which is not an avl tree, a bptree, a slice or an array` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s may run a method of %s that writes through %s as the owner of its receiver, which may be another realm: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s writes the frozen state of %s (a /p/ package variable after init; §3.3, §6 row 3)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: /p/ method %s on a potentially foreign value receiver writes through argument %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `use "avl/map" %s`, because %s is not a struct: name the struct whose avl.Tree fields are maps`` | use a map key and value type the ghost language carries |

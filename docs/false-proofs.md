@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**42 of 67 closed, 25 open.**
+**57 of 69 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -146,19 +146,21 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`library_state_by_local`](../fp/library_state_by_local) | Closed | `REFUSED` | A realm keeps a library's fixed box in a local and hands it back to be written; proved, the VM always panics |
 | [`library_state_by_callback`](../fp/library_state_by_callback) | Closed | `REFUSED` | A caller hands over a registry whose function writes a library's fixed box; proved, the VM panics |
 | [`library_method_mixed_owners`](../fp/library_method_mixed_owners) | Closed | `FAILS` | A library method writes another realm's box held in this realm's pair; proved, the VM always panics |
-| [`assign_struct_replaced`](../fp/assign_struct_replaced) | **Open** | `VERIFIES` | t.X = renew(&t) stores in the struct renew replaced, so the store is lost; result==7 is asserted, VM 3 |
-| [`assign_op_struct_replaced`](../fp/assign_op_struct_replaced) | **Open** | `VERIFIES` | p.In.X += p.renew() stores in the struct renew replaced; result==10 is asserted, VM 3 |
-| [`assign_global_replaced`](../fp/assign_global_replaced) | **Open** | `VERIFIES` | g.X = renew() with g a package variable renew assigns whole; result==7 is asserted, VM 3 |
-| [`return_struct_then_defer`](../fp/return_struct_then_defer) | **Open** | `VERIFIES` | A returned struct is copied only after the defers, so it shows a deferred write; result.X==old(g.X) is asserted, VM 0 |
-| [`return_named_shares_source`](../fp/return_named_shares_source) | **Open** | `VERIFIES` | return g makes a named result r share g, so a deferred write to r.X changes g; g.X==old(g.X) is asserted, VM 9 |
-| [`call_result_read_late`](../fp/call_result_read_late) | **Open** | `VERIFIES` | a, _ := get(p), set(p): the struct get returns is copied only after set runs; result==1 is asserted, VM 9 |
-| [`var_list_read_late`](../fp/var_list_read_late) | **Open** | `VERIFIES` | var a, _ = *p, set(p) is not refused as the same := list is; result==1 is asserted, VM 9 |
-| [`map_key_read_late`](../fp/map_key_read_late) | **Open** | `VERIFIES` | m[*p] = set(p) reads the struct key after set runs; m[T{1}]==2 is asserted, VM 0 |
-| [`assign_path_replaced`](../fp/assign_path_replaced) | **Open** | `VERIFIES` | p.Next.X = p.link(b) stores in the node p.Next held before the call; result==2 is asserted, VM 5 |
-| [`assign_global_pointer_replaced`](../fp/assign_global_pointer_replaced) | **Open** | `VERIFIES` | g.X = renew() with g a package pointer renew reassigns; result==7 is asserted, VM 5 |
-| [`assign_local_pointer_replaced`](../fp/assign_local_pointer_replaced) | **Open** | `VERIFIES` | p.X = swap(&p, b) stores in the T p pointed to before the call; result==2 is asserted, VM 5 |
-| [`invariant_unexported_method`](../fp/invariant_unexported_method) | **Open** | `VERIFIES` | An unexported method reached through an interface never owes the package invariant; result==1 is asserted, VM 9 |
-| [`invariant_promoted_method_value`](../fp/invariant_promoted_method_value) | **Open** | `VERIFIES` | A promoted method value in a package variable is not seen to escape, so owes no invariant; result==1 is asserted, VM 9 |
+| [`assign_struct_replaced`](../fp/assign_struct_replaced) | Closed | `REFUSED` | t.X = renew(&t) stores in the struct renew replaced, so the store is lost; result==7 is asserted, VM 3 |
+| [`assign_op_struct_replaced`](../fp/assign_op_struct_replaced) | Closed | `REFUSED` | p.In.X += p.renew() stores in the struct renew replaced; result==10 is asserted, VM 3 |
+| [`assign_global_replaced`](../fp/assign_global_replaced) | Closed | `REFUSED` | g.X = renew() with g a package variable renew assigns whole; result==7 is asserted, VM 3 |
+| [`return_struct_then_defer`](../fp/return_struct_then_defer) | Closed | `REFUSED` | A returned struct is copied only after the defers, so it shows a deferred write; result.X==old(g.X) is asserted, VM 0 |
+| [`return_named_shares_source`](../fp/return_named_shares_source) | Closed | `REFUSED` | return g makes a named result r share g, so a deferred write to r.X changes g; g.X==old(g.X) is asserted, VM 9 |
+| [`call_result_read_late`](../fp/call_result_read_late) | Closed | `REFUSED` | a, _ := get(p), set(p): the struct get returns is copied only after set runs; result==1 is asserted, VM 9 |
+| [`var_list_read_late`](../fp/var_list_read_late) | Closed | `REFUSED` | var a, _ = *p, set(p) is not refused as the same := list is; result==1 is asserted, VM 9 |
+| [`map_key_read_late`](../fp/map_key_read_late) | Closed | `REFUSED` | m[*p] = set(p) reads the struct key after set runs; m[T{1}]==2 is asserted, VM 0 |
+| [`assign_path_replaced`](../fp/assign_path_replaced) | Closed | `FAILS` | p.Next.X = p.link(b) stores in the node p.Next held before the call; result==2 is asserted, VM 5 |
+| [`assign_global_pointer_replaced`](../fp/assign_global_pointer_replaced) | Closed | `FAILS` | g.X = renew() with g a package pointer renew reassigns; result==7 is asserted, VM 5 |
+| [`assign_local_pointer_replaced`](../fp/assign_local_pointer_replaced) | Closed | `FAILS` | p.X = swap(&p, b) stores in the T p pointed to before the call; result==2 is asserted, VM 5 |
+| [`invariant_unexported_method`](../fp/invariant_unexported_method) | Closed | `FAILS` | An unexported method reached through an interface never owes the package invariant; result==1 is asserted, VM 9 |
+| [`invariant_promoted_method_value`](../fp/invariant_promoted_method_value) | Closed | `FAILS` | A promoted method value in a package variable is not seen to escape, so owes no invariant; result==1 is asserted, VM 9 |
+| [`library_write_behind_interface`](../fp/library_write_behind_interface) | Closed | `REFUSED` | A library method called through an interface writes another realm's box; proved, the VM always panics |
+| [`library_moves_foreign_box`](../fp/library_moves_foreign_box) | Closed | `FAILS` | A library copies another realm's box from one argument into another, which is then written; proved, the VM always panics |
 <!-- fp-list:end -->
 
 ---

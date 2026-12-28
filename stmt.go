@@ -394,7 +394,7 @@ func (t *translator) mapIncDec(x *gnolang.IncDecStmt, ix *gnolang.IndexExpr, ind
 	}
 	var b strings.Builder
 	var pre []string
-	release := t.snapLHS(t.targetOperands(ix), false, &pre, indent)
+	release := t.snapLHS(t.targetOperands(ix), false, false, &pre, indent)
 	defer release()
 	field := t.mapField(t.ti.at(ix.X.GetSpan()))
 	if field == "" {
@@ -441,8 +441,13 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 
 	switch x := s.(type) {
 	case *gnolang.AssignStmt:
-		if t.refuseStarField(x.Lhs) || t.refuseHeldRedefine(x) {
+		if t.refuseStarField(x.Lhs) || t.refuseHeldRedefine(x) || t.refuseStaleTarget(x) {
 			return ""
+		}
+		for _, l := range x.Lhs { // a map's struct key is copied after the right side too
+			if ix, ok := l.(*gnolang.IndexExpr); ok && isMapType(t.ti.at(ix.X.GetSpan())) && t.refuseLateRead(ix.Index, x.Rhs) {
+				return ""
+			}
 		}
 		// A write target's operands are evaluated before the right-hand side:
 		// a call there runs first, and a read before it is copied (T232).
@@ -452,9 +457,10 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 		release := func() {}
 		switch {
 		case len(x.Lhs) == 1 && len(x.Rhs) == 1 && x.Op != gnolang.ASSIGN && x.Op != gnolang.DEFINE:
-			release = t.snapLHS(t.targetOperands(x.Lhs[0]), true, &lpre, indent)
+			release = t.snapLHS(t.targetOperands(x.Lhs[0]), true, t.hasUserCall(x.Rhs[0]), &lpre, indent)
 		case len(x.Lhs) == 1 && len(x.Rhs) == 1:
-			release = t.snapLHS(t.targetOperands(x.Lhs[0]), t.hasUserCall(x.Rhs[0]), &lpre, indent)
+			calls := t.hasUserCall(x.Rhs[0])
+			release = t.snapLHS(t.targetOperands(x.Lhs[0]), calls, calls, &lpre, indent)
 		case len(x.Lhs) > 1:
 			if t.refuseMapTargets(x.Lhs) {
 				return ""
@@ -496,6 +502,9 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 				t.resultTyped = true
 				b.WriteString(t.assign(as, indent))
 				t.resultTyped = false
+				continue
+			}
+			if t.refuseLateReads(vd.Values) {
 				continue
 			}
 			for i, name := range vd.NameExprs {
@@ -631,7 +640,7 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 		if t.refuseStarField([]gnolang.Expr{x.X}) {
 			return ""
 		}
-		unsnap := t.snapLHS(t.targetOperands(x.X), false, &pre, indent)
+		unsnap := t.snapLHS(t.targetOperands(x.X), false, false, &pre, indent)
 		defer unsnap()
 		writeAll(&b, pre)
 		pre = nil
@@ -824,7 +833,7 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 				}
 			}
 		}
-		if t.refuseLateReads(x.Results) {
+		if t.refuseLateReads(x.Results) || t.refuseSharedReturn(x) {
 			break
 		}
 		// Stage multi-value returns when a later return expression can read an

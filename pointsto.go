@@ -30,10 +30,15 @@ type ptObj struct {
 // ptExit is a cell whose objects leave the realm, and how.
 type ptExit struct{ cell, how string }
 
-type ptLoad struct{ dst, src, field string }
+type ptLoad struct {
+	dst, src, field string
+	lib             bool        // by /p/ code: whatever field it can name
+	only            *writeKinds // when set, an outside object only where the field may lead to such memory
+}
 type ptStore struct {
 	dst, field, src, fn string
-	lib                 bool // by /p/ code: it cannot write a field of the realm's own types
+	lib                 bool        // by /p/ code: it cannot write a field of the realm's own types
+	only                *writeKinds // when set, only into objects of these types
 }
 
 // pointsTo is one package's constraint system and its solution.
@@ -190,8 +195,17 @@ func (p *pointsTo) solve() {
 		}
 		for _, l := range p.loads {
 			for o := range p.pts[l.src] {
-				for o2 := range p.pts[p.fieldCell(o, l.field)] {
-					changed = p.add(l.dst, o2) || changed
+				fields := []string{l.field}
+				if l.lib {
+					fields = p.libFields(o)
+				}
+				for _, f := range fields {
+					for o2 := range p.pts[p.fieldCell(o, f)] {
+						if o2 == extObj && l.only != nil && o != extObj && !l.only.leads(p.fieldType(o, f)) {
+							continue
+						}
+						changed = p.add(l.dst, o2) || changed
+					}
 				}
 			}
 		}
@@ -289,6 +303,9 @@ func (p *pointsTo) solve() {
 		}
 		for _, s := range p.stores {
 			for o := range p.pts[s.dst] {
+				if s.only != nil && (!s.only.has(p.objs[o].typ) || s.field == "[k]" && !p.mayBeMap(o)) {
+					continue
+				}
 				fields := []string{s.field}
 				if s.lib && p.ownTyped(o) {
 					fields = p.exportedFields(o) // /p/ code reaches only these
@@ -592,11 +609,11 @@ func (w *ptWalk) evalShape(e gnolang.Expr) string {
 			return c
 		}
 		c := p.fresh()
-		p.loads = append(p.loads, ptLoad{c, w.fieldBase(x), string(x.Sel)})
+		p.loads = append(p.loads, ptLoad{c, w.fieldBase(x), string(x.Sel), false, nil})
 		return c
 	case *gnolang.IndexExpr:
 		c := p.fresh()
-		p.loads = append(p.loads, ptLoad{c, w.eval(x.X), "[*]"})
+		p.loads = append(p.loads, ptLoad{c, w.eval(x.X), "[*]", false, nil})
 		w.eval(x.Index)
 		return c
 	case *gnolang.SliceExpr:
@@ -609,7 +626,7 @@ func (w *ptWalk) evalShape(e gnolang.Expr) string {
 		c := p.fresh()
 		px := w.eval(x.X)
 		p.copyTo(c, px)
-		p.loads = append(p.loads, ptLoad{c, px, "*"})
+		p.loads = append(p.loads, ptLoad{c, px, "*", false, nil})
 		return c
 	case *gnolang.RefExpr:
 		if base, field, ok := w.fieldOf(x.X); ok {
@@ -617,8 +634,8 @@ func (w *ptWalk) evalShape(e gnolang.Expr) string {
 			c := p.fresh()
 			ref := "fref:" + w.site(x)
 			p.alloc(c, ref, nil)
-			p.stores = append(p.stores, ptStore{base, field, p.fieldCell(ref, "*"), w.gno, false})
-			p.loads = append(p.loads, ptLoad{p.fieldCell(ref, "*"), base, field}, ptLoad{c, base, field})
+			p.stores = append(p.stores, ptStore{base, field, p.fieldCell(ref, "*"), w.gno, false, nil})
+			p.loads = append(p.loads, ptLoad{p.fieldCell(ref, "*"), base, field, false, nil}, ptLoad{c, base, field, false, nil})
 			return c
 		}
 		inner := w.eval(x.X)
@@ -788,16 +805,16 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 					arr := w.site(x)
 					p.alloc(res, arr, t.ti.at(x.GetSpan()))
 					old := p.fresh()
-					p.loads = append(p.loads, ptLoad{old, args[0], "[*]"})
+					p.loads = append(p.loads, ptLoad{old, args[0], "[*]", false, nil})
 					p.copyTo(p.fieldCell(arr, "[*]"), old)
 					p.copyTo(res, args[0])
 					for k, a := range args[1:] {
 						if x.Varg && k == len(args)-2 {
 							c := p.fresh() // s = append(s, t...): t's contents
-							p.loads = append(p.loads, ptLoad{c, a, "[*]"})
+							p.loads = append(p.loads, ptLoad{c, a, "[*]", false, nil})
 							a = c
 						}
-						p.stores = append(p.stores, ptStore{res, "[*]", a, w.gno, false})
+						p.stores = append(p.stores, ptStore{res, "[*]", a, w.gno, false, nil})
 					}
 				}
 			case "new", "make":
@@ -812,8 +829,8 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 						p.alloc(args[0], w.site(x), w.t.ti.at(x.Args[0].GetSpan())) // a destination with no array yet
 					}
 					c := p.fresh()
-					p.loads = append(p.loads, ptLoad{c, args[1], "[*]"})
-					p.stores = append(p.stores, ptStore{args[0], "[*]", c, w.gno, false})
+					p.loads = append(p.loads, ptLoad{c, args[1], "[*]", false, nil})
+					p.stores = append(p.stores, ptStore{args[0], "[*]", c, w.gno, false, nil})
 				}
 			}
 			return res
@@ -843,7 +860,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 				}
 				for _, f := range t.ti.embedPath(sel.GetSpan(), string(sel.Sel)) {
 					c := p.fresh() // a promoted method: its receiver is the embedded field
-					p.loads = append(p.loads, ptLoad{c, recv, f.Name()})
+					p.loads = append(p.loads, ptLoad{c, recv, f.Name(), false, nil})
 					recv = c
 				}
 				if m.Pkg() == t.ti.pkg {
@@ -862,17 +879,18 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 						t.assumedLib[methodName(t.typeNameOf(sig.Recv().Type()), string(sel.Sel))+"_g"]
 					for _, a := range callArgs {
 						if a != "" && recv != "" {
-							p.stores = append(p.stores, ptStore{recv, "[*]", a, w.gno, true})
+							p.stores = append(p.stores, ptStore{recv, "[*]", a, w.gno, true, nil})
 							if !known {
-								p.stores = append(p.stores, ptStore{a, "[*]", recv, w.gno, true})
+								p.stores = append(p.stores, ptStore{a, "[*]", recv, w.gno, true, nil})
 							}
 						}
 					}
 					c := p.fresh()
-					p.loads = append(p.loads, ptLoad{c, recv, "[*]"})
+					p.loads = append(p.loads, ptLoad{c, recv, "[*]", false, nil})
 					p.copyTo(res, c)
 					if !known {
-						p.copyTo(res, recv)
+						p.copyTo(res, w.deep(recv))
+						w.mix(m, recv, callArgs)
 					}
 					w.callbacks(x, recv, callArgs, !known)
 					return res
@@ -883,6 +901,9 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 	if t.handsOver(x) == "" {
 		if sel, ok := x.Func.(*gnolang.SelectorExpr); ok && t.ti.isPackage(sel.X.GetSpan()) {
 			w.library(args, res, x) // a library function: keeps nothing past init
+			if f := t.ti.externFuncAt(sel.GetSpan(), string(sel.Sel)); f != nil {
+				w.mix(f, "", args)
+			}
 			w.markWired(x)
 			w.callbacks(x, "", args, true)
 			return res
@@ -923,6 +944,9 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 				}
 				// a /p/ object behind it: the library rule with no contract
 				p.ifaces = append(p.ifaces, ptIface{x, recv, callArgs, res})
+				for _, lm := range t.libMethods(m) {
+					w.mix(lm.fn, recv, callArgs)
+				}
 			}
 		}
 	}
@@ -947,13 +971,10 @@ func (w *ptWalk) library(args []string, res string, x *gnolang.CallExpr) {
 	for i, a := range args {
 		for j, b := range args {
 			if a != "" && b != "" && i != j && a != b {
-				p.stores = append(p.stores, ptStore{a, "[*]", b, w.gno, true})
+				p.stores = append(p.stores, ptStore{a, "[*]", b, w.gno, true, nil})
 			}
 		}
-		p.copyTo(res, a)
-		c := p.fresh()
-		p.loads = append(p.loads, ptLoad{c, a, "[*]"})
-		p.copyTo(res, c)
+		p.copyTo(res, w.deep(a))
 	}
 	p.alloc(res, w.site(x), w.t.ti.at(x.GetSpan()))
 	for _, a := range args {
@@ -1014,19 +1035,19 @@ func (w *ptWalk) assign(l gnolang.Expr, src string) {
 			p.copyTo(topCell, src)
 			return
 		}
-		p.stores = append(p.stores, ptStore{w.fieldBase(x), string(x.Sel), src, w.gno, false})
+		p.stores = append(p.stores, ptStore{w.fieldBase(x), string(x.Sel), src, w.gno, false, nil})
 	case *gnolang.IndexExpr:
 		base := w.eval(x.X)
 		key := w.eval(x.Index)
 		if _, isMap := nonNil(w.t.ti.at(x.X.GetSpan())).Underlying().(*types.Map); isMap {
-			p.stores = append(p.stores, ptStore{base, "[k]", key, w.gno, false})
+			p.stores = append(p.stores, ptStore{base, "[k]", key, w.gno, false, nil})
 			w.markKey(x.Index)
 		}
-		p.stores = append(p.stores, ptStore{base, "[*]", src, w.gno, false})
+		p.stores = append(p.stores, ptStore{base, "[*]", src, w.gno, false, nil})
 	case *gnolang.StarExpr:
 		px := w.eval(x.X)
-		p.copyTo(px, src)                                                // the pointee is the pointer's object
-		p.stores = append(p.stores, ptStore{px, "*", src, w.gno, false}) // or the cell an &x points to
+		p.copyTo(px, src)                                                     // the pointee is the pointer's object
+		p.stores = append(p.stores, ptStore{px, "*", src, w.gno, false, nil}) // or the cell an &x points to
 	default:
 		p.copyTo(topCell, src)
 	}
@@ -1070,7 +1091,7 @@ func (w *ptWalk) stmts(body gnolang.Body, results string, ft *gnolang.FuncTypeEx
 						base := w.eval(ix.X)
 						key := w.eval(ix.Index)
 						if _, isMap := nonNil(w.t.ti.at(ix.X.GetSpan())).Underlying().(*types.Map); isMap {
-							w.p.stores = append(w.p.stores, ptStore{base, "[k]", key, w.gno, false})
+							w.p.stores = append(w.p.stores, ptStore{base, "[k]", key, w.gno, false, nil})
 							w.markKey(ix.Index)
 						}
 					} else {
@@ -1081,7 +1102,7 @@ func (w *ptWalk) stmts(body gnolang.Body, results string, ft *gnolang.FuncTypeEx
 					w.eval(r)
 					if len(x.Lhs) == 1 {
 						if ix, ok := x.Lhs[0].(*gnolang.IndexExpr); ok {
-							w.p.stores = append(w.p.stores, ptStore{w.eval(ix.X), "[*]", w.eval(r), w.gno, false})
+							w.p.stores = append(w.p.stores, ptStore{w.eval(ix.X), "[*]", w.eval(r), w.gno, false, nil})
 						}
 					}
 				}
@@ -1104,7 +1125,7 @@ func (w *ptWalk) stmts(body gnolang.Body, results string, ft *gnolang.FuncTypeEx
 		case *gnolang.RangeStmt:
 			c, k := w.p.fresh(), w.p.fresh()
 			xs := w.eval(x.X)
-			w.p.loads = append(w.p.loads, ptLoad{c, xs, "[*]"}, ptLoad{k, xs, "[k]"})
+			w.p.loads = append(w.p.loads, ptLoad{c, xs, "[*]", false, nil}, ptLoad{k, xs, "[k]", false, nil})
 			if x.Value != nil {
 				w.assign(x.Value, c)
 			}
@@ -1242,6 +1263,83 @@ func (p *pointsTo) exportedFields(o string) []string {
 	return out
 }
 
+// libFields are the cells /p/ code can read in o: its contents and every field
+// it can name.
+func (p *pointsTo) libFields(o string) []string {
+	out := []string{"[*]"}
+	typ := p.objs[o].typ
+	if p.mayBeMap(o) {
+		out = append(out, "[k]")
+	}
+	if typ == nil {
+		return out
+	}
+	if ptr, ok := typ.Underlying().(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	st, ok := typ.Underlying().(*types.Struct)
+	for i := 0; ok && i < st.NumFields(); i++ {
+		if f := st.Field(i); f.Exported() || !p.ownTyped(o) {
+			out = append(out, f.Name())
+		}
+	}
+	return out
+}
+
+func (p *pointsTo) mayBeMap(o string) bool {
+	typ := p.objs[o].typ
+	if typ == nil {
+		return true
+	}
+	if ptr, ok := typ.Underlying().(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	_, ok := typ.Underlying().(*types.Map)
+	return ok || types.IsInterface(typ)
+}
+
+// deep is a cell for all /p/ code reaches from a: a, its contents, theirs.
+func (w *ptWalk) deep(a string) string {
+	d := w.p.fresh()
+	w.p.copyTo(d, a)
+	w.p.loads = append(w.p.loads, ptLoad{d, d, "[*]", true, nil})
+	return d
+}
+
+// mix: f, /p/ code, may store anything it reaches from what it is handed into
+// any memory it reaches of a type it stores references in.
+func (w *ptWalk) mix(f *types.Func, recv string, args []string) {
+	moves := w.t.movesOf(f)
+	if moves.none() {
+		return
+	}
+	all, into := w.p.fresh(), w.p.fresh()
+	add := func(a string, typ types.Type) {
+		if a == "" {
+			return
+		}
+		w.p.copyTo(all, w.deep(a))
+		if moves.leads(typ) {
+			w.p.copyTo(into, a)
+		}
+	}
+	sig := f.Type().(*types.Signature)
+	if sig.Recv() != nil {
+		add(recv, sig.Recv().Type())
+	}
+	for i, a := range args {
+		var typ types.Type
+		if n := sig.Params().Len(); i < n-1 || i < n && !sig.Variadic() {
+			typ = sig.Params().At(i).Type()
+		}
+		add(a, typ)
+	}
+	w.p.loads = append(w.p.loads, ptLoad{into, into, "[*]", true, moves})
+	for _, f := range []string{"[*]", "[k]"} {
+		w.p.stores = append(w.p.stores, ptStore{into, f, all, w.gno, true, moves})
+	}
+}
+
 // ptCallVal: a call through the function value in fn; its i-th result is res.
 type ptCallVal struct {
 	fn, res string
@@ -1255,7 +1353,7 @@ func (w *ptWalk) fieldBase(x *gnolang.SelectorExpr) string {
 	base := w.eval(x.X)
 	for _, f := range w.t.ti.embedPath(x.GetSpan(), string(x.Sel)) {
 		c := w.p.fresh()
-		w.p.loads = append(w.p.loads, ptLoad{c, base, f.Name()})
+		w.p.loads = append(w.p.loads, ptLoad{c, base, f.Name(), false, nil})
 		base = c
 	}
 	return base
@@ -1376,7 +1474,7 @@ func (w *ptWalk) callbacks(x *gnolang.CallExpr, recv string, args []string, back
 	var shown []string
 	if recv != "" {
 		c := p.fresh()
-		p.loads = append(p.loads, ptLoad{c, recv, "[*]"})
+		p.loads = append(p.loads, ptLoad{c, recv, "[*]", false, nil})
 		shown = append(shown, recv, c)
 	}
 	for _, a := range args {
@@ -1384,7 +1482,7 @@ func (w *ptWalk) callbacks(x *gnolang.CallExpr, recv string, args []string, back
 			continue
 		}
 		c := p.fresh()
-		p.loads = append(p.loads, ptLoad{c, a, "[*]"})
+		p.loads = append(p.loads, ptLoad{c, a, "[*]", false, nil})
 		shown = append(shown, a, c)
 	}
 	var into []string
