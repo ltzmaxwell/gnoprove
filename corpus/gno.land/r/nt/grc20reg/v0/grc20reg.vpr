@@ -1007,7 +1007,12 @@ method fqname_RenderLink(a0: Seq[Int], a1: Seq[Int])
 // grc20_Token_GetName, declared in package grc20: no contract, so it promises nothing
 method grc20_Token_GetName(a0: Ref)
   returns (r0: Seq[Int])
-
+// a library may have run a callback bound to ObjectsIterCb
+method ran_ObjectsIterCb()
+  requires acc(globals().glob_registry, wildcard) && acc(TreeOf_grc20_Token(globals().glob_registry), 1/2) && (forall k: Seq[Int] :: {obj(globals().glob_registry, k)} has(globals().glob_registry, k) ==> obj(globals().glob_registry, k) != null && keyOf(globals().glob_registry, obj(globals().glob_registry, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_registry, k)} has(globals().glob_registry, k) ==> true)
+  requires (forall k: Seq[Int] :: {obj(globals().glob_registry, k)} (has(globals().glob_registry, k) ==> obj(globals().glob_registry, k) != null))
+  ensures  acc(globals().glob_registry, wildcard) && acc(TreeOf_grc20_Token(globals().glob_registry), 1/2) && (forall k: Seq[Int] :: {obj(globals().glob_registry, k)} has(globals().glob_registry, k) ==> obj(globals().glob_registry, k) != null && keyOf(globals().glob_registry, obj(globals().glob_registry, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_registry, k)} has(globals().glob_registry, k) ==> true)
+  ensures (forall k: Seq[Int] :: {obj(globals().glob_registry, k)} (has(globals().glob_registry, k) ==> obj(globals().glob_registry, k) != null))
 method Get(key: Seq[Int]) returns (res0: Ref)
   requires acc(globals().glob_registry, wildcard) && acc(TreeOf_grc20_Token(globals().glob_registry), 1/2) && (forall k: Seq[Int] :: {obj(globals().glob_registry, k)} has(globals().glob_registry, k) ==> obj(globals().glob_registry, k) != null && keyOf(globals().glob_registry, obj(globals().glob_registry, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_registry, k)} has(globals().glob_registry, k) ==> true)
   requires (forall k: Seq[Int] :: {obj(globals().glob_registry, k)} (has(globals().glob_registry, k) ==> obj(globals().glob_registry, k) != null))
@@ -1047,23 +1052,23 @@ method MustGet(key: Seq[Int]) returns (res0: Ref)
 
 method validateSlug(slug: Seq[Int])
 {
-  var tmp36: Seq[Int]
+  var tmp38: Seq[Int]
   var i_range: Int
   var c: Int
-  var tmp37: Bool
+  var tmp39: Bool
   inhale |slug| <= 9223372036854775807
   if ((|slug| > 128)) {
     assume false // panic
   }
-  tmp36 := slug
-  inhale |tmp36| <= 9223372036854775807
+  tmp38 := slug
+  inhale |tmp38| <= 9223372036854775807
   i_range := 0
-  while (i_range < |runesOf(tmp36)|)
+  while (i_range < |runesOf(tmp38)|)
     invariant 0 <= i_range
   {
-    c := runesOf(tmp36)[i_range]
-    tmp37 := isAlphanumeric(c)
-    if ((((!tmp37) && (c != 95)) && (c != 45))) {
+    c := runesOf(tmp38)[i_range]
+    tmp39 := isAlphanumeric(c)
+    if ((((!tmp39) && (c != 95)) && (c != 45))) {
       assume false // panic
     }
     i_range := i_range + 1

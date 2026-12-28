@@ -356,17 +356,103 @@ method Tree_Iterate(tree: Ref, start: Seq[Int], end: Seq[Int], cb: Ref) returns 
   requires ClosureEnv(cb)
   requires acc(tree.Tree_node) && acc(tree.Tree_node.Node_key, 1/2) && acc(tree.Tree_node.Node_value, 1/2)
   ensures  ClosureEnv(cb)
-  ensures acc(tree.Tree_node) && acc(tree.Tree_node.Node_key, 1/2) && acc(tree.Tree_node.Node_value, 1/2)
+  ensures acc(tree.Tree_node)
 {
   var tmp0: Ref
   var tmp11: Ref
   var tmp12: Bool
+  var held28: Perm
+  var held29: Perm
+  var held30: Perm
+  var held31: Perm
+  var held32: Perm
+  var held33: Perm
+  var held34: Perm
   tmp0 := tree.Tree_node
   tmp11 := new(lit1_env_cb)
   inhale closureTag(tmp11) == 1
   tmp11.lit1_env_cb := cb
   fold ClosureEnv(tmp11)
   tmp12 := Node_TraverseInRange(tmp0, start, end, true, true, tmp11)
+  slot_reentry()
+  label opq_f13
+  exhale forall hr0: Ref :: { hr0.Node_height } acc(hr0.Node_height, perm(hr0.Node_height)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Node_height } acc(hr0.Node_height, old[opq_f13](perm(hr0.Node_height)))
+  label opq_f14
+  exhale forall hr0: Ref :: { hr0.Node_key } acc(hr0.Node_key, perm(hr0.Node_key)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Node_key } acc(hr0.Node_key, old[opq_f14](perm(hr0.Node_key)))
+  label opq_f15
+  exhale forall hr0: Ref :: { hr0.Node_leftNode } acc(hr0.Node_leftNode, perm(hr0.Node_leftNode)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Node_leftNode } acc(hr0.Node_leftNode, old[opq_f15](perm(hr0.Node_leftNode)))
+  label opq_f16
+  exhale forall hr0: Ref :: { hr0.Node_rightNode } acc(hr0.Node_rightNode, perm(hr0.Node_rightNode)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Node_rightNode } acc(hr0.Node_rightNode, old[opq_f16](perm(hr0.Node_rightNode)))
+  label opq_f17
+  exhale forall hr0: Ref :: { hr0.Node_size } acc(hr0.Node_size, perm(hr0.Node_size)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Node_size } acc(hr0.Node_size, old[opq_f17](perm(hr0.Node_size)))
+  label opq_f18
+  exhale forall hr0: Ref :: { hr0.Node_value } acc(hr0.Node_value, perm(hr0.Node_value)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Node_value } acc(hr0.Node_value, old[opq_f18](perm(hr0.Node_value)))
+  label opq_f19
+  exhale forall hr0: Ref :: { hr0.Tree_node } acc(hr0.Tree_node, perm(hr0.Tree_node)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Tree_node } acc(hr0.Tree_node, old[opq_f19](perm(hr0.Tree_node)))
+  label opq_f20
+  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f20](perm(hr0.elem_Bool)))
+  label opq_f21
+  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f21](perm(hr0.elem_Int)))
+  label opq_f22
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f22](perm(hr0.elem_Ref)))
+  label opq_f23
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f23](perm(hr0.elem_Str)))
+  label opq_f24
+  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f24](perm(hr0.ptr_Bool)))
+  label opq_f25
+  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f25](perm(hr0.ptr_Int)))
+  label opq_f26
+  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f26](perm(hr0.ptr_Ref)))
+  label opq_f27
+  exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f27](perm(hr0.ptr_Str)))
+  held28 := perm(tree.Tree_node)
+  held29 := (held28 > none ? perm(tree.Tree_node.Node_key) : none)
+  held30 := (held28 > none ? perm(tree.Tree_node.Node_value) : none)
+  held31 := (held28 > none ? perm(tree.Tree_node.Node_height) : none)
+  held32 := (held28 > none ? perm(tree.Tree_node.Node_size) : none)
+  held33 := (held28 > none ? perm(tree.Tree_node.Node_leftNode) : none)
+  held34 := (held28 > none ? perm(tree.Tree_node.Node_rightNode) : none)
+  if (held28 > none) {
+    exhale acc(tree.Tree_node.Node_rightNode, held34) // a call through an interface can re-enter and change this
+  }
+  if (held28 > none) {
+    exhale acc(tree.Tree_node.Node_leftNode, held33) // a call through an interface can re-enter and change this
+  }
+  if (held28 > none) {
+    exhale acc(tree.Tree_node.Node_size, held32) // a call through an interface can re-enter and change this
+  }
+  if (held28 > none) {
+    exhale acc(tree.Tree_node.Node_height, held31) // a call through an interface can re-enter and change this
+  }
+  if (held28 > none) {
+    exhale acc(tree.Tree_node.Node_value, held30) // a call through an interface can re-enter and change this
+  }
+  if (held28 > none) {
+    exhale acc(tree.Tree_node.Node_key, held29) // a call through an interface can re-enter and change this
+  }
+  exhale acc(tree.Tree_node, held28) // a call through an interface can re-enter and change this
+  inhale acc(tree.Tree_node, held28)
+  if (held28 > none) { inhale acc(tree.Tree_node.Node_key, held29) }
+  if (held28 > none) { inhale acc(tree.Tree_node.Node_value, held30) }
+  if (held28 > none) { inhale acc(tree.Tree_node.Node_height, held31) }
+  if (held28 > none) { inhale acc(tree.Tree_node.Node_size, held32) }
+  if (held28 > none) { inhale acc(tree.Tree_node.Node_leftNode, held33) }
+  if (held28 > none) { inhale acc(tree.Tree_node.Node_rightNode, held34) }
   unfold ClosureEnv(tmp11)
   res0 := tmp12
 }

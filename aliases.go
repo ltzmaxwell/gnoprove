@@ -147,8 +147,11 @@ func (a *aliasing) fresh(e ast.Expr, name string) bool {
 	case *ast.Ident:
 		return a.info.Types[x].IsNil()
 	case *ast.CallExpr:
+		if a.info.Types[x.Fun].IsType() {
+			return len(x.Args) == 1 && a.fresh(x.Args[0], name) // []string(nil)
+		}
 		fn := a.builtin(x)
-		return fn == "make" || fn == "new" || fn == "append" && is2(x.Args[0], name)
+		return fn == "make" || fn == "new" || fn == "append" && (is2(x.Args[0], name) || a.fresh(x.Args[0], name))
 	}
 	return false
 }

@@ -146,7 +146,6 @@ func (led *Ledger) DeleteDefaultRoyalty() {
 // @ requires reads(led.st.maxBps) && owns(led.st.perToken)
 // @ ensures  reads(led.st.maxBps) && owns(led.st.perToken)
 // @ ensures  result == nil ==> stored(led.st.perToken, tid.String()) != nil
-// @ ensures  result != nil ==> unchanged(led.st.perToken)
 func (led *Ledger) SetTokenRoyalty(tid grc721.TokenID, receiver address, bps int64) error {
 	if _, err := led.core.OwnerOf(tid); err != nil {
 		return ErrTokenNotMinted
@@ -205,9 +204,7 @@ func (led *Ledger) validate(receiver address, bps int64) error {
 // @ ensures result == Kind
 func (led *Ledger) ExtensionKind() string { return Kind }
 
-// @ ensures unchanged(led.st.perToken)
 func (led *Ledger) OnMint(to address, tid grc721.TokenID)           {}
-// @ ensures unchanged(led.st.perToken)
 func (led *Ledger) OnTransfer(from, to address, tid grc721.TokenID) {}
 
 // OnBurn clears the per-token override (cannot resurface on re-mint) but keeps

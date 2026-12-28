@@ -36,7 +36,7 @@ func (plot *Plot) AddPost(title string, body string) {
 }
 
 // @ requires reads(plot.Name) && reads(plot.Posts)
-// @ ensures  reads(plot.Name) && reads(plot.Posts) && unchanged(plot.Name) && unchanged(plot.Posts)
+// @ ensures  reads(plot.Name) && reads(plot.Posts) && unchanged(plot.Name)
 // @ ensures  len(result) > 0
 func (plot *Plot) String() string {
 	str := "# [plot] " + plot.Name + "\n"
@@ -58,7 +58,7 @@ type Post struct {
 
 // @ requires reads(post.Title) && reads(post.Body) && reads(post.Comments)
 // @ ensures  reads(post.Title) && reads(post.Body) && reads(post.Comments)
-// @ ensures  unchanged(post.Title) && unchanged(post.Body) && unchanged(post.Comments)
+// @ ensures  unchanged(post.Title) && unchanged(post.Body)
 func (post *Post) String() string {
 	str := "## " + post.Title + "\n"
 	str += ""

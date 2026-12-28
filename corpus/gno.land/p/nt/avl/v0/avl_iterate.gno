@@ -64,7 +64,7 @@ func (node *Node) Value() any {
 // If the callback returns true, the iteration is stopped.
 // @ requires cb is IterCb
 // @ requires owns(tree.node) && reads(tree.node.key) && reads(tree.node.value)
-// @ ensures  owns(tree.node) && reads(tree.node.key) && reads(tree.node.value)
+// @ ensures  owns(tree.node)
 func (tree *Tree) Iterate(start, end string, cb IterCbFn) bool {
 	return tree.node.TraverseInRange(start, end, true, true,
 		func(node *Node) bool {

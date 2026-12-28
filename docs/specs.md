@@ -194,9 +194,12 @@ block; `// @ slot C` does the same for a function-typed field or variable.
 ```go
 // @ requires cb is IterCb
 // @ requires owns(tree.node) && reads(tree.node.key) && reads(tree.node.value)
-// @ ensures  owns(tree.node) && reads(tree.node.key) && reads(tree.node.value)
+// @ ensures  owns(tree.node)
 func (tree *Tree) Iterate(start, end string, cb IterCbFn) bool {
 ```
+
+The promise says less than the requirement: a callback may remove the last key,
+so afterwards `tree.node` can be `nil`, and `tree.node.key` is not promised.
 
 A callback's footprint is declared once and bound to a parameter:
 

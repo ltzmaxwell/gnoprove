@@ -40,3 +40,31 @@ func extractVprMethodHead(vpr, name string) string {
 	head, _, _ := strings.Cut(rest, "\nmethod ")
 	return head
 }
+
+// TestWalkGivesTreeUpFirst: a tree held in a struct is given up while the
+// field it sits in can still be read, so the walk hands it back.
+func TestWalkGivesTreeUpFirst(t *testing.T) {
+	vpr, errs := translateSrc(t, `// PKGPATH: gno.land/p/demo/walk
+package walk
+
+import "gno.land/p/nt/bptree/v0"
+
+// @ use "bptree/set"
+
+type Set struct{ tree bptree.BPTree }
+
+// @ requires s != nil && cb != nil && reads(s.tree, 1/4) && s.tree != nil && acc(BSetTree(s.tree), 1/2)
+// @ ensures  reads(s.tree, 1/4) && acc(BSetTree(s.tree), 1/2)
+func (s *Set) Walk(cb func(k string) bool) {
+	s.tree.IterateByOffset(0, 9, func(k string, _ any) bool { return cb(k) })
+}
+`)
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	body := extractVprMethod(t, vpr, "Set_Walk")
+	tree, field := strings.Index(body, "exhale acc(BSetTree("), strings.Index(body, "exhale forall hr0")
+	if tree < 0 || field < 0 || tree > field {
+		t.Errorf("the tree is given up at %d, its field at %d:\n%s", tree, field, body)
+	}
+}

@@ -82,7 +82,6 @@ func (m *Metadata) HasMetadata(tid grc721.TokenID) bool {
 // @ requires owns(led.st.uris)
 // @ ensures  owns(led.st.uris)
 // @ ensures  result == nil ==> stored(led.st.uris, tid.String()) == any(uri)
-// @ ensures  result != nil ==> unchanged(led.st.uris)
 func (led *Ledger) SetTokenURI(tid grc721.TokenID, uri string) error {
 	if _, err := led.core.OwnerOf(tid); err != nil {
 		return ErrTokenNotMinted
@@ -104,7 +103,6 @@ func (led *Ledger) SetTokenURI(tid grc721.TokenID, uri string) error {
 // @ requires owns(led.st.data)
 // @ ensures  owns(led.st.data)
 // @ ensures  result == nil ==> stored(led.st.data, tid.String()) == any(data)
-// @ ensures  result != nil ==> unchanged(led.st.data)
 func (led *Ledger) SetTokenMetadata(tid grc721.TokenID, data Data) error {
 	if _, err := led.core.OwnerOf(tid); err != nil {
 		return ErrTokenNotMinted
@@ -124,9 +122,7 @@ func (led *Ledger) SetTokenMetadata(tid grc721.TokenID, data Data) error {
 // @ ensures result == Kind
 func (led *Ledger) ExtensionKind() string { return Kind }
 
-// @ ensures unchanged(led.st.uris) && unchanged(led.st.data)
 func (led *Ledger) OnMint(to address, tid grc721.TokenID)           {}
-// @ ensures unchanged(led.st.uris) && unchanged(led.st.data)
 func (led *Ledger) OnTransfer(from, to address, tid grc721.TokenID) {}
 
 // OnBurn clears per-token state so it cannot resurface on re-mint.

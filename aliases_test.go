@@ -17,17 +17,19 @@ type Box struct{ n int; m map[string]int }
 // @ invariant m != nil && owns(m) && !has(m, "a")
 // @ invariant n == 0
 // @ invariant b != nil && owns(b.n) && b.n == 0
+// @ invariant len(s) == 1 && ownsAll(s) && s[0] == 0
 
 var p = new(int)
 var m = map[string]int{}
 var n int
 var b = &Box{}
+var s = []int{0}
 var other = map[string]int{}
 
 // @ ensures result == 0
 func Look() int { return *p + n + b.n }
 func put(k string) { m[k] = 0 }
-func Keep() { p2 := p; _ = p2; m2 := m; _ = m2; b2 := b; _ = b2 }
+func Keep() { p2 := p; _ = p2; m2 := m; _ = m2; b2 := b; _ = b2; s2 := s; _ = s2 }
 `
 	bad := []string{
 		`func Put() { x := p; *x = 1 }`,
@@ -55,6 +57,8 @@ func Keep() { p2 := p; _ = p2; m2 := m; _ = m2; b2 := b; _ = b2 }
 		`func init() { defer func() { n = 1 }() }`,
 		`var q = func() { x := p; *x = 1 }; func Put() { q() }`,
 		`func Put() { put("a") }`,
+		`func Put() { _ = append(s[:0], 5) }`,
+		`type L []int; func Put() { x := L(s); x[0] = 5 }`,
 	}
 	good := []string{
 		`func Put() { x := map[string]int{}; x["a"] = 1 }`,
@@ -65,6 +69,8 @@ func Keep() { p2 := p; _ = p2; m2 := m; _ = m2; b2 := b; _ = b2 }
 		`func init() { other["a"] = 1 }`,
 		`func Get() int { return *p + n + b.n }`,
 		`func Get() int { x := m; return x["a"] }`,
+		`func Get() []int { return append([]int(nil), s...) }`,
+		`func Put() { x := append([]int{}, s...); x[0] = 5 }`,
 	}
 	caught := func(sibling string) bool {
 		src := strings.NewReplacer("; func", "\nfunc", "; type", "\ntype").Replace(sibling)
