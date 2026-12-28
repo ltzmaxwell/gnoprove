@@ -330,7 +330,7 @@ Measure before and after; revert anything that only moves the cause.
 | `TestProbesAreWellFormed` | a vacuity probe the backend cannot read, without Docker |
 | `TestUntestedPremises` | an assumption no test runs that is neither explained in `oracle/ALLOW` nor in the backlog `oracle/UNTESTED` |
 | `fp-count.sh -check`, `-vm` | a wrong proof in `fp/LIST` coming back; the ledger page is generated from the list |
-| `go run ./prog-gen -out DIR` | a wrong proof in a random program: it runs each on the VM and asks for `result != ` the answer; by hand, `-only N` repeats one; `-realm` writes realms that share state with another |
+| `go run ./prog-gen -out DIR` | a wrong proof in a random program: it runs each on the VM and asks for `result != ` the answer; by hand, `-only N` repeats one; `-realm` writes realms that share state with another, and asks of every third that a variable never holds what several calls left in it |
 | `scripts/random.sh`, `random-programs` in GitHub Actions | the same on 10 machines, new seeds every night or by hand for longer; the `total` job adds them up, and a log's first line repeats its seed |
 | `check-waves.sh` | an upstream package whose verdict changed; `wave_status.py` writes the counts the READMEs quote |
 | `TestNoNewNameTextComparisons` | code that decides by a name's spelling; `oracle/NAMETEXT` lists the sites left |
