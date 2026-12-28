@@ -31,16 +31,18 @@ type valueUse struct {
 
 // codeIndex is every body, function value and type the checked packages hold.
 type codeIndex struct {
-	decls   map[*types.Func]*codeUnit
-	lits    map[*ast.FuncLit]*codeUnit
-	values  map[*types.Func][]valueUse // functions and methods used as values
-	named   []*types.Named
-	given   map[types.Object][]ast.Expr // what each variable is assigned; a nil entry is not known
-	addr    map[types.Object]bool       // variables a pointer may lead to
-	own     []*codeUnit                 // this package's bodies, and its variables' first values
-	answers map[string]bool             // mayWrite's answers
-	kinds   map[string]*writeKinds      // writeKindsOf's answers
-	kept    *writeScan                  // what this package's own code may keep of the fixed state
+	decls    map[*types.Func]*codeUnit
+	lits     map[*ast.FuncLit]*codeUnit
+	values   map[*types.Func][]valueUse // functions and methods used as values
+	named    []*types.Named
+	given    map[types.Object][]ast.Expr // what each variable is assigned; a nil entry is not known
+	addr     map[types.Object]bool       // variables a pointer may lead to
+	captured map[types.Object]bool       // variables a function literal reaches out to
+	own      []*codeUnit                 // this package's bodies, and its variables' first values
+	answers  map[string]bool             // mayWrite's answers
+	kinds    map[string]*writeKinds      // writeKindsOf's answers
+	valued   map[string]bool             // functions whose value left (leaves), shared by the passes
+	kept     *writeScan                  // what this package's own code may keep of the fixed state
 }
 
 // writeScan watches a set of places through every body a call may run.
@@ -64,6 +66,7 @@ type writeScan struct {
 	lent    *writeScan        // what the caller handed to a body that runs as the owner
 	lending bool              // this scan is another's lent
 
+	moves    *writeKinds                    // when set, the types of the memory a watched reference is stored in
 	kinds    *writeKinds                    // when set, what is written is collected here (writekinds.go)
 	at       *codeUnit                      // the body being walked
 	asCaller map[ast.Node]bool              // the bodies that may run as whoever calls them
@@ -178,7 +181,7 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 	if ti.code != nil {
 		return ti.code
 	}
-	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, answers: map[string]bool{}, kinds: map[string]*writeKinds{}}
+	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, answers: map[string]bool{}, kinds: map[string]*writeKinds{}, valued: map[string]bool{}}
 	ti.code = ix
 	seen := map[*types.Named]bool{}
 	index := func(files []*ast.File, own bool) {
@@ -704,7 +707,16 @@ func (s *writeScan) assign(l ast.Expr, held bool) {
 		s.hold(o)
 		return
 	}
+	s.moved(s.written(l))
 	s.store(s.ti.typeOfAST(l))
+}
+
+// moved notes a watched reference stored in memory of type in, nil when it is
+// not known.
+func (s *writeScan) moved(in types.Type) {
+	if s.moves != nil {
+		s.changed = s.moves.add(in) || s.changed
+	}
 }
 
 func (s *writeScan) reach(u *codeUnit, asOwner bool) {
@@ -1028,6 +1040,7 @@ func (s *writeScan) call(x *ast.CallExpr) {
 				s.write(nil, typ)
 			}
 			if sl, ok := typeUnder(s.ti.typeOfAST(x.Args[0])).(*types.Slice); ok && len(x.Args) > 1 && s.anyHolds(x.Args[1:]) {
+				s.moved(sl)
 				s.store(sl.Elem())
 			}
 		case "panic":
@@ -1046,6 +1059,7 @@ func (s *writeScan) call(x *ast.CallExpr) {
 		}
 	}
 	if !all && s.handed(x) {
+		s.moved(nil)
 		s.note(nil) // code not known here may run as anyone
 	}
 }
@@ -1123,6 +1137,9 @@ func (s *writeScan) walk(u *codeUnit) {
 			for _, l := range x.Lhs {
 				if x.Tok != token.DEFINE && s.place(l) {
 					s.write(l, nil)
+				}
+				if ie, ok := ast.Unparen(l).(*ast.IndexExpr); ok && s.holds(ie.Index) {
+					s.moved(s.ti.typeOfAST(ie.X)) // a map's key
 				}
 			}
 			pairs(x.Lhs, x.Rhs)

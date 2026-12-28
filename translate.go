@@ -1049,16 +1049,16 @@ func (t *translator) snapRoots(e gnolang.Expr) map[string]bool {
 // snapLHS evaluates a write target's operands before the right-hand side runs:
 // a call there keeps its place, and a read before any later call is copied.
 // Held snaps survive the statement so an op-assign's read and write agree.
-func (t *translator) snapLHS(ops []gnolang.Expr, rhsHasCall bool, pre *[]string, indent string) func() {
+func (t *translator) snapLHS(ops []gnolang.Expr, rhsHasCall, rhsCalls bool, pre *[]string, indent string) func() {
 	if pre == nil || t.pure[t.inMethod] {
 		return func() {}
 	}
-	later := make([]bool, len(ops))
+	later, calls := make([]bool, len(ops)), make([]bool, len(ops))
 	has := rhsHasCall
 	for i := len(ops) - 1; i >= 0; i-- {
-		later[i] = has
+		later[i], calls[i] = has, rhsCalls
 		if ops[i] != nil && t.hasUserCall(ops[i]) {
-			has = true
+			has, rhsCalls = true, true
 		}
 	}
 	var mine []gnolang.Expr
@@ -1112,6 +1112,13 @@ func (t *translator) snapLHS(ops []gnolang.Expr, rhsHasCall bool, pre *[]string,
 			t.holdSnap = map[gnolang.Expr]bool{}
 		}
 		t.holdSnap[op] = true
+		// The store goes where op led before the call, wherever it leads after.
+		if calls[i] && !t.unheldLocal(op) {
+			if t.forcedSnap == nil {
+				t.forcedSnap = map[gnolang.Expr]bool{}
+			}
+			t.forcedSnap[op] = true
+		}
 		if v := t.snapped[op]; strings.HasPrefix(v, "tmp") && t.types[v] != "" {
 			t.noteRefTemp(v, t.ti.at(op.GetSpan()))
 		}

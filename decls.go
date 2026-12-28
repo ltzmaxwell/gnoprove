@@ -604,6 +604,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	t.attachSidecarSpecs(files, srcs)
 	t.invariants = slices.DeleteFunc(t.invariants, func(inv string) bool { return t.dropInvs[inv] })
 	t.findInitEscapes(files, srcs, tis)
+	t.noteHiddenCalls()
 	t.noteElsewhere(tis)
 	t.findObjectTrees(files, srcs, tis)
 	t.noteInvariantTrees()
@@ -2614,6 +2615,9 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		sort.Strings(pkgVars)
 		for _, r := range t.entryRules {
 			if reWord("cur").MatchString(r.expr) && !hasCur {
+				if t.escapes[mname] && !exported(gnoDisplayName(fd)) && !t.ti.codeIndexOf().valued[mname] { // run by this package alone, through an interface: its callers owe the rule
+					continue
+				}
 				mentioned := t.ruleMentionedGlobals(r.expr)
 				var written []string
 				for _, g := range pkgVars {

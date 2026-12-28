@@ -230,3 +230,125 @@ func (t *translator) writeKindsOf(fn *types.Func, i int, byExpr bool) *writeKind
 	ix.kinds[key] = k
 	return k
 }
+
+// movesOf is the types of the memory fn may store a reference in, when each
+// thing it is handed may lead to one. nil stands for every type.
+func (t *translator) movesOf(fn *types.Func) *writeKinds {
+	ix := t.ti.codeIndexOf()
+	key := fmt.Sprintf("%p moves", fn)
+	if k, ok := ix.kinds[key]; ok {
+		return k
+	}
+	var k *writeKinds
+	if u := ix.decls[fn]; u != nil {
+		s := newWriteScan(t.ti, ix, false, true)
+		s.moves = &writeKinds{}
+		s.reach(u, false)
+		for _, o := range append(paramObjs(t.ti, u.recv), paramObjs(t.ti, u.typ.Params)...) {
+			s.hold(o)
+		}
+		s.run(false)
+		k = s.moves
+	}
+	ix.kinds[key] = k
+	return k
+}
+
+// has: an object of type typ (what a pointer points to) is, holds inline or is
+// part of memory of one of these types.
+func (k *writeKinds) has(typ types.Type) bool {
+	if k == nil || k.any || typ == nil {
+		return true
+	}
+	if ptr, ok := typeUnder(typ).(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	if types.IsInterface(typ) {
+		return len(k.list) > 0
+	}
+	for _, m := range k.list {
+		switch u := typeUnder(m).(type) {
+		case *types.Map:
+			if types.IdenticalIgnoreTags(typeUnder(typ), u) {
+				return true
+			}
+		case *types.Slice:
+			if backs(typ, u) {
+				return true
+			}
+		default:
+			if memoryHas(typ, m) || memoryHas(m, typ) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// leads: a value of type typ may lead, through any number of references, to
+// memory of one of these types.
+func (k *writeKinds) leads(typ types.Type) bool {
+	seen := map[types.Type]bool{}
+	var walk func(types.Type) bool
+	walk = func(typ types.Type) bool {
+		if k.has(typ) {
+			return true
+		}
+		if seen[typ] {
+			return false
+		}
+		seen[typ] = true
+		switch u := typeUnder(typ).(type) {
+		case *types.Pointer:
+			return walk(u.Elem())
+		case *types.Slice:
+			return walk(u.Elem())
+		case *types.Array:
+			return walk(u.Elem())
+		case *types.Map:
+			return walk(u.Key()) || walk(u.Elem())
+		case *types.Struct:
+			for i := 0; i < u.NumFields(); i++ {
+				if walk(u.Field(i).Type()) {
+					return true
+				}
+			}
+			return false
+		case *types.Basic:
+			return false
+		}
+		return true // an interface, a function: anything may be behind it
+	}
+	return walk(typ)
+}
+
+// backs: memory of type typ is, or has inline in it, an array a slice of type
+// sl may point to. A field that is itself a slice only leads to one.
+func backs(typ types.Type, sl *types.Slice) bool {
+	in := func(elem types.Type) bool {
+		if types.IdenticalIgnoreTags(typeUnder(elem), typeUnder(sl.Elem())) {
+			return true
+		}
+		switch typeUnder(elem).(type) {
+		case *types.Struct, *types.Array:
+			return backs(elem, sl)
+		}
+		return false
+	}
+	switch u := typeUnder(typ).(type) {
+	case *types.Slice:
+		return in(u.Elem())
+	case *types.Array:
+		return in(u.Elem())
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			switch typeUnder(u.Field(i).Type()).(type) {
+			case *types.Struct, *types.Array:
+				if backs(u.Field(i).Type(), sl) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
