@@ -7,6 +7,8 @@ import (
 	"go/token"
 	"go/types"
 	"math/rand"
+	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -35,11 +37,13 @@ type variable struct {
 	name string
 	k    kind
 	ro   bool // a loop variable: assigning it could loop forever
+	kept bool // a pointer parameter: gnoprove infers its rule only if it stays
 }
 
 type helper struct {
-	name   string
-	params []kind
+	name     string
+	params   []kind
+	promises bool // it has an ensures: a caller knows that and no more
 }
 
 // gen writes one program: a struct type, helpers, and a function of no
@@ -63,6 +67,11 @@ type gen struct {
 	crossing bool       // it is P, which may call C
 	noArr    bool       // no arrays: gnoprove refuses most realms that have one
 	ptrGet   bool       // the struct type has a pointer method
+	inv      bool       // its claim is about the realm's state, not a result
+	fixed    bool       // it may use the library's fixed box: mostly refused
+	addr     bool       // it takes field addresses; if not, it assigns whole structs
+	lits     int        // open closures around this statement
+	hooked   bool       // inside what another realm runs: running that again never ends
 }
 
 // Reused names on purpose: wrong proofs have come from one name for two things.
@@ -107,7 +116,7 @@ func (g *gen) pop()  { g.scopes = g.scopes[:len(g.scopes)-1]; g.depth-- }
 
 func (g *gen) declare(name string, k kind, ro bool) {
 	i := len(g.scopes) - 1
-	g.scopes[i] = append(g.scopes[i], variable{name, k, ro})
+	g.scopes[i] = append(g.scopes[i], variable{name: name, k: k, ro: ro})
 }
 
 // visible lists the variables a name still reaches, innermost first.
@@ -135,6 +144,29 @@ func (g *gen) kindOf(name string) (kind, bool) {
 		}
 	}
 	return 0, false
+}
+
+// isGlobal: name still means the package variable here.
+func (g *gen) isGlobal(name string) bool {
+	for i := len(g.scopes) - 1; i > 0; i-- {
+		for _, v := range g.scopes[i] {
+			if v.name == name {
+				return false
+			}
+		}
+	}
+	return slices.ContainsFunc(g.globals, func(v variable) bool { return v.name == name })
+}
+
+func (g *gen) isKept(name string) bool {
+	for i := len(g.scopes) - 1; i >= 0; i-- {
+		for _, v := range g.scopes[i] {
+			if v.name == name {
+				return v.kept
+			}
+		}
+	}
+	return false
 }
 
 func (g *gen) variable(k kind) (string, bool) {
@@ -201,7 +233,8 @@ func (g *gen) factor() string {
 }
 
 func (g *gen) expr(k kind, d int) string {
-	if v, ok := g.variable(k); ok && (d <= 0 || g.p(35)) {
+	// A package struct with pointer methods is refused as a value.
+	if v, ok := g.variable(k); ok && (d <= 0 || g.p(35)) && !(k == kStruct && g.ptrGet && g.isGlobal(v)) {
 		return v
 	}
 	d--
@@ -308,7 +341,7 @@ func (g *gen) expr(k kind, d int) string {
 			}
 			return pick(g, v+"[:2]", v+"[:]", v+"[len("+v+")-2:]")
 		}
-		if v, ok := g.variable(kArr); ok && g.p(30) {
+		if v, ok := g.variable(kArr); ok && g.addr && g.p(30) {
 			return pick(g, v+"[:]", v+"[1:]", v+"[:2]")
 		}
 		if v, ok := g.variable(pick(g, kStruct, kPStruct)); ok && g.p(40) {
@@ -328,18 +361,15 @@ func (g *gen) expr(k kind, d int) string {
 		if v, ok := g.variable(kStruct); ok && g.p(60) {
 			return "&" + v
 		}
-		return "&" + g.expr(kStruct, -1*0)
+		if e := g.expr(kStruct, 0); e[0] != '*' {
+			return "&" + e
+		}
+		return "&" + g.s() + "{A: " + sub(kInt) + "}"
 	case kPInt:
-		if v, ok := g.variable(kInt); ok && g.p(40) && !g.readonly(v) {
+		if v, ok := g.variable(kInt); ok && g.p(40) && !g.readonly(v) && !(g.inv && g.isGlobal(v)) {
 			return "&" + v
 		}
-		if v, ok := g.variable(kSlice); ok && g.p(4) {
-			return "&" + v + "[" + g.index() + "]"
-		}
-		if v, ok := g.variable(kArr); ok && g.p(4) {
-			return "&" + v + "[" + pick(g, "0", "2") + "]"
-		}
-		if v, ok := g.variable(pick(g, kStruct, kPStruct)); ok {
+		if v, ok := g.variable(pick(g, kStruct, kPStruct)); ok && g.addr {
 			return "&" + v + ".A"
 		}
 		if v, ok := g.variable(kPInt); ok {
@@ -367,6 +397,12 @@ func (g *gen) readonly(name string) bool {
 
 func (g *gen) call() string {
 	h := pick(g, g.helpers...)
+	if g.loopDepth > 0 && !h.promises { // mostly refused
+		return g.small()
+	}
+	if _, hidden := g.kindOf(h.name); hidden {
+		return g.small()
+	}
 	args := make([]string, len(h.params))
 	for i, k := range h.params {
 		args[i] = g.expr(k, 0)
@@ -391,6 +427,9 @@ func (g *gen) place() (string, kind) {
 		v := pick(g, vs...)
 		switch k {
 		case kSlice:
+			if g.isGlobal(v) { // no rule can grant its elements: always refused
+				return v, k
+			}
 			if g.p(60) {
 				return v + "[" + g.index() + "]", kInt
 			}
@@ -416,6 +455,9 @@ func (g *gen) place() (string, kind) {
 			if g.p(80) {
 				return v + pick(g, ".X.V", ".Y.V"), kInt
 			}
+		}
+		if g.addr && (k == kArr || k == kStruct) || g.isKept(v) && !g.p(10) {
+			continue
 		}
 		return v, k
 	}
@@ -448,16 +490,31 @@ func (g *gen) decl(k kind) {
 	g.line("_ = %s", n)
 }
 
+var nameOrElem = regexp.MustCompile(`^(\w+)(\[[01]\])?$`)
+
+// swappable: gnoprove refuses a swap of map entries, fields and *p.
+func (g *gen) swappable(p string) bool {
+	m := nameOrElem.FindStringSubmatch(p)
+	if m == nil || p == "_" {
+		return false
+	}
+	k, _ := g.kindOf(m[1])
+	return k == kInt || k == kSlice
+}
+
 func (g *gen) assign() {
 	p, k := g.place()
 	switch {
+	case g.inv && g.p(70) && p == fmt.Sprintf("g%d_0", g.id):
+		// The claim is about this one: a value the prover knows cannot fail it.
+		g.line("%s = %s", p, g.small())
 	case k == kInt && p != "_" && g.p(40):
 		g.line("%s %s", p, pick(g, "+= "+g.expr(k, 1), "-= "+g.expr(k, 1), "*= "+g.factor()))
 	case k == kInt && p != "_" && g.p(20):
 		g.line("%s%s", p, pick(g, "++", "--"))
 	case k == kInt && g.p(20):
 		q, k2 := g.place()
-		if k2 == kInt && p != "_" && q != "_" {
+		if k2 == kInt && g.swappable(p) && g.swappable(q) {
 			g.line("%s, %s = %s, %s", p, q, q, p)
 			return
 		}
@@ -509,11 +566,21 @@ func (g *gen) stmt() {
 		g.block(1)
 		g.line("}")
 	case 13, 14:
+		if g.p(75) {
+			g.ruledLoop(n)
+			return
+		}
 		g.loop(n)
 	case 15:
+		// One in another may use nothing of the function: mostly refused.
+		if g.lits > 0 && !g.p(10) {
+			g.assign()
+			return
+		}
 		// A closure, called at once, later, or on return.
 		f := fmt.Sprintf("f%d", g.next())
 		g.inFunc++
+		g.lits++
 		if g.p(30) && g.loopDepth == 0 && g.inFunc == 1 {
 			g.line("defer func() {")
 			g.block(n)
@@ -526,9 +593,16 @@ func (g *gen) stmt() {
 			g.line("%s()", f)
 		}
 		g.inFunc--
+		g.lits--
 	case 16:
-		if len(g.helpers) > 0 {
-			g.line("_ = %s", g.call())
+		if len(g.helpers) > 0 { // in turn: what one call leaves, the next one meets
+			for range 1 + g.r.Intn(3) {
+				p, k := g.place()
+				if k != kInt || g.p(40) {
+					p = "_"
+				}
+				g.line("%s = %s", p, g.call())
+			}
 			return
 		}
 		g.assign()
@@ -579,7 +653,7 @@ func (g *gen) loop(n int) {
 	}
 	i, v := g.newName(), fmt.Sprintf("v%d", g.next())
 	var head string
-	ks, vs := []variable{{i, kInt, true}}, true
+	ks, vs := []variable{{name: i, k: kInt, ro: true}}, true
 	switch g.r.Intn(6) {
 	case 0, 1:
 		head, vs = fmt.Sprintf("for %s := 0; %s < %d; %s++ {", i, i, 1+g.r.Intn(3), i), false
@@ -596,7 +670,7 @@ func (g *gen) loop(n int) {
 		head = fmt.Sprintf("for %s, %s := range %s {", i, v, g.expr(kSlice, 0))
 	}
 	if vs {
-		ks = append(ks, variable{v, kInt, false})
+		ks = append(ks, variable{name: v, k: kInt})
 	}
 	g.line("%s", head)
 	g.loopDepth++
@@ -618,11 +692,109 @@ func (g *gen) loop(n int) {
 	g.line("}")
 }
 
+// ruledLoop writes a counted loop whose invariants say what one place becomes
+// and that another stays. They are true unless the body reaches those places
+// through another name: then the proof must fail, not the promise hold.
+func (g *gen) ruledLoop(n int) {
+	if g.loops++; g.loops > 3 || g.loopDepth > 0 {
+		g.assign()
+		return
+	}
+	step, turns := 1+g.r.Intn(4), 2+g.r.Intn(3)
+	acc, own := fmt.Sprintf("s%d", g.next()), ""
+	local := true
+	if g.p(70) {
+		if p, o, ok := g.cell(); ok {
+			acc, own, local = p, o, false
+		}
+	}
+	was := fmt.Sprintf("w%d", g.next())
+	if local {
+		g.line("%s := %s", acc, g.small())
+		g.line("_ = %s", acc)
+	}
+	g.line("%s := %s", was, acc)
+	g.line("_ = %s", was) // Go does not see the rules
+	rules := []string{own, fmt.Sprintf("%s == %s + I*%d", acc, was, step)}
+	if p, o, ok := g.cell(); ok && p != acc {
+		w := fmt.Sprintf("w%d", g.next())
+		g.line("%s := %s", w, p)
+		g.line("_ = %s", w)
+		rules = append(rules, o, p+" == "+w)
+	}
+	i := fmt.Sprintf("i%d", g.next())
+	g.line("// @ invariant 0 <= %s && %s <= %d", i, i, turns)
+	for _, r := range rules {
+		if r != "" {
+			g.line("// @ invariant %s", strings.Replace(r, " + I*", " + "+i+"*", 1))
+		}
+	}
+	g.line("for %s := 0; %s < %d; %s++ {", i, i, turns, i)
+	g.loopDepth++
+	g.push()
+	g.declare(i, kInt, true)
+	g.line("_ = %s", i)
+	at := g.out.Len()
+	if !slices.ContainsFunc(rules, func(r string) bool { return strings.HasPrefix(r, "owns(") }) {
+		for range n - 1 {
+			g.stmt()
+		}
+	} else if g.p(30) { // a rule that owns one place takes the others away
+		g.assign()
+	}
+	// The step comes last, and by the outer name: a variable of the body may hide it.
+	body := g.out.String()[at:]
+	g.pop()
+	if root := nameOrElemRoot.FindString(strings.TrimLeft(acc, "*")); strings.Contains(body, root+" :=") || strings.Contains(body, "var "+root+" ") {
+		body = ""
+	}
+	kept := g.out.String()[:at]
+	g.out.Reset()
+	g.out.WriteString(kept + body)
+	g.line("\t%s += %d", acc, step)
+	g.loopDepth--
+	g.line("}")
+	if local {
+		g.declare(acc, kInt, true) // its address or a closure would turn it into a cell the rule must own
+	}
+}
+
+var nameOrElemRoot = regexp.MustCompile(`^\w+`)
+
+// cell is an int place that holds a value, and what a loop's rule must own to
+// speak of it. gnoprove refuses a rule over a name declared twice, so a local
+// is reached through a new pointer: one more name for it, on purpose.
+func (g *gen) cell() (place, own string, ok bool) {
+	k := pick(g, kInt, kInt, kPInt, kPStruct, kBox)
+	vs := slices.DeleteFunc(g.visible(k, true), func(v string) bool { return g.isKept(v) })
+	if len(vs) == 0 {
+		return "", "", false
+	}
+	v := pick(g, vs...)
+	if k == kInt && g.isGlobal(v) {
+		return v, "", true
+	}
+	q, e, f := fmt.Sprintf("q%d", g.next()), v, ""
+	switch k {
+	case kInt:
+		e = "&" + v
+	case kPStruct:
+		f = ".A"
+	case kBox:
+		f = ".V"
+	}
+	g.line("%s := %s", q, e)
+	if place = q + f; f == "" {
+		place = "*" + q
+	}
+	return place, "owns(" + place + ")", true
+}
+
 // header writes the constant, the struct type and its method.
 func (g *gen) header() {
 	// Typed: the VM crashes on `const K = 1` when a function writes `K := K`.
 	g.line("const %s int = %d", g.limit(), 13+g.r.Intn(50))
-	g.scopes[0] = []variable{{g.limit(), kInt, true}}
+	g.scopes[0] = []variable{{name: g.limit(), k: kInt, ro: true}}
 	g.line("")
 	g.line("type %s struct {", g.s())
 	g.line("\tA int")
@@ -644,6 +816,7 @@ func (g *gen) header() {
 // program returns the source of program id; its function is P<id>.
 func program(seed int64, id int) string {
 	g := &gen{r: rand.New(rand.NewSource(seed*1_000_003 + int64(id))), id: id, scopes: [][]variable{nil}}
+	g.addr, g.noArr = g.p(50), g.p(50)
 	g.header()
 	for h := range g.r.Intn(3) {
 		g.helper(h)
@@ -676,8 +849,47 @@ func program(seed int64, id int) string {
 	return g.out.String()
 }
 
+// promised writes a helper with a true promise, so that what a program knows
+// after several calls comes from promises and not from the body.
+func (g *gen) promised(h helper) {
+	h.promises = true
+	c := 1 + g.r.Intn(5)
+	small := func(p string) string { return fmt.Sprintf("-1000 < old(%s) && old(%s) < 1000 ==> ", p, p) }
+	g.line("")
+	switch g.r.Intn(4) {
+	case 0:
+		h.params = []kind{kInt}
+		g.line("// @ ensures -1000 < a && a < 1000 ==> result == a + %d", c)
+		g.line("func %s(a int) int { return a + %d }", h.name, c)
+	case 1:
+		h.params = []kind{kPInt}
+		g.line("// @ preserves a != nil && owns(*a)")
+		g.line("// @ ensures %s*a == old(*a) + %d", small("*a"), c)
+		g.line("// @ ensures result == old(*a)")
+		g.line("func %s(a *int) int {\n\tr := *a\n\t*a += %d\n\treturn r\n}", h.name, c)
+	case 2:
+		h.params = []kind{kSlice}
+		g.line("// @ preserves reads(a, 1/2) && len(a) >= 2 && owns(a[0]) && owns(a[1])")
+		g.line("// @ ensures %sa[0] == old(a[0]) + %d", small("a[0]"), c)
+		g.line("// @ ensures a[1] == old(a[1]) && result == a[1]")
+		g.line("func %s(a []int) int {\n\ta[0] += %d\n\treturn a[1]\n}", h.name, c)
+	default:
+		h.params = []kind{kPStruct, kInt}
+		g.line("// @ preserves a != nil && owns(a.A)")
+		g.line("// @ ensures a.A == b && result == old(a.A)")
+		g.line("func %s(a *%s, b int) int {\n\tr := a.A\n\ta.A = b\n\treturn r\n}", h.name, g.s())
+	}
+	g.helpers = append(g.helpers, h)
+}
+
 func (g *gen) helper(i int) {
 	h := helper{name: fmt.Sprintf("h%d_%d", g.id, i)}
+	// A claim on the state is every function's, and one with no rules mostly
+	// fails for want of permission, which tests nothing.
+	if g.inv || g.p(40) {
+		g.promised(h)
+		return
+	}
 	var ps []string
 	g.push()
 	for j := range 1 + g.r.Intn(2) {
@@ -689,6 +901,7 @@ func (g *gen) helper(i int) {
 		n := plainNames[j]
 		h.params = append(h.params, k)
 		g.declare(n, k, false)
+		g.scopes[len(g.scopes)-1][j].kept = k == kPInt || k == kPStruct || k == kBox || k == kPair
 		ps = append(ps, n+" "+g.typ(k))
 	}
 	g.depth = 0

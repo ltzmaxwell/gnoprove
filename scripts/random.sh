@@ -72,7 +72,7 @@ while [ "$k" -lt 2 ] || { [ "$(date +%s)" -lt "$stop" ] && [ "$k" -lt 1000 ]; };
 	echo "seed $kind $seed $(num '^seed [0-9]+: ([0-9]+) written.*' "$log") $(num '^([0-9]+) false promises answered.*' "$log")" \
 		"$(num '.*\(([0-9]+) rejected at the promise.*' "$log") $(num '.* ([0-9]+) without an answer.*' "$log") $found $unread $broke" >> "$out/summary.txt"
 	tail -1 "$out/summary.txt"
-	grep -E '^(FINDING|accepted in the batch)' "$log" || true
+	grep -E '^(FINDING|accepted )' "$log" || true
 	if [ "$broke" = 1 ]; then tail -5 "$log"; fi
 	if [ -d "$TMP/w/findings" ]; then cp -R "$TMP/w/findings/." "$out/findings/"; fi
 	rm -rf "$TMP/w"

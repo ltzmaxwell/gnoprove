@@ -102,6 +102,14 @@ func realmImports(src string) string {
 	return b.String()
 }
 
+// global: an invariant may only speak of an unexported variable.
+func (g *gen) global() string {
+	if g.inv {
+		return "g"
+	}
+	return "G"
+}
+
 func (g *gen) hook() string { return fmt.Sprintf("F%d", g.id) }
 
 // realmProgram returns program id as part of a realm: package variables that
@@ -109,7 +117,8 @@ func (g *gen) hook() string { return fmt.Sprintf("F%d", g.id) }
 // statements over them, a library and another realm.
 func realmProgram(seed int64, id int) string {
 	g := &gen{r: rand.New(rand.NewSource(seed*1_000_003 + int64(id))), id: id, scopes: [][]variable{nil}, realm: true}
-	g.noArr = !g.p(10)
+	g.noArr, g.fixed, g.addr = !g.p(10), g.p(8), g.p(50)
+	g.inv = id%3 == 2 // ofState, in main.go
 	g.header()
 	g.line("")
 	for i := range 2 + g.r.Intn(3) {
@@ -118,9 +127,12 @@ func realmProgram(seed int64, id int) string {
 			k = kInt
 		}
 		k = g.allowed(k)
-		n := fmt.Sprintf("G%d_%d", id, i)
+		if k == kStruct && g.addr { // P assigns it whole
+			k = kPStruct
+		}
+		n := fmt.Sprintf("%s%d_%d", g.global(), id, i)
 		g.line("var %s %s", n, g.typ(k))
-		g.globals = append(g.globals, variable{n, k, false})
+		g.globals = append(g.globals, variable{name: n, k: k})
 	}
 	g.line("var %s func()", g.hook())
 	g.scopes[0] = append(g.scopes[0], g.globals...)
@@ -237,7 +249,9 @@ func (g *gen) stateRead() string {
 
 func (g *gen) literal(n int) {
 	g.inFunc++
+	g.lits++
 	g.block(n)
+	g.lits--
 	g.inFunc--
 }
 
@@ -246,6 +260,11 @@ func (g *gen) literal(n int) {
 func (g *gen) realmStmt() {
 	n := 1 + g.r.Intn(2)
 	box := func() string { return g.expr(kBox, 0) }
+	// A call into the unknown is mostly refused in a loop, a literal in a literal.
+	if g.loopDepth > 0 && !g.p(15) || g.lits > 0 && g.p(60) || g.hooked {
+		g.line("%s.V = %s", box(), g.expr(kInt, 0))
+		return
+	}
 	if g.cur && g.inFunc == 0 && g.p(60) {
 		switch g.r.Intn(8) {
 		case 0, 1:
@@ -254,7 +273,9 @@ func (g *gen) realmStmt() {
 			g.line("pgo.WriteKept(cross(cur), %s)", g.expr(kInt, 0))
 		case 3, 4:
 			g.line("pgo.SetHook(cross(cur), func() {")
+			g.hooked = true
 			g.literal(n)
+			g.hooked = false
 			g.line("})")
 		case 5:
 			g.line("_ = pgo.RunCross(cross(cur))")
@@ -276,7 +297,9 @@ func (g *gen) realmStmt() {
 		g.line("pgo.Run()")
 	case 2:
 		g.line("%s = func() {", g.hook())
+		g.hooked = true
 		g.literal(n)
+		g.hooked = false
 		g.line("}")
 	case 3:
 		g.line("if %s != nil {", g.hook())
@@ -315,7 +338,7 @@ func (g *gen) boxExpr(d int) string {
 	switch n := g.r.Intn(100); {
 	case n < 5:
 		return "pgo.Mine()"
-	case n < 8:
+	case n < 8 && g.fixed:
 		return "pgl.Fixed()"
 	case n < 12 && d > 0:
 		return "pgo.Kept()" // may be nil
