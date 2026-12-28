@@ -62,6 +62,8 @@ type specScope struct {
 	resultVars map[string]bool
 	// Quantifier variables: never a body local, even in a ghost statement.
 	bound map[string]bool
+	// res0, result: what else the program calls so, when the result is unnamed.
+	clash map[string]string
 }
 
 func (sc *specScope) markResultVar(name string) {
@@ -138,11 +140,16 @@ func (t *translator) scopeFor(fd *gnolang.FuncDecl) *specScope {
 	for i := 0; i < sig.Results().Len(); i++ {
 		if v := sig.Results().At(i); v.Name() == "" {
 			rn := fmt.Sprintf("res%d", i)
+			sc.noteClash(rn, t.nameClash(rn, sig))
 			sc.names[rn] = v.Type()
 			if !paramOrRecv[rn] {
 				sc.markResultVar(rn)
 			}
 		}
+	}
+	// Beside a named result, a parameter called result is only that parameter.
+	if sig.Results().Len() == 1 && (sig.Results().At(0).Name() == "" || !paramOrRecv["result"] && !sc.resultVars["result"]) {
+		sc.noteClash("result", t.nameClash("result", sig))
 	}
 	if sig.Results().Len() == 1 && !paramOrRecv["result"] {
 		sc.markResultVar("result")
@@ -710,7 +717,7 @@ func stripComments(s string) string {
 // one quantifier, so a trigger on the innermost covers every variable.
 func (s *specTrans) quantifier(q quantified) string {
 	sc := s.sc
-	var vars, names []string
+	var vars, names, ranges []string
 	kind := q.kind
 	for {
 		goType := s.t.resolveTypeName(q.typ)
@@ -724,6 +731,9 @@ func (s *specTrans) quantifier(q quantified) string {
 		sc = sc.withBound(q.name, goType)
 		vars = append(vars, ident(q.name)+": "+viper)
 		names = append(names, q.name)
+		if r := inRange(q.name, goType); r != "" && (kind == "exists" || r != "inI64("+ident(q.name)+")") {
+			ranges = append(ranges, r)
+		}
 		next, ok := splitQuantifier(q.body)
 		if !ok || next.kind != q.kind {
 			break
@@ -771,6 +781,15 @@ func (s *specTrans) quantifier(q quantified) string {
 	trigger := ""
 	if len(parts) > 0 {
 		trigger = strings.Join(parts, " ") + " "
+	}
+	// Viper's Int has no width. An int in a forall stays a whole number, like
+	// contract arithmetic: the stronger thing to prove.
+	if len(ranges) > 0 {
+		op := " ==> "
+		if kind == "exists" {
+			op = " && "
+		}
+		out = strings.Join(ranges, " && ") + op + "(" + out + ")"
 	}
 	return fmt.Sprintf("(%s %s :: %s%s)", q.kind, strings.Join(vars, ", "), trigger, out)
 }
@@ -848,6 +867,7 @@ func (sc *specScope) with(name string, typ types.Type) *specScope {
 		inRequires:     sc.inRequires,
 		inPure:         sc.inPure,
 		resultVars:     sc.resultVars,
+		clash:          sc.clash,
 	}
 	for k, v := range sc.names {
 		next.names[k] = v

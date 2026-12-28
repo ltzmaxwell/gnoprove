@@ -83,7 +83,10 @@ func (i *ID) TryNext() (ID, bool) {
 
 ### 3. What changed
 
-`old(e)` is `e` on entry; `unchanged(a, b)` says both kept their value.
+`old(e)` is `e` on entry; `unchanged(a, b)` says both kept their value. `old`
+goes back to what memory held, so it says nothing about a variable: inside a
+body, `old(n)` of a local or a parameter the body assigns is refused. Keep the
+first value in a variable of its own.
 [examples/checkpoint_votes.gno](../examples/checkpoint_votes.gno):74 and
 [corpus/gno.land/p/nt/ownable/v0/ownable.gno](../corpus/gno.land/p/nt/ownable/v0/ownable.gno):54:
 
@@ -493,6 +496,12 @@ at most the ugnot the realm holds**. Not equal: anyone may send ugnot to it.
 amount it burns (`ensures callerOf(cur) != vault() ==> ugnot(vault()) ==
 old(ugnot(vault())) - amount`). `Deposit` rests on a premise the certificate
 names: the ugnot the message sent reached the realm after the invariant last held.
+
+Between two messages others act. Anyone may send the realm coins, and the block,
+the caller and the coins sent all change, so an invariant may only say that the
+realm holds **at least** some amount, and may not mention the rest. If the
+realm hands out its banker or its live `cur`, others may spend its coins too,
+and then no lower bound is accepted either.
 
 ## Appendix: the old form, proof steps and raw
 

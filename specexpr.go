@@ -77,6 +77,9 @@ func (s *specTrans) ident(x *ast.Ident) string {
 	if s.sc.bound[x.Name] {
 		return ident(x.Name)
 	}
+	if other := s.sc.clash[x.Name]; other != "" && !s.sc.inRequires && (x.Name != "result" || !s.inBody) {
+		return s.fail("%s is the unnamed result here and also %s, so which one it means is not known, which is unsupported: rename that or name the result", x.Name, other)
+	}
 	if !s.inBody && s.sc.inRequires && s.sc.resultVars[x.Name] {
 		return s.fail("return value `%s` cannot be used in a precondition", x.Name)
 	}
@@ -748,6 +751,9 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 		return s.fail("permission or predicate assertion is not allowed inside %s", op)
 	}
 	left, right := s.expr(x.X), s.expr(x.Y)
+	if op == "==" || op == "!=" {
+		left, right = s.values(x.X, left, x.Y, right)
+	}
 	lt, rt := s.typeOfSpec(x.X), s.typeOfSpec(x.Y)
 	ls, rs := s.knownSort(x.X), s.knownSort(x.Y)
 	strOp := s.isStringOperand(x.X) || s.isStringOperand(x.Y)
@@ -1475,11 +1481,13 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 			return fmt.Sprintf("%s(%s)", op, args[0])
 		}
 		if isStructValue(typ) {
-			return s.t.box(args[0], typ)
+			return s.t.box(s.value(x.Args[0], args[0]), typ)
 		}
 		return args[0]
 	}
 	switch fn.Name {
+	case samePlace:
+		return fmt.Sprintf("%s == old(%s)", args[0], args[0])
 	case "owned":
 		// owned(p): p is stamped by the realm proved (gnoprove-realms.md §1).
 		if len(args) != 1 || s.t.declared["owned"] {
@@ -1501,7 +1509,7 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		if len(args) != 2 {
 			return s.fail("same takes two arguments")
 		}
-		left, right := args[0], args[1]
+		left, right := s.values(x.Args[0], args[0], x.Args[1], args[1])
 		lt, rt := s.typeOfSpec(x.Args[0]), s.typeOfSpec(x.Args[1])
 		ls, rs := s.knownSort(x.Args[0]), s.knownSort(x.Args[1])
 		lNil := false
@@ -1547,6 +1555,9 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		}
 		if s.sc.inPred {
 			return s.fail("old(...) is not allowed in predicate bodies")
+		}
+		if s.refuseMovedOld(x.Args[0]) {
+			return ""
 		}
 		return fmt.Sprintf("old(%s)", args[0])
 	case "strLtIrreflF":
@@ -1744,27 +1755,7 @@ func (s *specTrans) coerceValueStruct(e ast.Expr, rendered string, paramTyp type
 		}
 	}
 	if !isHeapRef {
-		switch x := e.(type) {
-		case *ast.Ident:
-			if s.t.globals[x.Name] == "Ref" {
-				if _, local := s.sc.names[x.Name]; !local {
-					isHeapRef = true
-				}
-			}
-			if !isHeapRef && s.inBody && !s.sc.bound[x.Name] {
-				gnoName := x.Name
-				if gno, ok := s.sc.renamed[x.Name]; ok {
-					gnoName = gno
-				}
-				if _, boxed := s.t.boxedStruct[gnoName]; boxed {
-					isHeapRef = true
-				}
-			}
-		case *ast.SelectorExpr:
-			if s.refStructOf(x) != "" {
-				isHeapRef = true
-			}
-		}
+		isHeapRef = s.heldStruct(e)
 	}
 	if !isHeapRef {
 		return rendered
@@ -2147,7 +2138,7 @@ func (s *specTrans) deref(x *ast.StarExpr) string {
 
 // structAt is the struct p points at, as a value. The bare reference would make
 // `*p == old(*p)` compare p with itself, which no write can break.
-func (s *specTrans) structAt(x *ast.StarExpr, ref string, elem types.Type) string {
+func (s *specTrans) structAt(x ast.Expr, ref string, elem types.Type) string {
 	name := exprText(x)
 	if m := s.t.objModelAt(types.NewPointer(elem)); m != nil && m.opaque {
 		return s.fail("`%s` is not supported as a value: %s is opaque here; name its fields", name, elem)
@@ -2513,6 +2504,9 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 		if err != nil || !token.IsIdentifier(l) {
 			return s.fail("old[L](e) needs a valid identifier label name")
 		}
+		if s.refuseMovedOld(args[1]) {
+			return ""
+		}
 		vl := ident(l)
 		a, da := s.sub(args[1])
 		if da != "" {
@@ -2528,6 +2522,9 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 		}
 		if s.sc.inPred {
 			return s.fail("old(...) is not allowed in predicate bodies")
+		}
+		if s.refuseMovedOld(args[0]) {
+			return ""
 		}
 		a, da := s.sub(args[0])
 		if s.t.readsNoState(a) {

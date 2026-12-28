@@ -1,0 +1,190 @@
+package main
+
+import (
+	"go/ast"
+	"go/types"
+	"strings"
+
+	"github.com/gnolang/gno/gnovm/pkg/gnolang"
+)
+
+// The spec modules read a chain.Coins through functions of its slice header
+// alone (AmountOf, validCoins), so a write to an element changes nothing they
+// say. This package's own writes are refused where they stand; a call that
+// lets other code write one is refused here.
+
+func reachesCoins(typ types.Type) bool {
+	return typ != nil && holdsType(typ, isChainCoinsOrCoinSlice)
+}
+
+// refuseCoinsHanded refuses a call whose callee may write coins it is handed,
+// and one that runs code of others beside coins they may hold.
+func (t *translator) refuseCoinsHanded(callee string, call *gnolang.CallExpr, unknown bool) {
+	if !t.chainCoinsPureActive() || t.ti == nil || t.stdlibCall(call) {
+		return
+	}
+	if unknown || t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] || t.mutatesArgs[callee] {
+		for i, a := range call.Args {
+			if reachesCoins(t.ti.at(a.GetSpan())) && !t.onlyReads(call, i) {
+				t.errorf(call.GetSpan(), "unsupported: handing the coins in %s to a call that may change them: AmountOf and validCoins are read off the slice, not its elements", exprSrc(a))
+				return
+			}
+		}
+	}
+	if !unknown {
+		return
+	}
+	if at := t.coinsOfOthers(t.curFD); at != "" {
+		t.errorf(call.GetSpan(), "unsupported: a call that may run code of others beside the coins in %s, which that code may hold and change: AmountOf and validCoins are read off the slice, not its elements", at)
+	}
+}
+
+// stdlibCall: call names a function or method of a standard library package,
+// which writes no coins it is given.
+func (t *translator) stdlibCall(call *gnolang.CallExpr) bool {
+	sel, ok := call.Func.(*gnolang.SelectorExpr)
+	if !ok {
+		return false
+	}
+	var pkg *types.Package
+	if t.ti.isPackage(sel.X.GetSpan()) {
+		if f := t.ti.externFuncAt(sel.GetSpan(), string(sel.Sel)); f != nil {
+			pkg = f.Pkg()
+		}
+	} else if m := t.ti.methodOf(sel.GetSpan(), string(sel.Sel)); m != nil {
+		pkg = m.Pkg()
+	}
+	return pkg != nil && pkg != t.ti.pkg && !strings.Contains(pkg.Path(), ".")
+}
+
+// onlyReads: call runs a function of this package that neither writes through
+// its i-th parameter nor keeps it.
+func (t *translator) onlyReads(call *gnolang.CallExpr, i int) bool {
+	f := t.ti.ownFunc(call.Func)
+	u := t.ti.codeIndexOf().decls[f]
+	if f == nil || u == nil || len(call.Args) != f.Type().(*types.Signature).Params().Len() || t.mayWrite(f, []int{i}, false, true) {
+		return false
+	}
+	return t.writeKindsOf(f, i, false).none() && !t.ti.codeIndexOf().keepsParam(t.ti, u, i, false)
+}
+
+// returnsBankCoins: call runs a function of this package whose every return is
+// a standard library call, so its result is new.
+func (t *translator) returnsBankCoins(call *gnolang.CallExpr) bool {
+	f := t.ti.ownFunc(call.Func)
+	u := t.ti.codeIndexOf().decls[f]
+	if f == nil || u == nil {
+		return false
+	}
+	found, all := false, true
+	ast.Inspect(u.body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			found = true
+			all = all && len(x.Results) == 1 && t.ti.stdlibCallAST(x.Results[0])
+		}
+		return true
+	})
+	return found && all
+}
+
+func (ti *typeIndex) stdlibCallAST(e ast.Expr) bool {
+	call, ok := ast.Unparen(e).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	f, _ := ti.objectOf(sel.Sel).(*types.Func)
+	return f != nil && f.Pkg() != nil && f.Pkg() != ti.pkg && !strings.Contains(f.Pkg().Path(), ".")
+}
+
+// coinsOfOthers names coins fd reads that it did not make itself, or "".
+func (t *translator) coinsOfOthers(fd *gnolang.FuncDecl) string {
+	if fd == nil {
+		return ""
+	}
+	if sig := t.signatureOf(fd); sig != nil {
+		vars := []*types.Var{sig.Recv()}
+		for i := 0; i < sig.Params().Len(); i++ {
+			vars = append(vars, sig.Params().At(i))
+		}
+		for _, v := range vars {
+			if v != nil && reachesCoins(v.Type()) {
+				return v.Name()
+			}
+		}
+	}
+	own, others := map[string]bool{}, ""
+	made := func(e gnolang.Expr, name string) bool {
+		switch x := e.(type) {
+		case *gnolang.CompositeLitExpr:
+			return true
+		case *gnolang.CallExpr:
+			switch t.ti.builtin(x.Func) {
+			case "append":
+				first, ok := x.Args[0].(*gnolang.NameExpr)
+				return ok && string(first.Name) == name
+			case "make":
+				return true
+			}
+			return t.stdlibCall(x) || t.returnsBankCoins(x)
+		}
+		return false
+	}
+	each := func(visit func(ns []gnolang.Node, n gnolang.Node)) {
+		gnolang.Transcribe(&gnolang.BlockStmt{Body: fd.Body}, func(ns []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage == gnolang.TRANS_ENTER {
+				visit(ns, n)
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
+	each(func(_ []gnolang.Node, n gnolang.Node) {
+		as, ok := n.(*gnolang.AssignStmt)
+		if !ok {
+			return
+		}
+		for i, l := range as.Lhs {
+			nm, ok := l.(*gnolang.NameExpr)
+			if !ok || t.ti.isGlobal(nm.GetSpan()) || !reachesCoins(t.ti.at(nm.GetSpan())) {
+				continue
+			}
+			mine := len(as.Lhs) == len(as.Rhs) && made(as.Rhs[i], string(nm.Name))
+			if was, seen := own[string(nm.Name)]; seen {
+				mine = mine && was
+			}
+			own[string(nm.Name)] = mine
+		}
+	})
+	each(func(_ []gnolang.Node, n gnolang.Node) {
+		e, ok := n.(gnolang.Expr)
+		if !ok || others != "" {
+			return
+		}
+		switch x := e.(type) {
+		case *gnolang.NameExpr:
+			if mine, seen := own[string(x.Name)]; seen && mine || t.ti.denotesType(x.GetSpan()) || t.ti.isPackage(x.GetSpan()) {
+				return
+			}
+		case *gnolang.SelectorExpr:
+			if t.ti.denotesType(x.GetSpan()) {
+				return
+			}
+		case *gnolang.CallExpr:
+			if made(x, "") || t.ti.denotesType(x.Func.GetSpan()) {
+				return
+			}
+		default:
+			return
+		}
+		if reachesCoins(t.ti.at(e.GetSpan())) {
+			others = exprSrc(e)
+		}
+	})
+	return others
+}

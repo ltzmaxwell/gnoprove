@@ -43,6 +43,11 @@ type codeIndex struct {
 	kinds    map[string]*writeKinds      // writeKindsOf's answers
 	valued   map[string]bool             // functions whose value left (leaves), shared by the passes
 	kept     *writeScan                  // what this package's own code may keep of the fixed state
+
+	libKeeps  map[ast.Node]bool          // keptLits' answer
+	spotIn    map[ast.Node]*ast.FuncDecl // the function around a realm's literal that nothing keeps
+	unitKinds map[string]*writeKinds
+	unitKept  map[string]bool
 }
 
 // writeScan watches a set of places through every body a call may run.
@@ -181,7 +186,7 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 	if ti.code != nil {
 		return ti.code
 	}
-	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, answers: map[string]bool{}, kinds: map[string]*writeKinds{}, valued: map[string]bool{}}
+	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, answers: map[string]bool{}, kinds: map[string]*writeKinds{}, valued: map[string]bool{}, unitKinds: map[string]*writeKinds{}, unitKept: map[string]bool{}}
 	ti.code = ix
 	seen := map[*types.Named]bool{}
 	index := func(files []*ast.File, own bool) {
@@ -1039,7 +1044,7 @@ func (s *writeScan) call(x *ast.CallExpr) {
 				}
 				s.write(nil, typ)
 			}
-			if sl, ok := typeUnder(s.ti.typeOfAST(x.Args[0])).(*types.Slice); ok && len(x.Args) > 1 && s.anyHolds(x.Args[1:]) {
+			if sl, ok := typeUnder(s.ti.typeOfAST(x.Args[0])).(*types.Slice); ok && len(x.Args) > 1 && holdsRef(sl.Elem()) && s.anyHolds(x.Args[1:]) {
 				s.moved(sl)
 				s.store(sl.Elem())
 			}

@@ -1091,6 +1091,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	// A callback parameter bound here must bind at the call sites too, or a
 	// literal supplied to an assumed function would be lifted unchecked --
 	// the contract would constrain the caller and not the callback.
+	t.runsParam[name] = true
 	if t.paramContract[name] == nil {
 		t.paramContract[name] = map[int]string{}
 	}
@@ -1353,6 +1354,7 @@ func (t *translator) ghostContract(src string) string {
 	// A contract some fitted body re-enters through carries that body's
 	// obligations: whoever calls through it holds the invariant and the
 	// globals the fitted bodies need, so a re-entering call is sound there.
+	own := len(clauses)
 	if t.reContract[name] {
 		held := uniq(append(slices.Clone(t.contractNeed[name]), t.invariantGlobals()...))
 		if all := t.globalTermsFor(held, name+"_call"); all != "" {
@@ -1366,6 +1368,7 @@ func (t *translator) ghostContract(src string) string {
 		// call takes those globals, or its caller would keep them framed.
 		clauses = append(clauses, "requires "+all, "ensures  "+all)
 	}
+	t.contractRan[name] = slices.Clone(clauses[own:])
 	t.contractClauses[name] = clauses
 	t.contractSig[name] = rest[:closeAt+1] + " " + strings.TrimSpace(lines[0])
 

@@ -3,6 +3,7 @@ package main
 import (
 	"go/types"
 	"reflect"
+	"slices"
 	"unsafe"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
@@ -68,6 +69,12 @@ func inlineFile(set inlineSet, file int, fn *gnolang.FileNode, ti *typeIndex) {
 		for _, p := range fd.Type.Params {
 			f.params = append(f.params, p.Name)
 		}
+		if t := sig.Params(); addressesParam(ret.Results[0], func(n gnolang.Name) bool {
+			i := slices.Index(f.params, n)
+			return i >= 0 && !isPointer(t.At(i).Type())
+		}) {
+			continue // each call has its own parameter; the argument is shared
+		}
 		f.paramUses = map[gnolang.Name]int{}
 		gnolang.Transcribe(cloneExpr(ret.Results[0]), func(_ []gnolang.Node, ft gnolang.TransField, _ int, m gnolang.Node, st gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
 			if x, ok := m.(*gnolang.NameExpr); ok && st == gnolang.TRANS_ENTER && ft != gnolang.TRANS_COMPOSITE_KEY {
@@ -77,6 +84,40 @@ func inlineFile(set inlineSet, file int, fn *gnolang.FileNode, ti *typeIndex) {
 		})
 		set.fns[fd.Name] = f
 	}
+}
+
+// addressesParam: e takes the address of a parameter, or of a part of one: by
+// &, by slicing an array, or by calling a method on it.
+func addressesParam(e gnolang.Expr, param func(gnolang.Name) bool) bool {
+	found := false
+	gnolang.Transcribe(cloneExpr(e), func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, _ gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		var at gnolang.Expr
+		switch x := n.(type) {
+		case *gnolang.RefExpr:
+			at = x.X
+		case *gnolang.SliceExpr:
+			at = x.X
+		case *gnolang.CallExpr:
+			if sel, ok := x.Func.(*gnolang.SelectorExpr); ok {
+				at = sel.X
+			}
+		}
+		for at != nil {
+			switch x := at.(type) {
+			case *gnolang.NameExpr:
+				found = found || param(x.Name)
+				at = nil
+			case *gnolang.SelectorExpr:
+				at = x.X
+			case *gnolang.IndexExpr:
+				at = x.X
+			default:
+				at = nil
+			}
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	return found
 }
 
 // exprMayAllocate reports whether syntactically duplicating e (call-by-name)

@@ -110,7 +110,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 					// for the whole index would hoist any call in them a
 					// second time.
 					base := t.expr(ix.X, &pre, indent)
-					key := t.expr(ix.Index, &pre, indent)
+					key := t.valueExpr(ix.Index, &pre, indent)
 					key, ok := t.mapKey(mt, key, ix.GetSpan())
 					if !ok {
 						return b.String()
@@ -1041,7 +1041,7 @@ func (t *translator) storeInPlace(stmt gnolang.Node, l gnolang.Expr, op gnolang.
 				t.errorf(stmt.GetSpan(), "a map with this key or value type is unsupported")
 				return ""
 			}
-			idx, ok := t.mapKey(t.ti.at(e.X.GetSpan()), idx, e.GetSpan())
+			idx, ok := t.mapKey(t.ti.at(e.X.GetSpan()), t.heldValue(e.Index, idx), e.GetSpan())
 			if !ok {
 				return ""
 			}
@@ -1393,14 +1393,7 @@ func (t *translator) boxTo(lt types.Type, rhs gnolang.Expr, value string) string
 		return value
 	}
 	// A heap-held struct field is copied out before it is boxed.
-	if sel, ok := rhs.(*gnolang.SelectorExpr); ok && t.refStructOf(sel) != "" {
-		v, ok := t.derefToValue(value, rt)
-		if !ok {
-			return value
-		}
-		value = v
-	}
-	return t.box(value, rt)
+	return t.box(t.heldValue(rhs, value), rt)
 }
 
 // blankResultType is the sort of a call's li-th result caught by `_`: the

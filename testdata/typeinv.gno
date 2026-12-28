@@ -1,7 +1,7 @@
 // A type invariant with an explicit binder, owed by methods whose receivers
 // are named otherwise: a writer of the tree gets it whole, a reader a half,
 // and a predicate the author already grants is not granted twice.
-package p
+package typeinv
 
 import "gno.land/p/nt/avl/v0"
 

@@ -143,9 +143,8 @@ func shadowGlobal(total int, c bool) int {
 	return limit
 }
 
-// A parameter named res0 is renamed apart from the unnamed result, which is
-// what res0 names in the contract.
-// @ ensures res0 >= 0 && res0 <= 101
+// A parameter named res0 is renamed apart from the unnamed result.
+// @ ensures result >= 0 && result <= 101
 func paramRes0(res0 int) int {
 	if res0 < 0 || res0 > 100 {
 		return 0

@@ -414,7 +414,7 @@ func (t *translator) mapIncDec(x *gnolang.IncDecStmt, ix *gnolang.IndexExpr, ind
 		return ""
 	}
 	target := t.expr(ix.X, &pre, indent)
-	idx, ok := t.mapKey(t.ti.at(ix.X.GetSpan()), t.expr(ix.Index, &pre, indent), ix.GetSpan())
+	idx, ok := t.mapKey(t.ti.at(ix.X.GetSpan()), t.valueExpr(ix.Index, &pre, indent), ix.GetSpan())
 	if !ok {
 		return ""
 	}
@@ -441,7 +441,7 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 
 	switch x := s.(type) {
 	case *gnolang.AssignStmt:
-		if t.refuseStarField(x.Lhs) || t.refuseHeldRedefine(x) || t.refuseStaleTarget(x) {
+		if t.refuseStarField(x.Lhs) || t.refuseHeldRedefine(x) || t.refuseStaleTarget(x) || t.refuseOverlap(x) {
 			return ""
 		}
 		for _, l := range x.Lhs { // a map's struct key is copied after the right side too
@@ -2301,7 +2301,7 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 				}
 			}
 		}
-		subject = t.expr(x.X, &pre, indent)
+		subject = t.valueExpr(x.X, &pre, indent)
 		// The tag is read once, before any case expression's call (T241 R3).
 		// A tagless switch carries the synthetic tag `true`: no read to fix.
 		if !x.IsTypeSwitch && !isSyntheticTrue(x.X) && t.constantAt(x.X.GetSpan()) == nil {
@@ -2378,7 +2378,7 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 				if subject == "" {
 					test = t.expr(c, &pre2, indent)
 				} else {
-					test = t.switchEq(t.ti.at(x.X.GetSpan()), t.ti.at(c.GetSpan()), subject, t.expr(c, &pre2, indent), c.GetSpan())
+					test = t.switchEq(t.ti.at(x.X.GetSpan()), t.ti.at(c.GetSpan()), subject, t.valueExpr(c, &pre2, indent), c.GetSpan())
 				}
 				writeAll(&b, pre2)
 				tests = append(tests, test)
@@ -2399,7 +2399,7 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 				t.guardDepth = len(t.guardConds)
 				evalIndent = indent + "  "
 			}
-			v := t.expr(c, &pre2, evalIndent)
+			v := t.valueExpr(c, &pre2, evalIndent)
 			t.guarded, t.guardConds, t.guardDepth = savedG, savedC, savedD
 			if !lazy && k > 0 && len(pre2) == 0 {
 				test := v
@@ -2701,6 +2701,7 @@ func (t *translator) deferStmt(x *gnolang.DeferStmt, b *strings.Builder, indent 
 	d := deferral{span: x.GetSpan()}
 	t.deferState = &d
 	t.havocAfter(name, &x.Call, &back, "")
+	t.ranCallbacks(name, &x.Call, &back, "")
 	t.deferState = nil
 	call = strings.Join(append(append(lend, call), back...), "\n")
 	d.line = call

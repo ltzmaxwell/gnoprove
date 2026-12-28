@@ -1,4 +1,4 @@
-package avl
+package bad
 
 import (
 	"chain"

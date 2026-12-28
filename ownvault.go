@@ -1,0 +1,152 @@
+package main
+
+import (
+	"go/ast"
+	"go/types"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Any transaction may move the bank, so an invariant may say only what others
+// cannot undo: that this realm's own address holds at least so much ugnot.
+// Anyone may send there; only a banker made with this realm's own `cur` takes.
+
+// vaultFloor: conj bounds ugnot(v) from below by something that does not read
+// the bank, for a v that is this realm's own address. why says what else is
+// missing when that is its shape.
+func (t *translator) vaultFloor(conj string, readsBank func(string) bool) (ok bool, why string) {
+	lhs, op, rhs, cmp := splitTopComparison(conj)
+	if !cmp {
+		return false, ""
+	}
+	if op == ">=" || op == ">" {
+		lhs, rhs = rhs, lhs
+	} else if op != "<=" && op != "<" {
+		return false, ""
+	}
+	v, isVault := strings.CutPrefix(stripOuterViperParens(rhs), "ugnot(")
+	v, closed := strings.CutSuffix(v, ")")
+	if !isVault || !closed || readsBank(lhs) || !t.ownAddress(strings.TrimSpace(v)) {
+		return false, ""
+	}
+	why = t.vaultHandedOut()
+	return why == "", why
+}
+
+// ownAddress: the package variable name is only ever given cur.Address(), cur
+// being the realm parameter of one of this package's crossing functions.
+func (t *translator) ownAddress(name string) bool {
+	o, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var)
+	ix := t.ti.codeIndexOf()
+	if !ok || o.Exported() || ix.addr[o] {
+		return false
+	}
+	return !slices.ContainsFunc(ix.given[o], func(e ast.Expr) bool {
+		call, ok := e.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "Address" {
+			return true
+		}
+		id, ok := ast.Unparen(sel.X).(*ast.Ident)
+		return !ok || !t.crossingRealm(t.ti.objectOf(id))
+	})
+}
+
+// crossingRealm: o is the first parameter, of type realm, of a function here,
+// and never assigned.
+func (t *translator) crossingRealm(o types.Object) bool {
+	ix := t.ti.codeIndexOf()
+	return o != nil && isRealmValueType(o.Type()) && len(ix.given[o]) == 1 && !ix.addr[o] &&
+		slices.ContainsFunc(ix.own, func(u *codeUnit) bool {
+			fd, ok := u.node.(*ast.FuncDecl)
+			ps := paramObjs(t.ti, u.typ.Params)
+			return ok && fd.Body != nil && len(ps) > 0 && ps[0] == o
+		})
+}
+
+// vaultHandedOut says how code outside this run may spend this realm's coins,
+// or "": a file not checked here makes a banker, or a banker or the realm
+// value that makes one goes somewhere else.
+func (t *translator) vaultHandedOut() string {
+	ti := t.ti
+	isBanker := func(typ types.Type) bool {
+		n, ok := types.Unalias(nonNilRaw(typ)).(*types.Named)
+		return ok && n.Obj().Name() == "Banker" && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "chain/banker"
+	}
+	why := ""
+	for _, f := range ti.goFiles {
+		file := filepath.Base(ti.goFset.Position(f.Pos()).Filename)
+		if file == ".gnobuiltins.gno" {
+			continue
+		}
+		var up []ast.Node
+		ast.Inspect(f, func(n ast.Node) bool {
+			if n == nil {
+				up = up[:len(up)-1]
+				return true
+			}
+			up = append(up, n)
+			e, ok := n.(ast.Expr)
+			if !ok || why != "" || len(up) < 2 || ti.isTypeAST(e) {
+				return true
+			}
+			typ := ti.typeOfAST(e)
+			if id, isID := e.(*ast.Ident); isID && typ == nil {
+				if o := ti.objectOf(id); o != nil {
+					typ = o.Type()
+				}
+			}
+			if typ == nil {
+				return true
+			}
+			money := isBanker(typ)
+			if _, isID := e.(*ast.Ident); !money && !(isID && isRealmValueType(typ)) {
+				return true
+			}
+			if money && !t.checkedHere[file] {
+				why = file + " uses a banker and is not checked in this run"
+				return true
+			}
+			switch p := up[len(up)-2].(type) {
+			case *ast.ParenExpr, *ast.Field:
+				return true
+			case *ast.SelectorExpr:
+				return true // its method, or the name of what is judged one step out
+			case *ast.AssignStmt:
+				if id, ok := p.Lhs[0].(*ast.Ident); ok && money && len(p.Lhs) == 1 {
+					if v, ok := ti.objectOf(id).(*types.Var); ok && v.Parent() != ti.pkg.Scope() {
+						return true
+					}
+				}
+			case *ast.CallExpr:
+				if p.Fun == e {
+					return true
+				}
+				if id, ok := ast.Unparen(p.Fun).(*ast.Ident); ok {
+					if fn, own := ti.objectOf(id).(*types.Func); own && fn.Pkg() == ti.pkg || ti.builtinAST(id) == "cross" {
+						return true
+					}
+				}
+				if sel, ok := ast.Unparen(p.Fun).(*ast.SelectorExpr); ok && !money {
+					if fn, ok := ti.objectOf(sel.Sel).(*types.Func); ok && fn.Pkg() != nil && fn.Pkg().Path() == "chain/banker" {
+						return true
+					}
+				}
+			case *ast.ExprStmt:
+				return true
+			}
+			what := "this realm's value, which makes one,"
+			if money {
+				what = "a banker"
+			}
+			why = what + " is handed on or kept at " + file + ":" + strconv.Itoa(ti.goFset.Position(e.Pos()).Line)
+			return true
+		})
+	}
+	return why
+}

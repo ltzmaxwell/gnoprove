@@ -95,6 +95,10 @@ func detachedSpecs(src string) []string {
 				out = append(out, fmt.Sprintf("%d: this contract is in a `/* */` comment, which is not read: write it as `// @` lines", line))
 				continue
 			}
+			if clause, ok := lookalikeSpec(c.Text); ok {
+				out = append(out, fmt.Sprintf("%d: unsupported: this comment reads as the contract line `%s` but is not one: a third slash, a wide or a hidden character stands where `// @ ` belongs", line, clause))
+				continue
+			}
 			if !strings.HasPrefix(c.Text, "// @") || claimed[line-1] {
 				continue
 			}

@@ -1235,7 +1235,8 @@ func (t *translator) refuseShared(span gnolang.Span, typ types.Type) bool {
 }
 
 // zeroObject allocates the zero value of owner's field when that field is a
-// struct held as its own object because its type has pointer methods.
+// struct held as its own object: something takes its address, or its type has
+// pointer methods.
 func (t *translator) zeroObject(owner, field, indent string) ([]string, string) {
 	key := t.refStruct[owner+"_"+field]
 	if key == "" {
@@ -1251,7 +1252,8 @@ func (t *translator) zeroObject(owner, field, indent string) ([]string, string) 
 		lines = append(lines, t.stamp(obj, indent)...)
 		return lines, obj
 	}
-	if t.fields[key] == nil || !hasPointerMethods(t.structType[key]) {
+	t.heapFieldsFor(t.heapOwner(key), t.structType[key], noSpan)
+	if t.fields[key] == nil {
 		return nil, ""
 	}
 	values := make([]string, len(t.fields[key]))

@@ -5,6 +5,7 @@ import (
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 	"go/constant"
 	"go/types"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -1055,7 +1056,31 @@ func (t *translator) afterCall(call *gnolang.CallExpr, name string, targets []st
 	*post = append(*post, t.ownedAfterCall(name, targets, indent)...)
 	t.takeEnvBack(call, post, indent)
 	t.havocAfter(name, call, post, indent)
+	t.ranCallbacks(name, call, post, indent)
 	t.reopenClosures(post, indent)
+}
+
+// ranCallbacks: a function with no body here may have run the callbacks it was
+// handed, so its call is followed by one call through each one's contract.
+func (t *translator) ranCallbacks(name string, call *gnolang.CallExpr, post *[]string, indent string) {
+	if !t.runsParam[name] {
+		return
+	}
+	for _, c := range uniq(slices.Sorted(maps.Values(t.paramContract[name]))) {
+		through := c + "_call"
+		t.noteOwnCall(through)
+		t.invBefore(through, call, nil, post, indent)
+		if ran := t.contractRan[c]; len(ran) > 0 {
+			stub := "ran_" + c
+			if t.extern[stub] == "" {
+				t.extern[stub] = "// a library may have run a callback bound to " + c + "\nmethod " + stub + "()\n  " +
+					strings.Join(dedupAccLocations(orderContract(t.addTreeFieldReads(ran))), "\n  ")
+				t.externOrder = append(t.externOrder, stub)
+			}
+			*post = append(*post, indent+stub+"()")
+		}
+		t.havocAfter(through, call, post, indent)
+	}
 }
 
 // emitCall hoists a call with results into temporaries, one per result.
