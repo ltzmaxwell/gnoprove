@@ -14,7 +14,7 @@ func (o2 TestRealmObject2) ModifyVal()
 // @ ensures  owns(o2.Field) && o2.Field == ""
 func (o2 *TestRealmObject2) clearField()
 
-// @ requires somevalue1 != nil && owns(somevalue1.Field) && SomeValue2 != nil && owns(SomeValue2.Field)
+// @ requires owns(somevalue1.Field) && owns(SomeValue2.Field)
 // @ ensures  somevalue1 != nil && owns(somevalue1.Field) && somevalue1.Field == "init"
 // @ ensures  SomeValue2 != nil && owns(SomeValue2.Field) && SomeValue2.Field == "init"
 // @ ensures  SomeValue3 != nil && owns(SomeValue3.Field) && SomeValue3.Field == "init"

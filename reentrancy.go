@@ -396,7 +396,7 @@ func (t *translator) reachableFromOutside(methods map[string]reentrantFn) map[st
 // In Go/Gno init() runs once at deployment and cannot be re-entered, so no
 // re-entering call can overwrite globals().glob_<g>.
 func (t *translator) isInitOnlyGlobal(g string) bool {
-	if g == "" || (g[0] >= 'A' && g[0] <= 'Z') || t.pkgRefused || t.globalAddressed[g] || t.globalCell[g] != "" || t.outside.globals[g] != "" {
+	if g == "" || (g[0] >= 'A' && g[0] <= 'Z') || t.pkgRefused || t.globalAddressed[g] || t.globalCell[g] != "" || t.outside.globals[g] != "" || len(t.siblings) > 0 {
 		return false
 	}
 	for m, ws := range t.globalWrit {
@@ -1751,6 +1751,7 @@ func (t *translator) havocLocList(locs []string, covered map[string]bool, pre *[
 		}
 		_ = quantIn
 	}()
+	defer func() { *pre = append(*pre, t.globalLenFacts(locs, covered, indent)...) }()
 	if nestedLocs(locs) || hasADTOrIndexLoc(locs) {
 		t.havocNested(locs, arrLen, covered, pre, indent, why)
 		return
@@ -1767,6 +1768,26 @@ func (t *translator) havocLocList(locs []string, covered map[string]bool, pre *[
 			}
 		}
 	}
+}
+
+// globalLenFacts keeps what a write cannot change: the length of each package
+// array in locs, which its type fixes. A share not held cannot be read.
+func (t *translator) globalLenFacts(locs []string, covered map[string]bool, indent string) []string {
+	if t.ti == nil || t.ti.pkg == nil {
+		return nil
+	}
+	var out []string
+	for _, g := range slices.Sorted(maps.Keys(t.globals)) {
+		loc := globalLoc(g)
+		v, ok := t.ti.pkg.Scope().Lookup(g).(*types.Var)
+		if !ok || covered[loc] || !slices.Contains(locs, loc) || !strings.HasPrefix(t.globals[g], "Seq[") {
+			continue
+		}
+		if n := arrayLen(v.Type()); n >= 0 {
+			out = append(out, fmt.Sprintf("%sinhale perm(%s) > none ==> |%s| == %d", indent, loc, loc, n))
+		}
+	}
+	return out
 }
 
 // splitPreds takes the predicate instances out of locs.

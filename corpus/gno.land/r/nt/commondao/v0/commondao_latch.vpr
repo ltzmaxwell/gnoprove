@@ -329,25 +329,6 @@ method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: 
 method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
   ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
 
-// ---- std/time ----
-// The standard time package: immutable Time value comparisons and queries.
-// Every clause is restated in oracle/time and run on the GnoVM.
-
-method time_Now() returns (res0: time_Time_v)
-
-function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
-  ensures (t == u ==> !(result))
-
-function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
-  ensures (t == u ==> !(result))
-
-function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
-  ensures (t == u ==> result)
-
-function time_Time_IsZero(t: time_Time_v): Bool
-
-function time_Time_Unix(t: time_Time_v): Int
-
 // ---- std/chain ----
 // Core chain.Coin, chain.Coins, and address derivation helpers; every clause
 // is restated in oracle/chain and run on the real GnoVM.
@@ -512,11 +493,6 @@ method strings_Builder_Grow(b: Ref, n: Int)
 method strings_Builder_Reset(b: Ref)
   ensures true
 
-// time_Time, declared in another package
-adt time_Time_v {
-  time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
-}
-
 // chain_Coin, declared in another package
 adt chain_Coin_v {
   chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
@@ -530,6 +506,11 @@ adt gno__X2Eland__p__nt__commondao__v0_CommonDAO_v {
 // gno__X2Eland__p__nt__commondao__v0_Proposal, declared in another package
 adt gno__X2Eland__p__nt__commondao__v0_Proposal_v {
   gno__X2Eland__p__nt__commondao__v0_Proposal_v_mk(gno__X2Eland__p__nt__commondao__v0_Proposal_v_id: Int, gno__X2Eland__p__nt__commondao__v0_Proposal_v_status: Seq[Int], gno__X2Eland__p__nt__commondao__v0_Proposal_v_definition: Ref, gno__X2Eland__p__nt__commondao__v0_Proposal_v_creator: Seq[Int], gno__X2Eland__p__nt__commondao__v0_Proposal_v_record: Ref, gno__X2Eland__p__nt__commondao__v0_Proposal_v_electorate: Ref, gno__X2Eland__p__nt__commondao__v0_Proposal_v_statusReason: Seq[Int], gno__X2Eland__p__nt__commondao__v0_Proposal_v_votingDeadline: time_Time_v, gno__X2Eland__p__nt__commondao__v0_Proposal_v_createdAt: time_Time_v)
+}
+
+// time_Time, declared in another package
+adt time_Time_v {
+  time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
 }
 
 // What a function value captured, and who may open it.

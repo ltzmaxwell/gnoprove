@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**90 of 102 closed, 12 open.**
+**111 of 123 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -140,7 +140,7 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`float_rule_hidden_parameter`](../fp/float_rule_hidden_parameter) | Closed | `FAILS` | A float hiding an int parameter is compared as an int; x==x is asserted, VM false for NaN |
 | [`float_rule_in_closure`](../fp/float_rule_in_closure) | Closed | `FAILS` | A captured float has no type in a closure's rule; x==x is asserted, VM false for NaN |
 | [`float_rule_any`](../fp/float_rule_any) | Closed | `FAILS` | any(x) of a float is compared by sameness; any(x)==any(x) is asserted, VM false for NaN |
-| [`local_named_sibling_global`](../fp/local_named_sibling_global) | Closed | `FAILS` | A local is stored in another file's package variable of the same name; result==5 is asserted, VM 0 |
+| [`local_named_sibling_global`](../fp/local_named_sibling_global) | Closed | `REFUSED` | A local is stored in another file's package variable of the same name; result==5 is asserted, VM 0 |
 | [`leak_through_var_named_type`](../fp/leak_through_var_named_type) | Closed | `REFUSED` | A tree handed out through a var named like a type is not seen to leave; Total()==sum(tree) is asserted, VM 1 and 6 |
 | [`library_state_by_return`](../fp/library_state_by_return) | Closed | `REFUSED` | A library writes its own fixed state through a helper's result; proved with no claim against it, the VM always panics |
 | [`library_state_by_local`](../fp/library_state_by_local) | Closed | `REFUSED` | A realm keeps a library's fixed box in a local and hands it back to be written; proved, the VM always panics |
@@ -194,6 +194,27 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`arrow_inside_a_text`](../fp/arrow_inside_a_text) | Closed | `FAILS` | A ==> inside a quoted text was rewritten; result is that text is asserted, VM another |
 | [`function_named_old`](../fp/function_named_old) | Closed | `REFUSED` | The package's own old was read as the contract word; result==old(n) is asserted, VM false |
 | [`exists_struct_out_of_type`](../fp/exists_struct_out_of_type) | Closed | `FAILS` | exists p P is met by a field above 255; some P whose uint8 is n is asserted, VM none for 300 |
+| [`typeswitch_name_writes`](../fp/typeswitch_name_writes) | Closed | `REFUSED` | Another file writes the map through the name a type switch gives it; !has(m, "a") is asserted, VM true |
+| [`interface_argument_writes`](../fp/interface_argument_writes) | Closed | `REFUSED` | Another file hands the slice to sort inside an interface; result==3 is asserted, VM 2 |
+| [`other_file_hands_out`](../fp/other_file_hands_out) | Closed | `REFUSED` | Another file returns the object whose field a library may write; result==0 is asserted, VM 1 |
+| [`other_file_converts`](../fp/other_file_converts) | Closed | `REFUSED` | Another file writes a U and returns it as a *T, whose rule it never owed; result==0 is asserted, VM 3 |
+| [`converted_pointer_writes`](../fp/converted_pointer_writes) | Closed | `REFUSED` | The same object as a *U has no rule on n, so Set may break the one on T; result==0 is asserted, VM 3 |
+| [`contract_on_inner_literal`](../fp/contract_on_inner_literal) | Closed | `REFUSED` | A contract above a one-line function literal inside a call was dropped; result==5 is asserted, VM 7 |
+| [`slot_line_on_a_result`](../fp/slot_line_on_a_result) | Closed | `REFUSED` | A slot line above a result was dropped; the result returns 5 is asserted, VM 7 |
+| [`comment_inside_invariant`](../fp/comment_inside_invariant) | Closed | `FAILS` | A plain comment inside a wrapped invariant cut off its second line; total<10 is asserted, VM 50 |
+| [`note_before_joined_line`](../fp/note_before_joined_line) | Closed | `FAILS` | A note at the end of a line swallowed the next one when result2 was replaced; result<10 is asserted, VM 50 |
+| [`old_label_inside_a_text`](../fp/old_label_inside_a_text) | Closed | `FAILS` | an old with a label inside a quoted text was rewritten; result is that text is asserted, VM another |
+| [`unfolding_inside_a_text`](../fp/unfolding_inside_a_text) | Closed | `FAILS` | (unfolding a in b) inside a quoted text was rewritten; result is that text is asserted, VM another |
+| [`unchanged_slice_in_any`](../fp/unchanged_slice_in_any) | Closed | `REFUSED` | unchanged(v) asked whether the slice in v is the same one, not what it holds; it is asserted, VM changed |
+| [`for_each_key_captures`](../fp/for_each_key_captures) | Closed | `FAILS` | for each named its hidden key k, so the constant k of the package was read as that key; result[k] is all 1 is asserted, VM holds 9 |
+| [`wrapped_ghost_contract_line`](../fp/wrapped_ghost_contract_line) | Closed | `FAILS` | The second line of a wrapped clause in a ghost contract was read as Viper, whose % is never negative; result==n%3 is asserted, VM 2 for -1 |
+| [`contract_in_a_ghost_block`](../fp/contract_in_a_ghost_block) | Closed | `REFUSED` | A clause that opens a ghost block joined the declaration of the block before it; result==5 is asserted, VM 7 |
+| [`two_inits_helper_writes`](../fp/two_inits_helper_writes) | Closed | `FAILS` | With two init functions a variable was zero at the start even if a start-up helper sets it; result==0 is asserted, VM 5 |
+| [`variable_used_before_declared`](../fp/variable_used_before_declared) | Closed | `FAILS` | var f = e above var e ran first in the proof and last in the VM; f != e is asserted, VM equal |
+| [`nil_pointer_from_helper`](../fp/nil_pointer_from_helper) | Closed | `FAILS` | A start-up helper returning a nil *P was replaced by a bare nil; p == nil is asserted, VM false |
+| [`slice_literal_half_indexed`](../fp/slice_literal_half_indexed) | Closed | `REFUSED` | []int{1, 3: 7} was a slice of four under nopanic; the VM always panics on it |
+| [`init_requires_unlisted`](../fp/init_requires_unlisted) | Closed | `REFUSED` | A requires on init was assumed and named nowhere, and nothing calls init to owe it; result>=1 is asserted, VM 0 |
+| [`array_field_written_elsewhere`](../fp/array_field_written_elsewhere) | Closed | `FAILS` | Another file writes b[1].X, and b was a constant here; result==0 is asserted, VM 1 |
 <!-- fp-list:end -->
 
 ---

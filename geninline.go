@@ -15,6 +15,7 @@ import (
 // function, so nothing recursive is inlined.
 type inlineFn struct {
 	params    []gnolang.Name
+	types     []types.Type
 	paramUses map[gnolang.Name]int
 	ret       gnolang.Expr
 	ti        *typeIndex // of the callee's file, which may not be the caller's
@@ -53,8 +54,16 @@ func inlineFile(set inlineSet, file int, fn *gnolang.FileNode, ti *typeIndex) {
 		if sig.Variadic() {
 			continue
 		}
+		// The call's value has the declared result type, which the returned
+		// expression put in its place must have too: a nil *P in an interface
+		// is not a nil interface.
+		res, got := sig.Results().At(0).Type(), ti.at(ret.Results[0].GetSpan())
+		if ti.isNil(ret.Results[0]) || got == nil || !types.Identical(got, res) && !types.IsInterface(res) {
+			continue
+		}
 		f := &inlineFn{ret: ret.Results[0], ti: ti, file: file}
 		for i := 0; i < sig.Params().Len(); i++ {
+			f.types = append(f.types, sig.Params().At(i).Type())
 			switch sig.Params().At(i).Type().Underlying().(type) {
 			case *types.Signature, *types.Interface:
 				f = nil
@@ -139,6 +148,22 @@ func exprMayAllocate(e gnolang.Expr) bool {
 		return n, gnolang.TRANS_CONTINUE
 	})
 	return alloc
+}
+
+// isNil: e is the bare nil, which has the type of the place it is put in.
+func (ti *typeIndex) isNil(e gnolang.Expr) bool {
+	n, ok := e.(*gnolang.NameExpr)
+	return ok && ti.isUniverse(n, "nil")
+}
+
+// takes: each argument has its parameter's own type, so it can stand for it.
+func (fn *inlineFn) takes(args []gnolang.Expr, ti *typeIndex) bool {
+	for i, a := range args {
+		if typ := ti.at(a.GetSpan()); i >= len(fn.types) || ti.isNil(a) || typ == nil || !types.Identical(typ, fn.types[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 func (fn *inlineFn) safeForArgs(args []gnolang.Expr) bool {

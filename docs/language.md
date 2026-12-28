@@ -96,10 +96,17 @@ is side-effect-free by syntax (literals, globals, pure builtins, imported
 calls given no package state and no function value, and a call to a package
 function of this file whose body is one `return` of such an expression calling
 no package function and that takes no function or interface parameter, which
-is inlined). A global declared without a value starts at its zero value, a
-slice as the empty header (`testdata/initinline.gno`). Otherwise, as with two
-`init`s or a global declared in another file, the start is unknown: a sound
+is inlined; the arguments must have the parameters' own types, no bare `nil`,
+and what it returns the result's type). They run in the VM's order: a variable
+after the ones it names, one name at a time in `var a, b = ...`. A global
+declared without a value starts at its zero value, a slice as the empty header
+(`testdata/initinline.gno`). Otherwise, as with variables that name each other,
+or two `init`s beside an initializer that calls, the start is unknown: a sound
 failure, never a false proof.
+Every file of the package with code in it can break an invariant, so all of
+them have to be in the run: with one left out, each invariant is refused by
+name. A pointer converted to a second struct type (`(*U)(t)`) refuses an
+invariant on a field the two share.
 The binder is how the clause reads the type's fields.
 
 <!-- gnoprove: translates -->
@@ -720,8 +727,9 @@ sugar       = "owns" "(" loc {"," loc} ")" | "reads" "(" loc {"," loc} ["," perm
   `reads(a, b, q)` is `acc(a, q) && acc(b, q)` with optional trailing share `q`);
   `held`, `object`, `balance`, `total` are `has`, `obj`, `bal`, `sum`
   (`total`, never "supply": it is the model's sum of balances); `unchanged(a, b)`
-  is `(a) == old(a) && (b) == old(b)`, refused for a slice or map: `s == old(s)`
-  says it is the same slice, `unchanged(view(s))` that it holds the same; `MaxInt64`, `MinInt64` are the int64 bounds.
+  is `(a) == old(a) && (b) == old(b)`, refused for a slice or map, and for a
+  struct, `any` or interface that can hold one: `s == old(s)` says it is the same
+  slice, `unchanged(view(s))` that it holds the same; `MaxInt64`, `MinInt64` are the int64 bounds.
   A word is sugar only where it is called (the constants and `resultN`: where
   named), and one that is also a parameter, result or package-level name is
   refused by name. Each desugars to the clause it stands for, so the Viper is
@@ -3037,6 +3045,7 @@ reason about.
 | ``unsupported in %s: the invariant `%s`, because it does not translate there`` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported in %s: the invariant on %s, because %s` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported in escaping closure: rule %s (`%s`), because it does not translate there`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported in init: `%s %s`, because nothing calls init and owes it: state an invariant, or assume it in the body`` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported in init: assuming the invariant conjunct `%s` at genesis, because its predicate's body quantifies, so what it grants cannot be checked against what init holds`` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported in init: could not compose multi-init body for %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported in init: the invariant `%s`, owed when package initialization ends, because it does not translate there`` | state the invariant in a form that translates, or drop what owes it |

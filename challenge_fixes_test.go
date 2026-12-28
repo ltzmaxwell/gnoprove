@@ -27,7 +27,7 @@ func TestStructPointerCompared(t *testing.T) {
 		t.Errorf("(*p).Bal is not p.Bal: %v\n%s", refused, got)
 	}
 	_, refused = translateSrc(t, "package p\n\ntype L struct{ xs []int }\n\n// @ requires p != nil && owns(p.xs)\n// @ ensures owns(p.xs) && unchanged(*p)\nfunc F(p *L) {}\n")
-	if !strings.Contains(strings.Join(refused, "\n"), "name its fields") {
+	if !strings.Contains(strings.Join(refused, "\n"), "a slice or map in it is compared by which one it is") {
 		t.Errorf("a struct holding a slice was compared as a value: %v", refused)
 	}
 }

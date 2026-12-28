@@ -36,7 +36,7 @@ classify() {
 		echo ERROR
 	elif grep -qE 'might not hold|Assignment might fail' "$1"; then
 		echo FAILS
-	elif grep -qE 'VACUOUS|vacuously|promises nothing|no state satisfies|needs a location|cannot be satisfied|refus|unsupported|not supported|attached to nothing' "$1"; then
+	elif grep -qE 'VACUOUS|vacuously|promises nothing|no state satisfies|needs a location|cannot be satisfied|refus|unsupported|not supported|attached to nothing|a ghost block holds no contract|panics on the GnoVM' "$1"; then
 		echo REFUSED
 	else
 		echo ERROR
@@ -185,16 +185,16 @@ fi
 
 if [ "$MODE" = selftest ]; then
 	st=$tmp/selftest
-	mkdir -p "$st/fp/aa" "$st/fp/bb"
-	cp fp-count.sh "$st/"
-	cp fp/append_any_skips_box/witness.gno "$st/fp/aa/witness.gno"
+	mkdir -p "$st/fp/aa" "$st/fp/bb" "$st/scripts"
+	cp scripts/fp-count.sh "$st/scripts/"
+	printf 'package aa\n\n// @ ensures result == 1\nfunc One() int { return 1 }\n' >"$st/fp/aa/witness.gno" # verifies, always
 	printf 'package aa\n\nimport "testing"\n\nfunc TestNothing(t *testing.T) {}\n' >"$st/fp/aa/vm_test.gno"
 	cp fp/range_subject_append/witness.gno "$st/fp/bb/witness.gno"
 	cp fp/range_subject_append/vm_test.gno "$st/fp/bb/vm_test.gno"
 	pass=0; fail=0
 	try() { # desc expect message
 		desc=$1; expect=$2; msg=$3
-		if ( cd "$st" && FPCOUNT_BIN=$BIN sh fp-count.sh -check ) >"$tmp/st.out" 2>&1; then got=ok; else got=bad; fi
+		if ( cd "$st" && FPCOUNT_BIN=$BIN sh scripts/fp-count.sh -check ) >"$tmp/st.out" 2>&1; then got=ok; else got=bad; fi
 		if [ "$got" != "$expect" ]; then
 			echo "fp-count: selftest: $desc expected $expect got $got" >&2; fail=1
 		elif [ -n "$msg" ] && ! grep -qF "$msg" "$tmp/st.out"; then
@@ -237,7 +237,7 @@ bb T2 closed FAILS fp/bb/vm_test.gno plain" >"$st/fp/LIST"
 	try "closed ERROR row" bad "closed row aa has verdict ERROR"
 	rm -rf "$st/fp/cc"
 	printf '%s\n' "$clean" >"$st/fp/LIST"
-	if ( cd "$st" && sh fp-count.sh ) >"$tmp/st.print" 2>&1; then
+	if ( cd "$st" && sh scripts/fp-count.sh ) >"$tmp/st.print" 2>&1; then
 		rows=$(grep -cE '^[^ ]+ (open|closed) (VERIFIES|FAILS|REFUSED|ERROR)$' "$tmp/st.print" || true)
 		want=$(grep -cv '^#' "$st/fp/LIST")
 		if [ "$rows" = "$want" ] && grep -qE '^open: [0-9]+ of [0-9]+ \(closed: [0-9]+\)$' "$tmp/st.print"; then

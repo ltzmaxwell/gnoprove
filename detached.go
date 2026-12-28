@@ -60,7 +60,10 @@ func detachedSpecs(src string) []string {
 			}
 		}
 	}
-	block := func(list []ast.Stmt) {
+	// A one-line literal's own statement does not own the lines above it: they
+	// read as the literal's contract, which nothing checks.
+	litLine := map[*ast.BlockStmt]int{}
+	block := func(list []ast.Stmt, after int) {
 		for _, s := range list {
 			if _, ok := s.(*ast.CaseClause); ok {
 				continue // nothing reads the lines above a `case`
@@ -72,7 +75,9 @@ func detachedSpecs(src string) []string {
 				}
 				s = l.Stmt
 			}
-			claim(at(s.Pos()), "")
+			if at(s.Pos()) > after {
+				claim(at(s.Pos()), "")
+			}
 		}
 	}
 	inFunc := false
@@ -83,20 +88,23 @@ func detachedSpecs(src string) []string {
 			claim(at(x.Pos()), "")
 			claim(at(x.Type.Func), "")
 		case *ast.FuncLit:
+			litLine[x.Body] = at(x.Body.Lbrace)
 			return inFunc // nothing reads a contract in a package variable's literal
 		case *ast.BlockStmt:
-			block(x.List)
-			claim(at(x.Rbrace), "")
+			block(x.List, litLine[x])
+			if at(x.Rbrace) > litLine[x] {
+				claim(at(x.Rbrace), "")
+			}
 		case *ast.CaseClause:
-			block(x.Body)
-		case *ast.ValueSpec, *ast.Field:
-			claim(at(n.Pos()), "slot ")
+			block(x.Body, 0)
 		case *ast.GenDecl:
 			inFunc = inFunc && x.Pos() > f.Decls[declAt(f, x.Pos())].Pos()
-			claim(at(x.Pos()), "slot ")
 		}
 		return true
 	})
+	for _, n := range slotPlaces(f) {
+		claim(at(n.Pos()), "slot ")
+	}
 	var out []string
 	for _, g := range f.Comments {
 		for _, c := range g.List {
@@ -129,10 +137,40 @@ func detachedSpecs(src string) []string {
 			if !strings.HasPrefix(text, " ") && !strings.HasPrefix(text, "\t") && fileClause(clause) {
 				continue
 			}
+			if strings.HasPrefix(clause, "slot ") {
+				out = append(out, fmt.Sprintf("%d: the line `%s` is attached to nothing: a slot is a package variable or a field of a struct type declared at the top level", line, clause))
+				continue
+			}
 			out = append(out, fmt.Sprintf("%d: the contract line `%s` is attached to nothing: put it directly above the function or statement it is about", line, clause))
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return leadingLine(out[i]) < leadingLine(out[j]) })
+	return out
+}
+
+// slotPlaces is what findSlots reads a `// @ slot` line above.
+func slotPlaces(f *ast.File) []ast.Node {
+	var out []ast.Node
+	for _, d := range f.Decls {
+		gd, ok := d.(*ast.GenDecl)
+		if !ok {
+			continue
+		}
+		for _, s := range gd.Specs {
+			switch x := s.(type) {
+			case *ast.ValueSpec:
+				if gd.Tok == token.VAR {
+					out = append(out, x)
+				}
+			case *ast.TypeSpec:
+				if st, ok := x.Type.(*ast.StructType); ok {
+					for _, fl := range st.Fields.List {
+						out = append(out, fl)
+					}
+				}
+			}
+		}
+	}
 	return out
 }
 

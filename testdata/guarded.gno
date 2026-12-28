@@ -10,7 +10,7 @@
 // enterExecute. Stating it in the contract is what makes it provable
 // rather than merely true.
 // @ noreentry busy
-package vault
+package guarded
 
 import "gno.land/p/nt/grc20/v0"
 

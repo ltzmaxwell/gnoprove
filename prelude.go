@@ -1521,6 +1521,10 @@ const envParam = "fval"
 // genesisAttr marks a package initGenesis has already rewritten.
 const genesisAttr gnolang.GnoAttribute = "gnoprove:genesis"
 
+// genesisQuietAttr marks a package whose initializers write no package state,
+// so a variable declared without a value is still zero when init runs.
+const genesisQuietAttr gnolang.GnoAttribute = "gnoprove:genesisQuiet"
+
 // initGenesis makes package initialization one method when a realm
 // invariant is stated: the initializers of the globals it names run at the
 // head of the only init (synthesized when there is none), whose exit owes it.
@@ -1572,6 +1576,19 @@ func initGenesis(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex, d
 			}
 		}
 	}
+	inl, quiet := inlineFuncs(files, tis), true
+	for i, fn := range files {
+		for _, d := range fn.Decls {
+			if vd, ok := d.(*gnolang.ValueDecl); ok && !vd.Const {
+				for _, v := range vd.Values {
+					quiet = quiet && effectFree(v, pkgFuncs, tis[i], false, inl)
+				}
+			}
+		}
+	}
+	if quiet {
+		files[0].SetAttribute(genesisQuietAttr, true)
+	}
 	if inits > 1 {
 		return
 	}
@@ -1612,7 +1629,10 @@ func initGenesis(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex, d
 		init.SetAttribute(genesisAttr, true) // a body, even when empty
 		files[initAt].Decls = append(files[initAt].Decls, init)
 	}
-	var head []gnolang.Stmt
+	if !quiet { // init still owes the invariant, from an unknown start
+		return
+	}
+	var starts []genesisStart
 	var trees, zeros, assigned []string
 	objSpec := ""
 	for _, lines := range srcs {
@@ -1625,17 +1645,11 @@ func initGenesis(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex, d
 	if !strings.Contains(objSpec, `use "avl/objects"`) {
 		objSpec = ""
 	}
-	inl := inlineFuncs(files, tis)
 	for i, fn := range files {
 		for _, d := range fn.Decls {
 			vd, ok := d.(*gnolang.ValueDecl)
 			if !ok || vd.Const {
 				continue
-			}
-			for _, v := range vd.Values {
-				if !effectFree(v, pkgFuncs, tis[i], false, inl) {
-					return
-				}
 			}
 			if i != initAt || !slices.ContainsFunc(vd.NameExprs, func(n gnolang.NameExpr) bool { return named(n.Name) }) {
 				continue
@@ -1659,7 +1673,7 @@ func initGenesis(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex, d
 				}
 				vd = &inlined
 			}
-			head = append(head, genesisAssigns(vd, tis[i])...)
+			starts = append(starts, genesisStarts(vd, tis[i])...)
 			for i, n := range vd.NameExprs {
 				if i < len(vd.Values) {
 					if _, call := vd.Values[i].(*gnolang.CallExpr); call {
@@ -1668,6 +1682,10 @@ func initGenesis(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex, d
 				}
 			}
 		}
+	}
+	head, ok := dependencyOrder(starts)
+	if !ok {
+		return
 	}
 	init.Body = append(head, init.Body...)
 	init.SetAttribute(genesisTreesAttr, trees)
@@ -1746,6 +1764,76 @@ func emptyTreeDecl(vd *gnolang.ValueDecl, ti *typeIndex, objSpec string) (string
 	}
 	sel, ok := call.Func.(*gnolang.SelectorExpr)
 	return name, ok && sel.Sel == "NewTree" && ti.isPackage(sel.X.GetSpan())
+}
+
+// genesisStart is one starting assignment: the names it sets and its value.
+type genesisStart struct {
+	names  []gnolang.Name
+	values gnolang.Exprs
+	stmts  []gnolang.Stmt
+}
+
+// genesisStarts splits `var a, b = x, y` into one start a name, as the VM does.
+func genesisStarts(vd *gnolang.ValueDecl, ti *typeIndex) []genesisStart {
+	var out []genesisStart
+	add := func(names gnolang.NameExprs, values gnolang.Exprs) {
+		one := *vd
+		one.NameExprs, one.Values = names, values
+		s := genesisStart{values: values, stmts: genesisAssigns(&one, ti)}
+		for _, n := range names {
+			s.names = append(s.names, n.Name)
+		}
+		out = append(out, s)
+	}
+	if len(vd.Values) != 0 && len(vd.Values) != len(vd.NameExprs) {
+		add(vd.NameExprs, vd.Values)
+		return out
+	}
+	for i := range vd.NameExprs {
+		add(vd.NameExprs[i:i+1], vd.Values[min(i, len(vd.Values)):min(i+1, len(vd.Values))])
+	}
+	return out
+}
+
+// dependencyOrder puts each start after those of the variables it names, the
+// order the VM runs them in. Names are compared by spelling, which can only
+// ask for more order; false when that goes round in a circle.
+func dependencyOrder(starts []genesisStart) ([]gnolang.Stmt, bool) {
+	at := map[gnolang.Name]int{}
+	for i, s := range starts {
+		for _, n := range s.names {
+			at[n] = i
+		}
+	}
+	var out []gnolang.Stmt
+	state := make([]int, len(starts)) // 0 new, 1 on the way, 2 done
+	var visit func(i int) bool
+	visit = func(i int) bool {
+		if state[i] != 0 {
+			return state[i] == 2
+		}
+		state[i] = 1
+		ok := true
+		for _, v := range starts[i].values {
+			gnolang.Transcribe(cloneExpr(v), func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+				if x, is := n.(*gnolang.NameExpr); is && stage == gnolang.TRANS_ENTER {
+					if j, known := at[x.Name]; known && j != i {
+						ok = visit(j) && ok
+					}
+				}
+				return n, gnolang.TRANS_CONTINUE
+			})
+		}
+		state[i] = 2
+		out = append(out, starts[i].stmts...)
+		return ok
+	}
+	for i := range starts {
+		if !visit(i) {
+			return nil, false
+		}
+	}
+	return out, true
 }
 
 // genesisAssigns is vd as assignments: its values, or the zero value of a
@@ -1858,7 +1946,7 @@ func effectFree(e gnolang.Expr, pkgFuncs map[gnolang.Name]bool, ti *typeIndex, s
 			}
 			// A package function returning one effect-free expression that
 			// calls no package code is inlined at genesis (geninline.go).
-			if fn := inl.fns[f.Name]; fn != nil && pkgFuncs[f.Name] && fn.safeForArgs(x.Args) && !x.Varg {
+			if fn := inl.fns[f.Name]; fn != nil && pkgFuncs[f.Name] && fn.safeForArgs(x.Args) && fn.takes(x.Args, ti) && !x.Varg {
 				return effectFree(fn.ret, pkgFuncs, fn.ti, stateFree, inlineSet{}) && args(false)
 			}
 		case *gnolang.SelectorExpr:

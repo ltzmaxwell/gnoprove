@@ -18,6 +18,11 @@ type aliasing struct {
 
 func newAliasing(files []*ast.File, info *types.Info, pkg *types.Package) *aliasing {
 	a := &aliasing{info, pkg, map[*types.Var]bool{}, map[string]bool{}}
+	for _, o := range info.Implicits { // the variable of a type switch
+		if v, ok := o.(*types.Var); ok {
+			a.loose[v] = true
+		}
+	}
 	for _, f := range files {
 		var up []ast.Node
 		ast.Inspect(f, func(n ast.Node) bool {

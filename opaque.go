@@ -2159,6 +2159,7 @@ func (t *translator) emitOpaqueForget(others, flat [][]string, pre *[]string, in
 		}
 		if nestedLocs(flat[i]) {
 			t.havocNested(flat[i], nil, map[string]bool{}, pre, indent, why)
+			*pre = append(*pre, t.globalLenFacts(flat[i], nil, indent)...)
 			continue
 		}
 		for _, l := range flat[i] {
@@ -2172,6 +2173,7 @@ func (t *translator) emitOpaqueForget(others, flat [][]string, pre *[]string, in
 			*pre = append(*pre, indent+"var "+h+": Perm", indent+h+" := perm("+l+")",
 				indent+"exhale acc("+l+", "+h+") // "+why, indent+"inhale acc("+l+", "+h+")")
 		}
+		*pre = append(*pre, t.globalLenFacts(flat[i], nil, indent)...)
 	}
 	if t.opqPredErr != "" {
 		why := "its parameters cannot be quantified"

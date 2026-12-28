@@ -10,8 +10,7 @@ package foo20
 
 // @ invariant privateLedger != nil ==> acc(Ledger(privateLedger))
 
-// @ requires privateLedger == nil
-// @ requires Ownable != nil && acc(Owned(Ownable), 1/2)
+// @ requires acc(Owned(Ownable), 1/2)
 // @ ensures  acc(Owned(Ownable), 1/2)
 // @ ensures  Token != nil && userTeller != nil && knownTeller(userTeller)
 // @ ensures  acc(Token.id, wildcard) && acc(Token.name, wildcard) && acc(Token.symbol, wildcard)

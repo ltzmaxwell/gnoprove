@@ -349,6 +349,10 @@ func (t *translator) ghostDecl(src string) string {
 	case headAfter(body, "assume func"):
 		return keep(t.ghostAssume(body, false))
 	}
+	// Alone, a clause would attach to whatever declaration is printed before it.
+	if first, _, _ := strings.Cut(body, "\n"); opensClause(strings.TrimSpace(first)) {
+		return t.ghostError(src, "a ghost block holds no contract: write it as `// @` lines above the function")
+	}
 	// Passed through verbatim (a `function`/`predicate`/`domain` not in the ghost
 	// language): register the names it emits, so the model word never wins,
 	// mark raw Viper usage for -strict-ai, and record any assumption-introducing
@@ -587,7 +591,7 @@ func (t *translator) ghostFunction(src string) string {
 	var reqLines []string
 	errsBefore := len(t.errs)
 	if len(lines) == 2 {
-		for _, line := range strings.Split(lines[1], "\n") {
+		for _, line := range clauseLines(lines[1]) {
 			line = strings.TrimSpace(line)
 			if line == "" {
 				continue
@@ -1062,7 +1066,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		sc.externalAssume = true
 	}
 	if len(lines) == 2 {
-		for _, line := range strings.Split(lines[1], "\n") {
+		for _, line := range clauseLines(lines[1]) {
 			if line = strings.TrimSpace(line); line != "" {
 				if line == "mutates" {
 					if !pure {
@@ -1335,7 +1339,7 @@ func (t *translator) ghostContract(src string) string {
 	var clauses []string
 	errsBefore := len(t.errs)
 	if len(lines) == 2 {
-		for _, line := range strings.Split(lines[1], "\n") {
+		for _, line := range clauseLines(lines[1]) {
 			if line = strings.TrimSpace(line); line != "" {
 				clauses = appendSpecClause(clauses, line, t.specClause(line, sc, nil))
 			}
@@ -1803,6 +1807,24 @@ func orderGhostClauses(clauses []string) []string {
 		}
 	}
 	return append(append(req, ens...), rest...)
+}
+
+// clauseLines is a ghost declaration's clauses, one each: a line that opens
+// none continues the one before it, as in a `// @` contract.
+func clauseLines(src string) []string {
+	var out []string
+	for _, line := range strings.Split(src, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "//") {
+			continue
+		}
+		if len(out) > 0 && line != "mutates" && out[len(out)-1] != "mutates" && !opensClause(line) {
+			out[len(out)-1] = joinClause(out[len(out)-1], line)
+			continue
+		}
+		out = append(out, line)
+	}
+	return out
 }
 
 // appendSpecClause appends the Viper clause(s) emitted by specClause,

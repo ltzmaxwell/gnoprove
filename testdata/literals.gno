@@ -45,12 +45,12 @@ func distinct() (res int) {
 	return a[0]
 }
 
-// Go keeps a running index: a key sets it, and every element after lands
-// where it left off. So the 2 here is at index 6, not index 1.
+// A key sets the index: the slice has seven elements, not two. Leaving out
+// the 6 is legal Go, and panics on the GnoVM (TestHalfIndexedSliceRefused).
 // @ ensures acc(res) && len(res) == 7
 // @ ensures acc(res[0]) && acc(res[5]) && acc(res[6])
 // @ ensures res[0] == 0 && res[5] == 1 && res[6] == 2
-func running() (res []int) { return []int{5: 1, 2} }
+func running() (res []int) { return []int{5: 1, 6: 2} }
 
 // @ ensures res[0] == 9 && res[1] == 0 && res[2] == 7 && res[3] == 8
 func arrayRunning() (res [4]int) { return [4]int{9, 2: 7, 8} }

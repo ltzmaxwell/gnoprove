@@ -263,7 +263,7 @@ func errInvalidPayment() error {
 // reserved-name policies, or none at all.
 var reservedSet map[string]struct{}
 
-// @ requires ownsAll(reservedNames) && len(reservedNames) <= cap(reservedNames)
+// @ requires ownsAll(reservedNames)
 // @ ensures  ownsAll(reservedNames) && len(reservedNames) <= cap(reservedNames)
 func init() {
 	reservedSet = make(map[string]struct{}, len(reservedNames)*2)

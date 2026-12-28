@@ -179,6 +179,10 @@ At the margin, `invariant T: P` is owed by every exported method on a `*T`;
 with no type, `invariant P` is a realm invariant owed by every exported entry,
 and by `init` (synthesized if absent) once the initializers have run. A predicate
 conjunct nothing folds there, such as `owns(Bank())`, is a genesis premise.
+Give the package's directory, not one file: any other file with code in it may
+break the invariant, so it is refused while one is missing. Nothing calls
+`init`, so a `requires` on it is refused unless it only asks for `owns` or
+`reads`, which is then a premise.
 [corpus/gno.land/p/nt/grc20/v0/ledger.gno](../corpus/gno.land/p/nt/grc20/v0/ledger.gno):44:
 
 ```go
@@ -188,7 +192,9 @@ conjunct nothing folds there, such as `owns(Bank())`, is a genesis premise.
 ### 10. A callback
 
 `cb is C` binds a callback parameter to a contract `C` declared in a `/*@ … @*/`
-block; `// @ slot C` does the same for a function-typed field or variable.
+block; `// @ slot C` does the same for a function-typed field or package variable
+(on a parameter or a result it is refused). The block holds declarations only: a
+function's own `requires` and `ensures` go in `// @` lines above it.
 [corpus/gno.land/p/nt/avl/v0/avl_iterate.gno](../corpus/gno.land/p/nt/avl/v0/avl_iterate.gno):65:
 
 ```go
@@ -519,7 +525,7 @@ as written, and it is what the generated Viper and the shipped modules spell.
 | `owns(*p)`, `reads(*p, q)` (`p *Struct`) | `acc(p.f1) && acc(p.f2) && ...` over every declared field of `*p` |
 | (nothing, for a lone pointer in a function with a contract) | `acc(p.f)` for a field written, `acc(p.f, 1/2)` for one read |
 | `result`, `result2`, … | `res0`, `res1`, … |
-| `unchanged(a, b)` | `(a) == old(a) && (b) == old(b)`; for a slice write `unchanged(view(s))`, since `s == old(s)` only says it is the same slice |
+| `unchanged(a, b)` | `(a) == old(a) && (b) == old(b)`; for a slice, or what may hold one, it is refused: write `unchanged(view(s))`, since `s == old(s)` only says it is the same slice |
 | `MaxInt64`, `MinInt64` | `9223372036854775807`, `-9223372036854775808` |
 | `held(t, k)`, `object(t, k)`, `balance(t, k)`, `total(t)` | `has(t, k)`, `obj(t, k)`, `bal(t, k)`, `sum(t)` |
 | `for each s in t: P` (objects) | `forall k string :: {obj(t, k)} has(t, k) ==> P[obj(t, k)/s]` |

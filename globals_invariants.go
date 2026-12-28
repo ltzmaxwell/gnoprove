@@ -984,8 +984,12 @@ func (t *translator) guardHolds(guard string, methods map[string]reentrantFn, ou
 	}
 	for loc := range protected {
 		l.protects = append(l.protects, loc)
-		if who := t.outsideWriterOf(loc); who != "" {
-			l.offenders = append(l.offenders, who+" writes "+loc)
+		if who := t.outsideWriterOf(loc); who != "" || len(t.siblings) > 0 {
+			does := " writes "
+			if who == "" {
+				who, does = "a file not checked in this run ("+t.siblingFiles()+")", " may write "
+			}
+			l.offenders = append(l.offenders, who+does+loc)
 		}
 	}
 	// Open: an outside location some key of which no latched function holds.
@@ -2360,6 +2364,11 @@ func (t *translator) refuseInv(key, msg string) {
 // refuseUnplacedInvariants refuses an invariant nothing owes: one no
 // exported entry carries is a claim nobody checks.
 func (t *translator) refuseUnplacedInvariants() {
+	if len(t.initNames) == 0 { // initGenesis adds an init where there is none
+		for _, inv := range t.invariants {
+			t.errs = append(t.errs, fmt.Sprintf("0: unsupported: the invariant `%s`, because nothing owes it when the package starts", inv))
+		}
+	}
 	for _, inv := range t.tinv.invs {
 		if !inv.tried {
 			t.errorf(lineSpan(inv.line), "unsupported: the invariant `%s(%s): %s`, because no exported entry receives or returns a %s, so nothing owes it",
@@ -2748,8 +2757,16 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 			refuse("it reads %s, which %s writes while owing nothing on a %s", read, writer, inv.typ)
 			continue
 		}
+		if len(t.siblings) > 0 {
+			refuse("%s may break it and is not checked in this run: give the package's directory instead of one file", t.siblingFiles())
+			continue
+		}
+		if f, who := t.retypedField(inv.clause); f != "" {
+			refuse("it reads the field %s, and %s lets it be written as another type, which owes no promise", f, who)
+			continue
+		}
 		if read, who := t.outsideBreaker(inv.clause, inv.typ, inv.binder); read != "" {
-			refuse("%s writes %s and is not checked in this run: give the package's directory instead of one file", who, read)
+			refuse("%s writes %s and owes no promise", who, read)
 			continue
 		}
 		kept = append(kept, inv)

@@ -309,7 +309,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gnoland/boards2/v0/public_invite.gno":                42,   // a contract-less call may write through its interface{} argument, whose reach the model can
 		"corpus/gno.land/r/gnoland/boards2/v0/public_lock.gno":                  1,    // a contract-less call may write through its interface{} argument, whose reach the model can
 		"corpus/gno.land/r/gnoland/coins/coins.gno":                             15,   // +1 R6-2 F-11: coinsort.Sort(chain.Coins) refused while validCoins is pure
-		"corpus/gno.land/r/gnoland/ghverify/contract.gno":                       1,    // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"corpus/gno.land/r/gnoland/ghverify/contract.gno":                       2,    // a file of the package is not in the run, so no invariant is kept; an unnamed function value
 		"corpus/gno.land/r/gnoland/home" + "/home.gno":                          0,    // a contract-less call may write through its func() string argument, whose reach the model c
 		"corpus/gno.land/r/gnops/valopers/valopers.gno":                         15,   // a contract-less call may write through its any argument, whose reach the model cannot boun
 		"corpus/gno.land/r/gov/dao/treasury/v0/treasury.gno":                    6,    // init func-lit escape + param-global aliasing + R12 C-06 loop slice havoc
@@ -336,7 +336,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/nt/mux/v0/router.gno":                                15,   // T220 + R11 escape/closure tracking (R12 removes dup opaque walkLocalHeap)
 		"corpus/gno.land/p/sunspirit/md/v0/md.gno":                              0,   // T220: an opaque call reaches a self-referring type
 		"corpus/gno.land/p/sunspirit/table/v0/table.gno":                        3,    // T220: an opaque call reaches a self-referring type
-		"corpus/gno.land/r/nt/commondao/v0/commondao_execute.gno":               0,    // T220: an opaque call reaches a self-referring type
+		"corpus/gno.land/r/nt/commondao/v0/execute/commondao_execute.gno":               0,    // T220: an opaque call reaches a self-referring type
 		"corpus/gno.land/r/nt/commondao/v0/commondao_latch.gno":                 0,    // T220: an opaque call reaches a self-referring type
 		"corpus/gno.land/r/sys/validators/v0/validators.gno":                    3,    // R12/R13: re-entering strings.Builder call in loop over mutable slice
 		"corpus/gno.land/r/sys/validators/v2/poc.gno":                           7,    // T220: an opaque call reaches a self-referring type

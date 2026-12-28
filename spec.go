@@ -2250,6 +2250,9 @@ func (e *sugarEnv) words(src string) (string, string) {
 							case *types.Slice, *types.Map:
 								return "", fmt.Sprintf("unchanged(%s) is unsupported: it would compare which slice or map this is, not what is in it; write unchanged(view(%s)) for what a slice holds, or %s == old(%s) for the same slice or map", a, a, a, a)
 							}
+							if holdsSliceOrMap(typ, e.sc.pkg, map[types.Type]bool{}) {
+								return "", fmt.Sprintf("unchanged(%s) is unsupported: a slice or map in it is compared by which one it is, not by what is in it; write %s == old(%s) for that, or name the parts", a, a, a)
+							}
 							if (types.IsInterface(nonNil(typ)) && !isRealmType(typ) && !isRuntimeRealmType(typ)) || isFloaty(typ) || e.t.eqValue(typ) {
 								useSame = true
 							}
@@ -2562,8 +2565,19 @@ func (e *sugarEnv) forEach(rest string) (string, string) {
 			return "", fmt.Sprintf("`%s` names k, which it binds as the key: name the key, for each k2, %s in %s", src, elem, coll)
 		}
 		key = "k"
-		if _, taken := e.sc.names[key]; taken {
+		if _, taken := e.sc.names[key]; taken || namesIdent(coll, key) || e.declares(key) {
 			key = "k_obj"
+		}
+	}
+	// Bound, a name takes the place of the same name in the collection.
+	if namesIdent(coll, key) || e.declares(key) {
+		return "", fmt.Sprintf("the key %s of `%s` is already a name of the package or of %s; pick another", key, src, coll)
+	}
+	for _, m := range boundNameRe.FindAllStringSubmatch(body+" "+where, -1) {
+		for _, n := range []string{m[1], m[2]} {
+			if n != "" && (n == key || namesIdent(coll, n)) {
+				return "", fmt.Sprintf("`%s` binds %s again inside, where %s needs it; pick another name", src, n, coll)
+			}
 		}
 	}
 	if _, taken := e.sc.names[key]; taken {
@@ -2650,21 +2664,76 @@ func (e *sugarEnv) forEach(rest string) (string, string) {
 	// A nested for each is one quantifier over both keys, both triggers.
 	if m := nestedForall.FindStringSubmatch(body); m != nil {
 		if cond != "" {
-			m[4] = cond + " ==> " + m[4]
+			m[4] = cond + " ==> " + underArrow(m[4])
 		}
 		return fmt.Sprintf("forall %s %s :: forall %s %s :: {%s, %s} %s", key, ktype, m[1], m[2], trig, m[3], m[4]), ""
 	}
 	if cond != "" {
-		if indexTopLevel(body, "<==>") >= 0 {
-			body = "(" + body + ")"
-		}
-		body = cond + " ==> " + body
+		body = cond + " ==> " + underArrow(body)
 	}
 	return fmt.Sprintf("forall %s %s :: {%s} %s", key, ktype, trig, body), ""
 }
 
+// underArrow puts body in parentheses when it holds an operator that would
+// take `cond ==>` into its own left side.
+func underArrow(body string) string {
+	if indexTopLevel(body, "<==>") >= 0 || indexTopLevel(body, "?") >= 0 {
+		return "(" + body + ")"
+	}
+	return body
+}
+
+// boundNameRe finds the names a quantifier or a for each binds.
+var boundNameRe = regexp.MustCompile(`\b(?:forall|exists|for each(?: key)?)\s+(\w+)(?:\s*,\s*(\w+))?`)
+
 // nestedForall reads the single-trigger quantifier forEach itself writes.
 var nestedForall = regexp.MustCompile(`^forall (\w+) (\w+) :: \{([^{}]*)\} (.*)$`)
+
+// holdsSliceOrMap: a value of typ holds a slice or a map, which `==` compares
+// by identity. An interface does when a type of pkg or its imports that does
+// fits it; `any` always.
+func holdsSliceOrMap(typ types.Type, pkg *types.Package, seen map[types.Type]bool) bool {
+	if seen[typ] {
+		return false
+	}
+	seen[typ] = true
+	switch u := nonNil(typ).(type) {
+	case *types.Slice, *types.Map:
+		return true
+	case *types.Interface:
+		if isRealmType(typ) || isRuntimeRealmType(typ) {
+			return false
+		}
+		if u.NumMethods() == 0 || pkg == nil {
+			return true
+		}
+		for _, p := range append([]*types.Package{pkg}, pkg.Imports()...) {
+			for _, name := range p.Scope().Names() {
+				tn, ok := p.Scope().Lookup(name).(*types.TypeName)
+				if !ok || types.IsInterface(tn.Type()) || !types.Implements(tn.Type(), u) {
+					continue
+				}
+				if holdsSliceOrMap(tn.Type(), pkg, seen) {
+					return true
+				}
+			}
+		}
+	case *types.Array:
+		return holdsSliceOrMap(u.Elem(), pkg, seen)
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if holdsSliceOrMap(u.Field(i).Type(), pkg, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// declares: name is one of the package's own.
+func (e *sugarEnv) declares(name string) bool {
+	return e.sc.pkg != nil && e.sc.pkg.Scope().Lookup(name) != nil
+}
 
 func (e *sugarEnv) where() string {
 	if e.fd == nil {
@@ -2806,21 +2875,10 @@ func (t *translator) typeInvScope(typ, binder, clause string) *specScope {
 // desugarContract rewrites the sugar in the contract above fd. A clause
 // wrapped over lines lands whole on its first line; the rest stay `// @`.
 func (t *translator) desugarContract(fd *gnolang.FuncDecl, lines []string, objects bool) {
-	at := fd.GetSpan().Pos.Line - 1
-	first := at
-	for first > 0 {
-		prev := strings.TrimSpace(lines[first-1])
-		if prev == "" {
-			first--
-			continue
-		}
-		if !strings.HasPrefix(prev, "// @") {
-			break
-		}
-		first--
-	}
+	above := annotationLines(lines, fd.GetSpan().Pos.Line)
+	slices.Reverse(above)
 	var groups [][]int
-	for n := first; n < at; n++ {
+	for _, n := range above {
 		c := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lines[n]), "// @"))
 		if _, ok := parseUse(c); ok {
 			continue
@@ -2833,11 +2891,10 @@ func (t *translator) desugarContract(fd *gnolang.FuncDecl, lines []string, objec
 	}
 	var sc *specScope
 	for _, g := range groups {
-		var parts []string
-		for _, n := range g {
-			parts = append(parts, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lines[n]), "// @")))
+		joined := specClauseText(lines[g[0]])
+		for _, n := range g[1:] {
+			joined = joinClause(joined, specClauseText(lines[n]))
 		}
-		joined := strings.Join(parts, " ")
 		if !maySugarRe.MatchString(joined) {
 			continue
 		}
@@ -2896,7 +2953,8 @@ var predDeclRe = regexp.MustCompile(`(?m)^predicate (\w+)\(`)
 func (t *translator) entryRequires(paths []string, vpr string) []certRequire {
 	entries := map[string]bool{}
 	for _, m := range append(slices.Clone(t.emitted), t.assumed...) {
-		if g, ok := t.gnoNames[m]; ok && t.isEntry(m) {
+		// main is called from outside too, by whoever runs the program.
+		if g, ok := t.gnoNames[m]; ok && (t.isEntry(m) || g == "main") {
 			entries[g] = true
 		}
 	}
@@ -3015,21 +3073,12 @@ func astDisplayName(fd *ast.FuncDecl) string {
 // authorClauses is the `// @` block above line (1-based) as written, a
 // wrapped clause joined, `use` lines dropped: annotationsAbove without inference.
 func authorClauses(lines []string, line int) []string {
-	first := line - 1
-	for first > 0 {
-		prev := strings.TrimSpace(lines[first-1])
-		if prev == "" {
-			first--
-			continue
-		}
-		if !strings.HasPrefix(prev, "// @") {
-			break
-		}
-		first--
-	}
+	above := annotationLines(lines, line)
+	slices.Reverse(above)
 	var out []string
 	skipCont := false
-	for _, l := range lines[first : line-1] {
+	for _, n := range above {
+		l := lines[n]
 		c := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "// @"))
 		if c == "" {
 			continue
@@ -3192,23 +3241,51 @@ func (t *translator) overPackageState(clause string, fd *ast.FuncDecl) bool {
 
 var reIdent = regexp.MustCompile(`[A-Za-z_]\w*`)
 
-// nestedUnfolding rewrites a parenthesised `(unfolding P in e)` below the top
-// of a clause, e.g. inside old(...), into the call unfolding(P, e) so Go's
-// parser reads it; guardedCall prints it back.
+// outsideQuotes reports whether src[i] is in neither quoted text nor a comment.
+func outsideQuotes(src string, i int) bool {
+	for j := 0; j < i; j++ {
+		switch c := src[j]; {
+		case c == '"' || c == '\'' || c == '`':
+			j = scanQuoted(src, j) - 1
+		case c == '/' && j+1 < len(src) && (src[j+1] == '/' || src[j+1] == '*'):
+			j = scanComment(src, j) - 1
+		}
+		if j >= i {
+			return false
+		}
+	}
+	return true
+}
+
 // labelledOld rewrites old[L](e) to oldAt("L", e): the label is a name,
 // not a variable the scope could resolve.
 func labelledOld(src string) string {
-	return labelledOldRe.ReplaceAllString(src, `oldAt("$1", `)
+	var b strings.Builder
+	from := 0
+	for _, m := range labelledOldRe.FindAllStringSubmatchIndex(src, -1) {
+		if outsideQuotes(src, m[0]) {
+			b.WriteString(src[from:m[0]] + `oldAt("` + src[m[2]:m[3]] + `", `)
+			from = m[1]
+		}
+	}
+	return b.String() + src[from:]
 }
 
 var labelledOldRe = regexp.MustCompile(`\bold\[([A-Za-z_][A-Za-z0-9_]*)\]\(`)
 
+// nestedUnfolding rewrites a parenthesised `(unfolding P in e)` below the top
+// of a clause, e.g. inside old(...), into the call unfolding(P, e) so Go's
+// parser reads it; guardedCall prints it back.
 func nestedUnfolding(src string) string {
 	const head = "(unfolding "
-	for {
-		i := strings.Index(src, head)
+	for from := 0; ; {
+		i := strings.Index(src[from:], head)
 		if i < 0 {
 			return src
+		}
+		if i += from; !outsideQuotes(src, i) {
+			from = i + 1
+			continue
 		}
 		end := indexTopLevelClose(src[i:])
 		if end < 0 {
