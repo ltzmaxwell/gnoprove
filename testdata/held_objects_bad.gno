@@ -92,7 +92,7 @@ func (s *heldMethodWrong) RegisterTwice() {
 // may re-enter and change is forgotten there.
 // @ ensures s.claimed == old(s.claimed)
 func (s *heldMethodWrong) DeferWrong() {
-	defer s.fn()
+	defer func() { s.fn() }()
 	s.refunded = s.refunded
 }
 

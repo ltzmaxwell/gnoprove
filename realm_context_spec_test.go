@@ -150,8 +150,8 @@ func TestRealmContextDomainAndSpecCapture(t *testing.T) {
 	}
 
 	vpr, tr = realmRun(t, "t199-spec-capture-control", "v.gno")
-	if got := strings.Join(tr.errs, "\n"); !strings.Contains(got, "cannot tell what type myOrigin() == myOrigin() compares") {
-		t.Errorf("control: want the unknown call refused, got %v", tr.errs)
+	if got := strings.Join(tr.errs, "\n"); !strings.Contains(got, "myOrigin is also a variable of this function") {
+		t.Errorf("control: want the local function refused, got %v", tr.errs)
 	}
 	if strings.Contains(vpr, "assert frameRealmAddr(frameOrigin(") {
 		t.Errorf("control: the spec-only name was read as the frame model:\n%s", vpr)

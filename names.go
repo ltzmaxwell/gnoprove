@@ -98,25 +98,45 @@ func (ti *typeIndex) ownWord(fd *gnolang.FuncDecl) string {
 	return own
 }
 
-// localNames is every name fd's body uses for a variable of its own, as the
-// source and the tree now spell it; true when one of them holds a function.
+// localNames is every name fd's body uses for a variable or constant of its
+// own, as the source and the tree now spell it; true when one of them holds a
+// function.
 func (ti *typeIndex) localNames(fd *gnolang.FuncDecl) map[string]bool {
 	names := map[string]bool{}
-	if ti == nil || !ti.ok || ti.pkg == nil {
+	if ti == nil || !ti.ok || ti.pkg == nil || ti.goInfo == nil {
 		return names
 	}
 	gnolang.Transcribe(&gnolang.BlockStmt{Body: gnolang.Body(fd.Body)}, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
 		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
 		if x, ok := n.(*gnolang.NameExpr); ok && stage == gnolang.TRANS_ENTER {
-			if v, ok := ti.objectAt(x.GetSpan()).(*types.Var); ok && !v.IsField() && v.Parent() != ti.pkg.Scope() {
-				_, isFunc := v.Type().Underlying().(*types.Signature)
-				for _, name := range []string{string(x.Name), v.Name()} {
+			o := ti.objectAt(x.GetSpan())
+			v, isVar := o.(*types.Var)
+			_, isConst := o.(*types.Const)
+			if isVar && !v.IsField() && v.Parent() != ti.pkg.Scope() || isConst && o.Pkg() == ti.pkg && o.Parent() != ti.pkg.Scope() {
+				_, isFunc := o.Type().Underlying().(*types.Signature)
+				for _, name := range []string{string(x.Name), o.Name()} {
 					names[name] = names[name] || isFunc
 				}
 			}
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
+	// a constant leaves no use behind once folded, and the source may only
+	// name it in a contract
+	for id, o := range ti.goInfo.Defs {
+		if o == nil || o.Pkg() != ti.pkg || o.Parent() == nil || o.Parent() == ti.pkg.Scope() || id.Name == "_" {
+			continue
+		}
+		at := ti.goFset.Position(id.Pos())
+		if sp := fd.GetSpan(); filepath.Base(at.Filename) != ti.self || at.Line < sp.Pos.Line || at.Line > sp.End.Line {
+			continue
+		}
+		_, isFunc := o.Type().Underlying().(*types.Signature)
+		switch o.(type) {
+		case *types.Const, *types.Var:
+			names[o.Name()] = names[o.Name()] || isFunc
+		}
+	}
 	return names
 }
 

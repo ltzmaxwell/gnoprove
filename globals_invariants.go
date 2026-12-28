@@ -2270,8 +2270,14 @@ func (t *translator) typeInvClauses(fd *gnolang.FuncDecl, scope *specScope) (pre
 			continue
 		}
 		t.touchGlobalsNamedIn(clauses, fd)
-		if !t.nopanicOn() && s.ptr && !s.out && t.mayPanicMidway(fd, s) {
-			t.notePremise(fmt.Sprintf("panics: %s does not panic after it writes to %s, or nobody recovers and uses %s again (`// @ nopanic` proves it)", who, s.name, s.name))
+		if s.ptr && !s.out {
+			_, onlyIf := t.nopanicCond[t.inMethod]
+			if (!t.nopanicOn() || onlyIf) && t.mayPanicMidway(fd, s) {
+				t.notePremise(fmt.Sprintf("panics: %s does not panic after it writes to %s, or nobody recovers and uses %s again (`// @ nopanic` proves it)", who, s.name, s.name))
+			}
+			if t.litPanicsMidway(fd, s) {
+				t.notePremise(fmt.Sprintf("panics: a function literal in %s does not panic after it writes to %s, or nobody recovers and uses %s again", who, s.name, s.name))
+			}
 		}
 		guard := ""
 		if s.out && s.ptr {

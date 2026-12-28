@@ -30,6 +30,24 @@ func (t *translator) mayPanicMidway(fd *gnolang.FuncDecl, s invSlot) bool {
 	return false
 }
 
+// litPanicsMidway is mayPanicMidway for the function literals in fd, which run
+// on their own and which no nopanic of fd covers.
+func (t *translator) litPanicsMidway(fd *gnolang.FuncDecl, s invSlot) bool {
+	bad := false
+	gnolang.Transcribe(fd, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if x, ok := n.(*gnolang.FuncLitExpr); ok && stage == gnolang.TRANS_ENTER {
+			lit := gnolang.FuncDecl{Body: x.Body}
+			if w, calls := t.slotWrites(&lit, s.name, t.structNamed(s.typ)); len(w)+len(calls) > 0 {
+				m := midway{t: t, slot: s.name}
+				m.run(x.Body)
+				bad = bad || m.bad
+			}
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	return bad
+}
+
 // midway walks statements in the order they run. wrote: the T may be changed
 // by now. Whatever it does not know counts as a write that may also panic.
 type midway struct {

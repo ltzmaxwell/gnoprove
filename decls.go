@@ -391,6 +391,9 @@ func analysePasses(mk func() *translator, files []*gnolang.FileNode, names []str
 			delete(havoc, m)
 		}
 	}
+	for name := range second.entryBank {
+		havoc[bankKey(name)] = []string{"coins"}
+	}
 	// the final pass reads opaqueReach back from here (opaqueCall)
 	for name, why := range opaque {
 		havoc[opaqueKey(name)] = []string{why}
@@ -884,6 +887,8 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 			}
 			before := len(t.errs)
 			t.refuseBadLen(fd, tis)
+			t.refuseSwallowed(fd, tis)
+			t.refuseModelWrites(fd, tis)
 			liftedBefore, emittedBefore := len(t.lifted), len(t.emitted)
 			body := &strings.Builder{}
 			outer := t.out
@@ -2127,8 +2132,58 @@ func (t *translator) originCreditFacts(cur string, holdsBank bool) string {
 	if !slices.Contains(t.premises, "the keeper credits the message's coins to the target realm before the call (banker: origin credit)") {
 		t.premises = append(t.premises, "the keeper credits the message's coins to the target realm before the call (banker: origin credit)")
 	}
-	return fmt.Sprintf("  inhale frameIsUserCall(framePrev(frameOf(%s))) ==> (forall d: Seq[Int] :: {coinbal(frameRealmAddr(%s), d)} coinbal(frameRealmAddr(%s), d) >= chain_Coins_AmountOf(originSend(), d)) && (forall d: Seq[Int] :: {originSpent(d)} originSpent(d) == 0)\n",
+	t.entryBank[t.inMethod] = true
+	return "  inhale " + originCredited(cur) + "\n"
+}
+
+// originCredited: a user's call left the coins it sent at cur's realm, all
+// still there.
+func originCredited(cur string) string {
+	return fmt.Sprintf("frameIsUserCall(framePrev(frameOf(%s))) ==> (forall d: Seq[Int] :: {coinbal(frameRealmAddr(%s), d)} coinbal(frameRealmAddr(%s), d) >= chain_Coins_AmountOf(originSend(), d)) && (forall d: Seq[Int] :: {originSpent(d)} originSpent(d) == 0)",
 		cur, cur, cur)
+}
+
+// bankKey is where analysePasses keeps that an entry assumes originCredited.
+func bankKey(name string) string { return "\x00entry coins " + name }
+
+// entryOwes asserts what a crossing function of this package assumes at its
+// start, where it is called with a realm value and not with cross(cur): its
+// own realm, no sub-realm, and the coins sent not spent yet.
+func (t *translator) entryOwes(call *gnolang.CallExpr, name string, args []string, pre *[]string, indent string) {
+	if !t.frameMode() || len(call.Args) == 0 {
+		return
+	}
+	sig, realm, known := t.curCallee(call)
+	own := t.ownPath()
+	if !isCrossingSig(sig) || !known || realm != "" && realm != own {
+		return
+	}
+	at := 0
+	if sig.Recv() != nil {
+		at = 1
+	}
+	if at >= len(args) || t.ti.isCrossCallExpr(call.Args[len(call.Args)-min(len(call.Args), sig.Params().Len())]) {
+		return
+	}
+	cur := args[at]
+	owe := func(what, why string) {
+		*pre = append(*pre, fmt.Sprintf("%sassert %s // %s assumes it at its start: %s", indent, what, name, why))
+	}
+	t.declareFrameOf()
+	if own != "" {
+		t.declareFrameHelp("frameRealmPath")
+		owe(fmt.Sprintf("frameRealmPath(%s) == %s", cur, stringLiteral(fmt.Sprintf("%q", own))), "it runs in its own realm")
+	}
+	if t.pure["bpkgaddr"] {
+		t.declareFrameHelp("frameIsSub")
+		owe("!frameIsSub("+cur+")", "no sub-realm")
+	}
+	if len(t.reentrantHavoc[bankKey(name)]) > 0 {
+		t.declareFrameHelp("framePrev")
+		t.declareFrameHelp("frameIsUserCall")
+		t.declareFrameHelp("frameRealmAddr")
+		owe(originCredited(cur), "the coins sent are still there")
+	}
 }
 
 // holdsBankEntry reports whether a method's translated requires lines grant

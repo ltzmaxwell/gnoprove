@@ -14,7 +14,7 @@ var realmDirs = []string{"c108-import-write", "c108-import-write_ok", "c108-writ
 var refusedRealms = map[string]string{
 	"testdata/realms/t199-switch-control/v.gno":       "g is also a variable of this function",
 	"testdata/realms/t199-capture-control/v.gno":      "g is also a variable of this function",
-	"testdata/realms/t199-spec-capture-control/v.gno": "cannot tell what type",
+	"testdata/realms/t199-spec-capture-control/v.gno": "myOrigin is also a variable of this function",
 	"testdata/realms/t234a-iscurrent/a.gno":           "IsCurrent in a crossing function's contract",
 	"testdata/realms/c110e-shadow/v.gno":              "an opaque call may write through", // T228: an interface-typed local or result after an opaque call
 	"testdata/realms/chal104f-poslit/v.gno":           "names tree",

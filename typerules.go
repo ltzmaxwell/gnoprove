@@ -196,10 +196,10 @@ func paramAt(sig *types.Signature, i int, spread bool) types.Type {
 	return tupleAt(sig.Params(), i)
 }
 
-// rangedInto is what a range statement puts into variables declared before.
-func rangedInto(info *types.Info, x *ast.RangeStmt) []types.Type {
-	var k, v types.Type
-	switch u := underlying(info.TypeOf(x.X)).(type) {
+// rangeTypes are the types of a range statement's key and value, nil where the
+// key is an int of its own.
+func rangeTypes(t types.Type) (k, v types.Type) {
+	switch u := underlying(t).(type) {
 	case *types.Map:
 		k, v = u.Key(), u.Elem()
 	case *types.Slice:
@@ -211,6 +211,13 @@ func rangedInto(info *types.Info, x *ast.RangeStmt) []types.Type {
 			v = a.Elem()
 		}
 	}
+	return k, v
+}
+
+// rangedInto is what a range statement puts into interface variables declared
+// before it.
+func rangedInto(info *types.Info, x *ast.RangeStmt) []types.Type {
+	k, v := rangeTypes(info.TypeOf(x.X))
 	var out []types.Type
 	for _, p := range []struct {
 		e   ast.Expr

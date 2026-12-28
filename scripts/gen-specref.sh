@@ -56,6 +56,7 @@ def advice(t):
         ("by value", "hold the value where the model gives it a location; a copy shares what Go copies"),
         ("slot", "bind the slot to a contract with `// @ slot C`, and store a value that fits it"),
         ("did not resolve the name", "move the code out of a `_test.gno` or `_filetest.gno` file: those are not type-checked with the package"),
+        ("no contract line begins with", "begin the line with a clause word, or drop the `@` from a plain comment"),
         (": rename ", "give the variable a name nothing else in the package has"),
         ("declares as its own", "give the parameter or receiver a name the invariant does not use"),
         ("a meaning of its own", "rename the declaration of `true`, `false` or `nil`"),

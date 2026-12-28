@@ -252,6 +252,9 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 			if msg := unreadClause(specClauseText(text)); msg != "" {
 				return nil, fmt.Errorf("-spec %s:%d: %s", path, i+1, msg)
 			}
+			if msg := unknownFirst(lines, i); msg != "" {
+				return nil, fmt.Errorf("-spec %s:%d: %s", path, i+1, msg)
+			}
 		}
 		if !st.inBlock && !st.inRaw && !claimed[i] {
 			if rest, ok := strings.CutPrefix(text, "// @"); ok {
@@ -577,11 +580,12 @@ func checkSidecarParamNames(path, key string, sig sidecarSig, fd *gnolang.FuncDe
 // it, and a promise is read with the source's.
 type declTexts struct {
 	funcs map[string]*ast.FuncDecl
-	names map[string]string // constant value, variable type, or Type.field type
+	names map[string]string   // constant value, variable type, or Type.field type
+	order map[string][]string // a struct type's fields: P{1, 2} goes by it
 }
 
 func readDecls(srcs [][]string) declTexts {
-	d := declTexts{funcs: map[string]*ast.FuncDecl{}, names: map[string]string{}}
+	d := declTexts{funcs: map[string]*ast.FuncDecl{}, names: map[string]string{}, order: map[string][]string{}}
 	for _, lines := range srcs {
 		// a file go/parser cannot read was refused before this
 		if af, _ := parser.ParseFile(token.NewFileSet(), "", strings.Join(lines, "\n"), 0); af != nil {
@@ -623,6 +627,7 @@ func (d declTexts) addGroup(g *ast.GenDecl) {
 				continue
 			}
 			d.names[s.Name.Name] = alias + "struct"
+			d.order[s.Name.Name], _ = flatFields(st.Fields)
 			for _, f := range st.Fields.List {
 				if len(f.Names) == 0 {
 					d.names[s.Name.Name+"."+typeText(f.Type)] = "embedded"
@@ -663,7 +668,7 @@ func (d declTexts) addGroup(g *ast.GenDecl) {
 
 // differences lists what a rules file declares otherwise than the source.
 func (d declTexts) differences(af *ast.File) []string {
-	spec := declTexts{funcs: map[string]*ast.FuncDecl{}, names: map[string]string{}}
+	spec := declTexts{funcs: map[string]*ast.FuncDecl{}, names: map[string]string{}, order: map[string][]string{}}
 	spec.add(af)
 	var out []string
 	for _, n := range slices.Sorted(maps.Keys(spec.names)) {
@@ -671,6 +676,13 @@ func (d declTexts) differences(af *ast.File) []string {
 			out = append(out, fmt.Sprintf("%s is `%s` here and `%s` in the source", n, spec.names[n], want))
 		} else if !ok && strings.Contains(n, ".") {
 			out = append(out, fmt.Sprintf("the source has no field %s", n))
+		}
+	}
+	for _, n := range slices.Sorted(maps.Keys(spec.order)) {
+		got := spec.order[n]
+		want := slices.DeleteFunc(slices.Clone(d.order[n]), func(f string) bool { return !slices.Contains(got, f) })
+		if d.names[n] != "" && !slices.Equal(got, want) {
+			out = append(out, fmt.Sprintf("the fields of %s are (%s) here and (%s) in the source", n, strings.Join(got, ", "), strings.Join(want, ", ")))
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(spec.funcs)) {

@@ -88,7 +88,7 @@ func TestReceiverLeakOrder(t *testing.T) {
 		{"a second leak after", "\ts.Expose(h)\n\tcb()\n\ts.Expose(h)", true},
 		{"loop", "\tfor i := 0; i < 2; i++ {\n\t\tcb()\n\t\ts.Expose(h)\n\t}", true},
 		{"goto", "\tn := 0\nagain:\n\tcb()\n\ts.Expose(h)\n\tn++\n\tif n < 2 {\n\t\tgoto again\n\t}", true},
-		{"defer", "\tdefer cb()\n\ts.Expose(h)", true},
+		{"defer", "\tdefer func() { cb() }()\n\ts.Expose(h)", true},
 		{"in a branch before", "\tif h != nil {\n\t\ts.Expose(h)\n\t}\n\tcb()", true},
 		{"callback then leak", "\tcb()\n\ts.Expose(h)", false},
 		{"callback in a branch, leak later", "\tif h != nil {\n\t\tcb()\n\t}\n\ts.Expose(h)", false},

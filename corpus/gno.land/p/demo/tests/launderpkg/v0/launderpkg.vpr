@@ -485,51 +485,30 @@ method Immutable_BumpToPwn(i: Ref)
   i.Bare_Field := strLit_68d955ede152d5b2()
 }
 
-method Immutable_DeferApply(i: Ref, fn: Ref)
-  requires ClosureEnv(fn)
-  requires acc(i.Bare_Field)
-  ensures  ClosureEnv(fn)
-  ensures acc(i.Bare_Field)
-{
-  var opq_d1: Bool
-  var tmp16: Ref
-  var tmp17: Ref
-  var held18: Perm
-  var held19: Perm
-  opq_d1 := false
-  tmp16 := fn
-  tmp17 := i
-  opq_d1 := true
-  // deferred from line 178
-  if (opq_d1) {
-    Veto_call(tmp16, tmp17)
-    slot_reentry()
-    held18 := perm(i.Bare_Field)
-    exhale acc(i.Bare_Field, held18) // a call through an interface can re-enter and change this
-    inhale acc(i.Bare_Field, held18)
-    held19 := perm(i.Bare_Field)
-    exhale acc(i.Bare_Field, held19) // a call through an interface can re-enter and change this
-    inhale acc(i.Bare_Field, held19)
-  }
-}
-
 method Immutable_PanicAfterApply(i: Ref, fn: Ref)
   requires ClosureEnv(fn)
   requires acc(i.Bare_Field)
   ensures  ClosureEnv(fn)
 {
+  var held19: Perm
   var held20: Perm
-  var held21: Perm
   Veto_call(fn, i)
   slot_reentry()
+  held19 := perm(i.Bare_Field)
+  exhale acc(i.Bare_Field, held19) // a call through an interface can re-enter and change this
+  inhale acc(i.Bare_Field, held19)
   held20 := perm(i.Bare_Field)
   exhale acc(i.Bare_Field, held20) // a call through an interface can re-enter and change this
   inhale acc(i.Bare_Field, held20)
-  held21 := perm(i.Bare_Field)
-  exhale acc(i.Bare_Field, held21) // a call through an interface can re-enter and change this
-  inhale acc(i.Bare_Field, held21)
   assume false // panic
 }
+
+// Immutable_DeferApply: not translated: its contract below is ASSUMED, not checked
+method Immutable_DeferApply(i: Ref, fn: Ref)
+  requires ClosureEnv(fn)
+  requires acc(i.Bare_Field)
+  ensures  ClosureEnv(fn)
+  ensures acc(i.Bare_Field)
 
 // Immutable_RecoverApply: not translated: its contract below is ASSUMED, not checked
 method Immutable_RecoverApply(i: Ref, fn: Ref)

@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**156 of 168 closed, 12 open.**
+**171 of 183 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -260,6 +260,21 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`users_own_banker`](../fp/users_own_banker) | Closed | `FAILS` | A user's own banker counts its calls; the same balance twice is asserted, VM 1 and 2 |
 | [`users_own_banker_writes`](../fp/users_own_banker_writes) | Closed | `FAILS` | GetCoins of a user's own banker writes a variable; result==0 is asserted, VM 7 |
 | [`library_runs_a_held_function`](../fp/library_runs_a_held_function) | Closed | `FAILS` | The router runs a handler put in it elsewhere; result==0 is asserted, VM 7 |
+| [`comparison_as_a_named_bool`](../fp/comparison_as_a_named_bool) | Closed | `REFUSED` | The VM keeps x > 2 a plain bool, not a Flag; 1 is asserted, VM 2 |
+| [`several_values_keep_their_type`](../fp/several_values_keep_their_type) | Closed | `REFUSED` | p, _ = m[1] leaves a [2]int in a Pair; 1 is asserted, VM 2 |
+| [`shift_against_a_number`](../fp/shift_against_a_number) | Closed | `REFUSED` | 1<<n > 0 has no 64-bit limit in the VM; true is asserted, VM false |
+| [`local_constant_in_a_rule`](../fp/local_constant_in_a_rule) | Closed | `REFUSED` | A rule reads the constant of the package, not the local one; 10 is asserted, VM 3 |
+| [`local_named_like_a_rule_word`](../fp/local_named_like_a_rule_word) | Closed | `REFUSED` | A rule reads the local MaxInt64 as the number; more than 100 is asserted, VM 5 |
+| [`every_struct_value`](../fp/every_struct_value) | Closed | `FAILS` | forall over a struct forgot what its fields can hold; result<255 is asserted, VM 255 |
+| [`two_functions_on_a_line`](../fp/two_functions_on_a_line) | Closed | `REFUSED` | Two functions on one line share their rules; result>0 is asserted, VM -1 |
+| [`deferred_function_recovers`](../fp/deferred_function_recovers) | Closed | `REFUSED` | A function handed in is deferred and recovers; result==1 is asserted, VM 0 |
+| [`library_stops_a_panic`](../fp/library_stops_a_panic) | Closed | `REFUSED` | A library stops the panic of code that broke the rule; result==0 is asserted, VM 5 |
+| [`others_stop_a_panic`](../fp/others_stop_a_panic) | Closed | `REFUSED` | A value of others runs Set and stops its panic; result==0 is asserted, VM 5 |
+| [`coins_spent_before_an_entry`](../fp/coins_spent_before_an_entry) | Closed | `FAILS` | F spends the coins and then calls the entry G itself; true is asserted, VM false |
+| [`entry_called_as_a_sub_realm`](../fp/entry_called_as_a_sub_realm) | Closed | `FAILS` | F calls the entry P as its sub realm; the path of the realm is asserted, VM that and #x |
+| [`library_object_behind_an_interface`](../fp/library_object_behind_an_interface) | Closed | `REFUSED` | A string goes into a tree of int64 through an interface; result!=2 is asserted, VM 2 |
+| [`value_in_a_held_predicate`](../fp/value_in_a_held_predicate) | Closed | `FAILS` | A predicate says the field is 0 while an interface call writes it; 0 is asserted, VM 5 |
+| [`value_behind_a_method_value`](../fp/value_behind_a_method_value) | Closed | `FAILS` | A method value asks for a field of 0 while an interface call writes it; 0 is asserted, VM 5 |
 <!-- fp-list:end -->
 
 ---
