@@ -137,6 +137,10 @@ func TestArrayElementFieldWritten(t *testing.T) {
 			if len(tr.errs) > 0 || strings.Contains(vpr, "glob_b()") || !strings.Contains(vpr, "globals().glob_b") {
 				t.Errorf("%s, %d files: b is still a constant: %v", w, len(files), tr.errs)
 			}
+			// each forget keeps the length, which no write changes
+			if g, k := strings.Count(vpr, "exhale acc(globals().glob_b, "), strings.Count(vpr, "inhale perm(globals().glob_b) > none ==> |globals().glob_b| == 2"); g != k || g == 0 && len(files) == 1 {
+				t.Errorf("%s, %d files: %d forgets, %d lengths kept", w, len(files), g, k)
+			}
 		}
 	}
 }

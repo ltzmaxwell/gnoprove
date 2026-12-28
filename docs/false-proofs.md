@@ -140,7 +140,7 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`float_rule_hidden_parameter`](../fp/float_rule_hidden_parameter) | Closed | `FAILS` | A float hiding an int parameter is compared as an int; x==x is asserted, VM false for NaN |
 | [`float_rule_in_closure`](../fp/float_rule_in_closure) | Closed | `FAILS` | A captured float has no type in a closure's rule; x==x is asserted, VM false for NaN |
 | [`float_rule_any`](../fp/float_rule_any) | Closed | `FAILS` | any(x) of a float is compared by sameness; any(x)==any(x) is asserted, VM false for NaN |
-| [`local_named_sibling_global`](../fp/local_named_sibling_global) | Closed | `FAILS` | A local is stored in another file's package variable of the same name; result==5 is asserted, VM 0 |
+| [`local_named_sibling_global`](../fp/local_named_sibling_global) | Closed | `REFUSED` | A local is stored in another file's package variable of the same name; result==5 is asserted, VM 0 |
 | [`leak_through_var_named_type`](../fp/leak_through_var_named_type) | Closed | `REFUSED` | A tree handed out through a var named like a type is not seen to leave; Total()==sum(tree) is asserted, VM 1 and 6 |
 | [`library_state_by_return`](../fp/library_state_by_return) | Closed | `REFUSED` | A library writes its own fixed state through a helper's result; proved with no claim against it, the VM always panics |
 | [`library_state_by_local`](../fp/library_state_by_local) | Closed | `REFUSED` | A realm keeps a library's fixed box in a local and hands it back to be written; proved, the VM always panics |
