@@ -1011,6 +1011,7 @@ func (s *writeScan) bind(c callee) {
 
 func (s *writeScan) call(x *ast.CallExpr) {
 	if s.ti.isTypeAST(x.Fun) {
+		s.convert(x)
 		return
 	}
 	if b := s.ti.builtinAST(x.Fun); b != "" {
@@ -1046,6 +1047,36 @@ func (s *writeScan) call(x *ast.CallExpr) {
 	}
 	if !all && s.handed(x) {
 		s.note(nil) // code not known here may run as anyone
+	}
+}
+
+// convert: the VM lets only its owner convert a pointer, slice or map to
+// another type, so it counts as a write. Reading one as a string is free.
+func (s *writeScan) convert(x *ast.CallExpr) {
+	if len(x.Args) != 1 || !s.holds(x.Args[0]) {
+		return
+	}
+	from, to := s.ti.typeOfAST(x.Args[0]), s.ti.typeOfAST(x.Fun)
+	if from == nil || to == nil {
+		s.note(nil)
+		return
+	}
+	if types.Identical(from, to) {
+		return
+	}
+	switch u := typeUnder(from).(type) {
+	case *types.Pointer:
+		if s.kinds == nil || !s.ownReceiver(&ast.StarExpr{X: x.Args[0]}) {
+			s.write(nil, u.Elem())
+		}
+	case *types.Slice:
+		if _, isString := typeUnder(to).(*types.Basic); !isString {
+			s.write(nil, u)
+		}
+	case *types.Map:
+		s.write(nil, u)
+	case *types.Interface:
+		s.write(nil, nil)
 	}
 }
 

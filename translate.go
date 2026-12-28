@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"go/ast"
 	"go/constant"
 	"go/types"
 	"hash/fnv"
@@ -227,9 +226,6 @@ type translator struct {
 	// write through, so the call asserts the object is this realm's.
 	launderWrites []string
 	launderSeen   map[string]bool // the pointer types on the way to a check inside a receiver another may own
-	launderCache  map[string]bool        // writesThrough results, by callee and parameter
-	closureCache  map[string]bool        // closureWritesThrough results, by callee and parameter
-	launderAST    map[string][]*ast.File // parsed package ASTs cached for writes.go scans
 	// A call whose callee is decided at runtime -- a method on an
 	// interface a gno.land package declares. A static cross-package
 	// call cannot re-enter, because import cycles are forbidden; an

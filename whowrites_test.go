@@ -377,6 +377,41 @@ func TestLibraryMethodMixedOwners(t *testing.T) {
 	}
 }
 
+// A call owes the check when the library writes or converts the object it is
+// handed, not when it reads it, stores it, or lets the object write itself
+// (testdata/whowrites/thru_call.gno).
+func TestLibraryWritesArgument(t *testing.T) {
+	checkShapes(t, "thru", 43)
+}
+
+// checkShapes translates each P* and R* of <name>_call.gno alone: a P* must
+// get a write check or a refusal, an R* neither.
+func checkShapes(t *testing.T, name string, count int) {
+	files := map[string]string{}
+	for _, n := range []string{"_lib.gno", "_other.gno", "_call.gno"} {
+		b, err := os.ReadFile("testdata/whowrites/" + name + n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[n] = string(b)
+	}
+	shapes := regexp.MustCompile(`(?m)^func ([PR]\d+)\(cur realm\).*\n`).FindAllStringSubmatch(files["_call.gno"], -1)
+	if len(shapes) != count {
+		t.Fatalf("%d shapes, want %d", len(shapes), count)
+	}
+	head, _, _ := strings.Cut(files["_call.gno"], "// Run on the VM")
+	for _, s := range shapes {
+		files["_call.gno"] = head + s[0]
+		if !strings.Contains(s[0], "other.") {
+			files["_call.gno"] = strings.Replace(head, "\t\"gno.land/r/demo/other\"\n", "", 1) + s[0]
+		}
+		out, tr := runTempRealms(t, files, "_call.gno")
+		if got, want := strings.Contains(out, "// write check:") || len(tr.errs) > 0, s[1][0] == 'P'; got != want {
+			t.Errorf("%s: checked = %v, want %v: %q", s[0], got, want, tr.errs)
+		}
+	}
+}
+
 // A package no root holds is reported where only a package variable's initial
 // value uses it: who owns that value would be unknown, and nothing would say so.
 func TestMissingImportInPackageVariable(t *testing.T) {

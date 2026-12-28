@@ -397,7 +397,6 @@ func LaunderHelperClosure(cur realm) func() {
 		}
 		for _, fn := range []string{
 			"LaunderClosure",
-			"LaunderMethodCollision",
 			"LaunderCacheKeyCollision",
 			"LaunderSecondParam",
 			"LaunderStructVal",
@@ -410,6 +409,10 @@ func LaunderHelperClosure(cur realm) func() {
 			if !strings.Contains(body, "rlm(") {
 				t.Errorf("%s missing rlm write-laundering assert:\n%s", fn, body)
 			}
+		}
+		// b.Touch() runs as the owner of b, so the VM lets it write.
+		if body := extractVprMethod(t, vpr, "LaunderMethodCollision"); strings.Contains(body, "write check:") {
+			t.Errorf("LaunderMethodCollision has a write check:\n%s", body)
 		}
 		joinedW := strings.Join(tr.launderWrites, "\n")
 		if !strings.Contains(joinedW, "plib2.MakeWriterNamedRet returns a closure: other2.B") {
