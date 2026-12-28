@@ -294,7 +294,8 @@ checked; `assume` (and `inhale`) is taken on trust and reported on PREMISES as
 `<Func>: <the clause, or its // reason> (assume)`, so a certificate lists it and
 `check-untested.sh` wants an oracle or an ALLOW reason for it. `fold`/`unfold`
 open and close a predicate, `inhale`/`exhale` are the raw permission moves, and `after <stmt>` places a ghost statement after
-the statement below it, once its operands have been read.
+the `return` below it, once its operands have been read; above any other
+statement it is refused.
 
 <!-- gnoprove: translates -->
 ```go
@@ -719,7 +720,8 @@ sugar       = "owns" "(" loc {"," loc} ")" | "reads" "(" loc {"," loc} ["," perm
   `reads(a, b, q)` is `acc(a, q) && acc(b, q)` with optional trailing share `q`);
   `held`, `object`, `balance`, `total` are `has`, `obj`, `bal`, `sum`
   (`total`, never "supply": it is the model's sum of balances); `unchanged(a, b)`
-  is `a == old(a) && b == old(b)`; `MaxInt64`, `MinInt64` are the int64 bounds.
+  is `(a) == old(a) && (b) == old(b)`, refused for a slice or map: `s == old(s)`
+  says it is the same slice, `unchanged(view(s))` that it holds the same; `MaxInt64`, `MinInt64` are the int64 bounds.
   A word is sugar only where it is called (the constants and `resultN`: where
   named), and one that is also a parameter, result or package-level name is
   refused by name. Each desugars to the clause it stands for, so the Viper is
@@ -2717,7 +2719,9 @@ reason about.
 | `%s is unsupported: no element type for field %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s is unsupported: the result does not wrap to the target width` | make the integer width explicit at the call site |
 | `%s over %s has no term that can trigger it; write one as {term}` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `%s over %s is unsupported here: the values of that type cannot be told from others` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s's clauses on self are unsupported unless its requires and ensures say the same: the value carries them across every call` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `%s( is unsupported: this package declares %s, and it is also a word of the contract language; rename the function` | supply a function literal, package function or method value that fits the contract |
 | `&%s{...} is unsupported: its fields are not known` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `IsCurrent in a crossing function's contract is not modelled (the callee's frame is not the caller's)` | supply a function literal, package function or method value that fits the contract |
 | `IsCurrent reads the caller's frame, and this declaration takes no ghost top` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2745,6 +2749,8 @@ reason about.
 | `` `%s` is not supported as a value: its field %s is held as an object; name its fields `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` is promoted through an embedded field this cannot read out `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` names a contract, not a function: a specification cannot call it `` | supply a function literal, package function or method value that fits the contract |
+| `` `// @ after` above a statement that is not a return is unsupported: write it below the statement, without `after` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` `// @ after` is unsupported above this return `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `// @ slot %s` on %s is unsupported: %s has the shape %s `` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `` `// @ slot %s` on %s is unsupported: it is not of function type `` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `` `// @ slot %s` on %s is unsupported: its type has pointer methods, and one can store into the slot with no fit `` | keep the value behind an address; a copy would share what Go copies |
@@ -2780,6 +2786,7 @@ reason about.
 | `a method promoted through an embedded field is unsupported here: the field .%s cannot be read out of the value it sits in` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `a permission is a fraction like 1/2, or write or wildcard` | hold the share the contract asks for, and give it back unchanged |
 | `a return inside a loop that contains an opaque call is unsupported here: break out of the loop first` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``a second contract, `// @ slot %s`, beside `// @ slot %s` is unsupported`` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `a simultaneous assignment to a map entry is unsupported` | use a map key and value type the ghost language carries |
 | `a simultaneous assignment to this kind of target is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `a slice of this element type is not supported` | rewrite the Gno so the construct is expressible; the message names the model's limit |

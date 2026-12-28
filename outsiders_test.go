@@ -119,6 +119,24 @@ func TestSiblingFileWrites(t *testing.T) {
 	if _, errs := run("package p\n\nfunc Twice() int { return 2 * total }\n", inv); errs != "" {
 		t.Errorf("a sibling that only reads: %s", errs)
 	}
+	const inner = "package p\n\n// @ invariant Inner(i): i.f == 0\ntype Inner struct{ f int }\n\ntype Outer struct {\n\tIn Inner\n\tInner\n\tA [2]Inner\n}\n\n" +
+		"// @ requires i != nil\n// @ ensures result == 0\nfunc Look(i *Inner) int { return i.f }\n"
+	for sib, bad := range map[string]bool{
+		"func Bad(o *Outer) { o.f = 9 }":                                  true,
+		"func Bad(o *Outer) { *o = Outer{In: Inner{9}} }":                 true,
+		"func Bad(o *Outer) { o.A[0] = Inner{9} }":                        true,
+		"func Bad(o *Outer) { o.A[1].f++ }":                               true,
+		"func Bad(o []Inner) { copy(o, []Inner{{9}}) }":                   true,
+		"func Bad() *Inner { return &Inner{9} }":                          true,
+		"func Bad(m map[string]Outer) { m[\"a\"] = Outer{In: Inner{9}} }": true,
+		"type o2 struct{ f int }\nfunc Bad(i *Inner) { (*o2)(i).f = 9 }":  true,
+		"func Read(o *Outer) int { return o.f + o.A[0].f }":               false,
+	} {
+		_, errs := run("package p\n\n"+sib+"\n", inner)
+		if got := strings.Contains(errs, "is not checked in this run"); got != bad {
+			t.Errorf("%s: refused %v, want %v: %s", sib, got, bad, errs)
+		}
+	}
 	// The same names again: a variant kept beside the file, not its package.
 	if _, errs := run(strings.Replace(inv, "func Total() int { return total }", "func Break() { total = -1 }", 1), inv); errs != "" {
 		t.Errorf("a second copy in the folder: %s", errs)

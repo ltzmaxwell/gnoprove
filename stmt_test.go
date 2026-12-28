@@ -86,3 +86,23 @@ func TestRangeMapIndexScope(t *testing.T) {
 		}
 	}
 }
+
+// TestWholeAssignOverHeldPart: a whole struct or array assigned gives the
+// variable a new one, wherever the assignment stands.
+func TestWholeAssignOverHeldPart(t *testing.T) {
+	for body, bad := range map[string]bool{
+		"func F() (r int) {\n\tt := T{1, 2}\n\tp := &t.X\n\tdefer func() { r = *p }()\n\tdefer func() { t = T{5, 6} }()\n\treturn 0\n}":             true,
+		"func F() (r int) {\n\ta := [2]int{1, 2}\n\ts := a[:]\n\tdefer func() { r = s[0] }()\n\tdefer func() { a = [2]int{5, 6} }()\n\treturn 0\n}": true,
+		"func F() (r int) {\n\ta := [2]int{1, 2}\n\tdefer func() {\n\t\ts := a[:]\n\t\ta = [2]int{5, 6}\n\t\tr = s[0]\n\t}()\n\treturn 0\n}":        true,
+		"func F() (r T) {\n\tp := &r.X\n\tdefer func() { *p = 7 }()\n\treturn T{5, 6}\n}":                                                           true,
+		"func F() int {\n\ta := [2]int{1, 2}\n\ts := a[:]\n\tfor _, a = range [][2]int{{5, 6}} {\n\t}\n\treturn s[0]\n}":                            true,
+		"func F() (r T) {\n\tp := &r.X\n\tdefer func() { *p = 7 }()\n\treturn\n}":                                                                   false,
+		"func F() (r T) {\n\tp := &r\n\tdefer func() { p.X = 7 }()\n\treturn T{5, 6}\n}":                                                            false,
+		"func F() T {\n\tt := T{1, 2}\n\tp := &t.X\n\t*p = 5\n\treturn t\n}":                                                                        false,
+	} {
+		_, errs := translateSrc(t, "package p\n\ntype T struct{ X, Y int }\n\n"+body+"\n")
+		if got := strings.Contains(strings.Join(errs, "\n"), "assigning a whole "); got != bad || !bad && len(errs) > 0 {
+			t.Errorf("refused %v, want %v: %v\n%s", got, bad, errs, body)
+		}
+	}
+}

@@ -2984,6 +2984,8 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 		}
 	}
 
+	t.refuseLooseInvariants(fnBodies, reachable)
+
 	// 3. Package invariants, entry rules, and type invariants: check transitive
 	// reads of exposed (borrow rule #2) or foreign-realm (`extObj`) package
 	// globals through called `// @ pure` helpers or ghost predicates.
@@ -3058,7 +3060,7 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 								clause, g, callee))
 							return
 						}
-						if typ, ew := t.ewObj(o); ew {
+						if typ, ew := t.outWrites(o); ew {
 							e := t.pt.exposed[o]
 							how := e[0]
 							if e[1] != "" && e[1] != g && !strings.HasPrefix(e[0], "stored into") {

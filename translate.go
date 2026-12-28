@@ -207,6 +207,7 @@ type translator struct {
 	locals          map[string]bool       // names already declared in this function
 	out             *strings.Builder
 	dropped         []droppedFunc // functions we could not translate
+	invVpr          map[string]string // each package invariant, and "rule "+name, as translated for an entry
 	refusedInvs     map[string]string // each invariant refused in this translation, to its message
 	dropInvs        map[string]bool   // those an earlier translation refused: not stated at all
 	library         bool          // a /p/ package: the VM freezes its variables once it is deployed
@@ -256,6 +257,7 @@ type translator struct {
 	top               string                     // the current frame id in scope: a ghost param or a fresh local
 	topEntry          string                     // a crossing function's realm parameter, which mints that frame
 	ghostNames        map[string]bool            // every ghost callable the package declares, registered before any ghost text
+	ownGhosts         map[string]bool            // of ghostNames, what a ghost block of the package itself declares
 	pkgGhostNames     map[string]bool            // what a sibling file declares, found before Package runs (T179)
 	pkgCollisionNames map[string]bool            // the same over the files type-checking loads (T179 fix8)
 	pkgFieldGlobal    map[string]string          // Viper field name -> owning global, package-wide (T179 fix5)

@@ -275,12 +275,20 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 		// identical. So the author says which.
 		var held []string
 		ghosts, held = splitAfter(ghosts)
+		if _, isReturn := s.(*gnolang.ReturnStmt); !isReturn && len(held) > 0 {
+			t.errorf(s.GetSpan(), "`// @ after` above a statement that is not a return is unsupported: write it below the statement, without `after`")
+			held = nil
+		}
 		t.retGhosts = held
 		b.WriteString(t.openPendingFor(s, ghosts, indent))
 		for _, ghost := range ghosts {
 			fmt.Fprintf(&b, "%s%s\n", indent, ghost)
 		}
 		b.WriteString(t.stmt(s, indent, fd))
+		if len(t.retGhosts) > 0 {
+			t.errorf(s.GetSpan(), "`// @ after` is unsupported above this return")
+			t.retGhosts = nil
+		}
 		if isLoop(s) {
 			t.closeAfter = nil // what the body left pending, it may not have run
 		}
@@ -3532,16 +3540,25 @@ func (t *translator) refuseWholeArrayAssign(fd *gnolang.FuncDecl) {
 			}
 		}
 	}
-	var assigns []*gnolang.AssignStmt
+	type overwrite struct {
+		at  gnolang.Node
+		dst gnolang.Expr
+		typ types.Type
+	}
+	var overwrites []overwrite
+	assign := func(at gnolang.Node, op gnolang.Word, dst ...gnolang.Expr) {
+		for _, l := range dst {
+			// In a multi-value `:=` redefinition (`a, y := f()`), an already-in-scope
+			// LHS variable is overwritten just like `=`.
+			if l != nil && (op == gnolang.ASSIGN || op == gnolang.DEFINE && t.ti.redefines(l.GetSpan())) {
+				overwrites = append(overwrites, overwrite{at, l, t.ti.at(l.GetSpan())})
+			}
+		}
+	}
 	gnolang.Transcribe(fd, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
 		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
 		if stage != gnolang.TRANS_ENTER {
 			return n, gnolang.TRANS_CONTINUE
-		}
-		for _, a := range ns {
-			if _, ok := a.(*gnolang.FuncLitExpr); ok {
-				return n, gnolang.TRANS_CONTINUE
-			}
 		}
 		switch x := n.(type) {
 		case *gnolang.SliceExpr:
@@ -3550,41 +3567,41 @@ func (t *translator) refuseWholeArrayAssign(fd *gnolang.FuncDecl) {
 			mark(x.X)
 		case *gnolang.RangeStmt:
 			mark(x.X)
+			assign(x, x.Op, x.Key, x.Value)
 		case *gnolang.AssignStmt:
-			assigns = append(assigns, x)
+			assign(x, x.Op, x.Lhs...)
+		case *gnolang.ReturnStmt:
+			// `return v` assigns the named results of the function it leaves.
+			typ := fd.Type
+			for _, a := range ns {
+				if lit, ok := a.(*gnolang.FuncLitExpr); ok {
+					typ = lit.Type
+				}
+			}
+			if len(x.Results) > 0 {
+				for i := range typ.Results {
+					if r := &typ.Results[i]; r.Name != "" {
+						overwrites = append(overwrites, overwrite{x, &r.NameExpr, t.ti.at(r.Type.GetSpan())})
+					}
+				}
+			}
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
-	for _, x := range assigns {
-		if x.Op != gnolang.ASSIGN && x.Op != gnolang.DEFINE {
+	for _, x := range overwrites {
+		typ := x.typ
+		if isStructValue(typ) && t.detachesField(typ, map[types.Type]bool{}) {
+			t.errorf(x.at.GetSpan(), addrMsg)
 			continue
 		}
-		for _, l := range x.Lhs {
-			// In a multi-value `:=` redefinition (`a, y := f()`), an already-in-scope
-			// LHS variable is overwritten just like `=`.
-			if x.Op == gnolang.DEFINE && !t.ti.redefines(l.GetSpan()) {
-				continue
+		n, named := x.dst.(*gnolang.NameExpr)
+		switch {
+		case !isArrayType(typ):
+			if named && structShared[string(n.Name)] && isStructValue(typ) {
+				t.errorf(x.at.GetSpan(), structMsg, n.Name)
 			}
-			typ := t.ti.at(l.GetSpan())
-			if isStructValue(typ) && t.detachesField(typ, map[types.Type]bool{}) {
-				t.errorf(x.GetSpan(), addrMsg)
-				continue
-			}
-			if !isArrayType(typ) {
-				if n, ok := l.(*gnolang.NameExpr); ok && structShared[string(n.Name)] && isStructValue(typ) {
-					t.errorf(x.GetSpan(), structMsg, n.Name)
-				}
-				continue
-			}
-			switch y := l.(type) {
-			case *gnolang.NameExpr:
-				name := string(y.Name)
-				if name != "_" && (t.ti.isGlobal(y.GetSpan()) || shared[name]) {
-					t.errorf(x.GetSpan(), msg)
-				}
-			case *gnolang.SelectorExpr, *gnolang.IndexExpr, *gnolang.StarExpr:
-				t.errorf(x.GetSpan(), msg)
-			}
+		case !named, n.Name != "_" && (t.ti.isGlobal(n.GetSpan()) || shared[string(n.Name)]):
+			t.errorf(x.at.GetSpan(), msg)
 		}
 	}
 }

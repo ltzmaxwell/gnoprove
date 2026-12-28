@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**76 of 88 closed, 12 open.**
+**90 of 102 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -180,6 +180,20 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`result_name_taken`](../fp/result_name_taken) | Closed | `REFUSED` | A parameter named res0 is read as the unnamed result; result==res0 is asserted, VM 5 for 7 |
 | [`exists_out_of_type`](../fp/exists_out_of_type) | Closed | `FAILS` | exists k uint8 is met by a k above 255; some uint8 equals n is asserted, VM none for 300 |
 | [`contract_lookalike_comment`](../fp/contract_lookalike_comment) | Closed | `REFUSED` | A no-break space before @ hides a contract, and the file still verifies; result==5 is written, VM 7 |
+| [`library_writes_given_field`](../fp/library_writes_given_field) | Closed | `REFUSED` | Get hands out a struct whose field has a library type, and any realm may call its method Next; result==0 is asserted, VM 1 |
+| [`outer_struct_written_elsewhere`](../fp/outer_struct_written_elsewhere) | Closed | `REFUSED` | Another file writes a whole Outer, and with it the Inner inside; result==0 is asserted, VM 9 |
+| [`whole_struct_in_defer`](../fp/whole_struct_in_defer) | Closed | `REFUSED` | A deferred t = T{5, 6} gives t a new struct, which p does not see; result==5 is asserted, VM 1 |
+| [`return_over_held_field`](../fp/return_over_held_field) | Closed | `REFUSED` | return T{5, 6} gives the named result a new struct, which p does not see; result.X==7 is asserted, VM 5 |
+| [`after_above_a_statement`](../fp/after_above_a_statement) | Closed | `REFUSED` | // @ after belongs to a return; above any other statement it was dropped; n==5 is written, VM 7 |
+| [`clause_above_a_label`](../fp/clause_above_a_label) | Closed | `REFUSED` | An assert above a label was dropped; n==5 is written, VM 7 |
+| [`clause_above_a_function_variable`](../fp/clause_above_a_function_variable) | Closed | `REFUSED` | A promise above a variable that holds a function was dropped; result==5 is written, VM 7 |
+| [`note_inside_a_wrapped_clause`](../fp/note_inside_a_wrapped_clause) | Closed | `FAILS` | A note at the end of a line hid the line after it; result < 10 is written, VM 50 |
+| [`unchanged_without_brackets`](../fp/unchanged_without_brackets) | Closed | `FAILS` | unchanged(a \|\| b) was read as a \|\| (b == old(a) \|\| b); it is asserted, VM changed |
+| [`unchanged_slice_by_place`](../fp/unchanged_slice_by_place) | Closed | `REFUSED` | unchanged(s) asked whether s is the same slice, not what it holds; it is asserted, VM changed |
+| [`unchanged_converted_parameter`](../fp/unchanged_converted_parameter) | Closed | `REFUSED` | unchanged(ID(n)) reads the assigned n on both sides; the assert holds, VM n is 7 |
+| [`arrow_inside_a_text`](../fp/arrow_inside_a_text) | Closed | `FAILS` | A ==> inside a quoted text was rewritten; result is that text is asserted, VM another |
+| [`function_named_old`](../fp/function_named_old) | Closed | `REFUSED` | The package's own old was read as the contract word; result==old(n) is asserted, VM false |
+| [`exists_struct_out_of_type`](../fp/exists_struct_out_of_type) | Closed | `FAILS` | exists p P is met by a field above 255; some P whose uint8 is n is asserted, VM none for 300 |
 <!-- fp-list:end -->
 
 ---

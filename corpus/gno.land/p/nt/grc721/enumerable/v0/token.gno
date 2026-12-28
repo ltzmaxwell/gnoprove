@@ -98,7 +98,7 @@ func (led *Ledger) OnMint(to address, tid grc721.TokenID) {
 // A transfer moves the id between the two owner lists; the all list stands.
 // @ requires owns(led.st.allTokens) && owns(led.st.allIndex) && owns(led.st.owned) && owns(led.st.ownedIndex) && owns(led.st.owner)
 // @ ensures  owns(led.st.allTokens) && owns(led.st.allIndex) && owns(led.st.owned) && owns(led.st.ownedIndex) && owns(led.st.owner)
-// @ ensures  led.st.owner.Get(tid.String()) == any(to) && unchanged(led.st.allTokens)
+// @ ensures  led.st.owner.Get(tid.String()) == any(to) && led.st.allTokens == old(led.st.allTokens)
 // @ ensures  led.st.ownedIndex.Get(tid.String()) != nil
 func (led *Ledger) OnTransfer(from, to address, tid grc721.TokenID) {
 	led.removeFromOwner(from, tid)

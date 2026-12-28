@@ -519,7 +519,7 @@ as written, and it is what the generated Viper and the shipped modules spell.
 | `owns(*p)`, `reads(*p, q)` (`p *Struct`) | `acc(p.f1) && acc(p.f2) && ...` over every declared field of `*p` |
 | (nothing, for a lone pointer in a function with a contract) | `acc(p.f)` for a field written, `acc(p.f, 1/2)` for one read |
 | `result`, `result2`, … | `res0`, `res1`, … |
-| `unchanged(a, b)` | `a == old(a) && b == old(b)` |
+| `unchanged(a, b)` | `(a) == old(a) && (b) == old(b)`; for a slice write `unchanged(view(s))`, since `s == old(s)` only says it is the same slice |
 | `MaxInt64`, `MinInt64` | `9223372036854775807`, `-9223372036854775808` |
 | `held(t, k)`, `object(t, k)`, `balance(t, k)`, `total(t)` | `has(t, k)`, `obj(t, k)`, `bal(t, k)`, `sum(t)` |
 | `for each s in t: P` (objects) | `forall k string :: {obj(t, k)} has(t, k) ==> P[obj(t, k)/s]` |
@@ -538,7 +538,8 @@ reason in `oracle/SUGAR_RAW`.
 predicate (`// @ unfold owns(Mem(node))`), `assert` is checked and `assume`
 taken on trust, `decreases` is a termination measure, and `use "module"` pulls
 in a shipped module. A ghost statement goes before the statement it sits above;
-`// @ after <stmt>` goes after, once the operands have been read. Both are needed
+`// @ after <stmt>`, above a `return`, goes after, once the operands have been
+read. Both are needed
 and the position cannot decide which: `return left.Has(key)` has to fold
 afterwards, because folding first takes away what the call needs, and `return
 node.rotateRight()` has to fold before, because the call needs the predicate

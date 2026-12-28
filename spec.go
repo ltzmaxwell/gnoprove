@@ -58,6 +58,7 @@ type specScope struct {
 	inRequires bool
 	// True while translating a pure function (forbids old).
 	inPure bool
+	strict bool // a clause may use this text under a `!`: see specTrans.strict
 	// Return value names forbidden in preconditions (`requires` / `preserves`).
 	resultVars map[string]bool
 	// Quantifier variables: never a body local, even in a ghost statement.
@@ -586,6 +587,10 @@ func (s *specTrans) text(src string) string {
 	if err != nil {
 		return s.fail("cannot parse: %v", err)
 	}
+	if s.holds == nil {
+		s.holds = map[ast.Expr]bool{}
+	}
+	heldQuantifiers(e, s.holds)
 	// A failed v.(T) panics on the VM, so the clause holds only with its tests.
 	text, def := s.sub(e)
 	if s.wantBool && s.err == "" {
@@ -597,6 +602,32 @@ func (s *specTrans) text(src string) string {
 		return fmt.Sprintf("(%s && (%s))", def, text)
 	}
 	return text
+}
+
+// heldQuantifiers marks the quantifiers of e that stand under no negation, so
+// that proving more of one only proves more of e.
+func heldQuantifiers(e ast.Expr, held map[ast.Expr]bool) {
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		heldQuantifiers(x.X, held)
+	case *ast.BinaryExpr:
+		if x.Op == token.LAND || x.Op == token.LOR {
+			heldQuantifiers(x.X, held)
+			heldQuantifiers(x.Y, held)
+		}
+	case *ast.CallExpr:
+		fn, ok := x.Fun.(*ast.Ident)
+		switch {
+		case !ok:
+		case fn.Name == "__quant__" && len(x.Args) == 1:
+			held[x.Args[0]] = true
+		case fn.Name == "implies" && len(x.Args) == 2:
+			heldQuantifiers(x.Args[1], held)
+		case fn.Name == "ite" && len(x.Args) == 3:
+			heldQuantifiers(x.Args[1], held)
+			heldQuantifiers(x.Args[2], held)
+		}
+	}
 }
 
 // quantified is `forall k T :: {trigger} body`, taken apart.
@@ -731,8 +762,14 @@ func (s *specTrans) quantifier(q quantified) string {
 		sc = sc.withBound(q.name, goType)
 		vars = append(vars, ident(q.name)+": "+viper)
 		names = append(names, q.name)
-		if r := inRange(q.name, goType); r != "" && (kind == "exists" || r != "inI64("+ident(q.name)+")") {
-			ranges = append(ranges, r)
+		if kind == "exists" || s.strict || s.sc.strict {
+			in, ok := s.t.valueRange(ident(q.name), goType, 0)
+			if !ok {
+				return s.fail("%s over %s is unsupported here: the values of that type cannot be told from others", kind, q.typ)
+			}
+			ranges = append(ranges, in...)
+		} else if w := intWidth(goType); w != "" && w != "I64" {
+			ranges = append(ranges, fmt.Sprintf("in%s(%s)", w, ident(q.name)))
 		}
 		next, ok := splitQuantifier(q.body)
 		if !ok || next.kind != q.kind {
@@ -742,7 +779,7 @@ func (s *specTrans) quantifier(q quantified) string {
 	}
 
 	// A ghost statement's quantifier reads the body's state too.
-	inner := &specTrans{t: s.t, sc: sc, fd: s.fd, inBody: s.inBody}
+	inner := &specTrans{t: s.t, sc: sc, fd: s.fd, inBody: s.inBody, strict: s.strict}
 	triggers, body := splitTriggers(q.body)
 	if len(triggers) == 0 {
 		// No trigger is a gamble on the prover's inference; refused, except a
@@ -782,8 +819,8 @@ func (s *specTrans) quantifier(q quantified) string {
 	if len(parts) > 0 {
 		trigger = strings.Join(parts, " ") + " "
 	}
-	// Viper's Int has no width. An int in a forall stays a whole number, like
-	// contract arithmetic: the stronger thing to prove.
+	// Viper's Int has no width. An int in a clause's own forall stays a whole
+	// number, like contract arithmetic: the stronger thing to prove.
 	if len(ranges) > 0 {
 		op := " ==> "
 		if kind == "exists" {
@@ -838,6 +875,8 @@ func splitArgs(src string) []string {
 	depth, last := 0, 0
 	for i := 0; i < len(src); i++ {
 		switch src[i] {
+		case '"', '\'', '`':
+			i = scanQuoted(src, i) - 1
 		case '(', '[', '{':
 			depth++
 		case ')', ']', '}':
@@ -866,6 +905,7 @@ func (sc *specScope) with(name string, typ types.Type) *specScope {
 		externalAssume: sc.externalAssume,
 		inRequires:     sc.inRequires,
 		inPure:         sc.inPure,
+		strict:         sc.strict,
 		resultVars:     sc.resultVars,
 		clash:          sc.clash,
 	}
@@ -906,6 +946,12 @@ func implications(src string) string {
 	}
 	var b strings.Builder
 	for i := 0; i < len(src); i++ {
+		if c := src[i]; c == '"' || c == '\'' || c == '`' {
+			end := scanQuoted(src, i)
+			b.WriteString(src[i:end])
+			i = end - 1
+			continue
+		}
 		if c := src[i]; c == '(' || c == '[' {
 			end := i + indexTopLevelClose(src[i:])
 			if end <= i {
@@ -936,7 +982,12 @@ type specTrans struct {
 	inBody bool
 	// Top-level assertion/clause must be boolean (or permission/predicate).
 	wantBool bool
-	err      string
+	// A quantifier read here may stand under a `!`: false for less than its
+	// type's own values would then prove the clause.
+	strict bool
+	// The nested quantifiers the clause can only gain from, by their text.
+	holds map[ast.Expr]bool
+	err   string
 	// The type tests the clause's assertions v.(T) owe, collected as the
 	// operands are read; text puts them in front, && and || guard them.
 	defs []string
@@ -1019,7 +1070,7 @@ func (t *translator) annotationsAbove(line int) []string {
 				// Lines below that open no clause continue C, not the block.
 				cond = strings.TrimSpace(cond)
 				for len(raw) > 0 && !opensClause(raw[0]) {
-					cond = strings.TrimSpace(cond + " " + raw[0])
+					cond = joinClause(cond, raw[0])
 					raw = raw[1:]
 				}
 				info.cond, info.isIf = cond, true
@@ -1081,7 +1132,7 @@ func (t *translator) annotationsAbove(line int) []string {
 		// A line that does not open with a keyword continues the one before
 		// it, so a long contract can be wrapped.
 		if len(block) > len(t.inferredAt[&t.lines[line-1]]) && !opensClause(clause) {
-			block[len(block)-1] += " " + clause
+			block[len(block)-1] = joinClause(block[len(block)-1], clause)
 			continue
 		}
 		block = append(block, clause)
@@ -1562,6 +1613,9 @@ func (t *translator) ghostBlocks() []ghostBlock {
 		text := strings.TrimSpace(line)
 		if in {
 			t.used[i] = true
+			if clause, ok := strings.CutPrefix(text, "// @"); ok && opensClause(strings.TrimSpace(clause)) {
+				t.errs = append(t.errs, fmt.Sprintf("%d: `%s` is unsupported inside a ghost block, where it is a comment", i+1, text))
+			}
 			if star, ok, found := ghostClose(text, false); found {
 				if !ok {
 					t.errs = append(t.errs, fmt.Sprintf("a ghost block opened at line %d is not closed with `@*/`", opened))
@@ -1814,12 +1868,16 @@ func (t *translator) holdsSlot(typ types.Type) string {
 
 // slotAbove is the contract a `// @ slot C` line above line names, or "".
 func (t *translator) slotAbove(line int) string {
+	slot := ""
 	for _, clause := range t.annotationsAbove(line) {
 		if c, ok := strings.CutPrefix(clause, "slot "); ok {
-			return strings.TrimSpace(c)
+			if slot != "" {
+				t.errorf(lineSpan(line), "a second contract, `// @ slot %s`, beside `// @ slot %s` is unsupported", strings.TrimSpace(c), slot)
+			}
+			slot = strings.TrimSpace(c)
 		}
 	}
-	return ""
+	return slot
 }
 
 // checkSlots refuses a slot whose contract is unknown or of another shape,
@@ -2181,13 +2239,24 @@ func (e *sugarEnv) words(src string) (string, string) {
 					if err != "" {
 						return "", err
 					}
-					useSame := false
+					useSame, plain := false, false
 					if parsed, perr := parser.ParseExpr(a); perr == nil && e.t != nil && e.sc != nil {
+						switch parsed.(type) {
+						case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.CallExpr, *ast.ParenExpr, *ast.StarExpr, *ast.TypeAssertExpr, *ast.CompositeLit:
+							plain = true
+						}
 						if typ := e.collType(parsed); typ != nil {
+							switch nonNil(typ).(type) {
+							case *types.Slice, *types.Map:
+								return "", fmt.Sprintf("unchanged(%s) is unsupported: it would compare which slice or map this is, not what is in it; write unchanged(view(%s)) for what a slice holds, or %s == old(%s) for the same slice or map", a, a, a, a)
+							}
 							if (types.IsInterface(nonNil(typ)) && !isRealmType(typ) && !isRuntimeRealmType(typ)) || isFloaty(typ) || e.t.eqValue(typ) {
 								useSame = true
 							}
 						}
+					}
+					if !plain {
+						a = "(" + a + ")"
 					}
 					if useSame {
 						parts = append(parts, "same("+a+", old("+a+"))")
@@ -2586,6 +2655,9 @@ func (e *sugarEnv) forEach(rest string) (string, string) {
 		return fmt.Sprintf("forall %s %s :: forall %s %s :: {%s, %s} %s", key, ktype, m[1], m[2], trig, m[3], m[4]), ""
 	}
 	if cond != "" {
+		if indexTopLevel(body, "<==>") >= 0 {
+			body = "(" + body + ")"
+		}
 		body = cond + " ==> " + body
 	}
 	return fmt.Sprintf("forall %s %s :: {%s} %s", key, ktype, trig, body), ""
@@ -2976,7 +3048,7 @@ func authorClauses(lines []string, line int) []string {
 				continue
 			}
 			if len(out) > 0 {
-				out[len(out)-1] += " " + c
+				out[len(out)-1] = joinClause(out[len(out)-1], c)
 				continue
 			}
 		}

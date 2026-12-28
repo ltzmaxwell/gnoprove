@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -64,17 +65,25 @@ func detachedSpecs(src string) []string {
 			if _, ok := s.(*ast.CaseClause); ok {
 				continue // nothing reads the lines above a `case`
 			}
-			claim(at(s.Pos()), "")
-			if l, ok := s.(*ast.LabeledStmt); ok {
-				claim(at(l.Stmt.Pos()), "")
+			for { // the lines are read above the statement, not above its label
+				l, ok := s.(*ast.LabeledStmt)
+				if !ok {
+					break
+				}
+				s = l.Stmt
 			}
+			claim(at(s.Pos()), "")
 		}
 	}
+	inFunc := false
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.FuncDecl:
+			inFunc = true
 			claim(at(x.Pos()), "")
 			claim(at(x.Type.Func), "")
+		case *ast.FuncLit:
+			return inFunc // nothing reads a contract in a package variable's literal
 		case *ast.BlockStmt:
 			block(x.List)
 			claim(at(x.Rbrace), "")
@@ -83,6 +92,7 @@ func detachedSpecs(src string) []string {
 		case *ast.ValueSpec, *ast.Field:
 			claim(at(n.Pos()), "slot ")
 		case *ast.GenDecl:
+			inFunc = inFunc && x.Pos() > f.Decls[declAt(f, x.Pos())].Pos()
 			claim(at(x.Pos()), "slot ")
 		}
 		return true
@@ -124,6 +134,16 @@ func detachedSpecs(src string) []string {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return leadingLine(out[i]) < leadingLine(out[j]) })
 	return out
+}
+
+// declAt is the index of the file's declaration holding p.
+func declAt(f *ast.File, p token.Pos) int {
+	return slices.IndexFunc(f.Decls, func(d ast.Decl) bool { return d.Pos() <= p && p < d.End() })
+}
+
+// joinClause continues the clause a with the line b. A note ends at its line.
+func joinClause(a, b string) string {
+	return strings.TrimSpace(stripComments(a) + " " + stripComments(b))
 }
 
 func specClauseText(line string) string {

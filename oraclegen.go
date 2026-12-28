@@ -453,7 +453,7 @@ func ogenBlock(lines []string, line int) []string {
 	var block []string
 	for _, c := range raw {
 		if len(block) > 0 && !opensClause(c) {
-			block[len(block)-1] += " " + c
+			block[len(block)-1] = joinClause(block[len(block)-1], c)
 			continue
 		}
 		block = append(block, c)

@@ -8,6 +8,7 @@ package main
 
 import (
 	"fmt"
+	"go/token"
 	"go/types"
 	"sort"
 	"strings"
@@ -50,6 +51,7 @@ type pointsTo struct {
 	stores []ptStore
 	exits  []ptExit
 	vars   []string             // package variables, in order
+	given  map[string]givenPart // an object that is an address: of what
 	unseen map[gnolang.Node]int // a number for each node with no source position
 	// solved: each exposed object with how it left and a witness path
 	exposed     map[string][2]string
@@ -620,6 +622,13 @@ func (w *ptWalk) evalShape(e gnolang.Expr) string {
 		w.eval(x.Low)
 		w.eval(x.High)
 		w.eval(x.Max)
+		if _, isArr := nonNil(w.t.ti.at(x.X.GetSpan())).(*types.Array); isArr {
+			c, ref := p.fresh(), "fref:"+w.site(x)
+			p.alloc(c, ref, nil)
+			w.give(ref, x.X)
+			p.copyTo(c, w.eval(x.X))
+			return c
+		}
 		return w.eval(x.X)
 	case *gnolang.StarExpr:
 		// the pointee: the pointer's own objects, and the cell an &x points to
@@ -634,6 +643,7 @@ func (w *ptWalk) evalShape(e gnolang.Expr) string {
 			c := p.fresh()
 			ref := "fref:" + w.site(x)
 			p.alloc(c, ref, nil)
+			w.give(ref, x.X)
 			p.stores = append(p.stores, ptStore{base, field, p.fieldCell(ref, "*"), w.gno, false, nil})
 			p.loads = append(p.loads, ptLoad{p.fieldCell(ref, "*"), base, field, false, nil}, ptLoad{c, base, field, false, nil})
 			return c
@@ -888,6 +898,11 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 					c := p.fresh()
 					p.loads = append(p.loads, ptLoad{c, recv, "[*]", false, nil})
 					p.copyTo(res, c)
+					if givesReceiver(sig) && !isPointer(t.ti.at(sel.X.GetSpan())) {
+						ref := "fref:" + w.site(x)
+						p.alloc(res, ref, nil)
+						w.give(ref, sel.X)
+					}
 					if !known {
 						p.copyTo(res, w.deep(recv))
 						w.mix(m, recv, callArgs)
@@ -1224,7 +1239,13 @@ func (p *pointsTo) readable(o, f string) bool {
 		typ = ptr.Elem()
 	}
 	if n, ok := types.Unalias(typ).(*types.Named); ok && n.Obj().Pkg() != nil && p.own != nil && p.own(n.Obj().Pkg()) {
-		return f != "" && f[0] >= 'A' && f[0] <= 'Z'
+		st, _ := n.Underlying().(*types.Struct)
+		for i := 0; st != nil && i < st.NumFields(); i++ {
+			if st.Field(i).Name() == f && st.Field(i).Embedded() {
+				return true // its exported fields and methods are promoted
+			}
+		}
+		return token.IsExported(f)
 	}
 	return true
 }

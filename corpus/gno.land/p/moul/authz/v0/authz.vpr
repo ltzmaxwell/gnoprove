@@ -276,6 +276,7 @@ domain Arr {
 }
 
 // Sized integers: the VM wraps on overflow, and so does this model.
+function inU8(a: Int): Bool { 0 <= a && a <= 255 }
 function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
 function wrapI64(a: Int): Int
   ensures inI64(result)
@@ -455,15 +456,15 @@ method errors_New(text: Seq[Int]) returns (res0: Ref)
 
 // Contains: substr occurs in s at some split s == a + (substr + b).
 function strings_Contains(s: Seq[Int], substr: Seq[Int]): Bool
-  ensures (exists a: Seq[Int], b: Seq[Int] :: {(a ++ ((substr ++ b)))} (result ==> s == (a ++ ((substr ++ b)))))
+  ensures (exists a: Seq[Int], b: Seq[Int] :: {(a ++ ((substr ++ b)))} (forall byte1: Int :: {a[byte1]} 0 <= byte1 && byte1 < |a| ==> inU8(a[byte1])) && (forall byte1: Int :: {b[byte1]} 0 <= byte1 && byte1 < |b| ==> inU8(b[byte1])) && ((result ==> s == (a ++ ((substr ++ b))))))
   ensures (forall a: Seq[Int], b: Seq[Int] :: {(a ++ ((substr ++ b)))} (s == (a ++ ((substr ++ b))) ==> result))
 
 function strings_HasPrefix(s: Seq[Int], prefix: Seq[Int]): Bool
-  ensures (exists b: Seq[Int] :: {(prefix ++ b)} (result ==> s == (prefix ++ b)))
+  ensures (exists b: Seq[Int] :: {(prefix ++ b)} (forall byte1: Int :: {b[byte1]} 0 <= byte1 && byte1 < |b| ==> inU8(b[byte1])) && ((result ==> s == (prefix ++ b))))
   ensures (forall b: Seq[Int] :: {(prefix ++ b)} (s == (prefix ++ b) ==> result))
 
 function strings_HasSuffix(s: Seq[Int], suffix: Seq[Int]): Bool
-  ensures (exists a: Seq[Int] :: {(a ++ suffix)} (result ==> s == (a ++ suffix)))
+  ensures (exists a: Seq[Int] :: {(a ++ suffix)} (forall byte1: Int :: {a[byte1]} 0 <= byte1 && byte1 < |a| ==> inU8(a[byte1])) && ((result ==> s == (a ++ suffix))))
   ensures (forall a: Seq[Int] :: {(a ++ suffix)} (s == (a ++ suffix) ==> result))
 
 // Index: -1 exactly when there is no match, else a match starts there.
@@ -484,7 +485,7 @@ function strings_Repeat(s: Seq[Int], count: Int): Seq[Int]
 // 32), and s comes back whole when its first and last bytes are ASCII and
 // not spaces. Which non-ASCII spaces were cut is not stated.
 function strings_TrimSpace(s: Seq[Int]): Seq[Int]
-  ensures (exists a: Seq[Int], b: Seq[Int] :: {(a ++ ((result ++ b)))} s == (a ++ ((result ++ b))))
+  ensures (exists a: Seq[Int], b: Seq[Int] :: {(a ++ ((result ++ b)))} (forall byte1: Int :: {a[byte1]} 0 <= byte1 && byte1 < |a| ==> inU8(a[byte1])) && (forall byte1: Int :: {b[byte1]} 0 <= byte1 && byte1 < |b| ==> inU8(b[byte1])) && (s == (a ++ ((result ++ b)))))
   ensures (|result| > 0 ==> result[0] != 32 && (result[0] < 9 || result[0] > 13))
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)

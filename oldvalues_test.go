@@ -15,13 +15,15 @@ func TestOldOfAVariableRefused(t *testing.T) {
 		"// @ ensures old(r + n) == n\nfunc F(n int) (r int) { return n }":                                      true,
 		"// @ ensures old(r.X) == 1\nfunc F(n int) (r T) { return T{n} }":                                       true,
 		"func F(n int) int {\n\tn = 7\n\t// @ assert unchanged(n)\n\treturn n\n}":                               true,
+		"func F(n int) int {\n\tn = 7\n\t// @ assert unchanged(ID(n))\n\treturn n\n}":                           true,
+		"func F(n int) int {\n\tn = 7\n\t// @ assert unchanged(T{n})\n\treturn n\n}":                            true,
 		"func F(n int) int {\n\tk := n\n\tk++\n\t// @ assert k == old(k)\n\treturn k\n}":                        true,
 		"// @ ensures n == old(n)\nfunc F(n int) int { return n }":                                              false,
 		"// @ requires owns(p.X)\n// @ ensures owns(p.X) && p.X == old(p.X)\nfunc F(p *T) {}":                   false,
 		"// @ ensures owns(r.X) && r != nil\nfunc F() (r *T) { return &T{} }":                                   false,
 		"// @ requires owns(p.X)\n// @ ensures owns(p.X) && r == old(p.X)\nfunc F(p *T) (r int) { return p.X }": false,
 	} {
-		_, errs := translateSrc(t, "package p\n\ntype T struct{ X int }\n\n"+src+"\n")
+		_, errs := translateSrc(t, "package p\n\ntype T struct{ X int }\n\ntype ID int\n\n"+src+"\n")
 		if got := strings.Contains(strings.Join(errs, "\n"), want); got != bad {
 			t.Errorf("refused %v, want %v: %v\n%s", got, bad, errs, src)
 		}
@@ -59,6 +61,58 @@ func TestBoundVariableKeepsItsType(t *testing.T) {
 		vpr, errs := translateSrc(t, "package p\n\n/*@\npure func is(a int, b int) bool { a == b }\n@*/\n\n// @ ensures "+clause+"\nfunc F(n int) int { return n }\n")
 		if len(errs) > 0 || !strings.Contains(vpr, "{is(k, n)} "+want) {
 			t.Errorf("%s: no %s: %v", clause, want, errs)
+		}
+	}
+}
+
+// TestNegatedQuantifierNamesItsRange: `!forall n int` is met by an int only;
+// under no negation the range would only make the clause weaker.
+func TestNegatedQuantifierNamesItsRange(t *testing.T) {
+	const head = "package p\n\ntype P struct{ b uint8 }\n\n/*@\npure func ok(n int) bool { n < 9 }\npure func is(p P, n int) bool { p.b == n }\n@*/\n\n"
+	for clause, want := range map[string]string{
+		"!(forall n int :: {ok(n)} ok(n))":           "{ok(n)} inI64(n) ==> (ok(n))",
+		"(forall n int :: {ok(n)} ok(n)) ==> k == 0": "{ok(n)} inI64(n) ==> (ok(n))",
+		"k == 0 ==> (forall n int :: {ok(n)} ok(n))": "{ok(n)} ok(n)",
+		"exists p P :: {is(p, k)} is(p, k)":          "{is(p, k)} inU8(p.P_v_b) && (is(p, k))",
+	} {
+		vpr, errs := translateSrc(t, head+"// @ ensures "+clause+"\nfunc F(k int) {}\n")
+		if len(errs) > 0 || !strings.Contains(vpr, want) {
+			t.Errorf("%s: no %s: %v", clause, want, errs)
+		}
+	}
+}
+
+// TestClauseReadAsWritten: notes, quotes and || keep the clause's meaning.
+func TestClauseReadAsWritten(t *testing.T) {
+	const head = "package p\n\nvar a, b bool\n\n"
+	for src, want := range map[string]string{
+		"// @ ensures result > 0 // positive\n// @ && result < 10\nfunc F() int { return 5 }": "ensures res0 > 0 && res0 < 10",
+		"// @ ensures unchanged(a || b)\nfunc F() { a = true }":                               "ensures (globals().glob_a || glob_b()) == old(",
+		"// @ ensures result == \"a ==> b\"\nfunc F() string { return \"\" }":                 "ensures res0 == Seq(97, 32, 61, 61, 62, 32, 98)",
+	} {
+		vpr, errs := translateSrc(t, head+src+"\n")
+		if len(errs) > 0 || !strings.Contains(vpr, want) {
+			t.Errorf("no %s: %v\n%s", want, errs, src)
+		}
+	}
+}
+
+// TestDroppedClauseRefused: a promise nothing would check stops the run.
+func TestDroppedClauseRefused(t *testing.T) {
+	const slots = "/*@\ncontract Pos(x int) int\n  ensures result > 0\ncontract Neg(x int) int\n  ensures result < 0\n@*/\n\n"
+	for src, want := range map[string]string{
+		"func F(n int) int {\n\t// @ after assert n == 5\n\tn = 7\n\treturn n\n}":                                          "above a statement that is not a return is unsupported",
+		"func F(n int) int {\n\t// @ assert n == 5\nL:\n\tn++\n\tif n < 5 {\n\t\tgoto L\n\t}\n\treturn n\n}":               "is attached to nothing",
+		"// @ ensures result == 5\nvar f = func() int { return 7 }":                                                        "is attached to nothing",
+		"var f = func() int {\n\tn := 7\n\t// @ assert n == 5\n\treturn n\n}":                                              "is attached to nothing",
+		"/*@\n// @ ensures result == 5\n@*/\nfunc F() int { return 7 }":                                                    "inside a ghost block",
+		slots + "// @ slot Pos\n// @ slot Neg\nvar h func(int) int":                                                        "a second contract",
+		"// @ requires ownsAll(s)\n// @ ensures ownsAll(s) && unchanged(s)\nfunc F(s []int) {}":                            "which slice or map this is",
+		"// @ pure\nfunc old(n int) int { return n + 1 }\n\n// @ ensures result == old(n)\nfunc F(n int) int { return n }": "this package declares old",
+	} {
+		_, errs := translateSrc(t, "package p\n\n"+src+"\n")
+		if !strings.Contains(strings.Join(errs, "\n"), want) {
+			t.Errorf("no %q: %v\n%s", want, errs, src)
 		}
 	}
 }

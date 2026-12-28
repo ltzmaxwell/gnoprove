@@ -89,3 +89,17 @@ unchanged_parameter_reassigned FP-84 closed REFUSED fp/unchanged_parameter_reass
 result_name_taken FP-85 closed REFUSED fp/result_name_taken/vm_test.gno plain A parameter named res0 is read as the unnamed result; result==res0 is asserted, VM 5 for 7
 exists_out_of_type FP-86 closed FAILS fp/exists_out_of_type/vm_test.gno plain exists k uint8 is met by a k above 255; some uint8 equals n is asserted, VM none for 300
 contract_lookalike_comment FP-87 closed REFUSED fp/contract_lookalike_comment/vm_test.gno plain A no-break space before @ hides a contract, and the file still verifies; result==5 is written, VM 7
+library_writes_given_field FP-88 closed REFUSED fp/library_writes_given_field/vm_test.gno plain Get hands out a struct whose field has a library type, and any realm may call its method Next; result==0 is asserted, VM 1
+outer_struct_written_elsewhere FP-89 closed REFUSED fp/outer_struct_written_elsewhere/vm_test.gno plain Another file writes a whole Outer, and with it the Inner inside; result==0 is asserted, VM 9
+whole_struct_in_defer FP-90 closed REFUSED fp/whole_struct_in_defer/vm_test.gno plain A deferred t = T{5, 6} gives t a new struct, which p does not see; result==5 is asserted, VM 1
+return_over_held_field FP-91 closed REFUSED fp/return_over_held_field/vm_test.gno plain return T{5, 6} gives the named result a new struct, which p does not see; result.X==7 is asserted, VM 5
+after_above_a_statement FP-92 closed REFUSED fp/after_above_a_statement/vm_test.gno plain // @ after belongs to a return; above any other statement it was dropped; n==5 is written, VM 7
+clause_above_a_label FP-93 closed REFUSED fp/clause_above_a_label/vm_test.gno plain An assert above a label was dropped; n==5 is written, VM 7
+clause_above_a_function_variable FP-94 closed REFUSED fp/clause_above_a_function_variable/vm_test.gno plain A promise above a variable that holds a function was dropped; result==5 is written, VM 7
+note_inside_a_wrapped_clause FP-95 closed FAILS fp/note_inside_a_wrapped_clause/vm_test.gno plain A note at the end of a line hid the line after it; result < 10 is written, VM 50
+unchanged_without_brackets FP-96 closed FAILS fp/unchanged_without_brackets/vm_test.gno plain unchanged(a || b) was read as a || (b == old(a) || b); it is asserted, VM changed
+unchanged_slice_by_place FP-97 closed REFUSED fp/unchanged_slice_by_place/vm_test.gno plain unchanged(s) asked whether s is the same slice, not what it holds; it is asserted, VM changed
+unchanged_converted_parameter FP-98 closed REFUSED fp/unchanged_converted_parameter/vm_test.gno plain unchanged(ID(n)) reads the assigned n on both sides; the assert holds, VM n is 7
+arrow_inside_a_text FP-99 closed FAILS fp/arrow_inside_a_text/vm_test.gno plain A ==> inside a quoted text was rewritten; result is that text is asserted, VM another
+function_named_old FP-100 closed REFUSED fp/function_named_old/vm_test.gno plain The package's own old was read as the contract word; result==old(n) is asserted, VM false
+exists_struct_out_of_type FP-101 closed FAILS fp/exists_struct_out_of_type/vm_test.gno plain exists p P is met by a field above 255; some P whose uint8 is n is asserted, VM none for 300

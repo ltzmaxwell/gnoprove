@@ -646,6 +646,30 @@ func (t *translator) ewObj(o string) (string, bool) {
 	return types.TypeString(typ, qual), true
 }
 
+// outWrites: a holder may write o itself, or have a library write it: an
+// element of a slice, or what a pointer to a number or a string points to, by
+// its address. Its type for the message.
+func (t *translator) outWrites(o string) (string, bool) {
+	if typ, ew := t.ewObj(o); ew {
+		return typ, true
+	}
+	if t.pt == nil || o == extObj || t.pt.objs[o].typ == nil {
+		return "", false
+	}
+	if _, out := t.pt.exposed[o]; !out {
+		return "", false
+	}
+	typ := t.pt.objs[o].typ
+	if ptr, ok := typ.Underlying().(*types.Pointer); ok {
+		if _, basic := ptr.Elem().Underlying().(*types.Basic); basic {
+			return t.shortType(typ), t.nameable(ptr.Elem())
+		}
+		typ = ptr.Elem()
+	}
+	sl, ok := typ.Underlying().(*types.Slice)
+	return t.shortType(typ), ok && t.nameable(sl.Elem())
+}
+
 // refuseEwInvariants refuses each realm invariant, type invariant, or rule
 // (whether written inline, indented, in `/*@ ... @*/`, or in a sidecar `-spec`
 // file) whose terms reach an exposed object of a /p/ or unnamed type.
@@ -700,7 +724,7 @@ func (t *translator) refuseEwInvariants() {
 						}
 						continue
 					}
-					typ, ew := t.ewObj(o)
+					typ, ew := t.outWrites(o)
 					if !ew {
 						continue
 					}
@@ -751,7 +775,7 @@ func (t *translator) ewHeld(held []string) []string {
 		loc := accLocation(h)
 		if path := locObject(loc); path != "" {
 			for _, o := range t.pt.objectsAt(path) {
-				if _, ew := t.ewObj(o); ew {
+				if _, ew := t.outWrites(o); ew {
 					out = append(out, loc)
 					break
 				}
