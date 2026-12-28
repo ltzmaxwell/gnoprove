@@ -450,10 +450,15 @@ func vmRealm(dir string, ps []*prog) (string, error) {
 		}
 	}
 	t.WriteString("}\n")
+	return runRealm(dir, ps, t.String())
+}
+
+// runRealm runs a test of these programs beside the library and the other realm.
+func runRealm(dir string, ps []*prog, test string) (string, error) {
 	writeFiles(dir, map[string]string{
 		"gnowork.toml":    "",
 		"pg.gno":          source(ps, func(*prog) string { return "" }),
-		"pg_test.gno":     t.String(),
+		"pg_test.gno":     test,
 		"gnomod.toml":     gnomod(realmPath),
 		"pgo/pgo.gno":     pgoSource,
 		"pgo/gnomod.toml": gnomod(pgoPath),
@@ -573,6 +578,30 @@ func leansOn(p *prog, who, why string) bool {
 	return strings.HasPrefix(who, "lit") || strings.Count(p.src, who+"(") > 1
 }
 
+// stopsIn is the file whose code stopped P, or "". A proof with no nopanic
+// says what holds if the calls return: a nil dereference inside the library is
+// no wrong proof of its caller.
+func stopsIn(p *prog, dir string) string {
+	dir = filepath.Join(dir, "stop")
+	call := fmt.Sprintf("P%d(cross(cur))", p.id)
+	out, _ := runRealm(dir, []*prog{p}, "package pg\n\nimport \"testing\"\n\nfunc TestStop(cur realm, t *testing.T) { "+call+" }\n")
+	return stopFile(out)
+}
+
+// stopFile reads the innermost frame of the stack printed below the panic.
+func stopFile(out string) string {
+	i := strings.LastIndex(out, "; panic: ")
+	if i < 0 {
+		return ""
+	}
+	if m := frame.FindStringSubmatch(out[i:]); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+var frame = regexp.MustCompile(`(?m)^\s+(\S+\.gno):[0-9]+$`)
+
 var verifiedLine = regexp.MustCompile(`(?m)^verified [1-9]`)
 
 // confirm asks again about one accepted program, alone and with the checks a
@@ -600,6 +629,11 @@ func confirm(p *prog) bool {
 	word := "accepted in the batch, not alone"
 	if hit {
 		word = "FINDING"
+	}
+	if hit && *realm && strings.HasPrefix(p.why, "runtime error") {
+		if at := stopsIn(p, dir); at != "" && !strings.HasPrefix(at, realmPath+"/") {
+			hit, word = false, "accepted, and stops inside code that is not its own: "+at
+		}
 	}
 	for _, m := range errorLine.FindAllStringSubmatch(out, -1) {
 		if hit && leansOn(p, m[1], m[2]) {

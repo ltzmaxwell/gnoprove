@@ -141,3 +141,17 @@ func TestLeansOn(t *testing.T) {
 		t.Error("one P does not call, or that fails for another reason, does not")
 	}
 }
+
+// The VM prints the test's stack, then the panic's; the panic's first file is
+// the one that stopped.
+func TestStopFile(t *testing.T) {
+	const out = "gno stacktrace:\nP16<VPBlock(3,7)>(cur)\n    gno.land/r/gnoprove/pg/p.gno:17\n" +
+		"; panic: runtime error: nil pointer dereference\nref(pgl).Swap(G16_1,G16_1)\n    gno.land/p/gnoprove/pgl/pgl.gno:17\n" +
+		"P16<VPBlock(3,7)>(cur)\n    gno.land/r/gnoprove/pg/p.gno:33\n"
+	if got := stopFile(out); got != "gno.land/p/gnoprove/pgl/pgl.gno" {
+		t.Errorf("stopFile = %q", got)
+	}
+	if got := stopFile("ok"); got != "" {
+		t.Errorf("stopFile without a panic = %q", got)
+	}
+}
