@@ -9,7 +9,8 @@ import (
 
 // onceField is a hidden field no checked code sets after its struct is built:
 // whatever a call does, the field stays what it is. Only a realm's own types
-// have such: anybody may overwrite a struct of a library as a whole.
+// have such, and of them those nobody outside can hold: whoever has a variable
+// of the type may overwrite it as a whole.
 type onceField struct {
 	typ *types.TypeName
 	fld *types.Var

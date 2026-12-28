@@ -931,12 +931,16 @@ func checkTypes(path string, src []byte) *typeIndex {
 	notePointed(info, imp.pointed)
 	idx.pointed, idx.heldRuns = imp.pointed, imp.heldRuns
 	noteSet(gofs, info, imp.set)
+	held := map[*types.Package]map[string]bool{}
 	for _, f := range append(hiddenFields(ownFiles(gofs, gofset), info), imp.hidden...) {
+		if held[f.typ.Pkg()] == nil {
+			held[f.typ.Pkg()] = reachableTypes(f.typ.Pkg())
+		}
 		path := f.typ.Pkg().Path()
 		if f.typ.Pkg() == checked {
 			path = idx.realm
 		}
-		if !imp.set[f.fld] && isRealmPath(path) {
+		if !imp.set[f.fld] && isRealmPath(path) && !held[f.typ.Pkg()][f.typ.Name()] {
 			idx.once = append(idx.once, f)
 		}
 	}

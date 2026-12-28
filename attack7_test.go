@@ -135,19 +135,19 @@ func TestClaimsOnAFixedField(t *testing.T) {
 	const src = `// PKGPATH: gno.land/r/x/a
 package a
 
-type T struct{ n int }
+type tt struct{ n int }
 
 type I interface{ Go() }
 
 /*@
-predicate Good(t *T) { acc(t.n) && t.n == 0 }
+predicate Good(t *tt) { acc(t.n) && t.n == 0 }
 @*/
 
-func other(t *T) { EDIT }
+func other(t *tt) { EDIT }
 
 // @ requires acc(Good(t))
 // @ ensures true
-func R(i I, t *T) { i.Go() }
+func run(i I, t *tt) { i.Go() }
 `
 	for edit, want := range map[string]bool{"_ = t.n": true, "t.n = 1": false} {
 		vpr, _ := translateOneBlind(t, strings.ReplaceAll(src, "EDIT", edit))

@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**181 of 193 closed, 12 open.**
+**189 of 201 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -285,6 +285,14 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`method_value_with_a_predicate`](../fp/method_value_with_a_predicate) | Closed | `FAILS` | A method value asks for a predicate and a field of 0 while an interface call writes it; result==0 is asserted, VM 5 |
 | [`share_that_reads_a_field`](../fp/share_that_reads_a_field) | Closed | `FAILS` | The share of a ticket depends on a field a caller writes; result==0 is asserted, VM 1 |
 | [`promoted_method_of_a_hidden_type`](../fp/promoted_method_of_a_hidden_type) | Closed | `REFUSED` | A method promoted from a hidden embedded type breaks the rule of the outer type; result==0 is asserted, VM -1 |
+| [`rule_field_in_brackets`](../fp/rule_field_in_brackets) | Closed | `REFUSED` | The rule (t).n == 0 hides from the address check that a method hands out &t.n; result==0 is asserted, VM -1 |
+| [`rule_on_the_whole_value`](../fp/rule_on_the_whole_value) | Closed | `REFUSED` | The rule *t == T{} names no field while a method hands out &t.n; result==0 is asserted, VM -1 |
+| [`exported_field_inside_a_hidden_one`](../fp/exported_field_inside_a_hidden_one) | Closed | `REFUSED` | A rule reads a hidden embedded struct whose field N others may write; result==0 is asserted, VM -1 |
+| [`realm_rule_in_brackets`](../fp/realm_rule_in_brackets) | Closed | `REFUSED` | Brackets hide what a realm rule says of a field a library may write; result==0 is asserted, VM 1 |
+| [`claim_in_brackets`](../fp/claim_in_brackets) | Closed | `FAILS` | Brackets hide what a method value asks for while an interface call writes it; result==0 is asserted, VM 5 |
+| [`whole_realm_value_replaced`](../fp/whole_realm_value_replaced) | Closed | `FAILS` | A caller replaces its own value of a realm type whose hidden field is never set; result==0 is asserted, VM 5 |
+| [`blank_after_a_dot`](../fp/blank_after_a_dot) | Closed | `FAILS` | A predicate written in Viper by hand hides a field read behind a blank; result==0 is asserted, VM 1 |
+| [`blank_before_a_bracket`](../fp/blank_before_a_bracket) | Closed | `FAILS` | A function written in Viper by hand hides its ticket behind a blank; result==0 is asserted, VM 5 |
 <!-- fp-list:end -->
 
 ---

@@ -2290,7 +2290,7 @@ func (t *translator) noteOpaquePreds(declarations string) {
 		}
 		t.opqPreds = append(t.opqPreds, p)
 	}
-	text := noSlashComments(declarations)
+	text := plainSpacing(noSlashComments(declarations))
 	matches := predDeclLine.FindAllStringSubmatch(text, -1)
 	for _, m := range matches {
 		add(m[1], m[2])

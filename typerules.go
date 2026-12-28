@@ -287,7 +287,7 @@ func (t *translator) getsOut(inv typeInv, cands []types.Type) string {
 	if at := t.ti.twinOf(o); at != nil {
 		return fmt.Sprintf("the type at %s has the same fields, and outside code may convert a value of it to a %s", t.ti.lineOf(at), inv.typ)
 	}
-	if at := t.ti.addressOf(o.Type(), readFields(inv)); at != nil {
+	if at := t.ti.addressOf(o.Type(), t.ruleReads(o.Type(), inv.binder, inv.clause, true)); at != nil {
 		return fmt.Sprintf("%s takes the address of what it reads, and a write there owes nothing", t.ti.lineOf(at))
 	}
 	return ""
@@ -463,20 +463,133 @@ func (ti *typeIndex) twinOf(o types.Object) ast.Node {
 	return out
 }
 
-// readFields is the fields of T that inv's clause reads.
-func readFields(inv typeInv) map[string]bool {
-	out := map[string]bool{}
-	for _, m := range binderField(inv.binder).FindAllStringSubmatch(blankStrings(inv.clause), -1) {
-		out[m[1]] = true
+// ruleReads is every field a rule on typ reads through binder: those it names,
+// what lies by value inside them, and all of T where the binder stands alone.
+// What a function it calls reads is all of T with calls, else left out.
+func (t *translator) ruleReads(typ types.Type, binder, clause string, calls bool) map[*types.Var]bool {
+	out := map[*types.Var]bool{}
+	whole := func(typ types.Type) { allFields(typ, out) }
+	isBinder := func(e ast.Expr) *ast.Ident {
+		for {
+			switch x := e.(type) {
+			case *ast.ParenExpr:
+				e = x.X
+			case *ast.StarExpr:
+				e = x.X
+			case *ast.Ident:
+				if x.Name == binder {
+					return x
+				}
+				return nil
+			default:
+				return nil
+			}
+		}
+	}
+	done := map[*ast.Ident]bool{} // a binder whose use is accounted for
+	err := walkSpecExprAST(clause, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			id := isBinder(x.X)
+			if id == nil {
+				return true
+			}
+			f, index, _ := types.LookupFieldOrMethod(typ, true, t.ti.pkg, x.Sel.Name)
+			if _, isField := f.(*types.Var); !isField {
+				done[id] = done[id] || f != nil && !calls // a method reads what it likes
+				return true
+			}
+			done[id] = true
+			at := typ
+			for _, i := range index {
+				if p, ok := underlying(at).(*types.Pointer); ok {
+					at = p.Elem()
+				}
+				st := at.Underlying().(*types.Struct)
+				out[st.Field(i)], at = true, st.Field(i).Type()
+			}
+			whole(at)
+		case *ast.BinaryExpr:
+			for _, e := range [][2]ast.Expr{{x.X, x.Y}, {x.Y, x.X}} {
+				if id, ok := ast.Unparen(e[1]).(*ast.Ident); ok && id.Name == "nil" {
+					if b, ok := ast.Unparen(e[0]).(*ast.Ident); ok && b.Name == binder {
+						done[b] = true
+					}
+				}
+			}
+		case *ast.CallExpr:
+			for _, a := range x.Args {
+				if id, ok := ast.Unparen(a).(*ast.Ident); ok && !calls {
+					done[id] = true
+				}
+			}
+		case *ast.Ident:
+			if x.Name == binder && !done[x] {
+				whole(typ)
+			}
+		}
+		return true
+	})
+	if err != nil {
+		whole(typ)
 	}
 	return out
+}
+
+// allFields adds to out the fields a value of typ holds by value, at any depth.
+func allFields(typ types.Type, out map[*types.Var]bool) {
+	switch u := underlying(typ).(type) {
+	case *types.Struct:
+		for i := range u.NumFields() {
+			out[u.Field(i)] = true
+			allFields(u.Field(i).Type(), out)
+		}
+	case *types.Array:
+		allFields(u.Elem(), out)
+	}
+}
+
+// openRead is the name of a field in reads that outside code may write through
+// a T: exported, and with every step to it exported or embedded.
+func openRead(typ types.Type, reads map[*types.Var]bool) string {
+	st, ok := underlying(typ).(*types.Struct)
+	if !ok {
+		return ""
+	}
+	for i := range st.NumFields() {
+		f := st.Field(i)
+		if f.Exported() && reads[f] {
+			return f.Name()
+		}
+		if f.Exported() || f.Embedded() {
+			if name := openRead(f.Type(), reads); name != "" {
+				return name
+			}
+		}
+	}
+	return ""
 }
 
 // addressOf finds where the package takes, and may keep, the address of one of
 // those fields of a T, or of a part of one. A method called on the field
 // takes it too, and is let through while it keeps no receiver.
-func (ti *typeIndex) addressOf(typ types.Type, fields map[string]bool) ast.Node {
+func (ti *typeIndex) addressOf(typ types.Type, fields map[*types.Var]bool) ast.Node {
 	info := ti.goInfo
+	// along follows fields from a value of type at; in says it lies inside.
+	along := func(at types.Type, in bool, index []int) bool {
+		for _, i := range index {
+			if p, ok := at.Underlying().(*types.Pointer); ok {
+				at, in = p.Elem(), false
+			}
+			st, ok := at.Underlying().(*types.Struct)
+			if !ok {
+				return false
+			}
+			in = in || types.Identical(at, typ) && fields[st.Field(i)]
+			at = st.Field(i).Type()
+		}
+		return in
+	}
 	var part func(e ast.Expr) bool // e lies inside such a field, no pointer between
 	part = func(e ast.Expr) bool {
 		switch x := ast.Unparen(e).(type) {
@@ -488,20 +601,7 @@ func (ti *typeIndex) addressOf(typ types.Type, fields map[string]bool) ast.Node 
 			if sel == nil || sel.Kind() != types.FieldVal {
 				return false
 			}
-			at := sel.Recv()
-			in := part(x.X)
-			for _, i := range sel.Index() {
-				if p, ok := at.Underlying().(*types.Pointer); ok {
-					at, in = p.Elem(), false
-				}
-				st, ok := at.Underlying().(*types.Struct)
-				if !ok {
-					return false
-				}
-				in = in || types.Identical(at, typ) && fields[st.Field(i).Name()]
-				at = st.Field(i).Type()
-			}
-			return in
+			return along(sel.Recv(), part(x.X), sel.Index())
 		}
 		return false
 	}
@@ -509,6 +609,7 @@ func (ti *typeIndex) addressOf(typ types.Type, fields map[string]bool) ast.Node 
 	for _, f := range ti.goFiles {
 		ast.Inspect(f, func(n ast.Node) bool {
 			var e ast.Expr
+			promoted := false // the receiver is a field the call does not name
 			switch x := n.(type) {
 			case *ast.UnaryExpr:
 				if x.Op == token.AND {
@@ -521,9 +622,10 @@ func (ti *typeIndex) addressOf(typ types.Type, fields map[string]bool) ast.Node 
 			case *ast.SelectorExpr:
 				if sel := info.Selections[x]; sel != nil && sel.Kind() == types.MethodVal && ti.keepsReceiver(sel) {
 					e = x.X
+					promoted = along(sel.Recv(), part(e), sel.Index()[:len(sel.Index())-1])
 				}
 			}
-			if out == nil && e != nil && part(e) {
+			if out == nil && e != nil && (promoted || part(e)) {
 				out = n
 			}
 			return out == nil
@@ -582,18 +684,12 @@ func (t *translator) promotedWriter(inv typeInv) string {
 	if !ok {
 		return ""
 	}
-	reads := map[int]bool{} // the fields of T itself
-	for name := range readFields(inv) {
-		if _, index, _ := types.LookupFieldOrMethod(o.Type(), true, t.ti.pkg, name); len(index) > 0 {
-			reads[index[0]] = true
-		}
-	}
-	bare := len(reWord(inv.binder).FindAllString(blankStrings(inv.clause), -1)) > len(binderField(inv.binder).FindAllString(blankStrings(inv.clause), -1))
+	reads := t.ruleReads(o.Type(), inv.binder, inv.clause, true)
 	ms := types.NewMethodSet(types.NewPointer(o.Type()))
 	for i := range ms.Len() {
 		sel := ms.At(i)
 		fn, ok := sel.Obj().(*types.Func)
-		if !ok || !fn.Exported() || len(sel.Index()) < 2 || !bare && !reads[sel.Index()[0]] {
+		if !ok || !fn.Exported() || len(sel.Index()) < 2 || !reads[st.Field(sel.Index()[0])] {
 			continue
 		}
 		if _, ptr := types.Unalias(fn.Signature().Recv().Type()).(*types.Pointer); ptr && !isPointerType(st.Field(sel.Index()[0]).Type()) {
@@ -601,10 +697,6 @@ func (t *translator) promotedWriter(inv typeInv) string {
 		}
 	}
 	return ""
-}
-
-func binderField(binder string) *regexp.Regexp {
-	return regexp.MustCompile(`\b` + regexp.QuoteMeta(binder) + `\s*\.\s*([A-Za-z_]\w*)`)
 }
 
 var binderPath = regexp.MustCompile(`^(?:\s*\.\s*[A-Za-z_]\w*)+`)
