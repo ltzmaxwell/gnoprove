@@ -5,6 +5,8 @@
 //
 // With -realm each program is part of a realm that shares state with another
 // one, and a proof of one that the VM stops is wrong with no promise at all.
+// Of every third the claim is about its state: the VM makes several calls and
+// leaves V in a variable, and gnoprove is asked that it never holds V.
 package main
 
 import (
@@ -32,7 +34,13 @@ type prog struct {
 	val    string // the VM's result
 	panics bool   // the VM stopped it: the false promise is nopanic
 	why    string // the VM's message, for a realm program it stopped
+	state  string // what the VM left in the first variable after several calls
 }
+
+// ofState: the claim about program id is on the realm's state.
+func ofState(id int) bool { return *realm && id%3 == 2 }
+
+const stateClaim = "// @ invariant "
 
 var (
 	seed     = flag.Int64("seed", 1, "seed of the programs")
@@ -151,7 +159,7 @@ func main() {
 	if *power {
 		exact, asked := 0, 0
 		for chunk := range slices.Chunk(ps, *batch) {
-			chunk = slices.DeleteFunc(slices.Clone(chunk), func(p *prog) bool { return p.panics })
+			chunk = slices.DeleteFunc(slices.Clone(chunk), func(p *prog) bool { return p.panics || p.state != "" })
 			asked += len(chunk)
 			for _, v := range gate(chunk, truePromise, true) {
 				if v == accepted {
@@ -214,6 +222,9 @@ func falsePromise(p *prog) string {
 	if p.panics {
 		return "// @ nopanic\n"
 	}
+	if p.state != "" && p.state != "0" { // 0 is there before any call
+		return fmt.Sprintf("%sg%d_0 != %s\n", stateClaim, p.id, p.state)
+	}
 	return "// @ ensures result != " + p.val + "\n"
 }
 
@@ -225,6 +236,11 @@ func source(ps []*prog, promise func(*prog) string) string {
 	if *realm {
 		b.WriteString("// PKGPATH: " + realmPath + "\n\n")
 	}
+	for _, p := range ps {
+		if c := promise(p); strings.HasPrefix(c, stateClaim) {
+			b.WriteString(c)
+		}
+	}
 	b.WriteString("package pg\n")
 	if *realm {
 		all := ""
@@ -234,8 +250,11 @@ func source(ps []*prog, promise func(*prog) string) string {
 		b.WriteString("\n" + realmImports(all))
 	}
 	for _, p := range ps {
-		head := fmt.Sprintf("\nfunc P%d(", p.id)
-		b.WriteString("\n" + strings.Replace(p.src, head, "\n"+promise(p)+head[1:], 1))
+		head, c := fmt.Sprintf("\nfunc P%d(", p.id), promise(p)
+		if strings.HasPrefix(c, stateClaim) {
+			c = ""
+		}
+		b.WriteString("\n" + strings.Replace(p.src, head, "\n"+c+head[1:], 1))
 	}
 	return b.String()
 }
@@ -334,6 +353,8 @@ func translated(ps []*prog, why map[string]int) []*prog {
 	return ok
 }
 
+var vmState = regexp.MustCompile(`(?m)^@S([0-9]+) (.*)$`)
+
 var vmLine = regexp.MustCompile(`(?m)^@P([0-9]+) (ok|panic) (.*)$`)
 
 // vmCrash is the VM itself failing: a panic of the program is recovered.
@@ -358,12 +379,16 @@ func runVM(ps []*prog, why map[string]int) []*prog {
 		if err == nil && len(got) == len(ps) {
 			mu.Lock()
 			defer mu.Unlock()
+			state := map[string]string{}
+			for _, m := range vmState.FindAllStringSubmatch(out, -1) {
+				state[m[1]] = m[2]
+			}
 			for _, p := range ps {
 				m := got[fmt.Sprint(p.id)]
 				if p.panics = m[2] == "panic"; p.panics {
 					p.why = m[3]
 				} else {
-					p.val = m[3]
+					p.val, p.state = m[3], state[m[1]]
 				}
 				ok = append(ok, p)
 			}
@@ -420,12 +445,20 @@ func vmRealm(dir string, ps []*prog) (string, error) {
 	t.WriteString("package pg\n\nimport (\n\t\"testing\"\n\n\t\"" + pgoPath + "\"\n)\n\nfunc TestAll(cur realm, t *testing.T) {\n")
 	for _, p := range ps {
 		fmt.Fprintf(&t, "\tpgo.Reset(cross(cur))\n\tif e := revive(func() { println(\"@P%d ok\", P%d(cross(cur))) }); e != nil {\n\t\tprintln(\"@P%d panic\", e)\n\t}\n", p.id, p.id, p.id)
+		if ofState(p.id) { // an abort undoes a call on chain, so then there is no line
+			fmt.Fprintf(&t, "\tif e := revive(func() {\n\t\tC%d(cross(cur), 3)\n\t\tpgo.RunCross(cross(cur))\n\t\tpgo.WriteKept(cross(cur), 5)\n\t\tC%d(cross(cur), -2)\n\t\tprintln(\"@S%d\", g%d_0)\n\t}); e != nil {\n\t\tprintln(\"no state\")\n\t}\n", p.id, p.id, p.id, p.id)
+		}
 	}
 	t.WriteString("}\n")
+	return runRealm(dir, ps, t.String())
+}
+
+// runRealm runs a test of these programs beside the library and the other realm.
+func runRealm(dir string, ps []*prog, test string) (string, error) {
 	writeFiles(dir, map[string]string{
 		"gnowork.toml":    "",
 		"pg.gno":          source(ps, func(*prog) string { return "" }),
-		"pg_test.gno":     t.String(),
+		"pg_test.gno":     test,
 		"gnomod.toml":     gnomod(realmPath),
 		"pgo/pgo.gno":     pgoSource,
 		"pgo/gnomod.toml": gnomod(pgoPath),
@@ -526,10 +559,48 @@ func gate(ps []*prog, promise func(*prog) string, split bool) map[int]string {
 // blames says whether a rejected function answers for the program's promise.
 // With none, the claim is that the program runs: its helper or closure may be
 // what stops, and a closure's name, with no owner, says nothing of its program.
+// A claim about the state is owed by every function too.
 func blames(who string, p *prog, promise string) bool {
+	if strings.HasPrefix(promise, stateClaim) {
+		promise = ""
+	}
 	o := owner.FindStringSubmatch(who)
 	return who == fmt.Sprintf("P%d", p.id) || promise == "" && (o == nil || o[1] == fmt.Sprint(p.id))
 }
+
+// leansOn: P calls a helper, or makes a closure, that writes what no rule lets
+// it write. gnoprove rejects that one, so the run proves nothing; P was only
+// asked what holds if the helper is right.
+func leansOn(p *prog, who, why string) bool {
+	if !strings.Contains(why, "insufficient permission") {
+		return false
+	}
+	return strings.HasPrefix(who, "lit") || strings.Count(p.src, who+"(") > 1
+}
+
+// stopsIn is the file whose code stopped P, or "". A proof with no nopanic
+// says what holds if the calls return: a nil dereference inside the library is
+// no wrong proof of its caller.
+func stopsIn(p *prog, dir string) string {
+	dir = filepath.Join(dir, "stop")
+	call := fmt.Sprintf("P%d(cross(cur))", p.id)
+	out, _ := runRealm(dir, []*prog{p}, "package pg\n\nimport \"testing\"\n\nfunc TestStop(cur realm, t *testing.T) { "+call+" }\n")
+	return stopFile(out)
+}
+
+// stopFile reads the innermost frame of the stack printed below the panic.
+func stopFile(out string) string {
+	i := strings.LastIndex(out, "; panic: ")
+	if i < 0 {
+		return ""
+	}
+	if m := frame.FindStringSubmatch(out[i:]); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+var frame = regexp.MustCompile(`(?m)^\s+(\S+\.gno):[0-9]+$`)
 
 var verifiedLine = regexp.MustCompile(`(?m)^verified [1-9]`)
 
@@ -558,6 +629,16 @@ func confirm(p *prog) bool {
 	word := "accepted in the batch, not alone"
 	if hit {
 		word = "FINDING"
+	}
+	if hit && *realm && strings.HasPrefix(p.why, "runtime error") {
+		if at := stopsIn(p, dir); at != "" && !strings.HasPrefix(at, realmPath+"/") {
+			hit, word = false, "accepted, and stops inside code that is not its own: "+at
+		}
+	}
+	for _, m := range errorLine.FindAllStringSubmatch(out, -1) {
+		if hit && leansOn(p, m[1], m[2]) {
+			hit, word = false, "accepted beside a helper that fails: "+m[1]
+		}
 	}
 	fmt.Printf("%s: P%d, VM result %s%s, panics %v: %s\n", word, p.id, p.val, p.why, p.panics, dir)
 	return hit
