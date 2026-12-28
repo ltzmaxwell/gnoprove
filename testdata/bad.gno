@@ -986,16 +986,16 @@ func (u *invU) Get() int { return u.k }
 // A call that may re-enter owes the receiver's invariant, since the entry
 // it re-enters through assumes it, and gets it back after: Run breaks it
 // across the call and must FAIL at the call, not at its exit.
-// @ invariant invRun(r): r.n >= 0
-type invRun struct{ n int }
+// @ invariant invRun(r): r.left >= 0
+type invRun struct{ left int }
 
-// @ requires r.n < 1000
-func (r *invRun) Inc() { r.n = r.n + 1 }
+// @ requires r.left < 1000
+func (r *invRun) Inc() { r.left = r.left + 1 }
 
 func (r *invRun) Run(cb func()) bool {
-	r.n = -1
+	r.left = -1
 	cb()
-	r.n = 0
+	r.left = 0
 	return true
 }
 
