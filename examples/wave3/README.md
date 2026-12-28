@@ -5,7 +5,7 @@ in [`specs/`](./specs/), and [`gnoprove.toml`](./gnoprove.toml) runs them all wi
 `-vacuity` and `-auto-fold`. [`REPORT.md`](./REPORT.md) is the last measured run.
 
 <!-- wave-status:begin -->
-**7 of 10 prove today.** Not proved: `r/sys/names` (`strict_ai_rejected`), `r/sys/txfees` (`failed`), `p/nt/markdown/foreign/v0` (`strict_ai_rejected`).
+**8 of 10 prove today.** Not proved: `r/sys/names` (`strict_ai_rejected`), `p/nt/markdown/foreign/v0` (`strict_ai_rejected`).
 
 Why: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
 <!-- wave-status:end -->
@@ -18,7 +18,7 @@ The last column says what each rules file promises. The promise is proved only o
 | ---: | --- | --- | --- |
 | 1 | `r/sys/names` | ❌ `strict_ai_rejected` | **Official namespace-authorization system realm**: one-way admin-only `Enable`, emergency halt `paused` dominating PA and registered-name paths (`isEnabled && isPaused ==> !result`), invalid-input rejection, PA authorization (`addr.String() == namespace ==> result`), non-idempotent GovDAO T1-filtered `ProposeSetPaused`, `resolveCurrentName`, `setPaused`, `Render` |
 | 2 | `r/docs/security_patterns` | ✅ `experimental_pass` | **Official Gno.land security-patterns showcase realm**: immediate-caller admin check (`old(callerOf(cur) == admin)`) on `SetMessage` & `TransferAdmin`, `next.IsValid()` guard on `TransferAdmin`, `assertAdmin` frame preservation, sanitized `Render` |
-| 3 | `r/sys/txfees` | ❌ `failed` | **Official system transaction-fees bucket realm**: read-only `Banker.GetCoins(cur.Address()).String()` rendering under `acc(Bank(), wildcard)` |
+| 3 | `r/sys/txfees` | ✅ `experimental_pass` | **Official system transaction-fees bucket realm**: read-only `Banker.GetCoins(cur.Address()).String()` rendering under `acc(Bank(), wildcard)` |
 | 4 | `r/demo/draftrealm` | ✅ `experimental_pass` | Exact identity `Render(path) == "draft"` |
 | 5 | `p/nt/markdown/foreign/v0` | ❌ `strict_ai_rejected` | **Official `<gno-foreign>` sandbox sanitizer**: exact minimum envelope length (`len(result) >= 33` on `Foreign`, `ForeignWithLabel`, `wrapForeign`), loop termination (`decreases len(prefix) - i`, `decreases 3 - i`, `decreases len(s)`) via zero-edit sidecar loop invariants |
 | 6 | `p/mason/md/v0` | ✅ `experimental_pass` | Markdown builder (`New`, `H1`, `H3`, `P`, `Code`, `Im`, `Bullet`, `Link`, `Render`) with exact `len(elements) == old(len(elements)) + 1` and `Link` minimum length `len(text) + len(url) + 4` |

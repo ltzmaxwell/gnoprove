@@ -5,7 +5,7 @@ in [`specs/`](./specs/), and [`gnoprove.toml`](./gnoprove.toml) runs them all wi
 `-vacuity` and `-auto-fold`. [`REPORT.md`](./REPORT.md) is the last measured run.
 
 <!-- wave-status:begin -->
-**7 of 10 prove today.** Not proved: `r/sys/namereg/v0` (`strict_ai_rejected`), `r/tests/issue5736_common` (`failed`), `r/tests/vm/tests_foo` (`failed`).
+**8 of 10 prove today.** Not proved: `r/sys/namereg/v0` (`strict_ai_rejected`), `r/tests/vm/tests_foo` (`failed`).
 
 Why: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
 <!-- wave-status:end -->
@@ -18,7 +18,7 @@ The last column says what each rules file promises. The promise is proved only o
 | ---: | --- | --- | --- |
 | 1 | `p/onbloc/int256/v0` | ✅ `experimental_pass` | Full 48-function signed 256-bit integer library (`arithmetic`, `bitwise`, `comparison`, `conversion`, `int256`): non-nil `value` invariants, receiver aliasing (`z.Add(z, y)`, `z.Sub(z, x)`), `Sign() ∈ {-1,0,1}`, `Cmp() ∈ {-1,0,1}`, `Abs()`, `String()` non-empty |
 | 2 | `r/sys/namereg/v0` | ❌ `strict_ai_rejected` | Full official Open Nym Tier username registry realm: `Register` EOA + payment + `ValidateNymFormat` + `fifo.List` append, `Render` (`realmpath.Parse`), `RenderLatestUsersWidget` indexed string-FIFO bounds, `setPaused`, `setRegisterPrice`, governance proposal builders & lifted closures, genesis `init`/`init_3` |
-| 3 | `r/tests/issue5736_common` | ❌ `failed` | Cross-realm `uint256.Zero().Lsh(x, n)` non-nil preservation (`uint256/ops`) |
+| 3 | `r/tests/issue5736_common` | ✅ `experimental_pass` | Cross-realm `uint256.Zero().Lsh(x, n)` non-nil preservation (`uint256/ops`) |
 | 4 | `r/tests/vm/variadic` | ✅ `experimental_pass` | Variadic parameter forwarding (`Sum`, `Format`, `CallVariadic`) |
 | 5 | `r/tests/vm/persistedcap` | ✅ `experimental_pass` | Persisted closure capture across realm calls (`MakeAndStore`, `Invoke`) |
 | 6 | `r/tests/vm/innerowner` | ✅ `experimental_pass` | Inner object realm ownership & mutation (`Create`, `Update`) |
