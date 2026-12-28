@@ -493,6 +493,8 @@ function strLit_98575ebbeddb3e4a(): Seq[Int]
 // *launderpkg_Object, declared outside this file: its heap fields
 // launderpkg_Object_Set_g, declared in package launderpkg: no contract, so it promises nothing
 method launderpkg_Object_Set_g(a0: Ref, a1: Seq[Int])
+// StoredHook, a package-level variable: any value of its type
+function glob_StoredHook(): Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
@@ -549,12 +551,6 @@ method Tamper_Set_g(t: Ref, s: Seq[Int])
   ensures acc(t.Tamper_Field) && t.Tamper_Field == s
 {
   t.Tamper_Field := s
-}
-
-method Convert(p: Ref) returns (res0: Ref)
-  ensures (p == null ==> res0 == null) && (res0 == null ==> p == null)
-{
-  res0 := p
 }
 
 method EvilMutator_Run(recv: Int, i: Ref)
@@ -634,3 +630,8 @@ method Tamperer_TamperMethod(recv: Tamperer_v, o: Ref, s: Seq[Int])
 {
   o.Tamper_Field := s
 }
+
+// Convert: not translated: its contract below is ASSUMED, not checked
+method Convert(p: Ref)
+  returns (res0: Ref)
+  ensures (p == null ==> res0 == null) && (res0 == null ==> p == null)

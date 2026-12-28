@@ -1,4 +1,4 @@
-package avl
+package faultslotexported
 
 // An exported slot can be stored into from another package, where no fit
 // is owed, so `// @ slot` on one is refused by name.

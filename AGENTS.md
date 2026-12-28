@@ -28,6 +28,7 @@
 | `speclib.go`, `speclib/` | `use` resolution, and the shipped modules |
 | `globals.go`, `globals_invariants.go`, `globals_trees.go` | package globals, realm/type invariants, and object/map tree models |
 | `reentrancy.go` | what a dynamic call makes the model forget |
+| `outsiders.go`, `typerules.go` | what code outside the run, or outside the package, may do to a rule |
 | `types.go` | the go/types index, keyed by source position |
 | `names.go` | what a name refers to; ask it, never compare the spelling |
 | `report.go`, `cert.go`, `vacuity.go` | the measure, certificates, vacuity probes |

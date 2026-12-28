@@ -379,18 +379,19 @@ function callerOf(r: Ref): Seq[Int]
 // ---- gov/dao ----
 // r/gov/dao's allowedDAOs as a client realm sees it (memberstore, treasury):
 // InAllowedDAOs admits every caller while the list is empty, the bootstrap
-// state, and otherwise exactly its entries. The proxy's own proof is
-// testdata/real/dao/proxy.gno; oracle/govdao runs the clause on the VM.
+// state, and otherwise exactly its entries. The list changes (UpdateImpl), so
+// both words are about the moment it was asked, and "no" says nothing: a later
+// call may answer yes. oracle/govdao runs the clause on the VM.
 
-// The list is empty: the genesis bootstrap, when every caller is admitted.
+// The list was empty when InAllowedDAOs answered: everyone is admitted.
 function allowedDAOsEmpty(): Bool
 
-// pkg is one of the list's entries.
+// pkg was one of the list's entries when InAllowedDAOs answered.
 function allowedDAO(pkg: Seq[Int]): Bool
 
 // Everything below is ASSUMED, not checked.
 method dao_InAllowedDAOs(pkg: Seq[Int]) returns (res0: Bool)
-  ensures res0 == (allowedDAOsEmpty() || allowedDAO(pkg))
+  ensures (res0 ==> (allowedDAOsEmpty() || allowedDAO(pkg)))
 
 // ---- chain/banker ----
 // The chain banker as a client realm sees it, from

@@ -123,7 +123,10 @@ if [ "$MODE" = check ] && [ "$bad" = 0 ]; then
 root=$1; bin=$2; tmp=$3; name=$4; mode=$5
 out=$tmp/$name.out
 case "$mode" in
-plain) "$bin" -verify -vacuity -o "$tmp/$name.vpr" "$root/fp/$name/witness.gno" >"$out" 2>&1 ;;
+plain) # with a rules file beside the witness, that one's promises
+	set -- "$root/fp/$name/witness.gno"
+	[ ! -f "$root/fp/$name/witness.spec.gno" ] || set -- -spec "$root/fp/$name/witness.spec.gno" "$@"
+	"$bin" -verify -vacuity -o "$tmp/$name.vpr" "$@" >"$out" 2>&1 ;;
 dir:*) "$bin" -verify -vacuity -o "$tmp/$name.vpr" "$root/fp/$name/${mode#dir:}" >"$out" 2>&1 ;;
 realms:*) "$bin" -verify -vacuity -realms "$root/fp/$name/${mode#realms:}" -o "$tmp/$name.realms" >"$out" 2>&1 ;;
 esac
@@ -152,6 +155,7 @@ if [ "$MODE" = vm ]; then
 		vd=$tmp/vmd.$name
 		rm -rf "$vd"; mkdir -p "$vd"
 		cp "fp/$name"/*.gno "$vd"/ 2>/dev/null || true
+		rm -f "$vd/witness.spec.gno" # the rules file is not part of the package
 		if [ -d "fp/$name/realms/p" ]; then # the realm and the library it imports
 			cp -R "fp/$name/realms/." "$vd"/
 			: >"$vd/gnowork.toml"

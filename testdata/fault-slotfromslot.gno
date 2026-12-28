@@ -1,4 +1,4 @@
-package avl
+package faultslotfromslot
 
 // A slot takes a value meeting its own contract. Another slot, or a
 // parameter, bound to a different contract is refused by name, even when

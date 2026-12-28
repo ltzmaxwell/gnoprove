@@ -83,20 +83,17 @@ func boxedTypes(ti *typeIndex) boxed {
 					put(tv.Type, x.Args[0])
 					return true
 				}
-				if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok {
-					if b, ok := info.Uses[id].(*types.Builtin); ok {
-						switch b.Name() {
-						case "panic":
-							out.panics = append(out.panics, info.TypeOf(x.Args[0]))
-						case "append":
-							if s, ok := underlying(info.TypeOf(x.Args[0])).(*types.Slice); ok && !x.Ellipsis.IsValid() {
-								for _, a := range x.Args[1:] {
-									put(s.Elem(), a)
-								}
-							}
+				switch ti.builtinAST(x.Fun) {
+				case "panic":
+					out.panics = append(out.panics, info.TypeOf(x.Args[0]))
+					return true
+				case "append":
+					if s, ok := underlying(info.TypeOf(x.Args[0])).(*types.Slice); ok && !x.Ellipsis.IsValid() {
+						for _, a := range x.Args[1:] {
+							put(s.Elem(), a)
 						}
-						return true
 					}
+					return true
 				}
 				sig, ok := underlying(info.TypeOf(x.Fun)).(*types.Signature)
 				if !ok {

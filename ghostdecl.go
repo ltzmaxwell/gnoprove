@@ -794,7 +794,7 @@ func closeBrace(src string, open int) int {
 }
 
 func afterBody(tail string) string {
-	return fmt.Sprintf("nothing reads %q after the closing brace: a condition belongs above the body or inside it", tail)
+	return fmt.Sprintf("nothing reads %q after the closing brace, which is unsupported: a condition belongs above the body or inside it", tail)
 }
 
 // splitFunctionBody separates a pure function's head (signature and any

@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**111 of 123 closed, 12 open.**
+**132 of 144 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -215,6 +215,27 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`slice_literal_half_indexed`](../fp/slice_literal_half_indexed) | Closed | `REFUSED` | []int{1, 3: 7} was a slice of four under nopanic; the VM always panics on it |
 | [`init_requires_unlisted`](../fp/init_requires_unlisted) | Closed | `REFUSED` | A requires on init was assumed and named nowhere, and nothing calls init to owe it; result>=1 is asserted, VM 0 |
 | [`array_field_written_elsewhere`](../fp/array_field_written_elsewhere) | Closed | `FAILS` | Another file writes b[1].X, and b was a constant here; result==0 is asserted, VM 1 |
+| [`text_after_a_body`](../fp/text_after_a_body) | Closed | `REFUSED` | A promise under the closing brace of a pure function was dropped; Pos(x) > 0 is asserted, VM 0 for 0 |
+| [`rule_broken_in_another_file`](../fp/rule_broken_in_another_file) | Closed | `REFUSED` | A rule over every entry, checked in one file; Down of the other lowers n, VM 4 |
+| [`slot_filled_in_another_file`](../fp/slot_filled_in_another_file) | Closed | `REFUSED` | Another file stores a function with no contract in the slot; result==5 is asserted, VM 7 |
+| [`rules_file_other_constant`](../fp/rules_file_other_constant) | Closed | `REFUSED` | A rules file with its own value of Max was read against the source; result<=10 is asserted, VM 50 |
+| [`rules_file_swaps_results`](../fp/rules_file_swaps_results) | Closed | `REFUSED` | A rules file names the two results the other way round; the first is a is asserted, VM the second |
+| [`library_writes_shared_bytes`](../fp/library_writes_shared_bytes) | Closed | `FAILS` | The Buffer contract kept quiet that it writes the array NewBuffer was given; result==1 is asserted, VM 9 |
+| [`library_appends_in_place`](../fp/library_appends_in_place) | Closed | `FAILS` | url.Values.Add appends into the array the caller still holds; result is "b" is asserted, VM "z" |
+| [`literal_key_is_a_variable`](../fp/literal_key_is_a_variable) | Closed | `FAILS` | The key n of a map literal was read as a name, not the variable; result2==0 is asserted, VM 1 |
+| [`literal_key_in_a_defer`](../fp/literal_key_in_a_defer) | Closed | `FAILS` | A captured variable used only as a literal key took a later one of that name; result==0 is asserted, VM 9 |
+| [`type_rule_pointer_to_pointer`](../fp/type_rule_pointer_to_pointer) | Closed | `REFUSED` | A **T hands out a T no entry answered for; result==0 is asserted, VM 3 |
+| [`type_rule_panic_value`](../fp/type_rule_panic_value) | Closed | `REFUSED` | A panic hands a T to whoever recovers; result==0 is asserted, VM 3 |
+| [`type_rule_shares_a_map`](../fp/type_rule_shares_a_map) | Closed | `REFUSED` | A copy of the set shares its map and not its count; result==0 is asserted, VM 1 |
+| [`type_rule_pointer_handed_out`](../fp/type_rule_pointer_handed_out) | Closed | `REFUSED` | A method returns the pointer the rule reads through; result==0 is asserted, VM 3 |
+| [`invariant_library_sorts`](../fp/invariant_library_sorts) | Closed | `FAILS` | A library call with no contract got the invariant back unchecked; xs[0]==3 is asserted, VM 1 |
+| [`invariant_library_method_value`](../fp/invariant_library_method_value) | Closed | `REFUSED` | A library method kept as a function value holds the address of g.c; result==0 is asserted, VM 1 |
+| [`invariant_banker_in_a_result`](../fp/invariant_banker_in_a_result) | Closed | `REFUSED` | The banker leaves through a named result of type any; the vault covers owed is asserted, VM false |
+| [`invariant_who_called`](../fp/invariant_who_called) | Closed | `REFUSED` | An invariant compares a stored address with originCaller(), another one in the next transaction; Mine() is asserted, VM false |
+| [`dao_list_is_not_constant`](../fp/dao_list_is_not_constant) | Closed | `FAILS` | The list of allowed DAOs was a constant, and a callback updates it; the same answer is asserted, VM another |
+| [`pointer_to_another_type`](../fp/pointer_to_another_type) | Closed | `REFUSED` | A write through (*my)(&x) gives x the type my; any(x)==any(3) is asserted, VM false |
+| [`library_changes_a_type`](../fp/library_changes_a_type) | Closed | `REFUSED` | A library writes an int through a *my; that x is an int is asserted, VM false |
+| [`parameter_named_result`](../fp/parameter_named_result) | Closed | `REFUSED` | With two unnamed results a parameter called result was read for them; result>0 is asserted, VM -7 |
 <!-- fp-list:end -->
 
 ---
