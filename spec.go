@@ -139,7 +139,7 @@ func (t *translator) scopeFor(fd *gnolang.FuncDecl) *specScope {
 	// res0, res1 and so on, and a contract that wants a field of one --
 	// `acc(res0.set)` -- needs its type and not just the name.
 	for i := 0; i < sig.Results().Len(); i++ {
-		if v := sig.Results().At(i); v.Name() == "" {
+		if v := sig.Results().At(i); noName(v) {
 			rn := fmt.Sprintf("res%d", i)
 			sc.noteClash(rn, t.nameClash(rn, sig))
 			sc.names[rn] = v.Type()
@@ -149,10 +149,10 @@ func (t *translator) scopeFor(fd *gnolang.FuncDecl) *specScope {
 		}
 	}
 	// Beside a named result, a parameter called result is only that parameter.
-	if sig.Results().Len() == 1 && (sig.Results().At(0).Name() == "" || !paramOrRecv["result"] && !sc.resultVars["result"]) {
+	if sig.Results().Len() == 1 && (noName(sig.Results().At(0)) || !paramOrRecv["result"] && !sc.resultVars["result"]) {
 		sc.noteClash("result", t.nameClash("result", sig))
 	}
-	if sig.Results().Len() > 1 && sig.Results().At(0).Name() == "" {
+	if sig.Results().Len() > 1 && noName(sig.Results().At(0)) {
 		sc.noteClash("result", t.nameClash("result", sig))
 	}
 	if sig.Results().Len() == 1 && !paramOrRecv["result"] {
@@ -160,6 +160,9 @@ func (t *translator) scopeFor(fd *gnolang.FuncDecl) *specScope {
 	}
 	return sc
 }
+
+// noName: no Gno code can say v.
+func noName(v *types.Var) bool { return v.Name() == "" || v.Name() == "_" }
 
 // signatureOf finds the go/types signature of a declared function, looking
 // through the package scope for a function and through the receiver's method

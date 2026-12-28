@@ -1504,7 +1504,7 @@ type typeInv struct {
 
 type treeInvState struct {
 	invs        []typeInv
-	boxed       *boxed                       // what the package puts into interfaces
+	boxed       []boxed                      // what the package hands on
 	pkgPlaced   map[string]bool              // package invariant -> an exported function owes it
 	writes      map[string]map[string]bool   // slotKey(method, name) -> fields, treeKey(f), "*" it may write
 	recvOf      map[string]string            // method on an invariant type -> its receiver name
@@ -2270,6 +2270,9 @@ func (t *translator) typeInvClauses(fd *gnolang.FuncDecl, scope *specScope) (pre
 			continue
 		}
 		t.touchGlobalsNamedIn(clauses, fd)
+		if !t.nopanicOn() && s.ptr && !s.out && t.mayPanicMidway(fd, s) {
+			t.notePremise(fmt.Sprintf("panics: %s does not panic after it writes to %s, or nobody recovers and uses %s again (`// @ nopanic` proves it)", who, s.name, s.name))
+		}
 		guard := ""
 		if s.out && s.ptr {
 			guard = s.name + " != nil ==> "
@@ -2671,13 +2674,12 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 		where    string
 		direct   bool
 		variadic bool
-		out      bool // outside code has the value
 	}
 	var roots []root
 	exportedDecl := map[string]string{}
 	for _, name := range t.ti.pkg.Scope().Names() {
 		if v, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var); ok {
-			roots = append(roots, root{v.Type(), "the package variable " + name, false, false, token.IsExported(name)})
+			roots = append(roots, root{v.Type(), "the package variable " + name, false, false})
 		}
 	}
 	for i, fn := range files {
@@ -2694,15 +2696,15 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 				continue
 			}
 			if r := sig.Recv(); r != nil {
-				roots = append(roots, root{r.Type(), "the receiver of " + who, true, false, true})
+				roots = append(roots, root{r.Type(), "the receiver of " + who, true, false})
 			}
 			for k := 0; k < sig.Params().Len(); k++ {
 				p := sig.Params().At(k)
 				isVar := sig.Variadic() && k == sig.Params().Len()-1
-				roots = append(roots, root{p.Type(), "the parameter " + p.Name() + " of " + who, true, isVar, true})
+				roots = append(roots, root{p.Type(), "the parameter " + p.Name() + " of " + who, true, isVar})
 			}
 			for k := 0; k < sig.Results().Len(); k++ {
-				roots = append(roots, root{sig.Results().At(k).Type(), "a result of " + who, true, false, true})
+				roots = append(roots, root{sig.Results().At(k).Type(), "a result of " + who, true, false})
 			}
 		}
 	}
@@ -2721,17 +2723,13 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 			if holder = t.holderOf(inv.typ, r.typ, r.where, r.direct, cands, map[*types.Named]bool{}, map[*types.Interface]bool{}); holder != "" {
 				break
 			}
-			if r.out && t.holdsForeign(inv.typ, r.typ, cands) {
-				holder = r.where
-				break
-			}
 		}
 		if holder != "" {
 			refuse("%s holds a %s; a type invariant needs every %s to be a direct receiver, parameter or result", holder, inv.typ, inv.typ)
 			continue
 		}
-		if p := t.panicsWith(inv.typ, cands); p != "" {
-			refuse("a panic hands a %s, which may hold a %s, to whoever recovers, and no entry answers for it", p, inv.typ)
+		if how := t.getsOut(inv, cands); how != "" {
+			refuse("%s", how)
 			continue
 		}
 		if part := t.sharedRead(inv); part != "" {

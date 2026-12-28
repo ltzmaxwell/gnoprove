@@ -198,18 +198,22 @@ func TestUncheckedPromiseRefused(t *testing.T) {
 	}
 }
 
-// TestFieldOfTwoTypes: a pointer converted to another type writes the field
-// without owing the first type's invariant.
+// TestFieldOfTwoTypes: a type with the same fields converts to a T, or a *T to
+// it, so its writes owe the rule nothing.
 func TestFieldOfTwoTypes(t *testing.T) {
-	const head = "package p\n\n// @ invariant T(t): t.n == 0\ntype T struct{ n int }\n\ntype U struct{ n int }\n\nfunc (t *T) Look() int { return t.n }\n\n"
+	const head = "package p\n\n// @ invariant T(t): t.n == 0\ntype T struct{ n int }\n\nfunc (t *T) Look() int { return t.n }\n\n"
+	const u = "type U struct{ n int }\n\n"
 	for src, bad := range map[string]bool{
-		"func (t *T) U() *U { return (*U)(t) }":    true,
-		"func New(u *U) *T { return (*T)(u) }":     true,
-		"func (t *T) U() U { return U(*t) }":       false,
+		u + "func (t *T) U() *U { return (*U)(t) }":                true,
+		u + "func New(u *U) *T { return (*T)(u) }":                 true,
+		u + "func (t *T) U() U { return U(*t) }":                   true,
+		"func Raw() struct{ n int } { return struct{ n int }{5} }": true,
+		"type UT = T":                              false,
+		"type U struct{ m int }":                   false,
 		"func (t *T) Same() *T { return (*T)(t) }": false,
 	} {
 		_, errs := translateSrc(t, head+src+"\n")
-		if got := strings.Contains(strings.Join(errs, "\n"), "the conversion to "); got != bad {
+		if got := strings.Contains(strings.Join(errs, "\n"), "has the same fields"); got != bad || !bad && len(errs) > 0 {
 			t.Errorf("refused %v, want %v: %v\n%s", got, bad, errs, src)
 		}
 	}

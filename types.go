@@ -90,6 +90,8 @@ type typeIndex struct {
 	// badLen holds lines whose array length is built from one.
 	badConst map[*types.Const]bool
 	badLen   []int
+	// runeInts holds lines where a constant has another type on the VM.
+	runeInts []int
 	// Package names by their whole span, for the same reason.
 	pkgSpan map[[4]int]bool
 
@@ -916,6 +918,9 @@ func checkTypes(path string, src []byte) *typeIndex {
 	idx.inexact = inexactConstSpans(gofs, gofset, info, self, imp.badConst)
 	idx.badConst = imp.badConst
 	idx.badLen = badLenLines(gofs, gofset, info, self, imp)
+	mr := &mixedRune{info: info, mixed: imp.mixedRunes, badPkg: imp.runeIntPkg}
+	mr.mark(gofs)
+	idx.runeInts = mr.lines(gofs, gofset, mpkg.Path, self, imp)
 	notePointed(info, imp.pointed)
 	idx.pointed = imp.pointed
 	idx.localRename = buildLocalRenames(gofs, gofset, info, self)
@@ -1412,6 +1417,10 @@ type gnoImporter struct {
 	implicits map[ast.Node]types.Object
 	// Constants, of any package checked so far, built from a rounded value.
 	badConst map[*types.Const]bool
+	// Constants, of any package, and packages with a variable whose type
+	// mixedRune does not trust.
+	mixedRunes map[*types.Const]bool
+	runeIntPkg map[string]bool
 	// Packages declaring an array whose length is built from a rounded value.
 	badLenPkg map[string]bool
 	// Every pointer and slice type an import's code has a value of.
@@ -1460,7 +1469,7 @@ func newGnoImporter(from string) *gnoImporter {
 		astFiles: map[string][]*ast.File{}, objects: map[*ast.Ident]types.Object{},
 		types: map[ast.Expr]types.TypeAndValue{}, implicits: map[ast.Node]types.Object{},
 		shimFiles: map[*ast.File]bool{}, stdlib: map[string]bool{},
-		badConst: map[*types.Const]bool{}, badLenPkg: map[string]bool{}, pointed: map[string]bool{},
+		badConst: map[*types.Const]bool{}, mixedRunes: map[*types.Const]bool{}, runeIntPkg: map[string]bool{}, badLenPkg: map[string]bool{}, pointed: map[string]bool{},
 		retypes: map[*ast.CallExpr]string{}}
 	if root != "" {
 		imp.stdlibRoot = filepath.Join(root, "gnovm", "stdlibs")
@@ -1578,6 +1587,9 @@ func (imp *gnoImporter) checkSource(path, name string, files []*std.MemFile) (*t
 		})
 	}
 	markInexactConsts(gofs, info, imp.badConst)
+	mr := &mixedRune{info: info, mixed: imp.mixedRunes, badPkg: imp.runeIntPkg}
+	mr.mark(gofs)
+	imp.runeIntPkg[path] = len(mr.lines(gofs, gofset, path, "", imp)) > 0
 	notePointed(info, imp.pointed)
 	if len(badLenLines(gofs, gofset, info, "", imp)) > 0 {
 		imp.badLenPkg[path] = true
@@ -2507,6 +2519,16 @@ func inexactConstSpans(gofs []*ast.File, fset *token.FileSet, info *types.Info, 
 // refuseBadLen refuses fd for an array length go/types rounds: one in fd, or
 // one no function holds, since that type can be used anywhere in the package.
 func (t *translator) refuseBadLen(fd *gnolang.FuncDecl, tis []*typeIndex) {
+	for i, ti := range tis {
+		if ti == nil {
+			continue
+		}
+		for _, ln := range ti.runeInts {
+			if d := declAtLine(t.pkgFiles[i], ln); d == fd || d == nil {
+				t.errorf(fd.GetSpan(), "an untyped rune with an untyped int is unsupported: the VM makes it an int and go/types a rune, so write int(...) or rune(...) around one of them (%s:%d)", filepath.Base(ti.self), ln)
+			}
+		}
+	}
 	for i, ti := range tis {
 		for _, ln := range ti.badLenLines() {
 			switch declAtLine(t.pkgFiles[i], ln) {

@@ -41,6 +41,20 @@ func annotationLines(lines []string, line int) []int {
 // blockSpecRe is a contract written in a /* */ comment nothing reads.
 var blockSpecRe = regexp.MustCompile(`^/\*\s+@\s*(requires|ensures|preserves|invariant|rule|nopanic|decreases|assert|assume|pure|use)\b`)
 
+// gluedSpecRe is a clause keyword with a sign right after it: `ensures(x > 0)`.
+var gluedSpecRe = regexp.MustCompile(`^(requires|ensures|preserves|invariant|rule|noreentry|nopanic|decreases|pure|raw|fold|unfold|assert|assume|inhale|exhale|after|slot|label)[^\w\s]`)
+
+// unreadClause says why a contract line, or the end of one, would be dropped.
+func unreadClause(clause string) string {
+	if m := gluedSpecRe.FindStringSubmatch(clause); m != nil {
+		return fmt.Sprintf("unsupported: the contract line `%s` is not read: write a space after `%s`", clause, m[1])
+	}
+	if _, second, two := strings.Cut(clause, "// @"); two && opensClause(strings.TrimSpace(second)) {
+		return fmt.Sprintf("unsupported: `%s` on the same line is read as a note: put it on a line of its own", strings.TrimSpace(second))
+	}
+	return ""
+}
+
 // detachedSpecs names every contract line of a file that nothing reads: one
 // attached to no function, statement or slot, one after code on its line, or
 // one in a /* */ comment. Dropped, it would leave a proof of less than is read.
@@ -60,6 +74,14 @@ func detachedSpecs(src string) []string {
 			}
 		}
 	}
+	// `nopanic` is read above a function only.
+	claimStmt := func(line int) {
+		for _, i := range annotationLines(lines, line) {
+			if _, np := cutSpecKW(specClauseText(lines[i]), "nopanic"); !np {
+				claimed[i] = true
+			}
+		}
+	}
 	// A one-line literal's own statement does not own the lines above it: they
 	// read as the literal's contract, which nothing checks.
 	litLine := map[*ast.BlockStmt]int{}
@@ -75,8 +97,11 @@ func detachedSpecs(src string) []string {
 				}
 				s = l.Stmt
 			}
+			if br, ok := s.(*ast.BranchStmt); ok && br.Tok == token.FALLTHROUGH {
+				continue // it is not a statement of the model, so nothing is put above it
+			}
 			if at(s.Pos()) > after {
-				claim(at(s.Pos()), "")
+				claimStmt(at(s.Pos()))
 			}
 		}
 	}
@@ -93,7 +118,7 @@ func detachedSpecs(src string) []string {
 		case *ast.BlockStmt:
 			block(x.List, litLine[x])
 			if at(x.Rbrace) > litLine[x] {
-				claim(at(x.Rbrace), "")
+				claimStmt(at(x.Rbrace))
 			}
 		case *ast.CaseClause:
 			block(x.Body, 0)
@@ -117,14 +142,21 @@ func detachedSpecs(src string) []string {
 				out = append(out, fmt.Sprintf("%d: unsupported: this comment reads as the contract line `%s` but is not one: a third slash, a wide or a hidden character stands where `// @ ` belongs", line, clause))
 				continue
 			}
-			if !strings.HasPrefix(c.Text, "// @") || claimed[line-1] {
+			if !strings.HasPrefix(c.Text, "// @") {
 				continue
 			}
 			clause, text := specClauseText(c.Text), lines[line-1]
+			if msg := unreadClause(clause); msg != "" {
+				out = append(out, fmt.Sprintf("%d: %s", line, msg))
+				continue
+			}
+			if claimed[line-1] {
+				continue
+			}
 			// A mention (`// @alice`) is prose, unless it continues a clause.
 			own := strings.HasPrefix(strings.TrimSpace(text), "// @")
 			above := own && line >= 2 && strings.HasPrefix(strings.TrimSpace(lines[line-2]), "// @")
-			if !opensClause(clause) && !fileClause(clause) && !above {
+			if !opensClause(clause) && !fileKeyword(clause) && !above {
 				continue
 			}
 			if !own {
@@ -196,6 +228,15 @@ func fileClause(clause string) bool {
 		}
 	}
 	return false
+}
+
+// fileKeyword reports a clause that opens with the keyword of one, whether or
+// not the reader takes the rest: it wants one space there.
+func fileKeyword(clause string) bool {
+	return slices.ContainsFunc([]string{"invariant", "rule", "noreentry"}, func(kw string) bool {
+		_, ok := cutSpecKW(clause, kw)
+		return ok
+	})
 }
 
 func leadingLine(msg string) (n int) {

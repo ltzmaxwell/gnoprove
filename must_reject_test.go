@@ -2334,20 +2334,6 @@ func TestR2UncheckedAssumptionsOnPremises(t *testing.T) {
 		name string
 		src  string
 	}{
-		{"h5a_assume_paren", `package a
-// @ ensures result == 1
-func F(x int) int {
-	// @ assume(x == 1)
-	return x
-}
-`},
-		{"h5b_inhale_paren", `package a
-// @ ensures result == 1
-func F(x int) int {
-	// @ inhale(x == 1)
-	return x
-}
-`},
 		{"h5c_raw_bodiless_func", `package a
 /*@raw
 function kfoo(x: Int): Bool
@@ -2447,11 +2433,6 @@ method mutate(x: Int) returns (r: Int)
   r := 1
 }
 @*/
-func F(x int) int { return x }
-`},
-		{"unmarked_contract_assume_paren", `package a
-// @ assume(x == 1)
-// @ ensures result == 1
 func F(x int) int { return x }
 `},
 	}

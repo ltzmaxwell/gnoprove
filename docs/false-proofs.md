@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**132 of 144 closed, 12 open.**
+**150 of 162 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -236,6 +236,24 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`pointer_to_another_type`](../fp/pointer_to_another_type) | Closed | `REFUSED` | A write through (*my)(&x) gives x the type my; any(x)==any(3) is asserted, VM false |
 | [`library_changes_a_type`](../fp/library_changes_a_type) | Closed | `REFUSED` | A library writes an int through a *my; that x is an int is asserted, VM false |
 | [`parameter_named_result`](../fp/parameter_named_result) | Closed | `REFUSED` | With two unnamed results a parameter called result was read for them; result>0 is asserted, VM -7 |
+| [`type_rule_address_handed_out`](../fp/type_rule_address_handed_out) | Closed | `REFUSED` | A method hands out the address of the field the rule reads; result==0 is asserted, VM 5 |
+| [`type_rule_unnamed_twin`](../fp/type_rule_unnamed_twin) | Closed | `REFUSED` | An unnamed struct with the same fields becomes a T with no entry run; result==0 is asserted, VM 5 |
+| [`type_rule_twin_type`](../fp/type_rule_twin_type) | Closed | `REFUSED` | A *T converts to a *U, whose setter owes no rule; result==0 is asserted, VM 5 |
+| [`type_rule_interface_keeps_it`](../fp/type_rule_interface_keeps_it) | Closed | `REFUSED` | A T given to an outside implementer is changed afterwards; result==0 is asserted, VM 5 |
+| [`type_rule_library_keeps_it`](../fp/type_rule_library_keeps_it) | Closed | `REFUSED` | A T put in a library's box is changed afterwards; result==0 is asserted, VM 5 |
+| [`type_rule_library_panics`](../fp/type_rule_library_panics) | Closed | `REFUSED` | A library panics with the T, which a defer changes; result==0 is asserted, VM 5 |
+| [`assert_above_fallthrough`](../fp/assert_above_fallthrough) | Closed | `REFUSED` | An assert above a fallthrough was dropped without a word; n==5 is asserted, VM 7 |
+| [`assert_in_a_pure_function`](../fp/assert_in_a_pure_function) | Closed | `REFUSED` | An assert inside a pure function was dropped without a word; n==5 is asserted, VM 7 |
+| [`nopanic_above_a_statement`](../fp/nopanic_above_a_statement) | Closed | `REFUSED` | nopanic above a statement was accepted and not checked; F(7) panics on the VM |
+| [`blank_result_beside_result`](../fp/blank_result_beside_result) | Closed | `REFUSED` | With a result named _ a parameter called result was read for it; result==5 is asserted, VM 7 |
+| [`keyword_and_a_bracket`](../fp/keyword_and_a_bracket) | Closed | `REFUSED` | ensures( with no space was read as a note; result==0 is asserted, VM 7 |
+| [`two_clauses_on_a_line`](../fp/two_clauses_on_a_line) | Closed | `REFUSED` | The second clause on one line was read as a note; result==5 is asserted, VM 7 |
+| [`rules_file_constant_for_variable`](../fp/rules_file_constant_for_variable) | Closed | `REFUSED` | A rules file calls a variable a constant 10; result<=10 is asserted, VM 40 |
+| [`rules_file_other_literal`](../fp/rules_file_other_literal) | Closed | `REFUSED` | The elements of a literal were left out of the comparison; result<=2 is asserted, VM 5 |
+| [`rules_file_hides_a_parameter`](../fp/rules_file_hides_a_parameter) | Closed | `REFUSED` | The rules file leaves out a parameter named like a constant; result==5 is asserted, VM 9 |
+| [`rules_file_other_body`](../fp/rules_file_other_body) | Closed | `REFUSED` | The rules file gives Limit another body; result<=10 is asserted, VM 40 |
+| [`start_rewrites_a_body`](../fp/start_rewrites_a_body) | Closed | `FAILS` | The start of the package wrote its argument into the body of Mk; result.X==4 is asserted, VM 11 |
+| [`rune_with_an_int`](../fp/rune_with_an_int) | Closed | `REFUSED` | The VM makes 'a' + 1 an int and not a rune; 1210065408 is asserted, VM 9800000000 |
 <!-- fp-list:end -->
 
 ---

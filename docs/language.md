@@ -110,9 +110,20 @@ type (`(*U)(t)`) is refused wherever it stands.
 The binder is how the clause reads the type's fields. Outside code can copy a
 `Type`, and the copy shares what its pointers, maps and slices lead to, so the
 clause may read the object's own fields, whether a pointer or map is `nil`, a
-slice's `len`, and an `avl.Tree` held by value, and nothing behind them. A
-`Type` that can leave another way, inside a `**Type`, a `panic` or another
-package's `any`, refuses the clause.
+slice's `len`, and an `avl.Tree` held by value, and nothing behind them.
+
+The clause is also refused when a `Type` could change where nobody owes it:
+
+- code takes the address of a field it reads (`return &c.count`);
+- a second type, named or not, has the same fields, so outside code can convert
+  one to the other;
+- the package hands a `Type` on, to an interface method, a function value, an
+  `any` or a `panic`, and may still write to it afterwards. A copy, or a fresh
+  `&Type{...}` not touched again, is fine.
+
+An entry that can panic after it has begun to write leaves the object half
+changed for whoever recovers. That it does not is an assumption, printed on
+PREMISES as `panics:`; `// @ nopanic` on the entry proves it.
 
 <!-- gnoprove: translates -->
 ```go
@@ -2826,6 +2837,7 @@ reason about.
 | `an opaque call may change what predicate %s holds, which the file never declares: this is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `an opaque call over a quantified permission with a relative index and an explicit amount: this is unsupported` | hold the share the contract asks for, and give it back unchanged |
 | `an operand read before a later call cannot be copied: this expression is unsupported here` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `an untyped rune with an untyped int is unsupported: the VM makes it an int and go/types a rune, so write int(...) or rune(...) around one of them (%s:%d)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `append with nothing to append is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `appending these two values is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `appending to an aliased or existing chain.Coins slice is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3072,6 +3084,7 @@ reason about.
 | `unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s writes the frozen state of %s (a /p/ package variable after init; §3.3, §6 row 3)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: /p/ method %s on a potentially foreign value receiver writes through argument %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: `%s` on the same line is read as a note: put it on a line of its own`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `use "avl/map" %s`, because %s is not a struct: name the struct whose avl.Tree fields are maps`` | use a map key and value type the ghost language carries |
 | ``unsupported: `use "avl/map" %s`, because %s is not a type this package declares`` | use a map key and value type the ghost language carries |
 | ``unsupported: `use "avl/objects" %s`, because %s`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3094,6 +3107,7 @@ reason about.
 | `unsupported: handing the coins in %s to a call that may change them: AmountOf and validCoins are read off the slice, not its elements` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: invariant %s names %s, which left the realm by %s and may change between transactions (borrow rule #2); state it as a type invariant of %s (T105+) or drop it` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: invariant %s names %s, which may hold an object from another realm (a library result, a realm call's result or a holder's write) that changes between transactions; drop it or restate it over what this realm allocates` | state the invariant in a form that translates, or drop what owes it |
+| ``unsupported: nothing reads `%s` inside a pure function: put what it promises above the function`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: passing the realm value %s to %s alongside package storage: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: passing the realm value %s to %s, which may store it in package state: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: storing the realm value %s as a map key in %s: realm values are ephemeral ("cannot persist realm value")` | use a map key and value type the ghost language carries |
@@ -3101,6 +3115,7 @@ reason about.
 | `unsupported: storing the realm value %s in the closure capture: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: the %s operand may hold a %s that reaches a %s, whose reach cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: the argument of type %s reaches a %s, whose reach through a container or a field cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` unsupported: the contract line `%s` is not read: write a space after `%s` `` | supply a function literal, package function or method value that fits the contract |
 | `unsupported: the exported %s receiving a *%s, because it reaches more than one tree of *%s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: the invariant `%s %s`, because %s`` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported: the invariant `%s(%s): %s`, because %s`` | state the invariant in a form that translates, or drop what owes it |

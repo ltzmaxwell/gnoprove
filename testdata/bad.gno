@@ -958,7 +958,7 @@ func (l *treeInvWrong) Mint(n int64) { l.total += n }
 // The binder is r, and ibLimit is the package's own: renaming the global
 // along with the binder made this `r.max >= r.max`, which nothing breaks.
 // Bump raises r.max past the limit, so it must FAIL.
-type ibCfg struct{ max int }
+type ibCfg struct{ max, min int }
 
 var ibLimit = ibCfg{max: 10}
 
@@ -986,16 +986,16 @@ func (u *invU) Get() int { return u.k }
 // A call that may re-enter owes the receiver's invariant, since the entry
 // it re-enters through assumes it, and gets it back after: Run breaks it
 // across the call and must FAIL at the call, not at its exit.
-// @ invariant invRun(r): r.k >= 0
-type invRun struct{ k int }
+// @ invariant invRun(r): r.n >= 0
+type invRun struct{ n int }
 
-// @ requires r.k < 1000
-func (r *invRun) Inc() { r.k = r.k + 1 }
+// @ requires r.n < 1000
+func (r *invRun) Inc() { r.n = r.n + 1 }
 
 func (r *invRun) Run(cb func()) bool {
-	r.k = -1
+	r.n = -1
 	cb()
-	r.k = 0
+	r.n = 0
 	return true
 }
 

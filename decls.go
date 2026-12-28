@@ -1870,6 +1870,12 @@ func (t *translator) pureFunc(fd *gnolang.FuncDecl, params, results, contract []
 		t.errorf(fd.GetSpan(), "a pure function is a single return statement")
 		return
 	}
+	for i := fd.GetSpan().Pos.Line; i < min(fd.GetSpan().End.Line, len(t.lines)); i++ {
+		if text := strings.TrimSpace(t.lines[i]); strings.HasPrefix(text, "// @") {
+			t.errorf(fd.GetSpan(), "unsupported: nothing reads `%s` inside a pure function: put what it promises above the function", specClauseText(text))
+			return
+		}
+	}
 	var pre []string
 	t.pureOverflow = nil
 	body := t.expr(ret.Results[0], &pre, "")

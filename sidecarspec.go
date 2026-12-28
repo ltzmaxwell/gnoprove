@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"go/ast"
 	"go/parser"
+	"go/printer"
 	"go/token"
-	"go/types"
 	"maps"
 	"os"
 	"slices"
@@ -225,7 +225,10 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 					lno := fset.Position(n.Pos()).Line
 					lclauses, lidxs := collectRawSpecAbove(lines, lno, false)
 					loopSpecs = append(loopSpecs, lclauses)
-					for _, g := range lidxs {
+					for ci, g := range lidxs {
+						if _, np := cutSpecKW(lclauses[ci], "nopanic"); np {
+							continue // read above a function only
+						}
 						for _, ln := range g {
 							claimed[ln] = true
 						}
@@ -244,8 +247,13 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 	//    placed above an unsupported declaration).
 	st = &lexState{}
 	for i, line := range lines {
+		text := strings.TrimSpace(line)
+		if !st.inBlock && !st.inRaw && strings.HasPrefix(text, "// @") {
+			if msg := unreadClause(specClauseText(text)); msg != "" {
+				return nil, fmt.Errorf("-spec %s:%d: %s", path, i+1, msg)
+			}
+		}
 		if !st.inBlock && !st.inRaw && !claimed[i] {
-			text := strings.TrimSpace(line)
 			if rest, ok := strings.CutPrefix(text, "// @"); ok {
 				return nil, fmt.Errorf("-spec %s:%d: unattached // @ clause %q (must sit directly above a func, loop, field, or var)", path, i+1, strings.TrimSpace(rest))
 			}
@@ -462,6 +470,10 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 						t.errs = append(t.errs, fmt.Sprintf("-spec %s: %s: refused, %s", path, key, diff))
 						continue
 					}
+					if n := hiddenName(sig.fd, code.funcs[key], clauses); n != "" {
+						t.errs = append(t.errs, fmt.Sprintf("-spec %s: %s: refused, `%s` in its promises is a name the source gives and the signature here leaves out", path, key, n))
+						continue
+					}
 				}
 				// Apply nopanic / nopanic if attributes on fd so the pre-body
 				// nopanic collection in decls.go sees sidecar nopanic clauses.
@@ -602,12 +614,19 @@ func (d declTexts) addGroup(g *ast.GenDecl) {
 		switch s := spec.(type) {
 		case *ast.TypeSpec:
 			st, ok := s.Type.(*ast.StructType)
+			alias := ""
+			if s.Assign.IsValid() {
+				alias = "= "
+			}
 			if !ok {
-				d.names[s.Name.Name] = typeText(s.Type)
+				d.names[s.Name.Name] = alias + typeText(s.Type)
 				continue
 			}
-			d.names[s.Name.Name] = "struct"
+			d.names[s.Name.Name] = alias + "struct"
 			for _, f := range st.Fields.List {
+				if len(f.Names) == 0 {
+					d.names[s.Name.Name+"."+typeText(f.Type)] = "embedded"
+				}
 				for _, n := range f.Names {
 					d.names[s.Name.Name+"."+n.Name] = typeText(f.Type)
 				}
@@ -615,8 +634,9 @@ func (d declTexts) addGroup(g *ast.GenDecl) {
 		case *ast.ValueSpec:
 			if g.Tok == token.VAR {
 				for _, n := range s.Names {
+					d.names[n.Name] = "a variable"
 					if s.Type != nil {
-						d.names[n.Name] = typeText(s.Type)
+						d.names[n.Name] += " of type " + typeText(s.Type)
 					}
 				}
 				continue
@@ -628,9 +648,9 @@ func (d declTexts) addGroup(g *ast.GenDecl) {
 				if j >= len(values) {
 					continue
 				}
-				text := types.ExprString(values[j])
+				text := nodeText(values[j])
 				if typ != nil {
-					text = types.ExprString(typ) + "(" + text + ")"
+					text = nodeText(typ) + "(" + text + ")"
 				}
 				if reWord("iota").MatchString(text) {
 					text += fmt.Sprintf(" on line %d of its group", i+1)
@@ -653,7 +673,44 @@ func (d declTexts) differences(af *ast.File) []string {
 			out = append(out, fmt.Sprintf("the source has no field %s", n))
 		}
 	}
+	for _, k := range slices.Sorted(maps.Keys(spec.funcs)) {
+		got, want := onlyReturn(spec.funcs[k]), onlyReturn(d.funcs[k])
+		if got != "" && d.funcs[k] != nil && got != want {
+			out = append(out, fmt.Sprintf("the body of %s is `%s` here and not in the source", k, got))
+		}
+	}
 	return out
+}
+
+// onlyReturn is the body of a function that is one return, as text. A longer
+// body in a rules file is there to hold the loops.
+func onlyReturn(fd *ast.FuncDecl) string {
+	if fd == nil || fd.Body == nil || len(fd.Body.List) != 1 {
+		return ""
+	}
+	if ret, ok := fd.Body.List[0].(*ast.ReturnStmt); ok && len(ret.Results) > 0 {
+		return nodeText(ret)
+	}
+	return ""
+}
+
+// hiddenName is a name the source gives a parameter, a result or the receiver
+// that the rules file leaves out, though a promise there uses the word: the
+// word would mean the source's.
+func hiddenName(spec, src *ast.FuncDecl, clauses []string) string {
+	if spec == nil || src == nil {
+		return ""
+	}
+	for _, l := range [][2]*ast.FieldList{{spec.Recv, src.Recv}, {spec.Type.Params, src.Type.Params}, {spec.Type.Results, src.Type.Results}} {
+		got, _ := flatFields(l[0])
+		want, _ := flatFields(l[1])
+		for i := 0; i < min(len(got), len(want)); i++ {
+			if (got[i] == "" || got[i] == "_") && want[i] != "" && want[i] != "_" && reWord(want[i]).MatchString(strings.Join(clauses, "\n")) {
+				return want[i]
+			}
+		}
+	}
+	return ""
 }
 
 // signatureDiff compares the types of two signatures and the names of their
@@ -662,8 +719,13 @@ func signatureDiff(spec, src *ast.FuncDecl) string {
 	if spec == nil || src == nil {
 		return ""
 	}
-	_, gotT := flatFields(spec.Type.Params)
-	_, wantT := flatFields(src.Type.Params)
+	_, gotT := flatFields(spec.Recv)
+	_, wantT := flatFields(src.Recv)
+	if !slices.Equal(gotT, wantT) {
+		return fmt.Sprintf("its receiver is (%s) here and (%s) in the source", strings.Join(gotT, ", "), strings.Join(wantT, ", "))
+	}
+	_, gotT = flatFields(spec.Type.Params)
+	_, wantT = flatFields(src.Type.Params)
 	if !slices.Equal(gotT, wantT) {
 		return fmt.Sprintf("its parameters are (%s) here and (%s) in the source", strings.Join(gotT, ", "), strings.Join(wantT, ", "))
 	}
@@ -689,7 +751,17 @@ func typeText(e ast.Expr) string {
 		}
 		return true
 	})
-	return types.ExprString(e)
+	return nodeText(e)
+}
+
+// nodeText is n as text, whole and on one line: types.ExprString leaves out
+// what a literal holds.
+func nodeText(n ast.Node) string {
+	var b strings.Builder
+	if err := printer.Fprint(&b, token.NewFileSet(), n); err != nil {
+		return err.Error()
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
 }
 
 func unnamed(fl *ast.FieldList) *ast.FieldList {

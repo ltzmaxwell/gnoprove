@@ -254,6 +254,11 @@ func cloneValue(v reflect.Value) reflect.Value {
 			out.Index(i).Set(cloneValue(v.Index(i)))
 		}
 		return out
+	case reflect.Struct: // the entries of a literal, held by value
+		out := reflect.New(v.Type())
+		out.Elem().Set(v)
+		cloneFields(out.Elem())
+		return out.Elem()
 	}
 	return v
 }
