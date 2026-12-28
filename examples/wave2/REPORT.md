@@ -4,7 +4,7 @@
 | --- | --- | ---: | ---: | --- |
 | `p/nt/checkpoint/v0/checkpoint.gno` | ✅ `experimental_pass` | 9 | 0 | — |
 | `p/nt/combinederr/v0` | ❌ `strict_ai_rejected` | 2 | 3 | — |
-| `p/moul/txlink/v0` | ❌ `failed` | 9 | 1 | — |
+| `p/moul/txlink/v0` | ❌ `strict_ai_rejected` | 8 | 2 | — |
 | `p/moul/md/v0` | ✅ `experimental_pass` | 32 | 0 | — |
 | `p/nt/fqname/v0` | ✅ `experimental_pass` | 4 | 0 | — |
 | `p/moul/realmpath/v0` | ✅ `experimental_pass` | 5 | 0 | — |
@@ -13,7 +13,7 @@
 | `r/demo/defi/foo20` | ❌ `refused` | 12 | 1 | — |
 | `r/gnops/valopers/proposal` | ✅ `experimental_pass` | 4 | 0 | — |
 
-**Total:** 80 function(s) covered, 5 finding(s).
+**Total:** 79 function(s) covered, 6 finding(s).
 
 ### Findings & Root-Cause Triage
 
@@ -23,6 +23,8 @@
   - *Fix hint:* An opaque call inside a loop with slice/map permissions hits a Silicon snapshot limit (T254). Give the callee an explicit contract (or `//@ use` speclib module), or move the call outside the loop.
 - **[`translator_refusal`]** `examples/gno.land/p/nt/combinederr/v0:19` (`package`): an opaque call inside a loop with a quantified invariant: this is unsupported
   - *Fix hint:* An opaque call inside a loop with slice/map permissions hits a Silicon snapshot limit (T254). Give the callee an explicit contract (or `//@ use` speclib module), or move the call outside the loop.
-- **[`missing_permission`]** `examples/gno.land/p/moul/txlink/v0:149` (`Realm_Call`): [0] The precondition of method url_Values_Add might not hold. There might be insufficient permission to access values.map_Str_Ref
-  - *Fix hint:* Add `//@ owns(...)` or `//@ reads(...)` for the accessed field/object, or run with `-auto-fold` / add `//@ unfold` if it lives inside a predicate.
+- **[`strict_ai_violation`]** `examples/gno.land/p/moul/txlink/v0/txlink.gno` (`package`): assumed function body "Realm_Call" is disallowed under -strict-ai
+  - *Fix hint:* Remove the assume marker so the function body is verified.
+- **[`translator_refusal`]** `examples/gno.land/p/moul/txlink/v0:166` (`package`): an opaque call inside a loop with a quantified invariant: this is unsupported
+  - *Fix hint:* An opaque call inside a loop with slice/map permissions hits a Silicon snapshot limit (T254). Give the callee an explicit contract (or `//@ use` speclib module), or move the call outside the loop.
 - **[`translator_refusal`]** `examples/gno.land/r/demo/defi/foo20` (`package`): unsupported: invariant privateLedger != nil ==> acc(Ledger(privateLedger)) names privateLedger, which left the realm by an exported package variable (as Token) and may change between transactions (borrow rule #2); state it as a type invariant of (*grc20.Token, *grc20.PrivateLedger) (T105+) or drop it

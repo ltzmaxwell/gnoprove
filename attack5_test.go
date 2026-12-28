@@ -187,6 +187,9 @@ func TestRulesFileDiffers(t *testing.T) {
 	for _, c := range []struct{ src, spec, want string }{
 		{"const Max = 100\n\nfunc F() int { return 50 }", "const Max = 10\n\n// @ ensures result <= Max\nfunc F() int", "Max is `10` here and `100` in the source: refused"},
 		{"const Max = 100\n\nfunc F() int { return 50 }", "const Max = 100\n\n// @ ensures result <= Max\nfunc F() int", ""},
+		{"type T struct{ f func(_, n int) (r bool) }\n\nfunc F(g func(k string)) int { return 1 }", "type T struct{ f func(int, int) bool }\n\n// @ ensures result == 1\nfunc F(g func(string)) int", ""},
+		{"type T struct{ f func(_, n int) bool }\n\nfunc F() int { return 1 }", "type T struct{ f func(int) bool }\n\n// @ ensures result == 1\nfunc F() int", "T.f is `func(int) bool` here and `func(int, int) bool` in the source: refused"},
+		{"var n int\n\nfunc init() { n = 1 }\n\nfunc init(cur realm) { n = 2 }", "// @ ensures true\nfunc init()\n\n// @ ensures true\nfunc init_2(cur realm)", ""},
 		{"func F(a int) (x int, y int) { return 1, a }", "// @ ensures y == a\nfunc F(a int) (y int, x int)", "F: refused, result 1 is named"},
 		{"func F() int { return 1 }", "// @ ensures result == 1\nfunc F() int\n\n// @ ensures result == 1\nfunc F() int", "F is written twice: refused"},
 	} {

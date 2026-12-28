@@ -5,7 +5,7 @@ in [`specs/`](./specs/), and [`gnoprove.toml`](./gnoprove.toml) runs them all wi
 `-vacuity` and `-auto-fold`. [`REPORT.md`](./REPORT.md) is the last measured run.
 
 <!-- wave-status:begin -->
-**5 of 10 prove today.** Not proved: `r/gnoland/blog` (`strict_ai_rejected`), `r/tests/vm/crossrealm_f` (`failed`), `p/nt/grc721/royalty/v0` (`failed`), `p/nt/grc721/metadata/v0` (`failed`), `p/nt/grc721/enumerable/v0` (`failed`).
+**4 of 10 prove today.** Not proved: `r/gnoland/blog` (`strict_ai_rejected`), `r/tests/vm/crossrealm_f` (`failed`), `p/nt/grc721/royalty/v0` (`failed`), `p/nt/grc721/metadata/v0` (`failed`), `p/nt/grc721/enumerable/v0` (`failed`), `p/demo/tests/launderattack/v0` (`strict_ai_rejected`).
 
 Why: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
 <!-- wave-status:end -->
@@ -25,7 +25,7 @@ The last column says what each rules file promises. The promise is proved only o
 | 7 | `p/nt/grc721/enumerable/v0` | ❌ `failed` | GRC721 enumerable extension: `NewEnumerable`, `TotalSupply == len(allTokens)`, `TokenByIndex` bounds, `TokenOfOwnerByIndex`, `OnMint`/`OnTransfer`/`OnBurn`, `addToAll`/`removeFromAll`, `addToOwner`/`removeFromOwner` |
 | 8 | `p/leon/coinsort/v0` | ✅ `experimental_pass` | Coin sorting library (`ByAmount` & `customSorter` `Len`/`Swap`/`Less`, `SortByBalance`, `SortBy` with `sort.Sort`) |
 | 9 | `p/moul/mdtable/v0` | ✅ `experimental_pass` | Markdown table builder: `(*Table).Append` length increment and `(Table).String` empty-table invariant |
-| 10 | `p/demo/tests/launderattack/v0` | ✅ `experimental_pass` | All 14 cross-package field-write, type-punning (`Convert`), slice/interface/closure mutator fixtures |
+| 10 | `p/demo/tests/launderattack/v0` | ❌ `strict_ai_rejected` | All 14 cross-package field-write, type-punning (`Convert`), slice/interface/closure mutator fixtures |
 
 ## Wave 6 Product & Speclib Upgrades
 

@@ -583,7 +583,12 @@ func (d declTexts) add(af *ast.File) {
 	for _, decl := range af.Decls {
 		switch x := decl.(type) {
 		case *ast.FuncDecl:
-			d.funcs[astFuncDeclKey(x)] = x
+			// Only init is declared twice: init, init_2, as initNames counts.
+			key := astFuncDeclKey(x)
+			for k := 2; d.funcs[key] != nil; k++ {
+				key = fmt.Sprintf("%s_%d", astFuncDeclKey(x), k)
+			}
+			d.funcs[key] = x
 		case *ast.GenDecl:
 			d.addGroup(x)
 		}
@@ -598,20 +603,20 @@ func (d declTexts) addGroup(g *ast.GenDecl) {
 		case *ast.TypeSpec:
 			st, ok := s.Type.(*ast.StructType)
 			if !ok {
-				d.names[s.Name.Name] = types.ExprString(s.Type)
+				d.names[s.Name.Name] = typeText(s.Type)
 				continue
 			}
 			d.names[s.Name.Name] = "struct"
 			for _, f := range st.Fields.List {
 				for _, n := range f.Names {
-					d.names[s.Name.Name+"."+n.Name] = types.ExprString(f.Type)
+					d.names[s.Name.Name+"."+n.Name] = typeText(f.Type)
 				}
 			}
 		case *ast.ValueSpec:
 			if g.Tok == token.VAR {
 				for _, n := range s.Names {
 					if s.Type != nil {
-						d.names[n.Name] = types.ExprString(s.Type)
+						d.names[n.Name] = typeText(s.Type)
 					}
 				}
 				continue
@@ -675,16 +680,41 @@ func signatureDiff(spec, src *ast.FuncDecl) string {
 	return ""
 }
 
+// typeText is a type as text. The parameter names inside a function type are no
+// part of the type: func(int) and func(n int) read the same.
+func typeText(e ast.Expr) string {
+	ast.Inspect(e, func(n ast.Node) bool {
+		if ft, ok := n.(*ast.FuncType); ok {
+			ft.Params, ft.Results = unnamed(ft.Params), unnamed(ft.Results)
+		}
+		return true
+	})
+	return types.ExprString(e)
+}
+
+func unnamed(fl *ast.FieldList) *ast.FieldList {
+	if fl == nil {
+		return nil
+	}
+	out := &ast.FieldList{}
+	for _, f := range fl.List {
+		for range max(1, len(f.Names)) {
+			out.List = append(out.List, &ast.Field{Type: f.Type})
+		}
+	}
+	return out
+}
+
 func flatFields(fl *ast.FieldList) (names, typs []string) {
 	if fl == nil {
 		return nil, nil
 	}
 	for _, f := range fl.List {
 		if len(f.Names) == 0 {
-			names, typs = append(names, ""), append(typs, types.ExprString(f.Type))
+			names, typs = append(names, ""), append(typs, typeText(f.Type))
 		}
 		for _, n := range f.Names {
-			names, typs = append(names, n.Name), append(typs, types.ExprString(f.Type))
+			names, typs = append(names, n.Name), append(typs, typeText(f.Type))
 		}
 	}
 	return names, typs
