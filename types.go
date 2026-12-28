@@ -92,6 +92,7 @@ type typeIndex struct {
 	badLen   []int
 	// runeInts holds lines where a constant has another type on the VM.
 	runeInts []int
+	heldRuns map[string]bool // see noteHeldRuns
 	// Package names by their whole span, for the same reason.
 	pkgSpan map[[4]int]bool
 
@@ -922,7 +923,7 @@ func checkTypes(path string, src []byte) *typeIndex {
 	mr.mark(gofs)
 	idx.runeInts = mr.lines(gofs, gofset, mpkg.Path, self, imp)
 	notePointed(info, imp.pointed)
-	idx.pointed = imp.pointed
+	idx.pointed, idx.heldRuns = imp.pointed, imp.heldRuns
 	idx.localRename = buildLocalRenames(gofs, gofset, info, self)
 	return idx
 }
@@ -1421,6 +1422,7 @@ type gnoImporter struct {
 	// mixedRune does not trust.
 	mixedRunes map[*types.Const]bool
 	runeIntPkg map[string]bool
+	heldRuns   map[string]bool // see noteHeldRuns
 	// Packages declaring an array whose length is built from a rounded value.
 	badLenPkg map[string]bool
 	// Every pointer and slice type an import's code has a value of.
@@ -1469,7 +1471,7 @@ func newGnoImporter(from string) *gnoImporter {
 		astFiles: map[string][]*ast.File{}, objects: map[*ast.Ident]types.Object{},
 		types: map[ast.Expr]types.TypeAndValue{}, implicits: map[ast.Node]types.Object{},
 		shimFiles: map[*ast.File]bool{}, stdlib: map[string]bool{},
-		badConst: map[*types.Const]bool{}, mixedRunes: map[*types.Const]bool{}, runeIntPkg: map[string]bool{}, badLenPkg: map[string]bool{}, pointed: map[string]bool{},
+		badConst: map[*types.Const]bool{}, mixedRunes: map[*types.Const]bool{}, runeIntPkg: map[string]bool{}, heldRuns: map[string]bool{}, badLenPkg: map[string]bool{}, pointed: map[string]bool{},
 		retypes: map[*ast.CallExpr]string{}}
 	if root != "" {
 		imp.stdlibRoot = filepath.Join(root, "gnovm", "stdlibs")
@@ -1590,6 +1592,7 @@ func (imp *gnoImporter) checkSource(path, name string, files []*std.MemFile) (*t
 	mr := &mixedRune{info: info, mixed: imp.mixedRunes, badPkg: imp.runeIntPkg}
 	mr.mark(gofs)
 	imp.runeIntPkg[path] = len(mr.lines(gofs, gofset, path, "", imp)) > 0
+	noteHeldRuns(gofs, info, imp.heldRuns)
 	notePointed(info, imp.pointed)
 	if len(badLenLines(gofs, gofset, info, "", imp)) > 0 {
 		imp.badLenPkg[path] = true

@@ -18,9 +18,12 @@ func TestGRC721CoreOracle(cur realm, t *testing.T) {
 	tok, led := grc721.NewToken("OracleNFT", "ONFT", seqid.ID(1), cur)
 	// assume func (led *grc721.PrivateLedger) ReadToken() *grc721.Token
 	//   requires led != nil
-	//   ensures  result != nil
+	//   ensures  true
 	if got := led.ReadToken(); got == nil {
 		t.Fatal("ReadToken returned nil")
+	}
+	if got := (&grc721.PrivateLedger{}).ReadToken(); got != nil {
+		t.Fatal("ReadToken of an empty ledger is not nil")
 	}
 	// assume func (led *grc721.PrivateLedger) RegisterExtension(ext grc721.Extension)
 	//   requires led != nil && ext != nil

@@ -179,16 +179,19 @@ assume func (b banker.Banker) RemoveCoin(addr address, denom string, amount int6
   ensures  forall a address :: {coinbal(a, denom)} a != addr ==> coinbal(a, denom) == old(coinbal(a, denom))
   ensures  forall d string :: {coinTotal(d)} d != denom ==> coinTotal(d) == old(coinTotal(d))
 
-// The reads: a balance, every balance, and the total (guaranteed only for
-// canonical VM bankers, not arbitrary user types implementing banker.Banker).
+// The reads: a balance, every balance, and the total. A user type may
+// implement banker.Banker and answer anything, so they ask for a real one.
 assume pure func (b banker.Banker) GetCoin(addr address, denom string) int64
   requires acc(Bank(), wildcard)
-  ensures  canonicalBanker(b) ==> result == coinbal(addr, denom)
+  requires canonicalBanker(b)
+  ensures  result == coinbal(addr, denom)
 
 assume pure func (b banker.Banker) GetCoins(addr address) chain.Coins
   requires acc(Bank(), wildcard)
-  ensures  canonicalBanker(b) ==> (forall d string :: {result.AmountOf(d)} result.AmountOf(d) == coinbal(addr, d))
+  requires canonicalBanker(b)
+  ensures  (forall d string :: {result.AmountOf(d)} result.AmountOf(d) == coinbal(addr, d))
 
 assume pure func (b banker.Banker) TotalCoin(denom string) int64
   requires acc(Bank(), wildcard)
-  ensures  canonicalBanker(b) ==> result == coinTotal(denom)
+  requires canonicalBanker(b)
+  ensures  result == coinTotal(denom)

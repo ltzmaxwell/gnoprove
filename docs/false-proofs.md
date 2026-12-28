@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**150 of 162 closed, 12 open.**
+**156 of 168 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -254,6 +254,12 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`rules_file_other_body`](../fp/rules_file_other_body) | Closed | `REFUSED` | The rules file gives Limit another body; result<=10 is asserted, VM 40 |
 | [`start_rewrites_a_body`](../fp/start_rewrites_a_body) | Closed | `FAILS` | The start of the package wrote its argument into the body of Mk; result.X==4 is asserted, VM 11 |
 | [`rune_with_an_int`](../fp/rune_with_an_int) | Closed | `REFUSED` | The VM makes 'a' + 1 an int and not a rune; 1210065408 is asserted, VM 9800000000 |
+| [`library_encode_gets_shorter`](../fp/library_encode_gets_shorter) | Closed | `FAILS` | bech32.Encode writes the name in lower case, which can be shorter; 15 or more is asserted, VM 12 |
+| [`library_token_is_nil`](../fp/library_token_is_nil) | Closed | `FAILS` | ReadToken of a ledger made without NewToken; a token is asserted, VM nil |
+| [`library_writes_its_receiver`](../fp/library_writes_its_receiver) | Closed | `FAILS` | NewPost did not say it writes the blog; the same posts are asserted, VM others |
+| [`users_own_banker`](../fp/users_own_banker) | Closed | `FAILS` | A user's own banker counts its calls; the same balance twice is asserted, VM 1 and 2 |
+| [`users_own_banker_writes`](../fp/users_own_banker_writes) | Closed | `FAILS` | GetCoins of a user's own banker writes a variable; result==0 is asserted, VM 7 |
+| [`library_runs_a_held_function`](../fp/library_runs_a_held_function) | Closed | `FAILS` | The router runs a handler put in it elsewhere; result==0 is asserted, VM 7 |
 <!-- fp-list:end -->
 
 ---

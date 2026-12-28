@@ -1,10 +1,11 @@
 // Contracts for gno.land/p/nt/grc721/v0 core Token and PrivateLedger methods
 // used by GRC721 extensions (metadata, royalty, enumerable).
+// ReadToken is nil on a ledger NewToken did not make.
 // Every clause is restated in oracle/grc721_core and run on the real GnoVM.
 
 assume func (led *grc721.PrivateLedger) ReadToken() *grc721.Token
   requires led != nil
-  ensures  result != nil
+  ensures  true
 
 assume func (led *grc721.PrivateLedger) RegisterExtension(ext grc721.Extension)
   requires led != nil && ext != nil

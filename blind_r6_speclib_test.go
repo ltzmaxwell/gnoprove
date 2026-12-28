@@ -135,7 +135,7 @@ func ReadArbitrary(b banker.Banker, a address) int64 {
 		if end := strings.Index(gcDecl, "\n\n"); end >= 0 {
 			gcDecl = gcDecl[:end]
 		}
-		if !strings.Contains(gcDecl, "canonicalBanker(b) ==> result == coinbal(addr, denom)") {
+		if !strings.Contains(gcDecl, "requires canonicalBanker(b)\n  ensures result == coinbal(addr, denom)") {
 			t.Errorf("GetCoin must gate coinbal equivalence on canonicalBanker(b):\n%s", gcDecl)
 		}
 		// F-14b: Sub() inhales frameIsSub and NewBanker asserts bt == 2 || !frameIsSub(rlm).

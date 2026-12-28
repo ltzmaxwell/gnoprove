@@ -36,6 +36,7 @@ func TestClausesHoldOnTheMachine(t *testing.T) {
 					// A fresh blog, and one already holding a post.
 					for _, s := range []*pblog.Blog{{}, seeded(t)} {
 						// assume func (b *blog.Blog) NewPost(publisher address, slug string, title string, body string, pubDate string, authors any, tags any) error
+						//   mutates
 						//   ensures result == nil ==> slug != "" && title != "" && body != ""
 						if err := s.NewPost(pub, slug, title, body, date, []string{"a"}, nil); err == nil && (slug == "" || title == "" || body == "") {
 							t.Errorf("NewPost(%q, %q, %q, %q) returned nil", slug, title, body, date)
