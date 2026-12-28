@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**171 of 183 closed, 12 open.**
+**181 of 193 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -275,6 +275,16 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`library_object_behind_an_interface`](../fp/library_object_behind_an_interface) | Closed | `REFUSED` | A string goes into a tree of int64 through an interface; result!=2 is asserted, VM 2 |
 | [`value_in_a_held_predicate`](../fp/value_in_a_held_predicate) | Closed | `FAILS` | A predicate says the field is 0 while an interface call writes it; 0 is asserted, VM 5 |
 | [`value_behind_a_method_value`](../fp/value_behind_a_method_value) | Closed | `FAILS` | A method value asks for a field of 0 while an interface call writes it; 0 is asserted, VM 5 |
+| [`whole_struct_from_outside`](../fp/whole_struct_from_outside) | Closed | `FAILS` | A predicate says a hidden field is 0 while a caller overwrites the whole struct; result==0 is asserted, VM 5 |
+| [`library_object_overwritten`](../fp/library_object_overwritten) | Closed | `REFUSED` | A realm keeps a pattern whose maker overwrites it; "a" is asserted, VM b |
+| [`println_runs_others`](../fp/println_runs_others) | Closed | `REFUSED` | println runs Error of a value of others, which stops a panic of Set; result==0 is asserted, VM 5 |
+| [`panics_not_in_the_list`](../fp/panics_not_in_the_list) | Closed | `REFUSED` | Ten ways to panic halfway (shift, ==, switch, m[k]++, range, defer, goto, a hidden method) with others who stop it; result==0 is asserted, VM 5 |
+| [`ok_in_a_named_bool`](../fp/ok_in_a_named_bool) | Closed | `REFUSED` | The ok of m[k] goes into a Flag, which the VM keeps a bool; result==7 is asserted, VM 0 |
+| [`method_value_of_a_call`](../fp/method_value_of_a_call) | Closed | `FAILS` | f := mk(&c).M drops the call of mk; result==0 is asserted, VM 1 |
+| [`address_of_a_field_of_a_call`](../fp/address_of_a_field_of_a_call) | Closed | `FAILS` | p := &mk(&c).n runs mk twice; result==2 is asserted, VM 1 |
+| [`method_value_with_a_predicate`](../fp/method_value_with_a_predicate) | Closed | `FAILS` | A method value asks for a predicate and a field of 0 while an interface call writes it; result==0 is asserted, VM 5 |
+| [`share_that_reads_a_field`](../fp/share_that_reads_a_field) | Closed | `FAILS` | The share of a ticket depends on a field a caller writes; result==0 is asserted, VM 1 |
+| [`promoted_method_of_a_hidden_type`](../fp/promoted_method_of_a_hidden_type) | Closed | `REFUSED` | A method promoted from a hidden embedded type breaks the rule of the outer type; result==0 is asserted, VM -1 |
 <!-- fp-list:end -->
 
 ---

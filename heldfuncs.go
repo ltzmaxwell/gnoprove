@@ -126,12 +126,12 @@ func holdsCode(typ types.Type, seen map[types.Type]bool) bool {
 	case *types.Signature:
 		return true
 	case *types.Interface:
-		for m := range u.Methods() { // only its own package can implement it
-			if !m.Exported() {
-				return false
+		for m := range u.Methods() {
+			if m.Exported() {
+				return !isVMSealedInterface(typ)
 			}
 		}
-		return !isVMSealedInterface(typ)
+		return false // others can embed one, but not replace a hidden method
 	case *types.Map:
 		return holdsCode(u.Key(), seen) || holdsCode(u.Elem(), seen)
 	case interface{ Elem() types.Type }: // pointer, slice, array, channel

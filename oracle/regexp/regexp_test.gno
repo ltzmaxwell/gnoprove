@@ -17,13 +17,13 @@ func TestRegexpContracts(t *testing.T) {
 		t.Fatal("MustCompile returned nil")
 	}
 	re := regexp.MustCompile("^abc$")
-	// assume pure func (re *regexp.Regexp) MatchString(s string) bool
+	// assume func (re *regexp.Regexp) MatchString(s string) bool
 	//   requires re != nil
 	//   ensures  true
 	if !re.MatchString("abc") || re.MatchString("xyz") {
 		t.Fatal("MatchString mismatch")
 	}
-	// assume pure func (re *regexp.Regexp) String() string
+	// assume func (re *regexp.Regexp) String() string
 	//   requires re != nil
 	//   ensures  len(result) >= 0
 	if len(re.String()) < 0 {

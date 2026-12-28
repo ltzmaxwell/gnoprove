@@ -19,8 +19,8 @@ type lineMsg struct {
 // a big shift:
 //   - 1<<n beside a constant is compared as a number of any size;
 //   - a comparison put where a named bool goes stays a bool;
-//   - p, _ = m[k], a range with =, f(g()) and return g() do not turn an
-//     unnamed type into the named one, though p = m[k] does.
+//   - p, ok = m[k], a range with =, f(g()) and return g() do not turn an
+//     unnamed type, or the bool ok, into a named one, though p = m[k] does.
 func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, self string) []lineMsg {
 	var out []lineMsg
 	for _, f := range gofs {
@@ -102,9 +102,8 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 				if _, call := ast.Unparen(x.Rhs[0]).(*ast.CallExpr); !ok || call {
 					return true
 				}
-				for i, l := range x.Lhs {
-					stays(x, tup.At(i).Type(), placeType(info, l))
-				}
+				stays(x, tup.At(0).Type(), placeType(info, x.Lhs[0]))
+				stays(x, types.Typ[types.Bool], placeType(info, x.Lhs[1])) // go/types gives it the type of its place
 			case *ast.RangeStmt:
 				if x.Tok != token.ASSIGN {
 					return true

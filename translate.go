@@ -366,6 +366,8 @@ type translator struct {
 	// the bodies are translated; opqPredErr names one that cannot be quantified.
 	opqPreds   []predForget
 	predClaims map[string]bool // predicates that say what a field holds
+	heapFuncs  map[string]bool // functions that ask for a ticket
+	fixed      map[string]bool // fields that stay what they are (fixedNames)
 	opqPredErr string
 	// opqPredBad: the declaration list could not be read completely, so every
 	// opaque call refuses (T235r2 C1).
@@ -1435,6 +1437,9 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 					}
 				}
 				t.methodValueEscaped(x)
+				if hasCall(x.X) { // x.X runs now, though nothing here holds it
+					t.expr(x.X, pre, indent)
+				}
 				return t.escape(g, x, pre, indent)
 			}
 			t.errorf(x.GetSpan(), "passing the method value .%s is unsupported: it is a function value with no contract bound to it", x.Sel)
@@ -2499,6 +2504,8 @@ func (t *translator) addressOf(x *gnolang.RefExpr, pre *[]string, indent string)
 		if sel, isSel := x.X.(*gnolang.SelectorExpr); isSel && t.stampMode() != "" && !noStamps && isPointer(t.ti.at(sel.X.GetSpan())) {
 			if wt, ok := t.targetOf(x.X); ok && wt.global {
 				*pre = append(*pre, fmt.Sprintf("%sinhale rlm(%s) == %s", indent, addr, t.ctxExpr())) // as a write to it is
+			} else if hasCall(sel.X) {
+				// addr made the call: a second one would run it twice
 			} else if owner := t.expr(sel.X, pre, indent); owner != "" && owner != addr && t.subValueRealm() {
 				t.declareRlm()
 				*pre = append(*pre, fmt.Sprintf("%sinhale rlm(%s) == rlm(%s)", indent, addr, owner))

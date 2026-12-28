@@ -132,7 +132,8 @@ func R(i I) {
 // A field nothing sets after its struct is built stays what it is, so a
 // predicate that says what it holds survives a call to unknown code.
 func TestClaimsOnAFixedField(t *testing.T) {
-	const src = `package a
+	const src = `// PKGPATH: gno.land/r/x/a
+package a
 
 type T struct{ n int }
 

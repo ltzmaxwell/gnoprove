@@ -20,19 +20,19 @@ func TestGRC20TellerContracts(cur realm, t *testing.T) {
 		t.Fatal("negative ID len")
 	}
 
-	// assume pure func (t *grc20.Token) GetName() string
+	// assume func (t *grc20.Token) GetName() string
 	//   ensures len(result) >= 0
 	if n := tok.GetName(); len(n) < 0 {
 		t.Fatal("negative name len")
 	}
 
-	// assume pure func (t *grc20.Token) GetSymbol() string
-	//   ensures result == tokenSymbol(t)
+	// assume func (t *grc20.Token) GetSymbol() string
+	//   ensures len(result) >= 0
 	if s := tok.GetSymbol(); s != "TST" || len(s) < 0 {
 		t.Fatal("unexpected symbol")
 	}
 
-	// assume pure func (t *grc20.Token) GetDecimals() int
+	// assume func (t *grc20.Token) GetDecimals() int
 	//   ensures result >= 0
 	if d := tok.GetDecimals(); d < 0 {
 		t.Fatalf("negative decimals: %d", d)

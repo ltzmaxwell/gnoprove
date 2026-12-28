@@ -2738,6 +2738,10 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 			refuse("%s", how)
 			continue
 		}
+		if m := t.promotedWriter(inv); m != "" {
+			refuse("the method %s of an embedded field is called on a %s from outside too, and owes the rule nothing", m, inv.typ)
+			continue
+		}
 		if part := t.sharedRead(inv); part != "" {
 			refuse("it reads what %s points at, and code outside the package may hold it too, through a copy of the %s or a value an entry returned", part, inv.typ)
 			continue

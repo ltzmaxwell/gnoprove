@@ -1925,13 +1925,11 @@ grc20/teller
   assume func (t *grc20.Token) ID() string
     requires t != nil
     ensures  len(result) >= 0
-  assume pure func (t *grc20.Token) GetName() string
+  assume func (t *grc20.Token) GetName() string
     ensures len(result) >= 0
-  pure func tokenSymbol(t *grc20.Token) string
+  assume func (t *grc20.Token) GetSymbol() string
     ensures len(result) >= 0
-  assume pure func (t *grc20.Token) GetSymbol() string
-    ensures result == tokenSymbol(t)
-  assume pure func (t *grc20.Token) GetDecimals() int
+  assume func (t *grc20.Token) GetDecimals() int
     ensures result >= 0
   assume func (t *grc20.Token) TotalSupply() int64
     ensures result >= 0
@@ -1960,7 +1958,7 @@ grc721/core
   assume func (led *grc721.PrivateLedger) RegisterExtension(ext grc721.Extension)
     requires led != nil && ext != nil
     ensures  true
-  assume pure func (tok *grc721.Token) ID() string
+  assume func (tok *grc721.Token) ID() string
     requires tok != nil
     ensures  len(result) >= 0
   assume func (tok *grc721.Token) OwnerOf(tid grc721.TokenID) (address, error)
@@ -2111,10 +2109,10 @@ regexp/match
     ensures result1 == nil ==> result0 != nil
   assume func regexp.MustCompile(str string) *regexp.Regexp
     ensures result != nil
-  assume pure func (re *regexp.Regexp) MatchString(s string) bool
+  assume func (re *regexp.Regexp) MatchString(s string) bool
     requires re != nil
     ensures  true
-  assume pure func (re *regexp.Regexp) String() string
+  assume func (re *regexp.Regexp) String() string
     requires re != nil
     ensures  len(result) >= 0
 

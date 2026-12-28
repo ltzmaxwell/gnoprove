@@ -7,10 +7,10 @@ assume func regexp.Compile(expr string) (*regexp.Regexp, error)
 assume func regexp.MustCompile(str string) *regexp.Regexp
   ensures result != nil
 
-assume pure func (re *regexp.Regexp) MatchString(s string) bool
+assume func (re *regexp.Regexp) MatchString(s string) bool
   requires re != nil
   ensures  true
 
-assume pure func (re *regexp.Regexp) String() string
+assume func (re *regexp.Regexp) String() string
   requires re != nil
   ensures  len(result) >= 0

@@ -11,7 +11,7 @@ assume func (led *grc721.PrivateLedger) RegisterExtension(ext grc721.Extension)
   requires led != nil && ext != nil
   ensures  true
 
-assume pure func (tok *grc721.Token) ID() string
+assume func (tok *grc721.Token) ID() string
   requires tok != nil
   ensures  len(result) >= 0
 
