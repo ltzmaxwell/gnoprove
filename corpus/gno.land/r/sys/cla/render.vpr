@@ -749,10 +749,10 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l20(sk, i) } opqP_opq_l20(sk, i) >= none }
   function opqP_opq_l37(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l37(sk, i) } opqP_opq_l37(sk, i) >= none }
-  function opqP_opq_l52(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l52(sk, i) } opqP_opq_l52(sk, i) >= none }
-  function opqP_opq_l58(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l58(sk, i) } opqP_opq_l58(sk, i) >= none }
+  function opqP_opq_l53(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l53(sk, i) } opqP_opq_l53(sk, i) >= none }
+  function opqP_opq_l59(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l59(sk, i) } opqP_opq_l59(sk, i) >= none }
   function opqP_opq_l75(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l75(sk, i) } opqP_opq_l75(sk, i) >= none }
   function opqP_opq_l81(sk: Ref, i: Int): Perm
@@ -913,19 +913,19 @@ method Render(path: Seq[Int]) returns (res0: Seq[Int])
   var opqh209: Int
   var opqg210: Bool
   var opqs211: Ref
-  var opqh47: Ref
-  var opqh48: Int
+  var held46: Perm
+  var opqh48: Ref
   var opqh49: Int
   var opqh50: Int
-  var opqg51: Bool
-  var opqs52: Ref
-  var opqh53: Ref
-  var opqh54: Int
+  var opqh51: Int
+  var opqg52: Bool
+  var opqs53: Ref
+  var opqh54: Ref
   var opqh55: Int
   var opqh56: Int
-  var opqg57: Bool
-  var opqs58: Ref
-  var held59: Perm
+  var opqh57: Int
+  var opqg58: Bool
+  var opqs59: Ref
   var held60: Perm
   var held61: Perm
   var held62: Perm
@@ -1510,73 +1510,73 @@ method Render(path: Seq[Int]) returns (res0: Seq[Int])
     inhale (table_c.mdtable_Table_Rows != null ==> (perm(table_c.mdtable_Table_Rows.slice_arr) > none && perm(table_c.mdtable_Table_Rows.slice_off) > none && perm(table_c.mdtable_Table_Rows.slice_len) > none && perm(table_c.mdtable_Table_Rows.slice_cap) > none ==> (forall hq15: Int :: { aloc(table_c.mdtable_Table_Rows.slice_arr, hq15) } table_c.mdtable_Table_Rows.slice_off <= hq15 && hq15 < table_c.mdtable_Table_Rows.slice_off + table_c.mdtable_Table_Rows.slice_cap ==> acc(aloc(table_c.mdtable_Table_Rows.slice_arr, hq15).elem_Ref))))
   }
   slot_reentry()
-  label opq_f46
+  held46 := perm(ASet(globals().glob_signatures))
+  exhale acc(ASet(globals().glob_signatures), held46) // a call through an interface can re-enter and change this
+  label opq_f47
   exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f46](perm(hr0.elem_Str)))
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f47](perm(hr0.elem_Str)))
   if (table_c != null && perm(table_c.mdtable_Table_Headers) > none && table_c.mdtable_Table_Headers != null) {
     if (perm(table_c.mdtable_Table_Headers.slice_arr) > none && perm(table_c.mdtable_Table_Headers.slice_off) > none && perm(table_c.mdtable_Table_Headers.slice_len) > none && perm(table_c.mdtable_Table_Headers.slice_cap) > none) {
-      opqg51 := true
-      opqh47 := table_c.mdtable_Table_Headers.slice_arr
-      opqh48 := table_c.mdtable_Table_Headers.slice_off
-      opqh49 := table_c.mdtable_Table_Headers.slice_len
-      opqh50 := table_c.mdtable_Table_Headers.slice_cap
+      opqg52 := true
+      opqh48 := table_c.mdtable_Table_Headers.slice_arr
+      opqh49 := table_c.mdtable_Table_Headers.slice_off
+      opqh50 := table_c.mdtable_Table_Headers.slice_len
+      opqh51 := table_c.mdtable_Table_Headers.slice_cap
     } else {
-      opqg51 := false
-      opqh47 := null
-      opqh48 := 0
+      opqg52 := false
+      opqh48 := null
       opqh49 := 0
       opqh50 := 0
+      opqh51 := 0
     }
   } else {
-    opqg51 := false
-    opqh47 := null
-    opqh48 := 0
+    opqg52 := false
+    opqh48 := null
     opqh49 := 0
     opqh50 := 0
+    opqh51 := 0
   }
-  opqs52 := new()
-  if (opqg51) {
-    inhale (table_c != null && perm(table_c.mdtable_Table_Headers) > none ==> (opqh47 != null ==> ((forall hq12: Int :: { aloc(opqh47, hq12) } opqh48 <= hq12 && hq12 < opqh48 + opqh50 ==> opqP_opq_l52(opqs52, hq12) == perm(aloc(opqh47, hq12).elem_Str)))))
-    label opq_l52 // a call through an interface can re-enter and change this
-    exhale (table_c != null && perm(table_c.mdtable_Table_Headers) > none ==> (opqh47 != null ==> ((forall hq12: Int :: { aloc(opqh47, hq12) } opqh48 <= hq12 && hq12 < opqh48 + opqh50 ==> acc(aloc(opqh47, hq12).elem_Str, opqP_opq_l52(opqs52, hq12)))))) // a call through an interface can re-enter and change this
-    inhale (table_c != null && perm(table_c.mdtable_Table_Headers) > none ==> (opqh47 != null ==> ((forall hq12: Int :: { aloc(opqh47, hq12) } opqh48 <= hq12 && hq12 < opqh48 + opqh50 ==> acc(aloc(opqh47, hq12).elem_Str, opqP_opq_l52(opqs52, hq12))))))
+  opqs53 := new()
+  if (opqg52) {
+    inhale (table_c != null && perm(table_c.mdtable_Table_Headers) > none ==> (opqh48 != null ==> ((forall hq12: Int :: { aloc(opqh48, hq12) } opqh49 <= hq12 && hq12 < opqh49 + opqh51 ==> opqP_opq_l53(opqs53, hq12) == perm(aloc(opqh48, hq12).elem_Str)))))
+    label opq_l53 // a call through an interface can re-enter and change this
+    exhale (table_c != null && perm(table_c.mdtable_Table_Headers) > none ==> (opqh48 != null ==> ((forall hq12: Int :: { aloc(opqh48, hq12) } opqh49 <= hq12 && hq12 < opqh49 + opqh51 ==> acc(aloc(opqh48, hq12).elem_Str, opqP_opq_l53(opqs53, hq12)))))) // a call through an interface can re-enter and change this
+    inhale (table_c != null && perm(table_c.mdtable_Table_Headers) > none ==> (opqh48 != null ==> ((forall hq12: Int :: { aloc(opqh48, hq12) } opqh49 <= hq12 && hq12 < opqh49 + opqh51 ==> acc(aloc(opqh48, hq12).elem_Str, opqP_opq_l53(opqs53, hq12))))))
   } else {
     exhale (table_c != null && perm(table_c.mdtable_Table_Headers) > none ==> (table_c.mdtable_Table_Headers != null ==> (perm(table_c.mdtable_Table_Headers.slice_arr) > none && perm(table_c.mdtable_Table_Headers.slice_off) > none && perm(table_c.mdtable_Table_Headers.slice_len) > none && perm(table_c.mdtable_Table_Headers.slice_cap) > none ==> (forall hq12: Int :: { aloc(table_c.mdtable_Table_Headers.slice_arr, hq12) } table_c.mdtable_Table_Headers.slice_off <= hq12 && hq12 < table_c.mdtable_Table_Headers.slice_off + table_c.mdtable_Table_Headers.slice_cap ==> acc(aloc(table_c.mdtable_Table_Headers.slice_arr, hq12).elem_Str))))) // a call through an interface can re-enter and change this
     inhale (table_c != null && perm(table_c.mdtable_Table_Headers) > none ==> (table_c.mdtable_Table_Headers != null ==> (perm(table_c.mdtable_Table_Headers.slice_arr) > none && perm(table_c.mdtable_Table_Headers.slice_off) > none && perm(table_c.mdtable_Table_Headers.slice_len) > none && perm(table_c.mdtable_Table_Headers.slice_cap) > none ==> (forall hq12: Int :: { aloc(table_c.mdtable_Table_Headers.slice_arr, hq12) } table_c.mdtable_Table_Headers.slice_off <= hq12 && hq12 < table_c.mdtable_Table_Headers.slice_off + table_c.mdtable_Table_Headers.slice_cap ==> acc(aloc(table_c.mdtable_Table_Headers.slice_arr, hq12).elem_Str)))))
   }
   if (table_c != null && perm(table_c.mdtable_Table_Rows) > none && table_c.mdtable_Table_Rows != null) {
     if (perm(table_c.mdtable_Table_Rows.slice_arr) > none && perm(table_c.mdtable_Table_Rows.slice_off) > none && perm(table_c.mdtable_Table_Rows.slice_len) > none && perm(table_c.mdtable_Table_Rows.slice_cap) > none) {
-      opqg57 := true
-      opqh53 := table_c.mdtable_Table_Rows.slice_arr
-      opqh54 := table_c.mdtable_Table_Rows.slice_off
-      opqh55 := table_c.mdtable_Table_Rows.slice_len
-      opqh56 := table_c.mdtable_Table_Rows.slice_cap
+      opqg58 := true
+      opqh54 := table_c.mdtable_Table_Rows.slice_arr
+      opqh55 := table_c.mdtable_Table_Rows.slice_off
+      opqh56 := table_c.mdtable_Table_Rows.slice_len
+      opqh57 := table_c.mdtable_Table_Rows.slice_cap
     } else {
-      opqg57 := false
-      opqh53 := null
-      opqh54 := 0
+      opqg58 := false
+      opqh54 := null
       opqh55 := 0
       opqh56 := 0
+      opqh57 := 0
     }
   } else {
-    opqg57 := false
-    opqh53 := null
-    opqh54 := 0
+    opqg58 := false
+    opqh54 := null
     opqh55 := 0
     opqh56 := 0
+    opqh57 := 0
   }
-  opqs58 := new()
-  if (opqg57) {
-    inhale (table_c != null && perm(table_c.mdtable_Table_Rows) > none ==> (opqh53 != null ==> ((forall hq13: Int :: { aloc(opqh53, hq13) } opqh54 <= hq13 && hq13 < opqh54 + opqh56 ==> opqP_opq_l58(opqs58, hq13) == perm(aloc(opqh53, hq13).elem_Ref)))))
-    label opq_l58 // a call through an interface can re-enter and change this
-    exhale (table_c != null && perm(table_c.mdtable_Table_Rows) > none ==> (opqh53 != null ==> ((forall hq13: Int :: { aloc(opqh53, hq13) } opqh54 <= hq13 && hq13 < opqh54 + opqh56 ==> acc(aloc(opqh53, hq13).elem_Ref, opqP_opq_l58(opqs58, hq13)))))) // a call through an interface can re-enter and change this
-    inhale (table_c != null && perm(table_c.mdtable_Table_Rows) > none ==> (opqh53 != null ==> ((forall hq13: Int :: { aloc(opqh53, hq13) } opqh54 <= hq13 && hq13 < opqh54 + opqh56 ==> acc(aloc(opqh53, hq13).elem_Ref, opqP_opq_l58(opqs58, hq13))))))
+  opqs59 := new()
+  if (opqg58) {
+    inhale (table_c != null && perm(table_c.mdtable_Table_Rows) > none ==> (opqh54 != null ==> ((forall hq13: Int :: { aloc(opqh54, hq13) } opqh55 <= hq13 && hq13 < opqh55 + opqh57 ==> opqP_opq_l59(opqs59, hq13) == perm(aloc(opqh54, hq13).elem_Ref)))))
+    label opq_l59 // a call through an interface can re-enter and change this
+    exhale (table_c != null && perm(table_c.mdtable_Table_Rows) > none ==> (opqh54 != null ==> ((forall hq13: Int :: { aloc(opqh54, hq13) } opqh55 <= hq13 && hq13 < opqh55 + opqh57 ==> acc(aloc(opqh54, hq13).elem_Ref, opqP_opq_l59(opqs59, hq13)))))) // a call through an interface can re-enter and change this
+    inhale (table_c != null && perm(table_c.mdtable_Table_Rows) > none ==> (opqh54 != null ==> ((forall hq13: Int :: { aloc(opqh54, hq13) } opqh55 <= hq13 && hq13 < opqh55 + opqh57 ==> acc(aloc(opqh54, hq13).elem_Ref, opqP_opq_l59(opqs59, hq13))))))
   } else {
     exhale (table_c != null && perm(table_c.mdtable_Table_Rows) > none ==> (table_c.mdtable_Table_Rows != null ==> (perm(table_c.mdtable_Table_Rows.slice_arr) > none && perm(table_c.mdtable_Table_Rows.slice_off) > none && perm(table_c.mdtable_Table_Rows.slice_len) > none && perm(table_c.mdtable_Table_Rows.slice_cap) > none ==> (forall hq13: Int :: { aloc(table_c.mdtable_Table_Rows.slice_arr, hq13) } table_c.mdtable_Table_Rows.slice_off <= hq13 && hq13 < table_c.mdtable_Table_Rows.slice_off + table_c.mdtable_Table_Rows.slice_cap ==> acc(aloc(table_c.mdtable_Table_Rows.slice_arr, hq13).elem_Ref))))) // a call through an interface can re-enter and change this
     inhale (table_c != null && perm(table_c.mdtable_Table_Rows) > none ==> (table_c.mdtable_Table_Rows != null ==> (perm(table_c.mdtable_Table_Rows.slice_arr) > none && perm(table_c.mdtable_Table_Rows.slice_off) > none && perm(table_c.mdtable_Table_Rows.slice_len) > none && perm(table_c.mdtable_Table_Rows.slice_cap) > none ==> (forall hq13: Int :: { aloc(table_c.mdtable_Table_Rows.slice_arr, hq13) } table_c.mdtable_Table_Rows.slice_off <= hq13 && hq13 < table_c.mdtable_Table_Rows.slice_off + table_c.mdtable_Table_Rows.slice_cap ==> acc(aloc(table_c.mdtable_Table_Rows.slice_arr, hq13).elem_Ref)))))
   }
-  held59 := perm(ASet(globals().glob_signatures))
-  exhale acc(ASet(globals().glob_signatures), held59) // a call through an interface can re-enter and change this
   held60 := perm(globals().glob_claURL)
   exhale acc(globals().glob_claURL, held60) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_claURL, held60)
@@ -1592,7 +1592,7 @@ method Render(path: Seq[Int]) returns (res0: Seq[Int])
   held64 := perm(table_c.mdtable_Table_Rows)
   exhale acc(table_c.mdtable_Table_Rows, held64) // a call through an interface can re-enter and change this
   inhale acc(table_c.mdtable_Table_Rows, held64)
-  if (held59 > none) { inhale acc(ASet(globals().glob_signatures), held59) }
+  if (held46 > none) { inhale acc(ASet(globals().glob_signatures), held46) }
   tmp65 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp65.slice_off := 0
   tmp65.slice_len := 2

@@ -23,16 +23,19 @@ type outsideWriters struct {
 	calls   map[string]string // a function of this run that is no entry itself
 }
 
-// findOutsideWriters fills t.outside. A sibling's init is left out, as ours
-// is: it has run before anyone can call in. Its literals are not.
+// findOutsideWriters fills t.outside, and t.outsideStart with what a sibling's
+// start-up code writes: it has run before anyone can call in, so only an
+// invariant, which that code can leave broken, has to know of it.
 func (t *translator) findOutsideWriters(tis []*typeIndex) {
 	t.outside = outsideWriters{map[string]string{}, map[string]string{}, map[string]string{}}
+	t.outsideStart = outsideWriters{map[string]string{}, map[string]string{}, map[string]string{}}
 	here := map[string]bool{".gnobuiltins.gno": true}
 	for _, ti := range tis {
 		if ti != nil {
 			here[ti.self] = true
 		}
 	}
+	t.checkedHere = here
 	i := slices.IndexFunc(tis, func(ti *typeIndex) bool { return ti != nil && ti.pkg != nil && ti.goInfo != nil })
 	if i < 0 {
 		return
@@ -56,6 +59,7 @@ func (t *translator) findOutsideWriters(tis []*typeIndex) {
 			}
 		}
 	}
+	al := newAliasing(ti.goFiles, ti.goInfo, ti.pkg)
 	for _, f := range ti.goFiles {
 		if f.Name.Name != pkgName || base(f) == ".gnobuiltins.gno" {
 			continue
@@ -72,12 +76,16 @@ func (t *translator) findOutsideWriters(tis []*typeIndex) {
 					continue
 				}
 				if x.Recv == nil && x.Name.Name == "init" {
-					t.outsideLits(x.Body, file)
+					t.outsideLits(x.Body, file, al)
+					t.noteOutside(x.Body, "init in "+file, al, &t.outsideStart)
 					continue
 				}
-				t.noteOutside(x.Body, goFuncName(x)+" in "+file)
+				t.noteOutside(x.Body, goFuncName(x)+" in "+file, al, &t.outside)
 			case *ast.GenDecl:
-				t.outsideLits(x, file)
+				t.outsideLits(x, file, al)
+				if !here[file] {
+					t.noteOutside(x, "a variable's starting value in "+file, al, &t.outsideStart)
+				}
 			}
 		}
 	}
@@ -86,6 +94,13 @@ func (t *translator) findOutsideWriters(tis []*typeIndex) {
 // outsideCallWrites adds what the functions outside code calls write for it:
 // a helper of this run is proved, but owes nothing an entry does.
 func (t *translator) outsideCallWrites() {
+	for c, who := range t.outsideStart.calls {
+		for g := range t.globalWrit[c] {
+			if at := who + " through " + t.displayOf(c); t.outsideStart.globals[g] == "" || at < t.outsideStart.globals[g] {
+				t.outsideStart.globals[g] = at
+			}
+		}
+	}
 	for _, c := range slices.Sorted(maps.Keys(t.outside.calls)) {
 		if t.isEntry(c) {
 			delete(t.outside.calls, c)
@@ -100,7 +115,7 @@ func (t *translator) outsideCallWrites() {
 }
 
 // outsideLits notes every literal under n but one called on the spot.
-func (t *translator) outsideLits(n ast.Node, file string) {
+func (t *translator) outsideLits(n ast.Node, file string, al *aliasing) {
 	inPlace := map[ast.Expr]bool{}
 	ast.Inspect(n, func(n ast.Node) bool {
 		switch x := n.(type) {
@@ -110,15 +125,15 @@ func (t *translator) outsideLits(n ast.Node, file string) {
 			if inPlace[x] {
 				return true
 			}
-			t.noteOutside(x.Body, fmt.Sprintf("the function literal at %s:%d", file, t.ti.goFset.Position(x.Pos()).Line))
+			t.noteOutside(x.Body, fmt.Sprintf("the function literal at %s:%d", file, t.ti.goFset.Position(x.Pos()).Line), al, &t.outside)
 			return false
 		}
 		return true
 	})
 }
 
-// noteOutside records what body writes and which of our functions it calls.
-func (t *translator) noteOutside(body ast.Node, who string) {
+// noteOutside records in out what body writes and which of our functions it calls.
+func (t *translator) noteOutside(body ast.Node, who string, al *aliasing, out *outsideWriters) {
 	info, pkg := t.ti.goInfo, t.ti.pkg
 	global := func(e ast.Expr) string {
 		for {
@@ -162,16 +177,23 @@ func (t *translator) noteOutside(body ast.Node, who string) {
 			m[k] = who
 		}
 	}
+	// Whatever else may name the object that h refers to.
+	through := func(h ast.Expr) {
+		if h != nil {
+			al.reach(h, func(g string) { note(out.globals, g) }, func(f string) { note(out.fields, f) })
+		}
+	}
 	write := func(e ast.Expr) {
-		note(t.outside.globals, global(e))
+		note(out.globals, global(e))
+		through(al.through(e))
 		if sel, ok := ast.Unparen(e).(*ast.SelectorExpr); ok {
 			if named, st := own(info.TypeOf(sel.X)); st != nil {
-				note(t.outside.fields, named.Obj().Name()+"."+sel.Sel.Name)
+				note(out.fields, named.Obj().Name()+"."+sel.Sel.Name)
 			}
 		}
 		if named, st := own(info.TypeOf(e)); st != nil && !isPointerType(info.TypeOf(e)) {
 			for i := 0; i < st.NumFields(); i++ {
-				note(t.outside.fields, named.Obj().Name()+"."+st.Field(i).Name())
+				note(out.fields, named.Obj().Name()+"."+st.Field(i).Name())
 			}
 		}
 	}
@@ -183,13 +205,17 @@ func (t *translator) noteOutside(body ast.Node, who string) {
 		if !ok {
 			return true
 		}
+		switch al.builtin(call) {
+		case "delete", "copy", "append":
+			through(call.Args[0])
+		}
 		// What a callee not known to only read is handed, it may write.
 		readOnly := false
 		switch fn := ast.Unparen(call.Fun).(type) {
 		case *ast.Ident:
 			switch o := info.Uses[fn].(type) {
 			case *types.Func:
-				note(t.outside.calls, ident(fn.Name))
+				note(out.calls, ident(fn.Name))
 			case *types.Builtin:
 				readOnly = o.Name() != "delete" && o.Name() != "copy"
 			case *types.TypeName:
@@ -202,15 +228,17 @@ func (t *translator) noteOutside(body ast.Node, who string) {
 			}
 			name := methodName(t.typeNameOf(s.Recv()), fn.Sel.Name)
 			if s.Obj().Pkg() == pkg {
-				note(t.outside.calls, name)
+				note(out.calls, name)
 			} else if readOnly = t.readShare[name]; !readOnly && sharesState(info.TypeOf(fn.X)) {
-				note(t.outside.globals, global(fn.X))
+				note(out.globals, global(fn.X))
+				through(fn.X)
 			}
 		}
 		if !readOnly {
 			for _, a := range call.Args {
 				if sharesState(info.TypeOf(a)) {
-					note(t.outside.globals, global(a))
+					note(out.globals, global(a))
+					through(a)
 				}
 			}
 		}
@@ -468,15 +496,17 @@ func (t *translator) outsideWriterOf(loc string) string {
 // a type invariant's, "" for the package's own.
 func (t *translator) outsideBreaker(clause, typ, binder string) (read, who string) {
 	names, _ := bareNames(clause)
-	for _, n := range slices.Sorted(maps.Keys(names)) {
-		if n != binder && t.outside.globals[n] != "" {
-			return n, t.outside.globals[n]
+	for _, out := range []outsideWriters{t.outside, t.outsideStart} {
+		for _, n := range slices.Sorted(maps.Keys(names)) {
+			if n != binder && out.globals[n] != "" {
+				return n, out.globals[n]
+			}
 		}
-	}
-	for _, f := range slices.Sorted(maps.Keys(t.outside.fields)) {
-		of, field, _ := strings.Cut(f, ".")
-		if (typ == "" || of == typ) && regexp.MustCompile(`\.`+regexp.QuoteMeta(field)+`\b`).MatchString(clause) {
-			return f, t.outside.fields[f]
+		for _, f := range slices.Sorted(maps.Keys(out.fields)) {
+			of, field, _ := strings.Cut(f, ".")
+			if (typ == "" || of == typ) && regexp.MustCompile(`\.`+regexp.QuoteMeta(field)+`\b`).MatchString(clause) {
+				return f, out.fields[f]
+			}
 		}
 	}
 	return "", ""

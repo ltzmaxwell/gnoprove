@@ -685,7 +685,7 @@ function gno0p9_address_String(a: Seq[Int]): Seq[Int]
 function entry(pkg: Seq[Int]): Bool
   requires acc(globals().glob_allowedDAOs, wildcard)
   requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q3: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q3) } globals().glob_allowedDAOs.slice_off <= q3 && q3 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q3).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
-{ (exists k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} 0 <= k && k < globals().glob_allowedDAOs.slice_len && viewStr(globals().glob_allowedDAOs)[k] == pkg) }
+{ (exists k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} inI64(k) && (0 <= k && k < globals().glob_allowedDAOs.slice_len && viewStr(globals().glob_allowedDAOs)[k] == pkg)) }
 
 // InAllowedDAOs' answer: allowedDAOs is empty, or pkg is one of its entries.
 function listed(pkg: Seq[Int]): Bool

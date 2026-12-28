@@ -105,7 +105,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/gnoland/boards/v0/reply.gno":                         0,   // any and interface{} are one type (FP-47): forgotten whole, not refused
 		"corpus/gno.land/p/gnoland/boards/v0/storage.gno":                       9,   // any and interface{} are one type (FP-47): forgotten whole, not refused
 		"corpus/gno.land/p/gnoland/boards/v0/thread.gno":                        2,   // any and interface{} are one type (FP-47): forgotten whole, not refused
-		"corpus/gno.land/p/jaekwon/allowancesender/v0/allowancesender.gno":      6,    // opaque args + chain.Coins copy mutation (R2-2)
+		"corpus/gno.land/p/jaekwon/allowancesender/v0/allowancesender.gno":      8,    // opaque args + chain.Coins copy mutation (R2-2); coins handed to a call (FP-76)
 		"corpus/gno.land/p/jefft0/avlhelpers/v0/avlhelpers.gno":                 5,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/jeronimoalbi/expect/v0/boolean.gno":                  0,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/jeronimoalbi/expect/v0/context.gno":                  4,    // a contract-less call may write through an interface/any argument
@@ -394,11 +394,11 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/onbloc/json/v0/indent.gno":                           0,   // T228: opaque-call forget refusals
 		"corpus/gno.land/p/onbloc/json/v0/parser.gno":                           1,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/onbloc/json/v0/path.gno":                             89,  // T228: opaque-call forget refusals
-		"corpus/gno.land/r/demo/defi/atomicswap/atomicswap.gno":                 12,   // T228 + R13-2: escaping func literal under objects invariant refused
+		"corpus/gno.land/r/demo/defi/atomicswap/atomicswap.gno":                 13,   // T228 + R13-2: escaping func literal under objects invariant refused; a walk whose callback calls out
 		"corpus/gno.land/r/demo/disperse/disperse.gno":                          7,    // opaque-call forget + chain.Coins element mutation guard (R2-2)
 		"corpus/gno.land/r/demo/games/shifumi/shifumi.gno":                      0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/devrels/events/render.gno":                           12,   // T228: opaque-call forget refusals
-		"corpus/gno.land/r/docs/registry/registry.gno":                          9,   // T228: opaque-call forget refusals
+		"corpus/gno.land/r/docs/registry/registry.gno":                          10,   // T228: opaque-call forget refusals; a walk whose callback calls out
 		"corpus/gno.land/r/gnoland/boards2/v0/flag.gno":                         4,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gnoland/boards2/v0/format.gno":                       3,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gnoland/boards2/v0/permissions_validators_basic.gno": 6,   // T228: opaque-call forget refusals
@@ -408,7 +408,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gnops/valopers/proposal/proposal.gno":                0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gov/dao/impl/v0/govdao.gno":                          30,   // refused bodiless pure func statusOf + param-global aliasing + R12 opaque dedup
 		"corpus/gno.land/r/nt/commondao/v0/realm.gno":                           21,   // refused bodiless pure func membersOwner + invariant callers
-		"corpus/gno.land/r/nt/grc20reg/v0/grc20reg.gno":                         15,   // T228: opaque-call forget refusals
+		"corpus/gno.land/r/nt/grc20reg/v0/grc20reg.gno":                         16,   // T228: opaque-call forget refusals; a walk whose callback calls out
 		"corpus/gno.land/r/sys/cla/admin.gno":                                   1,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/sys/cla/cla.gno":                                     0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/sys/cla/render.gno":                                  0,    // T228: opaque-call forget refusals
@@ -541,7 +541,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_iscurrent.gno":                         2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_launder_a_value_copy.gno":              2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_launder_c_pmethod.gno":                 2, // T234a: IsCurrent in a crossing function's contract is refused
-		"corpus/tests/zrealm_launder_o_pstamp_closure.gno":          2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_launder_o_pstamp_closure.gno":          3, // T234a: IsCurrent in a crossing function's contract is refused; a kept literal that writes its caller's object
 		"corpus/tests/zrealm_launder_pdata_value_copy.gno":          2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_launder_rdata_l_anyparam.gno":          2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_launder_rdata_mv_returned_closure.gno": 2, // T234a: IsCurrent in a crossing function's contract is refused

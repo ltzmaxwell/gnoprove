@@ -844,8 +844,8 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l1253(sk, i) } opqP_opq_l1253(sk, i) >= none }
   function opqP_opq_l1330(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l1330(sk, i) } opqP_opq_l1330(sk, i) >= none }
-  function opqP_opq_l1425(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1425(sk, i) } opqP_opq_l1425(sk, i) >= none }
+  function opqP_opq_l1429(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1429(sk, i) } opqP_opq_l1429(sk, i) >= none }
   function opqP_opq_l1462(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l1462(sk, i) } opqP_opq_l1462(sk, i) >= none }
   function opqP_opq_l1532(sk: Ref, i: Int): Perm
@@ -3085,9 +3085,9 @@ method fnTeller_Approve(ft: Ref, a0: Int, rlm: Ref, to: Seq[Int], tid: Seq[Int])
   var err: Ref
   var tmp1057: Seq[Int]
   var tmp1058: Bool
-  var held1082: Perm
-  var held1083: Perm
-  var held1084: Perm
+  var held1059: Perm
+  var held1060: Perm
+  var held1061: Perm
   var held1085: Perm
   var held1086: Perm
   var held1087: Perm
@@ -3477,81 +3477,81 @@ method fnTeller_Approve(ft: Ref, a0: Int, rlm: Ref, to: Seq[Int], tid: Seq[Int])
   if (tmp1058) {
     exhale ClosureEnv(ft.fnTeller_accountFn)
   }
-  label opq_f1059
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_balances } acc(hr0.PrivateLedger_balances, perm(hr0.PrivateLedger_balances)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_balances } acc(hr0.PrivateLedger_balances, old[opq_f1059](perm(hr0.PrivateLedger_balances)))
-  label opq_f1060
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_extensions } acc(hr0.PrivateLedger_extensions, perm(hr0.PrivateLedger_extensions)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_extensions } acc(hr0.PrivateLedger_extensions, old[opq_f1060](perm(hr0.PrivateLedger_extensions)))
-  label opq_f1061
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_operatorApprovals } acc(hr0.PrivateLedger_operatorApprovals, perm(hr0.PrivateLedger_operatorApprovals)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_operatorApprovals } acc(hr0.PrivateLedger_operatorApprovals, old[opq_f1061](perm(hr0.PrivateLedger_operatorApprovals)))
+  held1059 := 1/2
+  exhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals), held1059) // a call through an interface can re-enter and change this
+  held1060 := 1/2
+  exhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_owners), held1060) // a call through an interface can re-enter and change this
+  held1061 := 1/1
+  exhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_tokenApprovals), held1061) // a call through an interface can re-enter and change this
   label opq_f1062
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_owners } acc(hr0.PrivateLedger_owners, perm(hr0.PrivateLedger_owners)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_owners } acc(hr0.PrivateLedger_owners, old[opq_f1062](perm(hr0.PrivateLedger_owners)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_balances } acc(hr0.PrivateLedger_balances, perm(hr0.PrivateLedger_balances)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_balances } acc(hr0.PrivateLedger_balances, old[opq_f1062](perm(hr0.PrivateLedger_balances)))
   label opq_f1063
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_token } acc(hr0.PrivateLedger_token, perm(hr0.PrivateLedger_token)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_token } acc(hr0.PrivateLedger_token, old[opq_f1063](perm(hr0.PrivateLedger_token)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_extensions } acc(hr0.PrivateLedger_extensions, perm(hr0.PrivateLedger_extensions)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_extensions } acc(hr0.PrivateLedger_extensions, old[opq_f1063](perm(hr0.PrivateLedger_extensions)))
   label opq_f1064
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_tokenApprovals } acc(hr0.PrivateLedger_tokenApprovals, perm(hr0.PrivateLedger_tokenApprovals)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_tokenApprovals } acc(hr0.PrivateLedger_tokenApprovals, old[opq_f1064](perm(hr0.PrivateLedger_tokenApprovals)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_operatorApprovals } acc(hr0.PrivateLedger_operatorApprovals, perm(hr0.PrivateLedger_operatorApprovals)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_operatorApprovals } acc(hr0.PrivateLedger_operatorApprovals, old[opq_f1064](perm(hr0.PrivateLedger_operatorApprovals)))
   label opq_f1065
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_totalSupply } acc(hr0.PrivateLedger_totalSupply, perm(hr0.PrivateLedger_totalSupply)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_totalSupply } acc(hr0.PrivateLedger_totalSupply, old[opq_f1065](perm(hr0.PrivateLedger_totalSupply)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_owners } acc(hr0.PrivateLedger_owners, perm(hr0.PrivateLedger_owners)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_owners } acc(hr0.PrivateLedger_owners, old[opq_f1065](perm(hr0.PrivateLedger_owners)))
   label opq_f1066
-  exhale forall hr0: Ref :: { hr0.Token_id } acc(hr0.Token_id, perm(hr0.Token_id)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.Token_id } acc(hr0.Token_id, old[opq_f1066](perm(hr0.Token_id)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_token } acc(hr0.PrivateLedger_token, perm(hr0.PrivateLedger_token)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_token } acc(hr0.PrivateLedger_token, old[opq_f1066](perm(hr0.PrivateLedger_token)))
   label opq_f1067
-  exhale forall hr0: Ref :: { hr0.Token_ledger } acc(hr0.Token_ledger, perm(hr0.Token_ledger)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.Token_ledger } acc(hr0.Token_ledger, old[opq_f1067](perm(hr0.Token_ledger)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_tokenApprovals } acc(hr0.PrivateLedger_tokenApprovals, perm(hr0.PrivateLedger_tokenApprovals)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_tokenApprovals } acc(hr0.PrivateLedger_tokenApprovals, old[opq_f1067](perm(hr0.PrivateLedger_tokenApprovals)))
   label opq_f1068
-  exhale forall hr0: Ref :: { hr0.Token_name } acc(hr0.Token_name, perm(hr0.Token_name)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.Token_name } acc(hr0.Token_name, old[opq_f1068](perm(hr0.Token_name)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_totalSupply } acc(hr0.PrivateLedger_totalSupply, perm(hr0.PrivateLedger_totalSupply)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_totalSupply } acc(hr0.PrivateLedger_totalSupply, old[opq_f1068](perm(hr0.PrivateLedger_totalSupply)))
   label opq_f1069
-  exhale forall hr0: Ref :: { hr0.Token_origRealm } acc(hr0.Token_origRealm, perm(hr0.Token_origRealm)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.Token_origRealm } acc(hr0.Token_origRealm, old[opq_f1069](perm(hr0.Token_origRealm)))
+  exhale forall hr0: Ref :: { hr0.Token_id } acc(hr0.Token_id, perm(hr0.Token_id)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Token_id } acc(hr0.Token_id, old[opq_f1069](perm(hr0.Token_id)))
   label opq_f1070
-  exhale forall hr0: Ref :: { hr0.Token_symbol } acc(hr0.Token_symbol, perm(hr0.Token_symbol)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.Token_symbol } acc(hr0.Token_symbol, old[opq_f1070](perm(hr0.Token_symbol)))
+  exhale forall hr0: Ref :: { hr0.Token_ledger } acc(hr0.Token_ledger, perm(hr0.Token_ledger)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Token_ledger } acc(hr0.Token_ledger, old[opq_f1070](perm(hr0.Token_ledger)))
   label opq_f1071
-  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f1071](perm(hr0.elem_Bool)))
+  exhale forall hr0: Ref :: { hr0.Token_name } acc(hr0.Token_name, perm(hr0.Token_name)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Token_name } acc(hr0.Token_name, old[opq_f1071](perm(hr0.Token_name)))
   label opq_f1072
-  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f1072](perm(hr0.elem_Int)))
+  exhale forall hr0: Ref :: { hr0.Token_origRealm } acc(hr0.Token_origRealm, perm(hr0.Token_origRealm)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Token_origRealm } acc(hr0.Token_origRealm, old[opq_f1072](perm(hr0.Token_origRealm)))
   label opq_f1073
-  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f1073](perm(hr0.elem_Ref)))
+  exhale forall hr0: Ref :: { hr0.Token_symbol } acc(hr0.Token_symbol, perm(hr0.Token_symbol)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Token_symbol } acc(hr0.Token_symbol, old[opq_f1073](perm(hr0.Token_symbol)))
   label opq_f1074
-  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f1074](perm(hr0.elem_Str)))
+  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f1074](perm(hr0.elem_Bool)))
   label opq_f1075
-  exhale forall hr0: Ref :: { hr0.fnTeller_Token } acc(hr0.fnTeller_Token, perm(hr0.fnTeller_Token)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.fnTeller_Token } acc(hr0.fnTeller_Token, old[opq_f1075](perm(hr0.fnTeller_Token)))
+  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f1075](perm(hr0.elem_Int)))
   label opq_f1076
-  exhale forall hr0: Ref :: { hr0.fnTeller_accountFn } acc(hr0.fnTeller_accountFn, perm(hr0.fnTeller_accountFn)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.fnTeller_accountFn } acc(hr0.fnTeller_accountFn, old[opq_f1076](perm(hr0.fnTeller_accountFn)))
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f1076](perm(hr0.elem_Ref)))
   label opq_f1077
-  exhale forall hr0: Ref :: { hr0.fnTeller_homeGuard } acc(hr0.fnTeller_homeGuard, perm(hr0.fnTeller_homeGuard)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.fnTeller_homeGuard } acc(hr0.fnTeller_homeGuard, old[opq_f1077](perm(hr0.fnTeller_homeGuard)))
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f1077](perm(hr0.elem_Str)))
   label opq_f1078
-  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f1078](perm(hr0.ptr_Bool)))
+  exhale forall hr0: Ref :: { hr0.fnTeller_Token } acc(hr0.fnTeller_Token, perm(hr0.fnTeller_Token)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.fnTeller_Token } acc(hr0.fnTeller_Token, old[opq_f1078](perm(hr0.fnTeller_Token)))
   label opq_f1079
-  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f1079](perm(hr0.ptr_Int)))
+  exhale forall hr0: Ref :: { hr0.fnTeller_accountFn } acc(hr0.fnTeller_accountFn, perm(hr0.fnTeller_accountFn)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.fnTeller_accountFn } acc(hr0.fnTeller_accountFn, old[opq_f1079](perm(hr0.fnTeller_accountFn)))
   label opq_f1080
-  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f1080](perm(hr0.ptr_Ref)))
+  exhale forall hr0: Ref :: { hr0.fnTeller_homeGuard } acc(hr0.fnTeller_homeGuard, perm(hr0.fnTeller_homeGuard)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.fnTeller_homeGuard } acc(hr0.fnTeller_homeGuard, old[opq_f1080](perm(hr0.fnTeller_homeGuard)))
   label opq_f1081
+  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f1081](perm(hr0.ptr_Bool)))
+  label opq_f1082
+  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f1082](perm(hr0.ptr_Int)))
+  label opq_f1083
+  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f1083](perm(hr0.ptr_Ref)))
+  label opq_f1084
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f1081](perm(hr0.ptr_Str)))
-  held1082 := 1/2
-  exhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals), held1082) // a call through an interface can re-enter and change this
-  held1083 := 1/2
-  exhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_owners), held1083) // a call through an interface can re-enter and change this
-  held1084 := 1/1
-  exhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_tokenApprovals), held1084) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f1084](perm(hr0.ptr_Str)))
   held1085 := perm(ft.fnTeller_Token)
   held1086 := (held1085 > none ? perm(ft.fnTeller_Token.Token_ledger) : none)
   held1087 := (held1086 > none ? perm(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals) : none)
@@ -3627,9 +3627,9 @@ method fnTeller_Approve(ft: Ref, a0: Int, rlm: Ref, to: Seq[Int], tid: Seq[Int])
   if (held1086 > none) { inhale acc(ft.fnTeller_Token.Token_ledger.PrivateLedger_totalSupply, held1098) }
   if (held1086 > none) { inhale acc(ft.fnTeller_Token.Token_ledger.PrivateLedger_balances, held1099) }
   if (held1086 > none) { inhale acc(ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions, held1100) }
-  if (held1082 > none) { inhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals), held1082) }
-  if (held1083 > none) { inhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_owners), held1083) }
-  if (held1084 > none) { inhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_tokenApprovals), held1084) }
+  if (held1059 > none) { inhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals), held1059) }
+  if (held1060 > none) { inhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_owners), held1060) }
+  if (held1061 > none) { inhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_tokenApprovals), held1061) }
   if (perm(ft.fnTeller_accountFn) > none && ft.fnTeller_accountFn != null) { inhale ClosureEnv(ft.fnTeller_accountFn) }
   caller := tmp1057
   tmp1101 := PrivateLedger_Approve(ft.fnTeller_Token.Token_ledger, caller, to, tid)
@@ -3710,7 +3710,7 @@ method fnTeller_SetApprovalForAll(ft: Ref, a0: Int, rlm: Ref, operator: Seq[Int]
   var err: Ref
   var tmp1196: Seq[Int]
   var tmp1197: Bool
-  var held1221: Perm
+  var held1198: Perm
   var held1222: Perm
   var held1223: Perm
   var held1224: Perm
@@ -4064,77 +4064,77 @@ method fnTeller_SetApprovalForAll(ft: Ref, a0: Int, rlm: Ref, operator: Seq[Int]
   if (tmp1197) {
     exhale ClosureEnv(ft.fnTeller_accountFn)
   }
-  label opq_f1198
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_balances } acc(hr0.PrivateLedger_balances, perm(hr0.PrivateLedger_balances)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_balances } acc(hr0.PrivateLedger_balances, old[opq_f1198](perm(hr0.PrivateLedger_balances)))
+  held1198 := perm(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals))
+  exhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals), held1198) // a call through an interface can re-enter and change this
   label opq_f1199
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_extensions } acc(hr0.PrivateLedger_extensions, perm(hr0.PrivateLedger_extensions)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_extensions } acc(hr0.PrivateLedger_extensions, old[opq_f1199](perm(hr0.PrivateLedger_extensions)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_balances } acc(hr0.PrivateLedger_balances, perm(hr0.PrivateLedger_balances)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_balances } acc(hr0.PrivateLedger_balances, old[opq_f1199](perm(hr0.PrivateLedger_balances)))
   label opq_f1200
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_operatorApprovals } acc(hr0.PrivateLedger_operatorApprovals, perm(hr0.PrivateLedger_operatorApprovals)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_operatorApprovals } acc(hr0.PrivateLedger_operatorApprovals, old[opq_f1200](perm(hr0.PrivateLedger_operatorApprovals)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_extensions } acc(hr0.PrivateLedger_extensions, perm(hr0.PrivateLedger_extensions)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_extensions } acc(hr0.PrivateLedger_extensions, old[opq_f1200](perm(hr0.PrivateLedger_extensions)))
   label opq_f1201
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_owners } acc(hr0.PrivateLedger_owners, perm(hr0.PrivateLedger_owners)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_owners } acc(hr0.PrivateLedger_owners, old[opq_f1201](perm(hr0.PrivateLedger_owners)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_operatorApprovals } acc(hr0.PrivateLedger_operatorApprovals, perm(hr0.PrivateLedger_operatorApprovals)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_operatorApprovals } acc(hr0.PrivateLedger_operatorApprovals, old[opq_f1201](perm(hr0.PrivateLedger_operatorApprovals)))
   label opq_f1202
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_token } acc(hr0.PrivateLedger_token, perm(hr0.PrivateLedger_token)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_token } acc(hr0.PrivateLedger_token, old[opq_f1202](perm(hr0.PrivateLedger_token)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_owners } acc(hr0.PrivateLedger_owners, perm(hr0.PrivateLedger_owners)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_owners } acc(hr0.PrivateLedger_owners, old[opq_f1202](perm(hr0.PrivateLedger_owners)))
   label opq_f1203
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_tokenApprovals } acc(hr0.PrivateLedger_tokenApprovals, perm(hr0.PrivateLedger_tokenApprovals)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_tokenApprovals } acc(hr0.PrivateLedger_tokenApprovals, old[opq_f1203](perm(hr0.PrivateLedger_tokenApprovals)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_token } acc(hr0.PrivateLedger_token, perm(hr0.PrivateLedger_token)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_token } acc(hr0.PrivateLedger_token, old[opq_f1203](perm(hr0.PrivateLedger_token)))
   label opq_f1204
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_totalSupply } acc(hr0.PrivateLedger_totalSupply, perm(hr0.PrivateLedger_totalSupply)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_totalSupply } acc(hr0.PrivateLedger_totalSupply, old[opq_f1204](perm(hr0.PrivateLedger_totalSupply)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_tokenApprovals } acc(hr0.PrivateLedger_tokenApprovals, perm(hr0.PrivateLedger_tokenApprovals)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_tokenApprovals } acc(hr0.PrivateLedger_tokenApprovals, old[opq_f1204](perm(hr0.PrivateLedger_tokenApprovals)))
   label opq_f1205
-  exhale forall hr0: Ref :: { hr0.Token_id } acc(hr0.Token_id, perm(hr0.Token_id)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.Token_id } acc(hr0.Token_id, old[opq_f1205](perm(hr0.Token_id)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_totalSupply } acc(hr0.PrivateLedger_totalSupply, perm(hr0.PrivateLedger_totalSupply)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_totalSupply } acc(hr0.PrivateLedger_totalSupply, old[opq_f1205](perm(hr0.PrivateLedger_totalSupply)))
   label opq_f1206
-  exhale forall hr0: Ref :: { hr0.Token_ledger } acc(hr0.Token_ledger, perm(hr0.Token_ledger)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.Token_ledger } acc(hr0.Token_ledger, old[opq_f1206](perm(hr0.Token_ledger)))
+  exhale forall hr0: Ref :: { hr0.Token_id } acc(hr0.Token_id, perm(hr0.Token_id)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Token_id } acc(hr0.Token_id, old[opq_f1206](perm(hr0.Token_id)))
   label opq_f1207
-  exhale forall hr0: Ref :: { hr0.Token_name } acc(hr0.Token_name, perm(hr0.Token_name)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.Token_name } acc(hr0.Token_name, old[opq_f1207](perm(hr0.Token_name)))
+  exhale forall hr0: Ref :: { hr0.Token_ledger } acc(hr0.Token_ledger, perm(hr0.Token_ledger)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Token_ledger } acc(hr0.Token_ledger, old[opq_f1207](perm(hr0.Token_ledger)))
   label opq_f1208
-  exhale forall hr0: Ref :: { hr0.Token_origRealm } acc(hr0.Token_origRealm, perm(hr0.Token_origRealm)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.Token_origRealm } acc(hr0.Token_origRealm, old[opq_f1208](perm(hr0.Token_origRealm)))
+  exhale forall hr0: Ref :: { hr0.Token_name } acc(hr0.Token_name, perm(hr0.Token_name)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Token_name } acc(hr0.Token_name, old[opq_f1208](perm(hr0.Token_name)))
   label opq_f1209
-  exhale forall hr0: Ref :: { hr0.Token_symbol } acc(hr0.Token_symbol, perm(hr0.Token_symbol)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.Token_symbol } acc(hr0.Token_symbol, old[opq_f1209](perm(hr0.Token_symbol)))
+  exhale forall hr0: Ref :: { hr0.Token_origRealm } acc(hr0.Token_origRealm, perm(hr0.Token_origRealm)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Token_origRealm } acc(hr0.Token_origRealm, old[opq_f1209](perm(hr0.Token_origRealm)))
   label opq_f1210
-  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f1210](perm(hr0.elem_Bool)))
+  exhale forall hr0: Ref :: { hr0.Token_symbol } acc(hr0.Token_symbol, perm(hr0.Token_symbol)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Token_symbol } acc(hr0.Token_symbol, old[opq_f1210](perm(hr0.Token_symbol)))
   label opq_f1211
-  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f1211](perm(hr0.elem_Int)))
+  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f1211](perm(hr0.elem_Bool)))
   label opq_f1212
-  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f1212](perm(hr0.elem_Ref)))
+  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f1212](perm(hr0.elem_Int)))
   label opq_f1213
-  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f1213](perm(hr0.elem_Str)))
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f1213](perm(hr0.elem_Ref)))
   label opq_f1214
-  exhale forall hr0: Ref :: { hr0.fnTeller_Token } acc(hr0.fnTeller_Token, perm(hr0.fnTeller_Token)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.fnTeller_Token } acc(hr0.fnTeller_Token, old[opq_f1214](perm(hr0.fnTeller_Token)))
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f1214](perm(hr0.elem_Str)))
   label opq_f1215
-  exhale forall hr0: Ref :: { hr0.fnTeller_accountFn } acc(hr0.fnTeller_accountFn, perm(hr0.fnTeller_accountFn)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.fnTeller_accountFn } acc(hr0.fnTeller_accountFn, old[opq_f1215](perm(hr0.fnTeller_accountFn)))
+  exhale forall hr0: Ref :: { hr0.fnTeller_Token } acc(hr0.fnTeller_Token, perm(hr0.fnTeller_Token)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.fnTeller_Token } acc(hr0.fnTeller_Token, old[opq_f1215](perm(hr0.fnTeller_Token)))
   label opq_f1216
-  exhale forall hr0: Ref :: { hr0.fnTeller_homeGuard } acc(hr0.fnTeller_homeGuard, perm(hr0.fnTeller_homeGuard)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.fnTeller_homeGuard } acc(hr0.fnTeller_homeGuard, old[opq_f1216](perm(hr0.fnTeller_homeGuard)))
+  exhale forall hr0: Ref :: { hr0.fnTeller_accountFn } acc(hr0.fnTeller_accountFn, perm(hr0.fnTeller_accountFn)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.fnTeller_accountFn } acc(hr0.fnTeller_accountFn, old[opq_f1216](perm(hr0.fnTeller_accountFn)))
   label opq_f1217
-  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f1217](perm(hr0.ptr_Bool)))
+  exhale forall hr0: Ref :: { hr0.fnTeller_homeGuard } acc(hr0.fnTeller_homeGuard, perm(hr0.fnTeller_homeGuard)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.fnTeller_homeGuard } acc(hr0.fnTeller_homeGuard, old[opq_f1217](perm(hr0.fnTeller_homeGuard)))
   label opq_f1218
-  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f1218](perm(hr0.ptr_Int)))
+  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f1218](perm(hr0.ptr_Bool)))
   label opq_f1219
-  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f1219](perm(hr0.ptr_Ref)))
+  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f1219](perm(hr0.ptr_Int)))
   label opq_f1220
+  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f1220](perm(hr0.ptr_Ref)))
+  label opq_f1221
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f1220](perm(hr0.ptr_Str)))
-  held1221 := perm(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals))
-  exhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals), held1221) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f1221](perm(hr0.ptr_Str)))
   held1222 := perm(ft.fnTeller_Token)
   held1223 := (held1222 > none ? perm(ft.fnTeller_Token.Token_ledger) : none)
   held1224 := (held1223 > none ? perm(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals) : none)
@@ -4210,7 +4210,7 @@ method fnTeller_SetApprovalForAll(ft: Ref, a0: Int, rlm: Ref, operator: Seq[Int]
   if (held1223 > none) { inhale acc(ft.fnTeller_Token.Token_ledger.PrivateLedger_balances, held1235) }
   if (held1223 > none) { inhale acc(ft.fnTeller_Token.Token_ledger.PrivateLedger_tokenApprovals, held1236) }
   if (held1223 > none) { inhale acc(ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions, held1237) }
-  if (held1221 > none) { inhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals), held1221) }
+  if (held1198 > none) { inhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals), held1198) }
   if (perm(ft.fnTeller_accountFn) > none && ft.fnTeller_accountFn != null) { inhale ClosureEnv(ft.fnTeller_accountFn) }
   caller := tmp1196
   tmp1238 := PrivateLedger_SetApprovalForAll(ft.fnTeller_Token.Token_ledger, caller, operator, approved)
@@ -4357,16 +4357,16 @@ method fnTeller_TransferFrom(ft: Ref, a0: Int, rlm: Ref, from: Seq[Int], to: Seq
   var err: Ref
   var tmp1395: Seq[Int]
   var tmp1396: Bool
-  var opqh1420: Ref
-  var opqh1421: Int
-  var opqh1422: Int
-  var opqh1423: Int
-  var opqg1424: Bool
-  var opqs1425: Ref
-  var held1426: Perm
-  var held1427: Perm
-  var held1428: Perm
-  var held1429: Perm
+  var held1397: Perm
+  var held1398: Perm
+  var held1399: Perm
+  var held1400: Perm
+  var opqh1424: Ref
+  var opqh1425: Int
+  var opqh1426: Int
+  var opqh1427: Int
+  var opqg1428: Bool
+  var opqs1429: Ref
   var held1430: Perm
   var held1431: Perm
   var held1432: Perm
@@ -5021,114 +5021,114 @@ method fnTeller_TransferFrom(ft: Ref, a0: Int, rlm: Ref, from: Seq[Int], to: Seq
   if (tmp1396) {
     exhale ClosureEnv(ft.fnTeller_accountFn)
   }
-  label opq_f1397
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_balances } acc(hr0.PrivateLedger_balances, perm(hr0.PrivateLedger_balances)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_balances } acc(hr0.PrivateLedger_balances, old[opq_f1397](perm(hr0.PrivateLedger_balances)))
-  label opq_f1398
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_extensions } acc(hr0.PrivateLedger_extensions, perm(hr0.PrivateLedger_extensions)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_extensions } acc(hr0.PrivateLedger_extensions, old[opq_f1398](perm(hr0.PrivateLedger_extensions)))
-  label opq_f1399
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_operatorApprovals } acc(hr0.PrivateLedger_operatorApprovals, perm(hr0.PrivateLedger_operatorApprovals)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_operatorApprovals } acc(hr0.PrivateLedger_operatorApprovals, old[opq_f1399](perm(hr0.PrivateLedger_operatorApprovals)))
-  label opq_f1400
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_owners } acc(hr0.PrivateLedger_owners, perm(hr0.PrivateLedger_owners)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_owners } acc(hr0.PrivateLedger_owners, old[opq_f1400](perm(hr0.PrivateLedger_owners)))
+  held1397 := 1/1
+  exhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_balances), held1397) // a call through an interface can re-enter and change this
+  held1398 := 1/2
+  exhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals), held1398) // a call through an interface can re-enter and change this
+  held1399 := 1/1
+  exhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_owners), held1399) // a call through an interface can re-enter and change this
+  held1400 := 1/1
+  exhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_tokenApprovals), held1400) // a call through an interface can re-enter and change this
   label opq_f1401
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_token } acc(hr0.PrivateLedger_token, perm(hr0.PrivateLedger_token)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_token } acc(hr0.PrivateLedger_token, old[opq_f1401](perm(hr0.PrivateLedger_token)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_balances } acc(hr0.PrivateLedger_balances, perm(hr0.PrivateLedger_balances)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_balances } acc(hr0.PrivateLedger_balances, old[opq_f1401](perm(hr0.PrivateLedger_balances)))
   label opq_f1402
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_tokenApprovals } acc(hr0.PrivateLedger_tokenApprovals, perm(hr0.PrivateLedger_tokenApprovals)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_tokenApprovals } acc(hr0.PrivateLedger_tokenApprovals, old[opq_f1402](perm(hr0.PrivateLedger_tokenApprovals)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_extensions } acc(hr0.PrivateLedger_extensions, perm(hr0.PrivateLedger_extensions)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_extensions } acc(hr0.PrivateLedger_extensions, old[opq_f1402](perm(hr0.PrivateLedger_extensions)))
   label opq_f1403
-  exhale forall hr0: Ref :: { hr0.PrivateLedger_totalSupply } acc(hr0.PrivateLedger_totalSupply, perm(hr0.PrivateLedger_totalSupply)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.PrivateLedger_totalSupply } acc(hr0.PrivateLedger_totalSupply, old[opq_f1403](perm(hr0.PrivateLedger_totalSupply)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_operatorApprovals } acc(hr0.PrivateLedger_operatorApprovals, perm(hr0.PrivateLedger_operatorApprovals)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_operatorApprovals } acc(hr0.PrivateLedger_operatorApprovals, old[opq_f1403](perm(hr0.PrivateLedger_operatorApprovals)))
   label opq_f1404
-  exhale forall hr0: Ref :: { hr0.Token_id } acc(hr0.Token_id, perm(hr0.Token_id)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.Token_id } acc(hr0.Token_id, old[opq_f1404](perm(hr0.Token_id)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_owners } acc(hr0.PrivateLedger_owners, perm(hr0.PrivateLedger_owners)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_owners } acc(hr0.PrivateLedger_owners, old[opq_f1404](perm(hr0.PrivateLedger_owners)))
   label opq_f1405
-  exhale forall hr0: Ref :: { hr0.Token_ledger } acc(hr0.Token_ledger, perm(hr0.Token_ledger)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.Token_ledger } acc(hr0.Token_ledger, old[opq_f1405](perm(hr0.Token_ledger)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_token } acc(hr0.PrivateLedger_token, perm(hr0.PrivateLedger_token)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_token } acc(hr0.PrivateLedger_token, old[opq_f1405](perm(hr0.PrivateLedger_token)))
   label opq_f1406
-  exhale forall hr0: Ref :: { hr0.Token_name } acc(hr0.Token_name, perm(hr0.Token_name)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.Token_name } acc(hr0.Token_name, old[opq_f1406](perm(hr0.Token_name)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_tokenApprovals } acc(hr0.PrivateLedger_tokenApprovals, perm(hr0.PrivateLedger_tokenApprovals)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_tokenApprovals } acc(hr0.PrivateLedger_tokenApprovals, old[opq_f1406](perm(hr0.PrivateLedger_tokenApprovals)))
   label opq_f1407
-  exhale forall hr0: Ref :: { hr0.Token_origRealm } acc(hr0.Token_origRealm, perm(hr0.Token_origRealm)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.Token_origRealm } acc(hr0.Token_origRealm, old[opq_f1407](perm(hr0.Token_origRealm)))
+  exhale forall hr0: Ref :: { hr0.PrivateLedger_totalSupply } acc(hr0.PrivateLedger_totalSupply, perm(hr0.PrivateLedger_totalSupply)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.PrivateLedger_totalSupply } acc(hr0.PrivateLedger_totalSupply, old[opq_f1407](perm(hr0.PrivateLedger_totalSupply)))
   label opq_f1408
-  exhale forall hr0: Ref :: { hr0.Token_symbol } acc(hr0.Token_symbol, perm(hr0.Token_symbol)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.Token_symbol } acc(hr0.Token_symbol, old[opq_f1408](perm(hr0.Token_symbol)))
+  exhale forall hr0: Ref :: { hr0.Token_id } acc(hr0.Token_id, perm(hr0.Token_id)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Token_id } acc(hr0.Token_id, old[opq_f1408](perm(hr0.Token_id)))
   label opq_f1409
-  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f1409](perm(hr0.elem_Bool)))
+  exhale forall hr0: Ref :: { hr0.Token_ledger } acc(hr0.Token_ledger, perm(hr0.Token_ledger)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Token_ledger } acc(hr0.Token_ledger, old[opq_f1409](perm(hr0.Token_ledger)))
   label opq_f1410
-  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f1410](perm(hr0.elem_Int)))
+  exhale forall hr0: Ref :: { hr0.Token_name } acc(hr0.Token_name, perm(hr0.Token_name)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Token_name } acc(hr0.Token_name, old[opq_f1410](perm(hr0.Token_name)))
   label opq_f1411
-  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f1411](perm(hr0.elem_Ref)))
+  exhale forall hr0: Ref :: { hr0.Token_origRealm } acc(hr0.Token_origRealm, perm(hr0.Token_origRealm)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Token_origRealm } acc(hr0.Token_origRealm, old[opq_f1411](perm(hr0.Token_origRealm)))
   label opq_f1412
-  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f1412](perm(hr0.elem_Str)))
+  exhale forall hr0: Ref :: { hr0.Token_symbol } acc(hr0.Token_symbol, perm(hr0.Token_symbol)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Token_symbol } acc(hr0.Token_symbol, old[opq_f1412](perm(hr0.Token_symbol)))
   label opq_f1413
-  exhale forall hr0: Ref :: { hr0.fnTeller_Token } acc(hr0.fnTeller_Token, perm(hr0.fnTeller_Token)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.fnTeller_Token } acc(hr0.fnTeller_Token, old[opq_f1413](perm(hr0.fnTeller_Token)))
+  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f1413](perm(hr0.elem_Bool)))
   label opq_f1414
-  exhale forall hr0: Ref :: { hr0.fnTeller_accountFn } acc(hr0.fnTeller_accountFn, perm(hr0.fnTeller_accountFn)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.fnTeller_accountFn } acc(hr0.fnTeller_accountFn, old[opq_f1414](perm(hr0.fnTeller_accountFn)))
+  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f1414](perm(hr0.elem_Int)))
   label opq_f1415
-  exhale forall hr0: Ref :: { hr0.fnTeller_homeGuard } acc(hr0.fnTeller_homeGuard, perm(hr0.fnTeller_homeGuard)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.fnTeller_homeGuard } acc(hr0.fnTeller_homeGuard, old[opq_f1415](perm(hr0.fnTeller_homeGuard)))
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f1415](perm(hr0.elem_Ref)))
   label opq_f1416
-  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f1416](perm(hr0.ptr_Bool)))
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f1416](perm(hr0.elem_Str)))
   label opq_f1417
-  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f1417](perm(hr0.ptr_Int)))
+  exhale forall hr0: Ref :: { hr0.fnTeller_Token } acc(hr0.fnTeller_Token, perm(hr0.fnTeller_Token)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.fnTeller_Token } acc(hr0.fnTeller_Token, old[opq_f1417](perm(hr0.fnTeller_Token)))
   label opq_f1418
-  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f1418](perm(hr0.ptr_Ref)))
+  exhale forall hr0: Ref :: { hr0.fnTeller_accountFn } acc(hr0.fnTeller_accountFn, perm(hr0.fnTeller_accountFn)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.fnTeller_accountFn } acc(hr0.fnTeller_accountFn, old[opq_f1418](perm(hr0.fnTeller_accountFn)))
   label opq_f1419
+  exhale forall hr0: Ref :: { hr0.fnTeller_homeGuard } acc(hr0.fnTeller_homeGuard, perm(hr0.fnTeller_homeGuard)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.fnTeller_homeGuard } acc(hr0.fnTeller_homeGuard, old[opq_f1419](perm(hr0.fnTeller_homeGuard)))
+  label opq_f1420
+  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f1420](perm(hr0.ptr_Bool)))
+  label opq_f1421
+  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f1421](perm(hr0.ptr_Int)))
+  label opq_f1422
+  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f1422](perm(hr0.ptr_Ref)))
+  label opq_f1423
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f1419](perm(hr0.ptr_Str)))
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f1423](perm(hr0.ptr_Str)))
   if (ft != null && perm(ft.fnTeller_Token) > none && ft.fnTeller_Token != null && perm(ft.fnTeller_Token.Token_ledger) > none && ft.fnTeller_Token.Token_ledger != null && perm(ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions) > none && ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions != null) {
     if (perm(ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_arr) > none && perm(ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_off) > none && perm(ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_len) > none && perm(ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_cap) > none) {
-      opqg1424 := true
-      opqh1420 := ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_arr
-      opqh1421 := ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_off
-      opqh1422 := ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_len
-      opqh1423 := ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_cap
+      opqg1428 := true
+      opqh1424 := ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_arr
+      opqh1425 := ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_off
+      opqh1426 := ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_len
+      opqh1427 := ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_cap
     } else {
-      opqg1424 := false
-      opqh1420 := null
-      opqh1421 := 0
-      opqh1422 := 0
-      opqh1423 := 0
+      opqg1428 := false
+      opqh1424 := null
+      opqh1425 := 0
+      opqh1426 := 0
+      opqh1427 := 0
     }
   } else {
-    opqg1424 := false
-    opqh1420 := null
-    opqh1421 := 0
-    opqh1422 := 0
-    opqh1423 := 0
+    opqg1428 := false
+    opqh1424 := null
+    opqh1425 := 0
+    opqh1426 := 0
+    opqh1427 := 0
   }
-  opqs1425 := new()
-  if (opqg1424) {
-    inhale (forall q1124: Int :: { aloc(opqh1420, q1124) } opqh1421 <= q1124 && q1124 < opqh1421 + opqh1423 ==> opqP_opq_l1425(opqs1425, q1124) == perm(aloc(opqh1420, q1124).elem_Ref))
-    label opq_l1425 // a call through an interface can re-enter and change this
-    exhale (forall q1124: Int :: { aloc(opqh1420, q1124) } opqh1421 <= q1124 && q1124 < opqh1421 + opqh1423 ==> acc(aloc(opqh1420, q1124).elem_Ref, opqP_opq_l1425(opqs1425, q1124))) // a call through an interface can re-enter and change this
-    inhale (forall q1124: Int :: { aloc(opqh1420, q1124) } opqh1421 <= q1124 && q1124 < opqh1421 + opqh1423 ==> acc(aloc(opqh1420, q1124).elem_Ref, opqP_opq_l1425(opqs1425, q1124)))
+  opqs1429 := new()
+  if (opqg1428) {
+    inhale (forall q1124: Int :: { aloc(opqh1424, q1124) } opqh1425 <= q1124 && q1124 < opqh1425 + opqh1427 ==> opqP_opq_l1429(opqs1429, q1124) == perm(aloc(opqh1424, q1124).elem_Ref))
+    label opq_l1429 // a call through an interface can re-enter and change this
+    exhale (forall q1124: Int :: { aloc(opqh1424, q1124) } opqh1425 <= q1124 && q1124 < opqh1425 + opqh1427 ==> acc(aloc(opqh1424, q1124).elem_Ref, opqP_opq_l1429(opqs1429, q1124))) // a call through an interface can re-enter and change this
+    inhale (forall q1124: Int :: { aloc(opqh1424, q1124) } opqh1425 <= q1124 && q1124 < opqh1425 + opqh1427 ==> acc(aloc(opqh1424, q1124).elem_Ref, opqP_opq_l1429(opqs1429, q1124)))
   } else {
     exhale (forall q1124: Int :: { aloc(ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_arr, q1124) } ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_off <= q1124 && q1124 < ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_off + ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_cap ==> acc(aloc(ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_arr, q1124).elem_Ref)) // a call through an interface can re-enter and change this
     inhale (forall q1124: Int :: { aloc(ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_arr, q1124) } ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_off <= q1124 && q1124 < ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_off + ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_cap ==> acc(aloc(ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_arr, q1124).elem_Ref))
   }
-  held1426 := 1/1
-  exhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_balances), held1426) // a call through an interface can re-enter and change this
-  held1427 := 1/2
-  exhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals), held1427) // a call through an interface can re-enter and change this
-  held1428 := 1/1
-  exhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_owners), held1428) // a call through an interface can re-enter and change this
-  held1429 := 1/1
-  exhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_tokenApprovals), held1429) // a call through an interface can re-enter and change this
   held1430 := perm(ft.fnTeller_Token)
   held1431 := (held1430 > none ? perm(ft.fnTeller_Token.Token_ledger) : none)
   held1432 := (held1431 > none ? perm(ft.fnTeller_Token.Token_ledger.PrivateLedger_balances) : none)
@@ -5224,11 +5224,11 @@ method fnTeller_TransferFrom(ft: Ref, a0: Int, rlm: Ref, from: Seq[Int], to: Seq
   if (held1430 > none) { inhale acc(ft.fnTeller_Token.Token_name, held1447) }
   if (held1430 > none) { inhale acc(ft.fnTeller_Token.Token_symbol, held1448) }
   if (held1431 > none) { inhale acc(ft.fnTeller_Token.Token_ledger.PrivateLedger_totalSupply, held1449) }
-  if (held1426 > none) { inhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_balances), held1426) }
-  if (held1427 > none) { inhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals), held1427) }
-  if (held1428 > none) { inhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_owners), held1428) }
-  if (held1429 > none) { inhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_tokenApprovals), held1429) }
   inhale ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_off >= 0 && 0 <= ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_len && ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_len <= ft.fnTeller_Token.Token_ledger.PrivateLedger_extensions.slice_cap
+  if (held1397 > none) { inhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_balances), held1397) }
+  if (held1398 > none) { inhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals), held1398) }
+  if (held1399 > none) { inhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_owners), held1399) }
+  if (held1400 > none) { inhale acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_tokenApprovals), held1400) }
   if (perm(ft.fnTeller_accountFn) > none && ft.fnTeller_accountFn != null) { inhale ClosureEnv(ft.fnTeller_accountFn) }
   spender := tmp1395
   tmp1450 := PrivateLedger_TransferFrom(ft.fnTeller_Token.Token_ledger, spender, from, to, tid)

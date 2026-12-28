@@ -73,14 +73,14 @@ func (s *Set) Remove(addr address) bool {
 
 // Has checks if an address exists in the set.
 // @ requires reads(s.tree)
-// @ ensures  reads(s.tree) && unchanged(s.tree)
+// @ ensures  reads(s.tree)
 func (s *Set) Has(addr address) bool {
 	return s.tree.Has(string(addr))
 }
 
 // Size returns the number of addresses in the set.
 // @ requires reads(s.tree)
-// @ ensures  reads(s.tree) && unchanged(s.tree)
+// @ ensures  reads(s.tree)
 func (s *Set) Size() int {
 	return s.tree.Size()
 }
@@ -94,7 +94,7 @@ contract AddrVisitor(addr address) bool
 @*/
 // @ requires cb is AddrVisitor
 // @ requires reads(s.tree)
-// @ ensures  reads(s.tree) && unchanged(s.tree)
+// @ ensures  reads(s.tree)
 func (s *Set) IterateByOffset(offset int, count int, cb func(addr address) bool) {
 	s.tree.IterateByOffset(offset, count, func(key string, _ any) bool {
 		return cb(address(key))
@@ -105,7 +105,7 @@ func (s *Set) IterateByOffset(offset int, count int, cb func(addr address) bool)
 // The callback should return true to stop iteration.
 // @ requires cb is AddrVisitor
 // @ requires reads(s.tree)
-// @ ensures  reads(s.tree) && unchanged(s.tree)
+// @ ensures  reads(s.tree)
 func (s *Set) ReverseIterateByOffset(offset int, count int, cb func(addr address) bool) {
 	s.tree.ReverseIterateByOffset(offset, count, func(key string, _ any) bool {
 		return cb(address(key))

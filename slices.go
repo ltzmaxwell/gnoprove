@@ -69,7 +69,7 @@ func (t *translator) index(x *gnolang.IndexExpr, pre *[]string, indent string) s
 			return "0"
 		}
 		zero := t.zeroOfType(mapType.(*types.Map).Elem())
-		if k, ok := t.mapKey(mapType, idx, x.GetSpan()); ok {
+		if k, ok := t.mapKey(mapType, t.heldValue(x.Index, idx), x.GetSpan()); ok {
 			idx = k
 		} else {
 			return "0"
@@ -320,7 +320,7 @@ func (t *translator) deleteMap(call *gnolang.CallExpr, pre *[]string, indent str
 	t.noteGlobalWriteTo(call.Args[0])
 	defer t.snapOperands(call.Args, pre, indent)()
 	m := t.expr(call.Args[0], pre, indent)
-	k := t.expr(call.Args[1], pre, indent)
+	k := t.valueExpr(call.Args[1], pre, indent)
 	k, ok := t.mapKey(mt, k, call.Args[1].GetSpan())
 	if !ok {
 		return ""
@@ -598,8 +598,8 @@ func (t *translator) mapLit(x *gnolang.CompositeLitExpr, pre *[]string, indent s
 			t.errorf(x.GetSpan(), "a map literal needs a key for every value")
 			return "null"
 		}
-		k := t.expr(kv.Key, pre, indent)
-		v := t.expr(kv.Value, pre, indent)
+		k := t.valueExpr(kv.Key, pre, indent)
+		v := t.valueExpr(kv.Value, pre, indent)
 		if mt, ok := typ.Underlying().(*types.Map); ok {
 			k, v = t.boxTo(mt.Key(), kv.Key, k), t.boxTo(mt.Elem(), kv.Value, v)
 		}
@@ -902,7 +902,7 @@ func coinAmountDenom(e gnolang.Expr, denomIdx, amountIdx int) (string, bool) {
 // elemValue translates one element of a slice or array literal. An
 // interface element holds a reference, so a basic or struct value is boxed.
 func (t *translator) elemValue(e gnolang.Expr, elem types.Type, pre *[]string, indent string) string {
-	v := t.expr(e, pre, indent)
+	v := t.valueExpr(e, pre, indent)
 	if types.IsInterface(elem) {
 		v = t.box(v, t.ti.at(e.GetSpan()))
 	}
@@ -1364,7 +1364,7 @@ func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent s
 	slElem := elemTypeOf(t.ti.at(call.Args[0].GetSpan()))
 	// append(s, a, b) is append(append(s, a), b).
 	for i, a := range call.Args[1:] {
-		arg := t.expr(a, pre, indent)
+		arg := t.valueExpr(a, pre, indent)
 		if slElem != nil {
 			arg = t.boxTo(slElem, a, arg)
 		}

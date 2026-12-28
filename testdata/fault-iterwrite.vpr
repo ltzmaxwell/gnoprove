@@ -653,7 +653,10 @@ domain BoxNamed_int64 {
   function boxN_int64(v: Int): Ref
   axiom { forall v: Int :: {boxN_int64(v)} unboxInt(boxN_int64(v)) == v && typeOf(boxN_int64(v)) == -10 }
 }
-
+// a library may have run a callback bound to ObjectsIterCb
+method ran_ObjectsIterCb()
+  requires acc(globals().glob_ts, wildcard) && acc(TreeOf_T(globals().glob_ts)) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> obj(globals().glob_ts, k) != null && keyOf(globals().glob_ts, obj(globals().glob_ts, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> acc(obj(globals().glob_ts, k).T_n))
+  ensures  acc(globals().glob_ts, wildcard) && acc(TreeOf_T(globals().glob_ts)) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> obj(globals().glob_ts, k) != null && keyOf(globals().glob_ts, obj(globals().glob_ts, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> acc(obj(globals().glob_ts, k).T_n))
 method seed()
   requires acc(globals().glob_ts, wildcard) && acc(TreeOf_T(globals().glob_ts), 1/2) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> obj(globals().glob_ts, k) != null && keyOf(globals().glob_ts, obj(globals().glob_ts, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> acc(obj(globals().glob_ts, k).T_n, 1/2))
   requires (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} (has(globals().glob_ts, k) ==> obj(globals().glob_ts, k).T_n >= 0))

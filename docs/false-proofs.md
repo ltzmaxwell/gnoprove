@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**57 of 69 closed, 12 open.**
+**76 of 88 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -161,6 +161,25 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`invariant_promoted_method_value`](../fp/invariant_promoted_method_value) | Closed | `FAILS` | A promoted method value in a package variable is not seen to escape, so owes no invariant; result==1 is asserted, VM 9 |
 | [`library_write_behind_interface`](../fp/library_write_behind_interface) | Closed | `REFUSED` | A library method called through an interface writes another realm's box; proved, the VM always panics |
 | [`library_moves_foreign_box`](../fp/library_moves_foreign_box) | Closed | `FAILS` | A library copies another realm's box from one argument into another, which is then written; proved, the VM always panics |
+| [`assign_whole_then_part`](../fp/assign_whole_then_part) | Closed | `REFUSED` | a, a[0] = b, 3 stores 3 in the array a held before the list; result==3 is asserted, VM 8 |
+| [`assign_part_then_copy`](../fp/assign_part_then_copy) | Closed | `REFUSED` | p.X, q = 9, *p copies *p only after p.X is stored; result==1 is asserted, VM 9 |
+| [`initializer_shares_address`](../fp/initializer_shares_address) | Closed | `FAILS` | Two start-up calls that each return the address of their own copy are read as one address; p==r is asserted, VM false |
+| [`walk_callback_writes`](../fp/walk_callback_writes) | Closed | `FAILS` | What a callback writes during avl Iterate is not forgotten; result==old(total) is asserted, VM 1 |
+| [`walk_callback_runs_parameter`](../fp/walk_callback_runs_parameter) | Closed | `FAILS` | A bptree walk callback calls a parameter that writes this package; result==old(total) is asserted, VM 1 |
+| [`sibling_writes_by_alias`](../fp/sibling_writes_by_alias) | Closed | `REFUSED` | Another file writes the map through a second name; !result is asserted, VM true |
+| [`sibling_init_writes`](../fp/sibling_init_writes) | Closed | `REFUSED` | Another file's init breaks the invariant; result==0 is asserted, VM 1 |
+| [`coins_changed_in_a_call`](../fp/coins_changed_in_a_call) | Closed | `REFUSED` | AmountOf is read off the slice, so a library that rewrites the coins goes unseen; result is asserted, VM false |
+| [`invariant_block_height`](../fp/invariant_block_height) | Closed | `REFUSED` | An invariant ties a variable to the block height, which moves between transactions; result is asserted, VM false |
+| [`invariant_bank_balance`](../fp/invariant_bank_balance) | Closed | `REFUSED` | An invariant fixes an address's balance, which anyone may raise; result==0 is asserted, VM 5 |
+| [`function_value_writes_foreign_box`](../fp/function_value_writes_foreign_box) | Closed | `FAILS` | A library function called through a variable writes another realm's box; proved, the VM always panics |
+| [`library_literal_writes_box`](../fp/library_literal_writes_box) | Closed | `REFUSED` | A function literal a library keeps runs as the library, which may write no box handed to it; proved, the VM always panics |
+| [`held_struct_compared_by_place`](../fp/held_struct_compared_by_place) | Closed | `FAILS` | a.in == b.in compares where the two structs live; !result is asserted, VM true |
+| [`held_struct_unchanged_by_place`](../fp/held_struct_unchanged_by_place) | Closed | `FAILS` | unchanged(g) for a struct whose field is assigned compares its place; unchanged(g) is asserted, VM changed |
+| [`held_struct_address_nil`](../fp/held_struct_address_nil) | Closed | `FAILS` | The address of a struct field in a new object is nil; result is asserted, VM false |
+| [`unchanged_parameter_reassigned`](../fp/unchanged_parameter_reassigned) | Closed | `REFUSED` | unchanged(n) reads the assigned local on both sides; the assert holds, VM n is 7 |
+| [`result_name_taken`](../fp/result_name_taken) | Closed | `REFUSED` | A parameter named res0 is read as the unnamed result; result==res0 is asserted, VM 5 for 7 |
+| [`exists_out_of_type`](../fp/exists_out_of_type) | Closed | `FAILS` | exists k uint8 is met by a k above 255; some uint8 equals n is asserted, VM none for 300 |
+| [`contract_lookalike_comment`](../fp/contract_lookalike_comment) | Closed | `REFUSED` | A no-break space before @ hides a contract, and the file still verifies; result==5 is written, VM 7 |
 <!-- fp-list:end -->
 
 ---

@@ -1582,6 +1582,7 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 		*pre = append(*pre, indent+slotReentry+"()")
 		name = slotReentry
 	}
+	t.refuseCoinsHanded(callee, call, opaque || t.dynamic[name])
 	// A loop holding such a call lets facts outside its invariant survive:
 	// each enclosing loop forgets again after it (T235r2 D).
 	if opaque || t.dynamic[name] {

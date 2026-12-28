@@ -25,31 +25,30 @@ func NewReadonlySet(s *Set) *ReadonlySet {
 
 // Has checks if an address exists in the set.
 // @ requires reads(s.tree)
-// @ ensures  reads(s.tree) && unchanged(s.tree)
+// @ ensures  reads(s.tree)
 func (s *Set) Has(addr address) bool {
 	return s.tree.Has(string(addr))
 }
 
 // Size returns the number of addresses in the set.
 // @ requires reads(s.tree)
-// @ ensures  reads(s.tree) && unchanged(s.tree)
+// @ ensures  reads(s.tree)
 func (s *Set) Size() int {
 	return s.tree.Size()
 }
 
 // Has reports whether addr is in the underlying set.
-// Half the permission is all it takes, and all it is given: the set it
-// reads through is the same set afterwards because nothing here could
-// have written to it.
+// Half the permission is all it takes, and all it is given: nothing here
+// can write to the set.
 // @ requires reads(r.set.tree)
-// @ ensures  reads(r.set.tree) && unchanged(r.set.tree)
+// @ ensures  reads(r.set.tree)
 func (r ReadonlySet) Has(addr address) bool {
 	return r.set.Has(addr)
 }
 
 // Size returns the number of addresses in the underlying set.
 // @ requires reads(r.set.tree)
-// @ ensures  reads(r.set.tree) && unchanged(r.set.tree)
+// @ ensures  reads(r.set.tree)
 func (r ReadonlySet) Size() int {
 	return r.set.Size()
 }

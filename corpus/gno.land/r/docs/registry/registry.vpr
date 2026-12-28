@@ -1230,7 +1230,12 @@ domain Box_anon15784a345a3b827f {
 // sanitize_URL, declared in package sanitize: no contract, so it promises nothing
 method sanitize_URL(a0: Seq[Int])
   returns (r0: Seq[Int])
-// sanitize_TableCell, declared in package sanitize: no contract, so it promises nothing
+// a library may have run a callback bound to ObjectsIterCb
+method ran_ObjectsIterCb()
+  requires acc(globals().glob_services, wildcard) && acc(TreeOf_Service(globals().glob_services), 1/2) && (forall k: Seq[Int] :: {obj(globals().glob_services, k)} has(globals().glob_services, k) ==> obj(globals().glob_services, k) != null && keyOf(globals().glob_services, obj(globals().glob_services, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_services, k)} has(globals().glob_services, k) ==> acc(obj(globals().glob_services, k).Service_Name, 1/2) && acc(obj(globals().glob_services, k).Service_Description, 1/2) && acc(obj(globals().glob_services, k).Service_Endpoint, 1/2) && acc(obj(globals().glob_services, k).Service_Owner, 1/2) && acc(obj(globals().glob_services, k).Service_Active, 1/2))
+  requires (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500))
+  ensures  acc(globals().glob_services, wildcard) && acc(TreeOf_Service(globals().glob_services), 1/2) && (forall k: Seq[Int] :: {obj(globals().glob_services, k)} has(globals().glob_services, k) ==> obj(globals().glob_services, k) != null && keyOf(globals().glob_services, obj(globals().glob_services, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_services, k)} has(globals().glob_services, k) ==> acc(obj(globals().glob_services, k).Service_Name, 1/2) && acc(obj(globals().glob_services, k).Service_Description, 1/2) && acc(obj(globals().glob_services, k).Service_Endpoint, 1/2) && acc(obj(globals().glob_services, k).Service_Owner, 1/2) && acc(obj(globals().glob_services, k).Service_Active, 1/2))
+  ensures (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500))// sanitize_TableCell, declared in package sanitize: no contract, so it promises nothing
 method sanitize_TableCell(a0: Seq[Int])
   returns (r0: Seq[Int])
 

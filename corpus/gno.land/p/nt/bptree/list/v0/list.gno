@@ -67,7 +67,7 @@ type List struct {
 
 // Len returns the number of elements in the list.
 // @ requires reads(l.tree)
-// @ ensures  reads(l.tree) && unchanged(l.tree)
+// @ ensures  reads(l.tree)
 func (l *List) Len() int {
 	return l.tree.Size()
 }
@@ -84,7 +84,7 @@ func (l *List) Append(values ...any) {
 // Get returns the value at the specified index and true if the index is valid.
 // Returns (nil, false) if index is out of bounds.
 // @ requires reads(l.tree)
-// @ ensures  reads(l.tree) && unchanged(l.tree)
+// @ ensures  reads(l.tree)
 // @ ensures  !result2 ==> result == nil
 func (l *List) Get(index int) (any, bool) {
 	if index < 0 || index >= l.tree.Size() {
@@ -162,7 +162,7 @@ func (l *List) Delete(index int) (any, bool) {
 // Slice returns a slice of values from startIndex (inclusive) to endIndex (exclusive).
 // Returns nil if the range is invalid.
 // @ requires reads(l.tree)
-// @ ensures  reads(l.tree) && unchanged(l.tree)
+// @ ensures  reads(l.tree)
 // @ ensures  result == nil || len(result) >= 0
 func (l *List) Slice(startIndex, endIndex int) []any {
 	size := l.tree.Size()
@@ -192,7 +192,7 @@ func (l *List) Slice(startIndex, endIndex int) []any {
 
 // ForEach iterates through all elements in the list.
 // @ requires reads(l.tree)
-// @ ensures  reads(l.tree) && unchanged(l.tree)
+// @ ensures  reads(l.tree)
 func (l *List) ForEach(fn func(index int, value any) bool) {
 	if l.tree.Size() == 0 {
 		return
@@ -208,7 +208,7 @@ func (l *List) ForEach(fn func(index int, value any) bool) {
 
 // Clone creates a shallow copy of the list.
 // @ requires reads(l.tree)
-// @ ensures  reads(l.tree) && unchanged(l.tree)
+// @ ensures  reads(l.tree)
 // @ ensures  result != nil
 func (l *List) Clone() *List {
 	newList := &List{
@@ -265,7 +265,7 @@ func (l *List) DeleteRange(startIndex, endIndex int) int {
 
 // Tree returns a read-only pointer to the underlying B+ tree.
 // @ requires reads(l.tree)
-// @ ensures  reads(l.tree) && unchanged(l.tree)
+// @ ensures  reads(l.tree)
 // @ ensures  result != nil
 func (l *List) Tree() *rotree.ReadOnlyTree {
 	return rotree.Wrap(&l.tree, nil)

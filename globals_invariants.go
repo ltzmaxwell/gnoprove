@@ -2183,7 +2183,11 @@ func (t *translator) typeInvGrants(method string, fd *gnolang.FuncDecl, s invSlo
 		if s.ptr && !fieldAuthored {
 			grants = append(grants, "acc("+s.name+"."+f+share(f)+")")
 			if share(f) != "" && !reentered {
-				frames = append(frames, s.name+"."+f+" == old("+s.name+"."+f+")")
+				frame := s.name + "." + f + " == old(" + s.name + "." + f + ")"
+				if isStructValue(st.Field(i).Type()) {
+					frame = samePlace + "(" + s.name + "." + f + ")"
+				}
+				frames = append(frames, frame)
 			}
 		}
 		pred := "Tree"
@@ -2983,6 +2987,34 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 	// 3. Package invariants, entry rules, and type invariants: check transitive
 	// reads of exposed (borrow rule #2) or foreign-realm (`extObj`) package
 	// globals through called `// @ pure` helpers or ghost predicates.
+	perTx := func(clause string) string { return t.changesPerTx(reachable(clauseCallees(clause, nil)), fnBodies) }
+	for _, inv := range t.invariants {
+		for _, conj := range topConjuncts(inv) {
+			fn := perTx(conj)
+			if fn == "" {
+				continue
+			}
+			ok, why := t.vaultFloor(conj, func(e string) bool { return perTx(e) != "" })
+			if ok {
+				continue
+			}
+			if why != "" {
+				t.refuseInv(inv, fmt.Sprintf("0: unsupported: the invariant `%s`, because others may spend this realm's coins between transactions: %s", inv, why))
+			} else {
+				t.refuseInv(inv, fmt.Sprintf(perTxMsg, inv, fn))
+			}
+			break
+		}
+	}
+	for _, inv := range t.tinv.invs {
+		scope := map[string]types.Type{}
+		if tn, ok := t.ti.pkg.Scope().Lookup(inv.typ).(*types.TypeName); ok {
+			scope[inv.binder] = types.NewPointer(tn.Type())
+		}
+		if fn := t.changesPerTx(reachable(clauseCallees(inv.clause, scope)), fnBodies); fn != "" {
+			t.refuseInv(inv.key(), fmt.Sprintf(perTxMsg, fmt.Sprintf("%s(%s): %s", inv.typ, inv.binder, inv.clause), fn))
+		}
+	}
 	if t.pt != nil && len(allGlobals) > 0 {
 		ptReachable := func(g string) []string {
 			seen := map[string]bool{}
@@ -3062,6 +3094,24 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 			})
 		}
 	}
+}
+
+const perTxMsg = "0: unsupported: the invariant `%s`, because it reads %s, which may be another value in the next transaction while an invariant is taken to hold from one to the next (of the bank, only a lower bound on ugnot of this realm's own address stays true)"
+
+// changesPerTx names one of fns that the chain, not this package, moves: a
+// library function of no argument (the block height, the coins sent), or one
+// that reads the bank. "" for none; the chain's id never changes.
+func (t *translator) changesPerTx(fns []string, bodies map[string]string) string {
+	for _, fn := range fns {
+		if regexp.MustCompile(`\bacc\(Bank\(\)`).MatchString(bodies[fn]) {
+			return fn
+		}
+		if objs := t.assumeObj[fn]; len(objs) > 0 && fn != "runtime_ChainID" &&
+			strings.HasPrefix(bodies[fn], "function "+fn+"()") {
+			return t.foreignDisplay(objs[0])
+		}
+	}
+	return ""
 }
 
 func containsIdentSuffix(s, pat string) bool {

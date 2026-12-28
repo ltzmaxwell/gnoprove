@@ -286,11 +286,15 @@ type translator struct {
 
 	// Who else writes this package's state (outsiders.go).
 	outside     outsideWriters
+	outsideStart    outsideWriters // the same for the start-up code of the files not given
+	checkedHere map[string]bool // the package's files this run proves, by base name
 	heldOutside map[string]bool       // the package's types an importer can hold
 	litDoors    map[string]string     // lifted literal that left the package -> where it is written
 	heldIn      map[*typeIndex]*holds // per file, the locals something else holds (latereads.go)
 
 	noContract   map[string]bool            // stubs of contract-less functions another package declares
+	contractRan  map[string][]string        // contract -> what a call through it takes and gives back of the package's state
+	runsParam    map[string]bool            // functions with no body here: they may run a callback they are handed
 	contractNeed map[string][]string        // contract -> globals a body fitted to it holds
 	callInv      []string                   // nil until the first dynamic call asks
 	callInvPkg   []string                   // its package-invariant part, before the type clauses
@@ -557,6 +561,8 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		escInto:         map[string]string{},
 		reContract:      map[string]bool{},
 		litReenter:      map[string]bool{},
+		contractRan:     map[string][]string{},
+		runsParam:       map[string]bool{},
 		litCallees:      map[string]map[string]bool{},
 		litUse:          map[string]map[string]bool{},
 		litWrit:         map[string]map[string]bool{},
@@ -1511,6 +1517,7 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 			t.guardConds = t.guardConds[:len(t.guardConds)-1]
 		}
 		if x.Op == gnolang.EQL || x.Op == gnolang.NEQ {
+			left, right = t.heldValue(x.Left, left), t.heldValue(x.Right, right)
 			// Comparing an interface panics when the dynamic type is not
 			// comparable; T287c refuses the row (F4 row 19).
 			lt, rt := t.ti.at(x.Left.GetSpan()), t.ti.at(x.Right.GetSpan())

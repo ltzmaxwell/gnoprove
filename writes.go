@@ -30,6 +30,7 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 		return
 	}
 	t.launderIfaceCall(call, args, argBase, pre, indent)
+	t.launderValueCall(call, args, argBase, pre, indent)
 	if lib, _ := t.libCallSite(call); !lib {
 		return
 	}
@@ -188,6 +189,9 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 		if it.typ == nil || isRealmValueType(it.typ) || (t.frameMode() && isRuntimeRealmType(it.typ)) {
 			continue
 		}
+		if t.refuseKeptWrite(call, f, it.paramIdx, isMethodExpr, it.typ, callee, it.label) {
+			continue
+		}
 		pidx := it.paramIdx
 		if pidx >= 0 && sig.Variadic() && sig.Params().Len() > 0 && pidx >= sig.Params().Len()-1 {
 			pidx = sig.Params().Len() - 1
@@ -261,6 +265,9 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 	done := map[int]bool{}
 	for _, lm := range t.libMethods(m) {
 		borrows := t.launderBorrows(lm.fn, recv)
+		if t.refuseKeptWrite(call, lm.fn, -1, false, nil, callee, "its receiver") {
+			return
+		}
 		if !borrows && !done[-1] && t.mayWrite(lm.fn, []int{-1}, false, true) && t.launderMayReachForeign(recv, lm.typ, 0) {
 			done[-1] = true
 			t.errorf(call.GetSpan(), "unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write", callee, types.TypeString(lm.typ, nil))
@@ -269,6 +276,9 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 			pidx := i
 			if n := sig.Params().Len(); sig.Variadic() && i >= n {
 				pidx = n - 1
+			}
+			if t.refuseKeptWrite(call, lm.fn, pidx, false, t.ti.at(a.GetSpan()), callee, launderArgName(a, i)) {
+				return
 			}
 			kinds := t.writeKindsOf(lm.fn, pidx, false)
 			if argBase+i >= len(args) || !t.mayWrite(lm.fn, []int{pidx}, false, true) && kinds.none() {

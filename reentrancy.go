@@ -1587,7 +1587,14 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 			t.widePending = nil
 			t.errorf(t.havocSpan, "an opaque call inside a loop with a quantified invariant: this is unsupported")
 		} else {
+			// A predicate on a field, Tree(x.f), is given up while x.f can
+			// still be read, and taken back once every field is forgotten.
+			preds, rest := splitPreds(locs)
+			held := t.givePreds(preds, pre, indent, why)
 			t.emitWideForget(pre, indent, why)
+			t.havocLocList(rest, covered, pre, indent, why)
+			takePreds(preds, held, covered, pre, indent)
+			return
 		}
 	}
 	if opaque {
@@ -1680,14 +1687,7 @@ func (t *translator) havocLocList(locs []string, covered map[string]bool, pre *[
 	quantIn := make([]string, len(quant))
 	// A predicate on a field, Tree(x.f), is read through x.f: it too is
 	// given up before the fields and taken back after them.
-	var preds, held []string
-	locs = slices.DeleteFunc(locs, func(l string) bool {
-		if rePredInst.MatchString(l) && strings.HasSuffix(l, ")") && !strings.HasPrefix(l, "globals()") {
-			preds = append(preds, l)
-			return true
-		}
-		return false
-	})
+	preds, locs := splitPreds(locs)
 	// The deep reach is forgotten then taken straight back, before the elements
 	// it reads through are re-aimed, so the caller keeps its own top-level
 	// structure (the element or map value) with unknown values.
@@ -1726,19 +1726,7 @@ func (t *translator) havocLocList(locs []string, covered map[string]bool, pre *[
 		}
 		quantEx[i], quantIn[i] = ex, in
 	}
-	// one at a time: two instances may be one (a predicate may be held
-	// twice over), and the second then reads what the first left
-	for _, l := range preds {
-		p := t.escapeDerived(fmt.Sprintf("held%d", t.tmp))
-		t.tmp++
-		held = append(held, p)
-		amount := "perm(" + l + ")"
-		if sh := t.reentrantHavoc[shareKey(t.inMethod, l)]; len(sh) == 1 && len(preds) > 1 {
-			amount = sh[0]
-		}
-		*pre = append(*pre, indent+"var "+p+": Perm", indent+p+" := "+amount,
-			indent+"exhale acc("+l+", "+p+") // "+why)
-	}
+	held := t.givePreds(preds, pre, indent, why)
 	// a slice header taken back is still a slice header
 	var shapes, shapeBase []string
 	for _, l := range locs {
@@ -1748,11 +1736,7 @@ func (t *translator) havocLocList(locs []string, covered map[string]bool, pre *[
 		}
 	}
 	defer func() {
-		for i, l := range preds {
-			if !covered[l] {
-				*pre = append(*pre, indent+"if ("+held[i]+" > none) { inhale acc("+l+", "+held[i]+") }")
-			}
-		}
+		takePreds(preds, held, covered, pre, indent)
 		for i, sh := range shapes {
 			if covered[shapeBase[i]+".slice_off"] {
 				// its header comes back with the invariant: read it after
@@ -1781,6 +1765,45 @@ func (t *translator) havocLocList(locs []string, covered map[string]bool, pre *[
 			if n, ok := arrLen[loc]; ok {
 				*pre = append(*pre, fmt.Sprintf("%sinhale |%s| == %d // %s", indent, loc, n, why))
 			}
+		}
+	}
+}
+
+// splitPreds takes the predicate instances out of locs.
+func splitPreds(locs []string) (preds, rest []string) {
+	for _, l := range locs {
+		if rePredInst.MatchString(l) && strings.HasSuffix(l, ")") && !strings.HasPrefix(l, "globals()") {
+			preds = append(preds, l)
+		} else {
+			rest = append(rest, l)
+		}
+	}
+	return preds, rest
+}
+
+// givePreds gives up what is held of each predicate, one at a time: two
+// instances may be one (a predicate may be held twice over), and the second
+// then reads what the first left. It returns the variables holding the shares.
+func (t *translator) givePreds(preds []string, pre *[]string, indent, why string) []string {
+	var held []string
+	for _, l := range preds {
+		p := t.escapeDerived(fmt.Sprintf("held%d", t.tmp))
+		t.tmp++
+		held = append(held, p)
+		amount := "perm(" + l + ")"
+		if sh := t.reentrantHavoc[shareKey(t.inMethod, l)]; len(sh) == 1 && len(preds) > 1 {
+			amount = sh[0]
+		}
+		*pre = append(*pre, indent+"var "+p+": Perm", indent+p+" := "+amount,
+			indent+"exhale acc("+l+", "+p+") // "+why)
+	}
+	return held
+}
+
+func takePreds(preds, held []string, covered map[string]bool, pre *[]string, indent string) {
+	for i, l := range preds {
+		if !covered[l] {
+			*pre = append(*pre, indent+"if ("+held[i]+" > none) { inhale acc("+l+", "+held[i]+") }")
 		}
 	}
 }

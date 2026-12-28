@@ -510,7 +510,7 @@ method Set_Remove(s: Ref, addr: Seq[Int]) returns (res0: Bool)
 
 method Set_Has(s: Ref, addr: Seq[Int]) returns (res0: Bool)
   requires acc(s.Set_tree, 1/2)
-  ensures acc(s.Set_tree, 1/2) && s.Set_tree == old(s.Set_tree)
+  ensures acc(s.Set_tree, 1/2)
 {
   var tmp2: Bool
   tmp2 := avl_Tree_Has(s.Set_tree, addr)
@@ -519,7 +519,7 @@ method Set_Has(s: Ref, addr: Seq[Int]) returns (res0: Bool)
 
 method Set_Size(s: Ref) returns (res0: Int)
   requires acc(s.Set_tree, 1/2)
-  ensures acc(s.Set_tree, 1/2) && s.Set_tree == old(s.Set_tree)
+  ensures acc(s.Set_tree, 1/2)
 {
   var tmp3: Int
   tmp3 := avl_Tree_Size(s.Set_tree)
@@ -530,11 +530,12 @@ method Set_IterateByOffset(s: Ref, offset: Int, count: Int, cb: Ref)
   requires ClosureEnv(cb)
   requires acc(s.Set_tree, 1/2)
   ensures  ClosureEnv(cb)
-  ensures acc(s.Set_tree, 1/2) && s.Set_tree == old(s.Set_tree)
+  ensures acc(s.Set_tree, 1/2)
 {
   var tmp4: Ref
   var tmp11: Ref
   var tmp12: Bool
+  var held13: Perm
   inhale inI64(offset)
   inhale inI64(count)
   tmp4 := s.Set_tree
@@ -543,6 +544,10 @@ method Set_IterateByOffset(s: Ref, offset: Int, count: Int, cb: Ref)
   tmp11.lit1_env_cb := cb
   fold ClosureEnv(tmp11)
   tmp12 := avl_Tree_IterateByOffset(tmp4, offset, count, tmp11)
+  slot_reentry()
+  held13 := perm(s.Set_tree)
+  exhale acc(s.Set_tree, held13) // a call through an interface can re-enter and change this
+  inhale acc(s.Set_tree, held13)
   unfold ClosureEnv(tmp11)
 }
 
@@ -550,20 +555,25 @@ method Set_ReverseIterateByOffset(s: Ref, offset: Int, count: Int, cb: Ref)
   requires ClosureEnv(cb)
   requires acc(s.Set_tree, 1/2)
   ensures  ClosureEnv(cb)
-  ensures acc(s.Set_tree, 1/2) && s.Set_tree == old(s.Set_tree)
+  ensures acc(s.Set_tree, 1/2)
 {
-  var tmp13: Ref
-  var tmp20: Ref
-  var tmp21: Bool
+  var tmp14: Ref
+  var tmp21: Ref
+  var tmp22: Bool
+  var held23: Perm
   inhale inI64(offset)
   inhale inI64(count)
-  tmp13 := s.Set_tree
-  tmp20 := new(lit2_env_cb)
-  inhale closureTag(tmp20) == 2
-  tmp20.lit2_env_cb := cb
-  fold ClosureEnv(tmp20)
-  tmp21 := avl_Tree_ReverseIterateByOffset(tmp13, offset, count, tmp20)
-  unfold ClosureEnv(tmp20)
+  tmp14 := s.Set_tree
+  tmp21 := new(lit2_env_cb)
+  inhale closureTag(tmp21) == 2
+  tmp21.lit2_env_cb := cb
+  fold ClosureEnv(tmp21)
+  tmp22 := avl_Tree_ReverseIterateByOffset(tmp14, offset, count, tmp21)
+  slot_reentry()
+  held23 := perm(s.Set_tree)
+  exhale acc(s.Set_tree, held23) // a call through an interface can re-enter and change this
+  inhale acc(s.Set_tree, held23)
+  unfold ClosureEnv(tmp21)
 }
 
 method Set_Tree(s: Ref) returns (res0: Ref)
@@ -599,26 +609,26 @@ method lit1(fval: Ref, ctx5: Ref, ctx6: Int, ctx7: Int, key: Seq[Int], value: Re
 }
 
 // a function literal, checked against LedgerReverseIterCbOffset
-method lit2(fval: Ref, ctx14: Ref, ctx15: Int, ctx16: Int, key: Seq[Int], value: Ref) returns (res0: Bool)
+method lit2(fval: Ref, ctx15: Ref, ctx16: Int, ctx17: Int, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval) && closureTag(fval) == 2
-  requires acc(Tree(ctx14), wildcard)
-  requires (typeOf(value) == -10 && (bal(ctx14, key) == unboxInt(value)))
-  requires (ctx15 < 0 ? 0 : ctx15) <= keyCount(ctx14) - 1 - keyRank(ctx14, key) && keyCount(ctx14) - 1 - keyRank(ctx14, key) < (ctx15 < 0 ? 0 : ctx15) + ctx16
+  requires acc(Tree(ctx15), wildcard)
+  requires (typeOf(value) == -10 && (bal(ctx15, key) == unboxInt(value)))
+  requires (ctx16 < 0 ? 0 : ctx16) <= keyCount(ctx15) - 1 - keyRank(ctx15, key) && keyCount(ctx15) - 1 - keyRank(ctx15, key) < (ctx16 < 0 ? 0 : ctx16) + ctx17
   ensures  ClosureEnv(fval)
-  ensures acc(Tree(ctx14), wildcard)
-  ensures (typeOf(value) == -10 && (bal(ctx14, key) == unboxInt(value)))
+  ensures acc(Tree(ctx15), wildcard)
+  ensures (typeOf(value) == -10 && (bal(ctx15, key) == unboxInt(value)))
 {
-  var tmp17: Bool
-  var tmp18: Ref
-  var held19: Perm
+  var tmp18: Bool
+  var tmp19: Ref
+  var held20: Perm
   unfold ClosureEnv(fval)
-  tmp18 := fval.lit2_env_cb
-  tmp17 := AddrVisitor_call(tmp18, key)
+  tmp19 := fval.lit2_env_cb
+  tmp18 := AddrVisitor_call(tmp19, key)
   slot_reentry()
-  held19 := perm(ctx14.avl_Tree_node)
-  exhale acc(ctx14.avl_Tree_node, held19) // a call through an interface can re-enter and change this
-  inhale acc(ctx14.avl_Tree_node, held19)
-  res0 := tmp17
+  held20 := perm(ctx15.avl_Tree_node)
+  exhale acc(ctx15.avl_Tree_node, held20) // a call through an interface can re-enter and change this
+  inhale acc(ctx15.avl_Tree_node, held20)
+  res0 := tmp18
   label ret_end
   fold ClosureEnv(fval)
 }
