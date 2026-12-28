@@ -187,7 +187,7 @@ if [ "$MODE" = selftest ]; then
 	st=$tmp/selftest
 	mkdir -p "$st/fp/aa" "$st/fp/bb" "$st/scripts"
 	cp scripts/fp-count.sh "$st/scripts/"
-	cp fp/append_any_skips_box/witness.gno "$st/fp/aa/witness.gno"
+	printf 'package aa\n\n// @ ensures result == 1\nfunc One() int { return 1 }\n' >"$st/fp/aa/witness.gno" # verifies, always
 	printf 'package aa\n\nimport "testing"\n\nfunc TestNothing(t *testing.T) {}\n' >"$st/fp/aa/vm_test.gno"
 	cp fp/range_subject_append/witness.gno "$st/fp/bb/witness.gno"
 	cp fp/range_subject_append/vm_test.gno "$st/fp/bb/vm_test.gno"
