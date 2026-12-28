@@ -3,16 +3,30 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/printer"
+	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 	"unicode"
 )
 
 // movedName names a result or a local that old(e) reads as a plain value, or "".
 // old rewinds memory, not variables: `old(r)` is r now, so `r == old(r)` would
-// hold of any r. As a place's base or index, or an argument, a name only says
-// where to look.
+// hold of any r. As a place's base or index a name only says where to look,
+// also as an argument beside a place.
 func (s *specTrans) movedName(e ast.Expr) string {
+	first := func(es ...ast.Expr) string {
+		for _, e := range es {
+			if e == nil {
+				continue
+			}
+			if n := s.movedName(e); n != "" {
+				return n
+			}
+		}
+		return ""
+	}
 	switch x := e.(type) {
 	case *ast.Ident:
 		if s.moves(x.Name) {
@@ -23,34 +37,81 @@ func (s *specTrans) movedName(e ast.Expr) string {
 	case *ast.UnaryExpr:
 		return s.movedName(x.X)
 	case *ast.BinaryExpr:
-		if n := s.movedName(x.X); n != "" {
-			return n
+		return first(x.X, x.Y)
+	case *ast.TypeAssertExpr:
+		return s.movedName(x.X)
+	case *ast.CompositeLit:
+		for _, el := range x.Elts {
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				el = kv.Value
+			}
+			if n := s.movedName(el); n != "" {
+				return n
+			}
 		}
-		return s.movedName(x.Y)
 	case *ast.SelectorExpr:
 		if typ := s.typeOfSpec(x.X); typ != nil && isStructValue(typ) {
 			return s.movedName(x.X)
 		}
 	case *ast.IndexExpr:
-		if typ := s.typeOfSpec(x.X); typ != nil {
-			switch types.Unalias(typ).Underlying().(type) {
-			case *types.Array, *types.Basic:
-				return s.movedName(x.X)
-			}
+		if s.partOfValue(x.X) {
+			return first(x.X, x.Index)
+		}
+	case *ast.SliceExpr:
+		if s.partOfValue(x.X) {
+			return first(x.X, x.Low, x.High, x.Max)
 		}
 	case *ast.CallExpr:
-		fn, ok := x.Fun.(*ast.Ident)
-		if !ok || len(x.Args) != 1 {
-			return ""
+		args := x.Args
+		if sel, ok := x.Fun.(*ast.SelectorExpr); ok && s.typeOfSpec(sel.X) != nil {
+			args = append([]ast.Expr{sel.X}, args...)
 		}
-		if fn.Name == "len" || fn.Name == "cap" || fn.Name == "any" || types.Universe.Lookup(fn.Name) != nil {
-			if typ := s.typeOfSpec(x.Args[0]); typ != nil && isMapType(typ) {
-				return ""
+		for _, a := range args {
+			if typ := s.typeOfSpec(a); typ != nil && sharesState(typ) {
+				return "" // it reads memory: the rest says where
 			}
-			return s.movedName(x.Args[0])
 		}
+		return first(args...)
 	}
 	return ""
+}
+
+// partOfValue: e is an array or a string that is itself a value, not a place in
+// memory: its index then says which value, not where to look.
+func (s *specTrans) partOfValue(e ast.Expr) bool {
+	typ := s.typeOfSpec(e)
+	if typ == nil {
+		return false
+	}
+	switch nonNil(typ).(type) {
+	case *types.Array, *types.Basic:
+	default:
+		return false
+	}
+	for {
+		switch x := e.(type) {
+		case *ast.ParenExpr:
+			e = x.X
+		case *ast.SelectorExpr:
+			if typ := s.typeOfSpec(x.X); typ == nil || !isStructValue(typ) {
+				return false
+			}
+			e = x.X
+		case *ast.IndexExpr:
+			if !s.partOfValue(x.X) {
+				return false
+			}
+			e = x.X
+		case *ast.StarExpr:
+			return false
+		case *ast.Ident:
+			_, local := s.sc.names[x.Name]
+			_, body := s.t.bodyNames[x.Name]
+			return local || body
+		default:
+			return true
+		}
+	}
 }
 
 // moves: name is a variable whose value here is not the one it had on entry.
@@ -82,8 +143,17 @@ func (s *specTrans) refuseMovedOld(e ast.Expr) bool {
 	if !s.inBody {
 		what = "is a result, which has no value on entry"
 	}
-	s.fail("old(%s) reads the variable %s, and old goes back in memory only, so this is unsupported: %s %s", exprText(e), n, n, what)
+	s.fail("old(%s) reads the variable %s, and old goes back in memory only, so this is unsupported: %s %s", specText(e), n, n, what)
 	return true
+}
+
+// specText is e as written.
+func specText(e ast.Expr) string {
+	var b strings.Builder
+	if err := printer.Fprint(&b, token.NewFileSet(), e); err != nil {
+		return exprText(e)
+	}
+	return b.String()
 }
 
 // nameClash says why the result name n is ambiguous here, or "": the program
@@ -103,12 +173,43 @@ func (t *translator) nameClash(n string, sig *types.Signature) string {
 	return ""
 }
 
-// inRange is the range a bound variable of typ ranges over, "" for none.
-func inRange(name string, typ types.Type) string {
+// valueRange lists what tells a Go value of typ from the rest of the Viper
+// type that models it; false when that cannot be said.
+func (t *translator) valueRange(v string, typ types.Type, depth int) ([]string, bool) {
 	if w := intWidth(typ); w != "" {
-		return fmt.Sprintf("in%s(%s)", w, ident(name))
+		return []string{fmt.Sprintf("in%s(%s)", w, v)}, true
 	}
-	return ""
+	switch u := nonNil(typ).(type) {
+	case *types.Basic:
+		if u.Info()&types.IsString != 0 {
+			i := t.escapeDerived(fmt.Sprintf("byte%d", len(v)))
+			return []string{fmt.Sprintf("(forall %s: Int :: {%s[%s]} 0 <= %s && %s < |%s| ==> inU8(%s[%s]))", i, v, i, i, i, v, v, i)}, true
+		}
+	case *types.Struct:
+		owner := t.ownerOfType(typ, adtName(""))
+		if owner == "" || depth > 6 {
+			return nil, false
+		}
+		var out []string
+		for i := 0; i < u.NumFields(); i++ {
+			at := slices.IndexFunc(t.fields[owner], func(f structField) bool { return f.name == u.Field(i).Name() })
+			if at < 0 {
+				return nil, false
+			}
+			if t.fields[owner][at].viper == "Ref" && isStructValue(u.Field(i).Type()) {
+				return nil, false
+			}
+			in, ok := t.valueRange(v+"."+destructor(owner, u.Field(i).Name()), u.Field(i).Type(), depth+1)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, in...)
+		}
+		return out, true
+	case *types.Array, *types.Interface:
+		return nil, false
+	}
+	return nil, true
 }
 
 // lookalikeSpec reports a comment that reads as a contract line and is not one:

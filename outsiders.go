@@ -183,31 +183,92 @@ func (t *translator) noteOutside(body ast.Node, who string, al *aliasing, out *o
 			al.reach(h, func(g string) { note(out.globals, g) }, func(f string) { note(out.fields, f) })
 		}
 	}
+	// Every field of our own structs that is part of a value of typ.
+	var whole func(typ types.Type)
+	whole = func(typ types.Type) {
+		if typ == nil {
+			return
+		}
+		switch u := typ.Underlying().(type) {
+		case *types.Array:
+			whole(u.Elem())
+		case *types.Struct:
+			named, _ := own(typ)
+			for i := 0; i < u.NumFields(); i++ {
+				if named != nil {
+					note(out.fields, named.Obj().Name()+"."+u.Field(i).Name())
+				}
+				whole(u.Field(i).Type())
+			}
+		}
+	}
+	// The fields e passes through: a write to a part writes what holds it.
+	var parts func(e ast.Expr)
+	parts = func(e ast.Expr) {
+		switch x := ast.Unparen(e).(type) {
+		case *ast.IndexExpr:
+			if typ := info.TypeOf(x.X); typ != nil {
+				if _, isArr := typ.Underlying().(*types.Array); isArr {
+					parts(x.X)
+				}
+			}
+		case *ast.SelectorExpr:
+			s := info.Selections[x]
+			if s == nil || s.Kind() != types.FieldVal {
+				return
+			}
+			typ := s.Recv()
+			for _, i := range s.Index() {
+				named, _ := own(typ)
+				if p, ok := typ.Underlying().(*types.Pointer); ok {
+					typ = p.Elem()
+				}
+				st, ok := typ.Underlying().(*types.Struct)
+				if !ok {
+					return
+				}
+				if named != nil {
+					note(out.fields, named.Obj().Name()+"."+st.Field(i).Name())
+				}
+				typ = st.Field(i).Type()
+			}
+			if !isPointerType(info.TypeOf(x.X)) {
+				parts(x.X)
+			}
+		}
+	}
 	write := func(e ast.Expr) {
 		note(out.globals, global(e))
 		through(al.through(e))
-		if sel, ok := ast.Unparen(e).(*ast.SelectorExpr); ok {
-			if named, st := own(info.TypeOf(sel.X)); st != nil {
-				note(out.fields, named.Obj().Name()+"."+sel.Sel.Name)
-			}
-		}
-		if named, st := own(info.TypeOf(e)); st != nil && !isPointerType(info.TypeOf(e)) {
-			for i := 0; i < st.NumFields(); i++ {
-				note(out.fields, named.Obj().Name()+"."+st.Field(i).Name())
-			}
-		}
+		parts(e)
+		whole(info.TypeOf(e))
 	}
 	ast.Inspect(body, func(n ast.Node) bool {
 		for _, w := range writeSites(n, info) {
 			write(w)
 		}
+		if lit, ok := n.(*ast.CompositeLit); ok { // a value of its own making
+			whole(info.TypeOf(lit))
+			if typ := info.TypeOf(lit); typ != nil && isPointerType(typ) { // {...} for &T{...}
+				whole(typ.Underlying().(*types.Pointer).Elem())
+			}
+		}
 		call, ok := n.(*ast.CallExpr)
 		if !ok {
 			return true
 		}
+		if tv := info.Types[call.Fun]; tv.IsType() && len(call.Args) == 1 { // another name for the same memory
+			if from := info.TypeOf(call.Args[0]); from != nil && !types.Identical(from, tv.Type) {
+				whole(pointee(from))
+			}
+		}
 		switch al.builtin(call) {
+		case "new", "make":
+			whole(info.TypeOf(call.Args[0]))
+			whole(pointee(info.TypeOf(call.Args[0])))
 		case "delete", "copy", "append":
 			through(call.Args[0])
+			whole(pointee(info.TypeOf(call.Args[0])))
 		}
 		// What a callee not known to only read is handed, it may write.
 		readOnly := false
@@ -244,6 +305,17 @@ func (t *translator) noteOutside(body ast.Node, who string, al *aliasing, out *o
 		}
 		return true
 	})
+}
+
+// pointee is what a pointer points to or a slice holds, else nil.
+func pointee(typ types.Type) types.Type {
+	switch u := nonNil(typ).(type) {
+	case *types.Pointer:
+		return u.Elem()
+	case *types.Slice:
+		return u.Elem()
+	}
+	return nil
 }
 
 // sharesState: a copy of a value of typ still reaches what the original does.
@@ -587,7 +659,7 @@ func reachableTypes(pkg *types.Package) map[string]bool {
 				case *types.Struct, *types.Array:
 					walk(f.Type()) // copied with the whole
 				default:
-					if f.Exported() {
+					if f.Exported() || f.Embedded() {
 						walk(f.Type())
 					}
 				}

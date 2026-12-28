@@ -174,7 +174,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gnoland/boards2/v0/uris_post.gno":                    30,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/gnoland/ghverify/task.gno":                           1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/gnoland/wugnot/excerpt/wugnot_ledger.gno":            1,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/r/gov/dao/excerpt/proxy.gno":                           9,    // opaque args + param-global aliasing guard (R2-1) + exposed-object rule check (FP-20)
+		"corpus/gno.land/r/gov/dao/excerpt/proxy.gno":                           8,    // opaque args + param-global aliasing guard (R2-1) + outsiders write a handed-out field (FP-88)
 		"corpus/gno.land/r/gov/dao/memberstore/v0/memberstore.gno":              4,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/sys/namereg/v0/namereg.gno":                          2,   // opaque calls inside loop with quantified invariant
 		"corpus/gno.land/r/sys/params/run_submitters.gno":                       3,    // a contract-less call may write through an interface/any argument
@@ -238,7 +238,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_launder_rdata_conv_subslice.gno":                   1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_conv_val_then_addr.gno":              5,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_embed_p.gno":                         1,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_launder_rdata_exotic.gno":                          4,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_exotic.gno":                          7,    // whole-struct assign in a literal (FP-90); a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_iface.gno":                           3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_mv_apply_trampoline.gno":             0,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_mv_attacker_stored_mv.gno":           2,    // a contract-less call may write through an interface/any argument

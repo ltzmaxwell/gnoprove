@@ -656,6 +656,7 @@ func (t *translator) ghostFunction(src string) string {
 	if body != "" {
 		var bodyType types.Type
 		var err string
+		sc.strict = true
 		if out, bodyType, err = t.specExprWithType(body, sc, nil); err != "" {
 			delete(t.ghostResult, name)
 			delete(t.ghostParams, name)

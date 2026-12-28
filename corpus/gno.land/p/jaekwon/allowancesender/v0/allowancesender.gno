@@ -269,7 +269,7 @@ func (a *AllowanceSender) Send(to address, amt chain.Coins) {
 // Cap returns a defensive copy of the maximum cumulative spend.
 // Mutating the returned slice does not affect internal state.
 // @ requires reads(a.limit)
-// @ ensures  reads(a.limit) && unchanged(a.limit)
+// @ ensures  reads(a.limit) && a.limit == old(a.limit)
 func (a *AllowanceSender) Cap() chain.Coins {
 	return cloneCoins(a.limit)
 }
@@ -277,7 +277,7 @@ func (a *AllowanceSender) Cap() chain.Coins {
 // Spent returns a defensive copy of the cumulative amount spent.
 // Mutating the returned slice does not affect internal state.
 // @ requires reads(a.spent)
-// @ ensures  reads(a.spent) && unchanged(a.spent)
+// @ ensures  reads(a.spent) && a.spent == old(a.spent)
 func (a *AllowanceSender) Spent() chain.Coins {
 	return cloneCoins(a.spent)
 }
@@ -286,7 +286,7 @@ func (a *AllowanceSender) Spent() chain.Coins {
 // remainder are omitted.
 // @ requires reads(a.limit) && reads(a.spent)
 // @ ensures  reads(a.limit) && reads(a.spent)
-// @ ensures  unchanged(a.limit) && unchanged(a.spent) && len(result) <= len(a.limit)
+// @ ensures  a.limit == old(a.limit) && a.spent == old(a.spent) && len(result) <= len(a.limit)
 func (a *AllowanceSender) Remaining() chain.Coins {
 	if len(a.limit) == 0 {
 		return nil
@@ -312,7 +312,7 @@ func (a *AllowanceSender) Closed() bool {
 // Idempotent — calling twice is fine; the second call is a no-op and
 // does not re-emit the AllowanceSenderClose event.
 // @ requires owns(a.closed) && reads(a.spent) && reads(a.payer)
-// @ ensures  owns(a.closed) && a.closed && unchanged(a.spent)
+// @ ensures  owns(a.closed) && a.closed && a.spent == old(a.spent)
 func (a *AllowanceSender) Close() {
 	if a.closed {
 		return

@@ -303,7 +303,7 @@ func collectRawSpecAbove(lines []string, line int, skipMarginInv bool) ([]string
 	var idxs [][]int
 	for _, r := range raw {
 		if len(out) > 0 && !opensClause(r.text) {
-			out[len(out)-1] += " " + r.text
+			out[len(out)-1] = joinClause(out[len(out)-1], r.text)
 			idxs[len(idxs)-1] = append(idxs[len(idxs)-1], r.idx)
 			continue
 		}

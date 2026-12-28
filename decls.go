@@ -697,6 +697,10 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 			for _, d := range blocks {
 				if n := ghostCallName(d); n != "" {
 					t.ghostNames[n], t.specDecls[n] = true, true
+					if t.ownGhosts == nil {
+						t.ownGhosts = map[string]bool{}
+					}
+					t.ownGhosts[n] = true
 				}
 			}
 		}
@@ -2562,7 +2566,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		if !t.entryNeedsInv(fd) {
 			invs = nil
 		}
-		for _, inv := range invs {
+		for i, inv := range invs {
 			inv := renameBoundK(inv, fd)
 			out := t.packageClause("requires "+inv, scope, fd)
 			if t.tinv.pkgPlaced == nil {
@@ -2574,6 +2578,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 				continue
 			}
 			t.tinv.pkgPlaced[inv] = true
+			t.noteInvVpr(invs[i], out)
 			entryInvReqs = append(entryInvReqs, out)
 			contract = append(contract, out, t.packageClause("ensures "+inv, scope, fd))
 		}
@@ -2639,6 +2644,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 					gnoDisplayName(fd), r.name, r.expr)
 				continue
 			}
+			t.noteInvVpr("rule "+r.name, out)
 			contract = append(contract, out)
 		}
 	} else if t.invReq[t.declName(fd)] {

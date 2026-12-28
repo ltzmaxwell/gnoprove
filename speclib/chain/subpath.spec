@@ -4,3 +4,4 @@
 assume func chain.SplitPkgSubPath(p string) (string, string, bool)
   ensures result2 ==> p == result0 + "#" + result1
   ensures !result2 ==> result0 == p && result1 == ""
+  ensures forall k int :: 0 <= k && k < len(result1) ==> 0 <= result1[k] && result1[k] <= 255

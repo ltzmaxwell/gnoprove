@@ -66,7 +66,7 @@ func (t *Table) String() string {
 // AddRow adds a new row to the table
 // @ requires reads(t.header) && reads(t.rows)
 // @ ensures  result == nil ==> len(t.rows) == old(len(t.rows)) + 1
-// @ ensures  result != nil ==> unchanged(t.rows)
+// @ ensures  result != nil ==> t.rows == old(t.rows)
 func (t *Table) AddRow(row []string) error {
 	if len(row) != len(t.header) {
 		return ufmt.Errorf("row %v does not match header length %d", row, len(t.header))
@@ -78,7 +78,7 @@ func (t *Table) AddRow(row []string) error {
 // AddColumn adds a new column to the table with the specified values
 // @ requires reads(t.header) && reads(t.rows)
 // @ ensures  result == nil ==> len(t.header) == old(len(t.header)) + 1
-// @ ensures  result != nil ==> unchanged(t.header) && unchanged(t.rows)
+// @ ensures  result != nil ==> t.header == old(t.header) && t.rows == old(t.rows)
 func (t *Table) AddColumn(header string, values []string) error {
 	if len(values) != len(t.rows) {
 		return ufmt.Errorf("values length %d does not match the number of rows %d", len(values), len(t.rows))
@@ -97,7 +97,7 @@ func (t *Table) AddColumn(header string, values []string) error {
 // RemoveRow removes a row from the table by its index
 // @ requires reads(t.header) && reads(t.rows)
 // @ ensures  result == nil ==> len(t.rows) == old(len(t.rows)) - 1
-// @ ensures  result != nil ==> unchanged(t.rows)
+// @ ensures  result != nil ==> t.rows == old(t.rows)
 func (t *Table) RemoveRow(index int) error {
 	if index < 0 || index >= len(t.rows) {
 		return ufmt.Errorf("index %d is out of range", index)
@@ -109,7 +109,7 @@ func (t *Table) RemoveRow(index int) error {
 // RemoveColumn removes a column from the table by its index
 // @ requires reads(t.header) && reads(t.rows)
 // @ ensures  result == nil ==> len(t.header) == old(len(t.header)) - 1
-// @ ensures  result != nil ==> unchanged(t.header) && unchanged(t.rows)
+// @ ensures  result != nil ==> t.header == old(t.header) && t.rows == old(t.rows)
 func (t *Table) RemoveColumn(index int) error {
 	if index < 0 || index >= len(t.header) {
 		return ufmt.Errorf("index %d is out of range", index)

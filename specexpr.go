@@ -1453,6 +1453,12 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 			}
 		}
 	}
+	if ghostWords[fn.Name] && s.sc.pkg != nil {
+		obj := s.sc.pkg.Scope().Lookup(fn.Name)
+		if _, isFunc := obj.(*types.Func); isFunc || s.t.ownGhosts[fn.Name] {
+			return s.fail("%s( is unsupported: this package declares %s, and it is also a word of the contract language; rename the function", fn.Name, fn.Name)
+		}
+	}
 	if g := s.guardedCall(fn.Name, x.Args); g != "" {
 		return g
 	}
@@ -2480,6 +2486,8 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 		if err != nil {
 			return s.fail("invalid nested quantifier: %v", err)
 		}
+		defer func(was bool) { s.strict = was }(s.strict)
+		s.strict = s.strict || !s.holds[args[0]]
 		return s.text(inner)
 	case name == "unfolding" && len(args) == 2:
 		p, dp := s.sub(args[0])
@@ -2953,7 +2961,7 @@ func sameKindConv(to, from types.Type) bool {
 
 // ghostWords are the calls a specification reads as its own, never as a
 // conversion to a type of that name.
-var ghostWords = map[string]bool{"any": true, "implies": true, "old": true, "acc": true, "accAll": true, "len": true, "has": true, "ite": true, "view": true, "unfolding": true, "oldAt": true, "__quant__": true,
+var ghostWords = map[string]bool{"any": true, "implies": true, "old": true, "acc": true, "accAll": true, "len": true, "has": true, "ite": true, "view": true, "cap": true, "same": true, "owned": true, "perm": true, "unfolding": true, "oldAt": true, "__quant__": true,
 	"strLtIrreflF": true, "strLtTransF": true, "strLtTotalF": true}
 
 // plainSame: for e of type typ, Gno's == is sameness, so Viper's == is right.

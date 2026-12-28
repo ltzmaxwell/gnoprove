@@ -36,7 +36,7 @@ classify() {
 		echo ERROR
 	elif grep -qE 'might not hold|Assignment might fail' "$1"; then
 		echo FAILS
-	elif grep -qE 'VACUOUS|vacuously|promises nothing|no state satisfies|needs a location|cannot be satisfied|refus|unsupported|not supported' "$1"; then
+	elif grep -qE 'VACUOUS|vacuously|promises nothing|no state satisfies|needs a location|cannot be satisfied|refus|unsupported|not supported|attached to nothing' "$1"; then
 		echo REFUSED
 	else
 		echo ERROR
