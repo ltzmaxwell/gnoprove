@@ -25,7 +25,9 @@ assume func (v url.Values) Del(key string)
   requires v != nil && acc(v)
   ensures  acc(v)
 
+// It appends: a value list with room left is written in place.
 assume func (v url.Values) Add(key string, value string)
+  mutates
   requires v != nil && acc(v)
   ensures  acc(v)
 

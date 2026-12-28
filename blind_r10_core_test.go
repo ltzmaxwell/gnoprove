@@ -34,7 +34,7 @@ func GoodForward() (s S, ok bool) {
 		}
 	})
 
-	t.Run("F2_retagged_interface_havoc_uses_gnoUnretag", func(t *testing.T) {
+	t.Run("F2_retagged_pointer_refused", func(t *testing.T) {
 		p := writeTempGno(t, `package poc8f
 type tagger interface { tag() }
 type A struct { X int }
@@ -55,12 +55,9 @@ func Check() int {
 	return x.(*B).X
 }
 `)
-		vpr, tr, err := translatePackage([]string{p}, false)
-		if err != nil || len(tr.errs) > 0 {
-			t.Fatalf("translate error: err=%v errs=%v", err, tr.errs)
-		}
-		if !strings.Contains(vpr, "gnoUnretag(x).A_X") {
-			t.Fatalf("retagged interface havoc must target gnoUnretag(x).A_X:\n%s", vpr)
+		_, tr, err := translatePackage([]string{p}, false)
+		if err != nil || !strings.Contains(strings.Join(tr.errs, "\n"), "converting a *A to *B is unsupported") {
+			t.Fatalf("a pointer to another type of the same shape must be refused: err=%v errs=%v", err, tr.errs)
 		}
 	})
 
@@ -122,7 +119,7 @@ func BadNopanicIfNil(x any, p *T) {
 		}
 	})
 
-	t.Run("F7_immutableStructField_respects_same_shape_conversion_writes", func(t *testing.T) {
+	t.Run("F7_same_shape_conversion_write_refused", func(t *testing.T) {
 		p := writeTempGno(t, `// PKGPATH: gno.land/r/test/poc16d
 package poc16d
 // @ use "sort/sort"
@@ -146,17 +143,9 @@ func RunSort(d sort.Interface) int {
 	return a.x
 }
 `)
-		vpr, tr, err := translatePackage([]string{p}, false)
-		if err != nil || len(tr.errs) > 0 {
-			t.Fatalf("translate error: err=%v errs=%v", err, tr.errs)
-		}
-		idx := strings.Index(vpr, "method RunSort(")
-		if idx < 0 {
-			t.Fatal("missing RunSort")
-		}
-		body := vpr[idx:]
-		if !strings.Contains(body, "exhale acc(a.A_x,") {
-			t.Fatalf("RunSort must havoc a.A_x across sort.Sort when (*B)(held).x is written:\n%s", body)
+		_, tr, err := translatePackage([]string{p}, false)
+		if err != nil || !strings.Contains(strings.Join(tr.errs, "\n"), "converting a *A to *B is unsupported") {
+			t.Fatalf("a pointer to another type of the same shape must be refused: err=%v errs=%v", err, tr.errs)
 		}
 	})
 

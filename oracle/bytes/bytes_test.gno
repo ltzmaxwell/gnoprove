@@ -5,6 +5,15 @@ import (
 	"testing"
 )
 
+// What `mutates` is for: a buffer writes into the slice it was made from.
+func TestBufferKeepsTheSlice(t *testing.T) {
+	arr := []byte{1, 1}
+	bytes.NewBuffer(arr[:0]).WriteByte(9)
+	if arr[0] != 9 {
+		t.Fatal("NewBuffer copied its argument")
+	}
+}
+
 func TestBytesContracts(t *testing.T) {
 	// assume func bytes.NewBufferString(s string) *bytes.Buffer
 	//   ensures result != nil
@@ -14,21 +23,25 @@ func TestBytesContracts(t *testing.T) {
 
 	b := bytes.NewBufferString("hi")
 	// assume func (b *bytes.Buffer) Grow(n int)
+	//   mutates
 	//   ensures true
 	if func() bool { b.Grow(16); return false }() {
 		t.Fatal("unreachable")
 	}
 	// assume func (b *bytes.Buffer) WriteString(s string) (int, error)
+	//   mutates
 	//   ensures result0 == len(s) && result1 == nil
 	if n, err := b.WriteString("!"); n != 1 || err != nil {
 		t.Fatal("WriteString mismatch")
 	}
 	// assume func (b *bytes.Buffer) WriteByte(c byte) error
+	//   mutates
 	//   ensures result == nil
 	if err := b.WriteByte('?'); err != nil {
 		t.Fatal("WriteByte err")
 	}
 	// assume func (b *bytes.Buffer) WriteRune(r rune) (int, error)
+	//   mutates
 	//   ensures result0 >= 1 && result1 == nil
 	if n, err := b.WriteRune('é'); n < 1 || err != nil {
 		t.Fatal("WriteRune mismatch")

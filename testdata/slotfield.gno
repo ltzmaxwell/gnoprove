@@ -1,4 +1,4 @@
-package avl
+package slotfield
 
 // A function-typed field or package-level variable marked `// @ slot C` is
 // a contracted slot: every store into it owes a fit against C, a call

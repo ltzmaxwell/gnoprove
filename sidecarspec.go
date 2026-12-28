@@ -5,7 +5,10 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
@@ -46,6 +49,7 @@ func sidecarInvariants() []string {
 type sidecarSig struct {
 	recv   string   // receiver name in sidecar stub, or "" if unnamed / not a method
 	params []string // positional parameter names in sidecar stub ("" for unnamed)
+	fd     *ast.FuncDecl
 }
 
 type parsedSidecar struct {
@@ -59,6 +63,8 @@ type parsedSidecar struct {
 	loops       map[string][][]string // declName -> per-loop // @ clauses in AST order
 	slotFields  map[string][]string   // TypeName_fieldName -> // @ slot C clauses
 	slotVars    map[string][]string   // varName -> // @ slot C clauses
+	file        *ast.File
+	repeated    []string // functions written more than once
 }
 
 func parseSidecarFile(path string) (*parsedSidecar, error) {
@@ -81,6 +87,7 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 		loops:      map[string][][]string{},
 		slotFields: map[string][]string{},
 		slotVars:   map[string][]string{},
+		file:       af,
 	}
 
 	// 0. Collect /*@ ... @*/ ghost blocks from the sidecar file using the
@@ -196,6 +203,9 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 		line := fset.Position(fd.Pos()).Line
 		clauses, idxs := collectRawSpecAbove(lines, line, true)
 		if len(clauses) > 0 {
+			if _, dup := ps.funcSigs[key]; dup {
+				ps.repeated = append(ps.repeated, key)
+			}
 			ps.funcs[key] = append(ps.funcs[key], clauses...)
 			ps.funcSigs[key] = extractSidecarSig(fd)
 			for _, g := range idxs {
@@ -314,7 +324,7 @@ func collectRawSpecAbove(lines []string, line int, skipMarginInv bool) ([]string
 }
 
 func extractSidecarSig(fd *ast.FuncDecl) sidecarSig {
-	var s sidecarSig
+	s := sidecarSig{fd: fd}
 	if fd.Recv != nil && len(fd.Recv.List) > 0 && len(fd.Recv.List[0].Names) > 0 {
 		s.recv = fd.Recv.List[0].Names[0].Name
 	}
@@ -407,6 +417,7 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 		}
 	}
 
+	code := readDecls(srcs)
 	for _, rawPath := range strings.Split(sidecarSpecFlag, ",") {
 		path := strings.TrimSpace(rawPath)
 		if path == "" {
@@ -416,6 +427,12 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 		if err != nil {
 			t.errs = append(t.errs, err.Error())
 			continue
+		}
+		for _, key := range ps.repeated {
+			t.errs = append(t.errs, fmt.Sprintf("-spec %s: %s is written twice: refused, put its promises above one signature", path, key))
+		}
+		for _, diff := range code.differences(ps.file) {
+			t.errs = append(t.errs, fmt.Sprintf("-spec %s: %s: refused, the promises would be read with the source's", path, diff))
 		}
 		t.sidecarUses = append(t.sidecarUses, ps.uses...)
 		for _, u := range ps.uses {
@@ -439,6 +456,10 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 				if sig, hasSig := ps.funcSigs[key]; hasSig {
 					if errMsg := checkSidecarParamNames(path, key, sig, fd); errMsg != "" {
 						t.errs = append(t.errs, errMsg)
+						continue
+					}
+					if diff := signatureDiff(sig.fd, code.funcs[key]); diff != "" {
+						t.errs = append(t.errs, fmt.Sprintf("-spec %s: %s: refused, %s", path, key, diff))
 						continue
 					}
 				}
@@ -538,4 +559,133 @@ func checkSidecarParamNames(path, key string, sig sidecarSig, fd *gnolang.FuncDe
 		}
 	}
 	return ""
+}
+
+// declTexts is what a package declares, as text: a rules file repeats some of
+// it, and a promise is read with the source's.
+type declTexts struct {
+	funcs map[string]*ast.FuncDecl
+	names map[string]string // constant value, variable type, or Type.field type
+}
+
+func readDecls(srcs [][]string) declTexts {
+	d := declTexts{funcs: map[string]*ast.FuncDecl{}, names: map[string]string{}}
+	for _, lines := range srcs {
+		// a file go/parser cannot read was refused before this
+		if af, _ := parser.ParseFile(token.NewFileSet(), "", strings.Join(lines, "\n"), 0); af != nil {
+			d.add(af)
+		}
+	}
+	return d
+}
+
+func (d declTexts) add(af *ast.File) {
+	for _, decl := range af.Decls {
+		switch x := decl.(type) {
+		case *ast.FuncDecl:
+			d.funcs[astFuncDeclKey(x)] = x
+		case *ast.GenDecl:
+			d.addGroup(x)
+		}
+	}
+}
+
+func (d declTexts) addGroup(g *ast.GenDecl) {
+	var typ ast.Expr
+	var values []ast.Expr
+	for i, spec := range g.Specs {
+		switch s := spec.(type) {
+		case *ast.TypeSpec:
+			st, ok := s.Type.(*ast.StructType)
+			if !ok {
+				d.names[s.Name.Name] = types.ExprString(s.Type)
+				continue
+			}
+			d.names[s.Name.Name] = "struct"
+			for _, f := range st.Fields.List {
+				for _, n := range f.Names {
+					d.names[s.Name.Name+"."+n.Name] = types.ExprString(f.Type)
+				}
+			}
+		case *ast.ValueSpec:
+			if g.Tok == token.VAR {
+				for _, n := range s.Names {
+					if s.Type != nil {
+						d.names[n.Name] = types.ExprString(s.Type)
+					}
+				}
+				continue
+			}
+			if len(s.Values) > 0 || s.Type != nil { // else the line above is repeated
+				typ, values = s.Type, s.Values
+			}
+			for j, n := range s.Names {
+				if j >= len(values) {
+					continue
+				}
+				text := types.ExprString(values[j])
+				if typ != nil {
+					text = types.ExprString(typ) + "(" + text + ")"
+				}
+				if reWord("iota").MatchString(text) {
+					text += fmt.Sprintf(" on line %d of its group", i+1)
+				}
+				d.names[n.Name] = text
+			}
+		}
+	}
+}
+
+// differences lists what a rules file declares otherwise than the source.
+func (d declTexts) differences(af *ast.File) []string {
+	spec := declTexts{funcs: map[string]*ast.FuncDecl{}, names: map[string]string{}}
+	spec.add(af)
+	var out []string
+	for _, n := range slices.Sorted(maps.Keys(spec.names)) {
+		if want, ok := d.names[n]; ok && want != spec.names[n] {
+			out = append(out, fmt.Sprintf("%s is `%s` here and `%s` in the source", n, spec.names[n], want))
+		} else if !ok && strings.Contains(n, ".") {
+			out = append(out, fmt.Sprintf("the source has no field %s", n))
+		}
+	}
+	return out
+}
+
+// signatureDiff compares the types of two signatures and the names of their
+// results: a promise about `y` is about the source's y.
+func signatureDiff(spec, src *ast.FuncDecl) string {
+	if spec == nil || src == nil {
+		return ""
+	}
+	_, gotT := flatFields(spec.Type.Params)
+	_, wantT := flatFields(src.Type.Params)
+	if !slices.Equal(gotT, wantT) {
+		return fmt.Sprintf("its parameters are (%s) here and (%s) in the source", strings.Join(gotT, ", "), strings.Join(wantT, ", "))
+	}
+	gotN, gotT := flatFields(spec.Type.Results)
+	wantN, wantT := flatFields(src.Type.Results)
+	if !slices.Equal(gotT, wantT) {
+		return fmt.Sprintf("its results are (%s) here and (%s) in the source", strings.Join(gotT, ", "), strings.Join(wantT, ", "))
+	}
+	for i, n := range gotN {
+		if n != "" && n != "_" && n != wantN[i] {
+			return fmt.Sprintf("result %d is named %q here and %q in the source", i+1, n, wantN[i])
+		}
+	}
+	return ""
+}
+
+func flatFields(fl *ast.FieldList) (names, typs []string) {
+	if fl == nil {
+		return nil, nil
+	}
+	for _, f := range fl.List {
+		if len(f.Names) == 0 {
+			names, typs = append(names, ""), append(typs, types.ExprString(f.Type))
+		}
+		for _, n := range f.Names {
+			names, typs = append(names, n.Name), append(typs, types.ExprString(f.Type))
+		}
+	}
+	return names, typs
 }

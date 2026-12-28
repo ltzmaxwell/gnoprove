@@ -24,6 +24,7 @@ type loopCtx struct {
 	span    gnolang.Span
 	tainted bool
 	callee  string
+	noInv   bool // a call in it may have broken the invariant and does not owe it
 	// ret: a return inside this loop was seen; retSpan is where it was (T239 A).
 	ret     bool
 	retSpan gnolang.Span
@@ -95,7 +96,7 @@ func (t *translator) popLoop(b *strings.Builder, indent string) {
 	// If this method maintains the package invariant, assert it holds before
 	// the deferred post-loop opaque forget and restore it after (every opaque
 	// re-entering call inside the loop re-establishes the package invariant).
-	restoreInv := (t.isEntry(t.inMethod) || t.invKeep[t.inMethod]) && !t.noInvBack("") && len(t.invAtCall()) > 0
+	restoreInv := !c.noInv && (t.isEntry(t.inMethod) || t.invKeep[t.inMethod]) && !t.noInvBack("") && len(t.invAtCall()) > 0
 	if restoreInv {
 		for _, inv := range t.invAtCall() {
 			pre = append(pre, fmt.Sprintf("%sassert %s // opaque call in a loop owes the invariant", indent, inv))
@@ -134,7 +135,7 @@ func (t *translator) opqRetEndForget(fd *gnolang.FuncDecl, indent string) string
 		return ""
 	}
 	var pre []string
-	restoreInv := (t.isEntry(t.inMethod) || t.invKeep[t.inMethod]) && !t.noInvBack("") && len(t.invAtCall()) > 0
+	restoreInv := !t.opqNoInv && (t.isEntry(t.inMethod) || t.invKeep[t.inMethod]) && !t.noInvBack("") && len(t.invAtCall()) > 0
 	if restoreInv {
 		for _, inv := range t.invAtCall() {
 			pre = append(pre, fmt.Sprintf("%s  assert %s // opaque call in a loop owes the invariant", indent, inv))
@@ -865,7 +866,7 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 					break
 				}
 				for j := i + 1; j < len(x.Results); j++ {
-					if exprUsesName(x.Results[j], rname) {
+					if t.exprUsesName(x.Results[j], rname) {
 						stageNamed = true
 						break
 					}

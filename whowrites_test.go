@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -406,7 +407,9 @@ func checkShapes(t *testing.T, name string, count int) {
 			files["_call.gno"] = strings.Replace(head, "\t\"gno.land/r/demo/other\"\n", "", 1) + s[0]
 		}
 		out, tr := runTempRealms(t, files, "_call.gno")
-		if got, want := strings.Contains(out, "// write check:") || len(tr.errs) > 0, s[1][0] == 'P'; got != want {
+		// R7 and R11 reach a pointer conversion to another type, refused for that alone.
+		errs := slices.DeleteFunc(tr.errs, func(e string) bool { return strings.Contains(e, "may run the conversion to (*Twin)") })
+		if got, want := strings.Contains(out, "// write check:") || len(errs) > 0, s[1][0] == 'P'; got != want {
 			t.Errorf("%s: checked = %v, want %v: %q", s[0], got, want, tr.errs)
 		}
 	}

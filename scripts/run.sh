@@ -1091,7 +1091,7 @@ provemsg -verify -vacuity $Z3FLAG testdata/nopanic/c7/tag-mangle2/tag-mangle2.gn
 provemsg -verify -vacuity $Z3FLAG testdata/nopanic/c7/tag-mangle4/tag-mangle4.gno 'typeOf(x) =='
 provemsg -verify -vacuity $Z3FLAG testdata/nopanic/c7/tag-struct-int/tag-struct-int.gno 'typeOf(x) =='
 prove -verify -vacuity $Z3FLAG testdata/nopanic/c7/tag-ok/tag-ok.gno
-provemsg -verify -vacuity $Z3FLAG testdata/nopanic/c7/ptrconv/ptrconv.gno 'typeOf(x) =='
+refuses testdata/nopanic/c7/ptrconv/ptrconv.gno 'converting a *A to *B is unsupported'
 prove -verify -vacuity $Z3FLAG testdata/nopanic/c7/ptrconv-ok/ptrconv-ok.gno
 provemsg -verify -vacuity $Z3FLAG testdata/c7/blank/blank.gno '// nopanic: panic'
 nopanicmsg testdata/c7/blank_ok/blank_ok.gno F
@@ -1101,14 +1101,14 @@ provemsg -verify -vacuity $Z3FLAG testdata/c7/mapblank_nest/mapblank_nest.gno 'e
 prove -verify -vacuity $Z3FLAG testdata/c7/mapblank_ok/mapblank_ok.gno
 provemsg -verify -vacuity $Z3FLAG testdata/c7/tagkey/tagkey.gno 'typeOf(x) =='
 nopanicmsg testdata/c7/tagkey_ok/tagkey_ok.gno Use
-provemsg -verify -vacuity $Z3FLAG testdata/c7/ptrconv/ptrconv.gno 'typeOf(x) =='
-nopanicmsg testdata/c7/ptrconv_ok/ptrconv_ok.gno F
-# a boxed pointer unboxes to the very object; structs of one shape share
-# their fields, so a write through a converted pointer reaches it (T298)
-provemsg -verify -vacuity $Z3FLAG testdata/c7/ptrid/ptrid.gno 'res0 == false'
-prove -verify -vacuity $Z3FLAG testdata/c7/ptrid_ok/ptrid_ok.gno
-prove -verify -vacuity $Z3FLAG testdata/c7/ptrwrite/ptrwrite.gno
-provemsg -verify -vacuity $Z3FLAG testdata/c7/ptrwrite_n/ptrwrite_n.gno 'res0 == 0'
+refuses testdata/c7/ptrconv/ptrconv.gno 'converting a *A to *B is unsupported'
+refuses testdata/c7/ptrconv_ok/ptrconv_ok.gno 'converting a *A to *B is unsupported'
+# a write through a converted pointer changes the type of the value there,
+# which the model keeps, so the conversion is refused
+refuses testdata/c7/ptrid/ptrid.gno 'converting a *A to *B is unsupported'
+refuses testdata/c7/ptrid_ok/ptrid_ok.gno 'converting a *A to *B is unsupported'
+refuses testdata/c7/ptrwrite/ptrwrite.gno 'converting a *A to *B is unsupported'
+refuses testdata/c7/ptrwrite_n/ptrwrite_n.gno 'converting a *A to *B is unsupported'
 provemsg -verify -vacuity $Z3FLAG testdata/c7/ptrshape_n/ptrshape_n.gno 'res0 == 5'
 provemsg -verify -vacuity $Z3FLAG testdata/c7/tagqual/tagqual.gno 'res0 == true'
 prove -verify -vacuity $Z3FLAG testdata/c7/tagqual_ok/tagqual_ok.gno

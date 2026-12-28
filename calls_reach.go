@@ -1542,6 +1542,14 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 	// sibling tests are about the callee, not the re-entry stub (T226).
 	callee := name
 	opaque := t.opaqueCall(callee) && !t.isPrimitiveUfmtCall(callee, call)
+	t.invHanded = t.handsInvariant(callee, call)
+	defer func() { t.invHanded = false }()
+	if t.invHanded {
+		for _, c := range t.loops {
+			c.noInv = true
+		}
+		t.opqNoInv = true
+	}
 	// the opaque forget's captures come first: each nested forget then acts
 	// on the object its path named when the call returned
 	var opqOthers, opqFlat [][]string

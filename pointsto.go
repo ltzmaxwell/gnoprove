@@ -598,7 +598,17 @@ func (w *ptWalk) evalShape(e gnolang.Expr) string {
 			c := p.fresh()
 			recv := w.eval(x.X)
 			p.copyTo(c, recv)
-			if sig, _ := m.Type().(*types.Signature); sig != nil && sig.Recv() != nil && m.Pkg() == w.t.ti.pkg {
+			sig, _ := m.Type().(*types.Signature)
+			if sig != nil && sig.Recv() != nil && isPointer(sig.Recv().Type()) && !isPointer(w.t.ti.at(x.X.GetSpan())) {
+				ref := "fref:" + w.site(x)
+				p.alloc(c, ref, nil)
+				w.give(ref, x.X)
+			}
+			if sig != nil && m.Pkg() != nil && m.Pkg() != w.t.ti.pkg && !isRealmPath(m.Pkg().Path()) {
+				// a library's method runs here whenever the value is called, and owes nothing
+				p.exits = append(p.exits, ptExit{c, "kept as the function value " + callText(x)})
+			}
+			if sig != nil && sig.Recv() != nil && m.Pkg() == w.t.ti.pkg {
 				// the value: which method, and the receiver it will be called on
 				o := "fnval:" + methodName(w.t.typeNameOf(sig.Recv().Type()), string(x.Sel)) + "@" + w.site(x)
 				p.alloc(c, o, nil)

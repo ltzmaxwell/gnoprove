@@ -24,7 +24,7 @@ func allowedDAO(pkg string) bool {
 func check(t *testing.T, state string) {
 	for _, p := range paths {
 		// assume func dao.InAllowedDAOs(pkg string) bool
-		//   ensures result == (allowedDAOsEmpty() || allowedDAO(pkg))
+		//   ensures result ==> (allowedDAOsEmpty() || allowedDAO(pkg))
 		if got := dao.InAllowedDAOs(p); got != (allowedDAOsEmpty() || allowedDAO(p)) {
 			t.Errorf("%s: InAllowedDAOs(%q) = %v, list %v", state, p, got, dao.AllowedDAOs())
 		}

@@ -949,7 +949,7 @@ func shadowGlobalWrite(shadowCnt int) {
 // @ invariant treeInvWrong(l): l.total == sum(l.bals)
 type treeInvWrong struct {
 	total int64
-	bals  *avl.Tree
+	bals  avl.Tree
 }
 
 // @ requires n > 0 && l.total+n <= 9223372036854775807

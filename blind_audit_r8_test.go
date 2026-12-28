@@ -200,8 +200,8 @@ func Check(p *a, cb func()) (res int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if refs := tr.refusals(); len(refs) > 0 {
-		t.Fatalf("unexpected refusals: %v", refs)
+	if refs := strings.Join(tr.refusals(), "\n"); !strings.Contains(refs, "converting a *a to *B is unsupported") {
+		t.Fatalf("the conversion is not refused: %v", refs)
 	}
 	if tr.immutableStructField("p.a_x") {
 		t.Fatalf("expected immutableStructField(p.a_x) == false when same-shape sibling B is externally addressable")

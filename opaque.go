@@ -1021,6 +1021,10 @@ func (t *translator) classifyCall(call *gnolang.CallExpr, own map[string]string,
 			!slices.ContainsFunc(owners, func(o *types.Func) bool { return foreignObjKey(o) == foreignObjKey(obj) }) {
 			return "", "calls " + text + " (contract-less)"
 		}
+		// an object may keep memory it was handed before, and write there now
+		if t.mutatesArgs[key] {
+			return "", "calls " + text + " (it writes to memory it was handed)"
+		}
 		return "", "" // a library function with a contract
 	}
 	return "", "calls " + text + " (contract-less)"
@@ -1254,7 +1258,7 @@ func (t *translator) noteRenamedLocals(fd *gnolang.FuncDecl) {
 	}
 	gnolang.Transcribe(&gnolang.BlockStmt{Body: gnolang.Body(fd.Body)}, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
 		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
-		if x, ok := n.(*gnolang.NameExpr); ok && stage == gnolang.TRANS_ENTER && ftype != gnolang.TRANS_COMPOSITE_KEY {
+		if x, ok := n.(*gnolang.NameExpr); ok && stage == gnolang.TRANS_ENTER && !t.ti.fieldKey(x, ftype) {
 			note(x.Name, t.ti.objectAt(x.GetSpan()))
 		}
 		return n, gnolang.TRANS_CONTINUE
@@ -1425,7 +1429,7 @@ func (t *translator) isPrimitiveUfmtCall(callee string, call *gnolang.CallExpr) 
 
 func (t *translator) opaqueCall(callee string) bool {
 	if t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] || strings.HasPrefix(callee, "fnvalue_") ||
-		t.localIface[callee] || t.dynamic[callee] {
+		t.mutatesArgs[callee] || t.localIface[callee] || t.dynamic[callee] {
 		return true
 	}
 	_, own := t.opaqueSet[callee]

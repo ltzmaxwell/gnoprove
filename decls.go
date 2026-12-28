@@ -787,6 +787,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	t.findTreeWrites(files, srcs, tis)
 	t.outsideCallWrites()
 	t.refuseOutsideInvariants()
+	t.refuseOutsideRules()
 	t.refuseExportedGlobalInvariants()
 	// The nopanic set is package-wide and read before any body: a call is
 	// only allowed to a function that carries the clause itself.
@@ -1256,7 +1257,7 @@ func (t *translator) renameShadowing(fd *gnolang.FuncDecl) {
 				}
 			}
 		case *gnolang.NameExpr:
-			if ftype == gnolang.TRANS_COMPOSITE_KEY {
+			if t.ti.fieldKey(x, ftype) {
 				return n, gnolang.TRANS_CONTINUE // a struct literal's field name
 			}
 			if t.ti.notLocal(x.GetSpan()) {
@@ -1321,7 +1322,7 @@ func (t *translator) renameResultParams(fd *gnolang.FuncDecl) {
 		case *gnolang.FuncLitExpr:
 			params(x.Type.Params)
 		case *gnolang.NameExpr:
-			if r, ok := to[x.Name]; ok && ftype != gnolang.TRANS_COMPOSITE_KEY {
+			if r, ok := to[x.Name]; ok && !t.ti.fieldKey(x, ftype) {
 				x.Name = r
 			}
 		}
@@ -1402,20 +1403,7 @@ func (t *translator) renameParamShadows(fd *gnolang.FuncDecl) {
 			switch x := n.(type) {
 			case *gnolang.NameExpr:
 				if r, ok := e[x.Name]; ok {
-					skipKey := false
-					if ftype == gnolang.TRANS_COMPOSITE_KEY {
-						// Only skip struct literal field names (`S{x: 1}`), never
-						// map/slice/array keys (`map[int]int{x: 99}`) which evaluate x.
-						for i := len(ns) - 1; i >= 0; i-- {
-							if lit, isLit := ns[i].(*gnolang.CompositeLitExpr); isLit {
-								if t.ti != nil && isStructValue(t.ti.at(lit.GetSpan())) {
-									skipKey = true
-								}
-								break
-							}
-						}
-					}
-					if !skipKey {
+					if !t.ti.fieldKey(x, ftype) {
 						x.Name = r
 					}
 				}
@@ -1439,7 +1427,7 @@ func (t *translator) renameParamShadows(fd *gnolang.FuncDecl) {
 	// as a method receiver that may take &x). Claimed tracks them across
 	// sibling blocks so e.g. `if { x := 1; defer func(){...x...}() }; if { x := 99 }`
 	// never share one flat Viper variable.
-	escaped := escapedBlockNames(fd)
+	escaped := t.escapedBlockNames(fd)
 	claimed := map[gnolang.Name]bool{}
 	// define gives a name a new variable when it redeclares a parameter,
 	// outer-block local, or an escaped local already claimed by a sibling block;
@@ -1568,7 +1556,7 @@ func (t *translator) renameParamShadows(fd *gnolang.FuncDecl) {
 // escapedBlockNames returns local names in fd that may outlive their declaring
 // lexical block (referenced inside a defer or closure literal, addressed with
 // &, sliced with a[:], or used as a method receiver).
-func escapedBlockNames(fd *gnolang.FuncDecl) map[gnolang.Name]bool {
+func (t *translator) escapedBlockNames(fd *gnolang.FuncDecl) map[gnolang.Name]bool {
 	out := map[gnolang.Name]bool{}
 	markRoot := func(e gnolang.Expr) {
 		for e != nil {
@@ -1591,7 +1579,7 @@ func escapedBlockNames(fd *gnolang.FuncDecl) map[gnolang.Name]bool {
 		gnolang.Transcribe(root, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
 			n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
 			if stage == gnolang.TRANS_ENTER {
-				if ne, ok := n.(*gnolang.NameExpr); ok && ne.Name != "" && ne.Name != "_" && ftype != gnolang.TRANS_COMPOSITE_KEY {
+				if ne, ok := n.(*gnolang.NameExpr); ok && ne.Name != "" && ne.Name != "_" && !t.ti.fieldKey(ne, ftype) {
 					out[ne.Name] = true
 				}
 			}
@@ -2207,7 +2195,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// T239 A: the exit-forget flag is per method, and its name is picked so
 	// no local of this file can shadow it.
 	t.opqFlag = t.opqFlagName()
-	t.opqFlagUsed, t.opqLoopRet = false, false
+	t.opqFlagUsed, t.opqLoopRet, t.opqNoInv = false, false, false
 	t.deferFlagPrefix = t.deferFlagName()
 	t.inDeferredBody = 0
 	t.errBase = len(t.errs)

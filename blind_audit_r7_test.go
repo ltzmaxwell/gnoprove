@@ -53,7 +53,7 @@ func SplitBrain(a *A, b *B) int {
 			t.Fatal(err)
 		}
 		refs := strings.Join(tr.refusals(), "\n")
-		if !strings.Contains(refs, "field models differ") {
+		if !strings.Contains(refs, "converting a *B to *A is unsupported") {
 			t.Fatalf("expected divergent *B -> *A conversion to be refused, got refusals:\n%s", refs)
 		}
 	})

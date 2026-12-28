@@ -73,6 +73,7 @@ func (t *translator) findOutsideWriters(tis []*typeIndex) {
 		if !here[file] {
 			if hasCode(f) {
 				t.siblings = append(t.siblings, file)
+				t.noteRetyped(f, file)
 			}
 			continue
 		}
@@ -88,17 +89,11 @@ func (t *translator) findOutsideWriters(tis []*typeIndex) {
 // noteRetyped records the fields of each struct that a pointer conversion in f
 // gives a second type: who writes them through it owes the first type nothing.
 func (t *translator) noteRetyped(f *ast.File, file string) {
-	info := t.ti.goInfo
-	ast.Inspect(f, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
-		if !ok || len(call.Args) != 1 || !info.Types[call.Fun].IsType() {
-			return true
-		}
-		to, from := info.TypeOf(call), info.TypeOf(call.Args[0])
-		if from == nil || !isPointerType(to) || !isPointerType(from) || types.Identical(pointee(to), pointee(from)) {
-			return true
-		}
+	eachRetype(f, t.ti.goInfo, func(call *ast.CallExpr, to, from types.Type) {
 		who := fmt.Sprintf("the conversion to %s at %s:%d", types.ExprString(call.Fun), file, t.ti.goFset.Position(call.Pos()).Line)
+		if !t.checkedHere[file] && t.siblingRetypes == "" {
+			t.siblingRetypes = who
+		}
 		for _, typ := range []types.Type{to, from} {
 			st, _ := pointee(typ).Underlying().(*types.Struct)
 			for i := 0; st != nil && i < st.NumFields(); i++ {
@@ -107,8 +102,107 @@ func (t *translator) noteRetyped(f *ast.File, file string) {
 				}
 			}
 		}
+	})
+}
+
+// eachRetype calls do for each pointer conversion in f that retypes.
+func eachRetype(f *ast.File, info *types.Info, do func(call *ast.CallExpr, to, from types.Type)) {
+	ast.Inspect(f, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok && len(call.Args) == 1 && info.Types[call.Fun].IsType() {
+			if to, from := info.TypeOf(call), info.TypeOf(call.Args[0]); retypes(to, from) {
+				do(call, to, from)
+			}
+		}
 		return true
 	})
+}
+
+// importedRetype is an imported name the package uses whose code may reach a
+// pointer conversion to another type, and that conversion. A method called
+// through an interface may be any imported method of that name.
+func (t *translator) importedRetype() (name, who string) {
+	ti := t.ti
+	if ti == nil || ti.goInfo == nil || len(ti.retypes) == 0 {
+		return "", ""
+	}
+	bad, badMethod := map[types.Object]string{}, map[string]string{}
+	reaches := func(n ast.Node, objOf func(*ast.Ident) types.Object) (name, who string) {
+		ast.Inspect(n, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.CallExpr:
+				if w := ti.retypes[x]; w != "" {
+					name, who = types.ExprString(x.Fun), w
+				}
+			case *ast.Ident:
+				o := objOf(x)
+				if w := bad[o]; o != nil && w != "" {
+					name, who = x.Name, w
+				} else if fn, ok := o.(*types.Func); ok && isInterfaceMethod(fn) && badMethod[x.Name] != "" {
+					name, who = x.Name, badMethod[x.Name]
+				}
+			}
+			return who == ""
+		})
+		return name, who
+	}
+	imported := func(id *ast.Ident) types.Object { return ti.impObjects[id] }
+	paths := slices.Sorted(maps.Keys(ti.impAST))
+	for again := true; again; {
+		again = false
+		mark := func(id *ast.Ident, n ast.Node, method bool) {
+			o := imported(id)
+			if o == nil || bad[o] != "" {
+				return
+			}
+			if _, w := reaches(n, imported); w != "" {
+				bad[o], again = w, true
+				if method {
+					badMethod[id.Name] = w
+				}
+			}
+		}
+		for _, path := range paths {
+			for _, f := range ti.impAST[path] {
+				for _, d := range f.Decls {
+					switch x := d.(type) {
+					case *ast.FuncDecl:
+						if x.Recv == nil && x.Name.Name == "init" {
+							if _, w := reaches(x, imported); w != "" {
+								return "the start of " + path, w
+							}
+							continue
+						}
+						mark(x.Name, x, x.Recv != nil)
+					case *ast.GenDecl:
+						for _, s := range x.Specs {
+							if vs, ok := s.(*ast.ValueSpec); ok {
+								for _, id := range vs.Names {
+									mark(id, vs, false)
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	for _, f := range ti.goFiles {
+		if name, who := reaches(f, func(id *ast.Ident) types.Object { return ti.goInfo.Uses[id] }); who != "" {
+			return name, who
+		}
+	}
+	return "", ""
+}
+
+func isInterfaceMethod(fn *types.Func) bool {
+	sig, ok := fn.Type().(*types.Signature)
+	return ok && sig.Recv() != nil && types.IsInterface(sig.Recv().Type())
+}
+
+// retypes: a pointer of type from becomes one to another type, though both lead
+// to the same place. The VM gives that place the type of what is written there.
+func retypes(to, from types.Type) bool {
+	return to != nil && from != nil && isPointerType(to) && isPointerType(from) && !types.Identical(pointee(to), pointee(from))
 }
 
 // retypedField names a field a clause reads that a conversion gave a second
@@ -637,6 +731,44 @@ func (t *translator) refuseOutsideInvariants() {
 		}
 		if read, who := t.outsideBreaker(inv, "", ""); read != "" {
 			t.refuseInv(inv, fmt.Sprintf("0: unsupported: the invariant `%s`, because %s writes %s and owes no promise", inv, who, read))
+		}
+	}
+}
+
+// refuseOutsideRules is the same for a rule and for a slot: an entry or a store
+// in a file that is not in the run owes it, and nothing here checks that one.
+func (t *translator) refuseOutsideRules() {
+	if name, who := t.importedRetype(); who != "" {
+		t.errs = append(t.errs, "0: unsupported: "+name+" may run "+who+", and a write through that changes the type of the value there, which this model keeps")
+	}
+	kept := t.entryRules[:0]
+	for _, r := range t.entryRules {
+		why := ""
+		if len(t.siblings) > 0 {
+			why = t.siblingFiles() + " may break it and is not checked in this run: give the package's directory instead of one file"
+		} else if read, who := t.outsideBreaker(r.expr, "", ""); read != "" {
+			why = who + " writes " + read + " and owes no promise"
+		}
+		if why == "" {
+			kept = append(kept, r)
+			continue
+		}
+		t.errs = append(t.errs, fmt.Sprintf("0: unsupported: the rule `%s: %s`, because %s", r.name, r.expr, why))
+	}
+	t.entryRules = kept
+	if len(t.siblings) == 0 {
+		return
+	}
+	if t.siblingRetypes != "" {
+		t.errs = append(t.errs, "0: unsupported: "+t.siblingRetypes+" may change the type of a value this file reads, and is not checked in this run")
+	}
+	for _, slots := range []map[string]string{t.slotGlobals, t.slotFields} {
+		for _, s := range slices.Sorted(maps.Keys(slots)) {
+			if slots[s] == "" {
+				continue
+			}
+			t.errs = append(t.errs, fmt.Sprintf("0: unsupported: `slot %s` on %s, because %s may store into it and is not checked in this run: give the package's directory instead of one file", slots[s], strings.Replace(s, "_", ".", 1), t.siblingFiles()))
+			delete(slots, s)
 		}
 	}
 }
