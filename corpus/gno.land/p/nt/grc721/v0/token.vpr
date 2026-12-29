@@ -669,22 +669,24 @@ method validName(name: Seq[Int]) returns (res0: Bool)
   ensures (res0 ==> name != Seq[Int]() && |name| <= 64)
 {
   var opq_via: Bool
-  var tmp0: Seq[Int]
+  var tmp0: Bool
+  var tmp1: Seq[Int]
   var i_range: Int
   var c: Int
   opq_via := false
+  tmp0 := (name == Seq[Int]())
   inhale |name| <= 9223372036854775807
-  if (((name == Seq[Int]()) || (|name| > 64))) {
+  if ((tmp0 || (|name| > 64))) {
     res0 := false
     goto ret_end
   }
-  tmp0 := name
-  inhale |tmp0| <= 9223372036854775807
+  tmp1 := name
+  inhale |tmp1| <= 9223372036854775807
   i_range := 0
-  while (i_range < |runesOf(tmp0)|)
+  while (i_range < |runesOf(tmp1)|)
     invariant 0 <= i_range
   {
-    c := runesOf(tmp0)[i_range]
+    c := runesOf(tmp1)[i_range]
     if (((c < 32) || (c == 127))) {
       opq_via := true
       res0 := false
@@ -700,25 +702,27 @@ method validSymbol(s: Seq[Int]) returns (res0: Bool)
   ensures (res0 ==> s != Seq[Int]() && |s| <= 11)
 {
   var opq_via: Bool
-  var tmp1: Seq[Int]
+  var tmp2: Bool
+  var tmp3: Seq[Int]
   var i_range: Int
   var c: Int
-  var tmp2: Bool
+  var tmp4: Bool
   opq_via := false
+  tmp2 := (s == Seq[Int]())
   inhale |s| <= 9223372036854775807
-  if (((s == Seq[Int]()) || (|s| > 11))) {
+  if ((tmp2 || (|s| > 11))) {
     res0 := false
     goto ret_end
   }
-  tmp1 := s
-  inhale |tmp1| <= 9223372036854775807
+  tmp3 := s
+  inhale |tmp3| <= 9223372036854775807
   i_range := 0
-  while (i_range < |runesOf(tmp1)|)
+  while (i_range < |runesOf(tmp3)|)
     invariant 0 <= i_range
   {
-    c := runesOf(tmp1)[i_range]
-    tmp2 := isAlnum(c)
-    if ((((!tmp2) && (c != 95)) && (c != 45))) {
+    c := runesOf(tmp3)[i_range]
+    tmp4 := isAlnum(c)
+    if ((((!tmp4) && (c != 95)) && (c != 45))) {
       opq_via := true
       res0 := false
       goto ret_end
@@ -773,9 +777,9 @@ method Token_KnownAccounts(tok: Ref) returns (res0: Int)
   requires acc(tok.Token_ledger, 1/2) && acc(tok.Token_ledger.PrivateLedger_balances, 1/2) && acc(MapTree(tok.Token_ledger.PrivateLedger_balances), 1/2)
   ensures acc(tok.Token_ledger, 1/2) && acc(tok.Token_ledger.PrivateLedger_balances, 1/2) && acc(MapTree(tok.Token_ledger.PrivateLedger_balances), 1/2)
 {
-  var tmp3: Int
-  tmp3 := avl_Tree_Size_PrivateLedger(tok.Token_ledger.PrivateLedger_balances)
-  res0 := tmp3
+  var tmp5: Int
+  tmp5 := avl_Tree_Size_PrivateLedger(tok.Token_ledger.PrivateLedger_balances)
+  res0 := tmp5
 }
 
 method Token_BalanceOf(tok: Ref, addr: Seq[Int]) returns (res0: Int, res1: Ref)
@@ -786,14 +790,14 @@ method Token_BalanceOf(tok: Ref, addr: Seq[Int]) returns (res0: Int, res1: Ref)
   ensures (!(gno0p9_address_IsValid(addr)) ==> res1 != null)
   ensures (res1 == null ==> res0 == countOf(tok.Token_ledger.PrivateLedger_owners, boxN_address(addr)))
 {
-  var tmp4: Int
+  var tmp6: Int
   if ((!gno0p9_address_IsValid(addr))) {
     res0 := 0
     res1 := glob_ErrInvalidAddress()
     goto ret_end
   }
-  tmp4 := PrivateLedger_balanceOf(tok.Token_ledger, addr)
-  res0 := tmp4
+  tmp6 := PrivateLedger_balanceOf(tok.Token_ledger, addr)
+  res0 := tmp6
   res1 := null
   label ret_end
 }
@@ -815,21 +819,23 @@ method Token_GetApproved(tok: Ref, tid: Seq[Int]) returns (res0: Seq[Int], res1:
   ensures (res1 == null ==> stored(tok.Token_ledger.PrivateLedger_owners, tid) != null && stored(tok.Token_ledger.PrivateLedger_tokenApprovals, tid) == boxN_address(res0))
   ensures (stored(tok.Token_ledger.PrivateLedger_owners, tid) == null || stored(tok.Token_ledger.PrivateLedger_tokenApprovals, tid) == null ==> res1 != null)
 {
-  var tmp5: Bool
-  var tmp6: Ref
-  var tmp7: Seq[Int]
+  var tmp7: Bool
+  var pg1: Ref
   var tmp8: Ref
+  var tmp9: Seq[Int]
+  var tmp10: Ref
   var addr: Ref
-  tmp5 := PrivateLedger_exists_g(tok.Token_ledger, tid)
-  if ((!tmp5)) {
+  tmp7 := PrivateLedger_exists_g(tok.Token_ledger, tid)
+  if ((!tmp7)) {
     res0 := glob_zeroAddress()
     res1 := glob_ErrInvalidTokenId()
     goto ret_end
   }
-  tmp6 := tok.Token_ledger.PrivateLedger_tokenApprovals
-  tmp7 := TokenID_String(tid)
-  tmp8 := avl_Tree_Get_PrivateLedger(tmp6, tmp7)
-  addr := tmp8
+  pg1 := tok.Token_ledger
+  tmp8 := pg1.PrivateLedger_tokenApprovals
+  tmp9 := TokenID_String(tid)
+  tmp10 := avl_Tree_Get_PrivateLedger(tmp8, tmp9)
+  addr := tmp10
   if ((addr == null)) {
     res0 := glob_zeroAddress()
     res1 := glob_ErrTokenIdNotApproved()
@@ -847,9 +853,9 @@ method Token_IsApprovedForAll(tok: Ref, owner: Seq[Int], operator: Seq[Int]) ret
   ensures acc(tok.Token_ledger, 1/2) && acc(tok.Token_ledger.PrivateLedger_operatorApprovals, 1/2) && acc(MapTree(tok.Token_ledger.PrivateLedger_operatorApprovals), 1/2)
   ensures res0 == (stored(tok.Token_ledger.PrivateLedger_operatorApprovals, operatorKey(owner, operator)) == boxBool(true))
 {
-  var tmp9: Bool
-  tmp9 := PrivateLedger_isApprovedForAll(tok.Token_ledger, owner, operator)
-  res0 := tmp9
+  var tmp11: Bool
+  tmp11 := PrivateLedger_isApprovedForAll(tok.Token_ledger, owner, operator)
+  res0 := tmp11
 }
 
 method PrivateLedger_ownerOf(led: Ref, tid: Seq[Int]) returns (res0: Seq[Int], res1: Ref)
@@ -859,15 +865,15 @@ method PrivateLedger_ownerOf(led: Ref, tid: Seq[Int]) returns (res0: Seq[Int], r
   ensures (stored(led.PrivateLedger_owners, tid) == null ==> res1 != null)
   ensures (stored(led.PrivateLedger_owners, tid) != null ==> res1 == null && stored(led.PrivateLedger_owners, tid) == boxN_address(res0))
 {
-  var tmp10: Ref
-  var tmp11: Seq[Int]
   var tmp12: Ref
+  var tmp13: Seq[Int]
+  var tmp14: Ref
   var owner: Ref
   inhale perm(led.PrivateLedger_totalSupply) > none ==> inI64(led.PrivateLedger_totalSupply)
-  tmp10 := led.PrivateLedger_owners
-  tmp11 := TokenID_String(tid)
-  tmp12 := avl_Tree_Get_PrivateLedger(tmp10, tmp11)
-  owner := tmp12
+  tmp12 := led.PrivateLedger_owners
+  tmp13 := TokenID_String(tid)
+  tmp14 := avl_Tree_Get_PrivateLedger(tmp12, tmp13)
+  owner := tmp14
   if ((owner == null)) {
     res0 := glob_zeroAddress()
     res1 := glob_ErrInvalidTokenId()
@@ -886,13 +892,13 @@ method PrivateLedger_balanceOf(led: Ref, addr: Seq[Int]) returns (res0: Int)
   ensures acc(led.PrivateLedger_owners, 1/8) && acc(MapTree(led.PrivateLedger_owners), 3/8) && acc(led.PrivateLedger_balances, 1/8) && acc(MapTree(led.PrivateLedger_balances), 3/8)
   ensures res0 == countOf(led.PrivateLedger_owners, boxN_address(addr))
 {
-  var tmp13: Ref
-  var tmp14: Ref
+  var tmp15: Ref
+  var tmp16: Ref
   var balance: Ref
   inhale perm(led.PrivateLedger_totalSupply) > none ==> inI64(led.PrivateLedger_totalSupply)
-  tmp13 := led.PrivateLedger_balances
-  tmp14 := avl_Tree_Get_PrivateLedger(tmp13, gno0p9_address_String(addr))
-  balance := tmp14
+  tmp15 := led.PrivateLedger_balances
+  tmp16 := avl_Tree_Get_PrivateLedger(tmp15, gno0p9_address_String(addr))
+  balance := tmp16
   if ((balance == null)) {
     res0 := 0
     goto ret_end
@@ -908,15 +914,15 @@ method PrivateLedger_isApprovedForAll(led: Ref, owner: Seq[Int], operator: Seq[I
   ensures acc(led.PrivateLedger_operatorApprovals, 1/16) && acc(MapTree(led.PrivateLedger_operatorApprovals), 5/16)
   ensures res0 == (stored(led.PrivateLedger_operatorApprovals, operatorKey(owner, operator)) == boxBool(true))
 {
-  var tmp15: Ref
-  var tmp16: Seq[Int]
   var tmp17: Ref
+  var tmp18: Seq[Int]
+  var tmp19: Ref
   var approved: Ref
   inhale perm(led.PrivateLedger_totalSupply) > none ==> inI64(led.PrivateLedger_totalSupply)
-  tmp15 := led.PrivateLedger_operatorApprovals
-  tmp16 := operatorKey(owner, operator)
-  tmp17 := avl_Tree_Get_PrivateLedger(tmp15, tmp16)
-  approved := tmp17
+  tmp17 := led.PrivateLedger_operatorApprovals
+  tmp18 := operatorKey(owner, operator)
+  tmp19 := avl_Tree_Get_PrivateLedger(tmp17, tmp18)
+  approved := tmp19
   if ((approved == null)) {
     res0 := false
     goto ret_end
@@ -931,14 +937,14 @@ method PrivateLedger_exists_g(led: Ref, tid: Seq[Int]) returns (res0: Bool)
   ensures acc(led.PrivateLedger_owners, 1/8) && acc(MapTree(led.PrivateLedger_owners), 3/8)
   ensures res0 == (stored(led.PrivateLedger_owners, tid) != null)
 {
-  var tmp18: Ref
-  var tmp19: Seq[Int]
-  var tmp20: Bool
+  var tmp20: Ref
+  var tmp21: Seq[Int]
+  var tmp22: Bool
   inhale perm(led.PrivateLedger_totalSupply) > none ==> inI64(led.PrivateLedger_totalSupply)
-  tmp18 := led.PrivateLedger_owners
-  tmp19 := TokenID_String(tid)
-  tmp20 := avl_Tree_Has_PrivateLedger(tmp18, tmp19)
-  res0 := tmp20
+  tmp20 := led.PrivateLedger_owners
+  tmp21 := TokenID_String(tid)
+  tmp22 := avl_Tree_Has_PrivateLedger(tmp20, tmp21)
+  res0 := tmp22
 }
 
 function operatorKey(owner: Seq[Int], operator: Seq[Int]): Seq[Int]

@@ -67,6 +67,7 @@ type gen struct {
 	crossing bool       // it is P, which may call C
 	noArr    bool       // no arrays: gnoprove refuses most realms that have one
 	ptrGet   bool       // the struct type has a pointer method
+	puts     bool       // the struct type has put, which writes a field and gives its argument
 	inv      bool       // its claim is about the realm's state, not a result
 	fixed    bool       // it may use the library's fixed box: mostly refused
 	addr     bool       // it takes field addresses; if not, it assigns whole structs
@@ -211,7 +212,21 @@ func (g *gen) index() string {
 	if v, ok := g.variable(kInt); ok && g.p(3) {
 		return v + "&3" // may be out of range
 	}
-	return pick(g, "0", "1")
+	return g.at("0", "1")
+}
+
+// at is one of xs, now and then given by a call that writes a field on the way:
+// what stands beside it in the statement is read before that or after it.
+func (g *gen) at(xs ...string) string {
+	x := pick(g, xs...)
+	if !g.puts || !g.p(40) {
+		return x
+	}
+	v, ok := g.variable(kPStruct)
+	if !ok {
+		return x
+	}
+	return fmt.Sprintf("%s.put(%s, %s)", v, g.small(), x)
 }
 
 func (g *gen) small() string { return fmt.Sprint(g.r.Intn(12)) }
@@ -270,11 +285,11 @@ func (g *gen) expr(k kind, d int) string {
 				}
 			case 6:
 				if v, ok := g.variable(kArr); ok {
-					return v + "[" + pick(g, "0", "1", "2") + "]"
+					return v + "[" + g.at("0", "1", "2") + "]"
 				}
 			case 7:
 				if v, ok := g.variable(kMap); ok {
-					return v + "[" + pick(g, "0", "1", "2", "3") + "]"
+					return v + "[" + g.at("0", "1", "2", "3") + "]"
 				}
 			case 8, 9:
 				if v, ok := g.variable(pick(g, kStruct, kPStruct)); ok {
@@ -296,6 +311,9 @@ func (g *gen) expr(k kind, d int) string {
 		}
 		if g.p(8) {
 			return pick(g, "9223372036854775807", "-9223372036854775808", "4611686018427387904")
+		}
+		if g.puts && g.p(25) {
+			return g.at(g.small())
 		}
 		return pick(g, "", "-") + g.small()
 	case kI8, kU8:
@@ -435,10 +453,10 @@ func (g *gen) place() (string, kind) {
 			}
 		case kArr:
 			if g.p(70) {
-				return v + "[" + pick(g, "0", "1", "2") + "]", kInt
+				return v + "[" + g.at("0", "1", "2") + "]", kInt
 			}
 		case kMap:
-			return v + "[" + pick(g, "0", "1", "2") + "]", kInt
+			return v + "[" + g.at("0", "1", "2") + "]", kInt
 		case kStruct, kPStruct:
 			if g.p(80) {
 				return v + g.field(pick(g, ".A", ".A", ".L["+g.index()+"]", ".Q["+g.index()+"]")), kInt
@@ -508,6 +526,12 @@ func (g *gen) assign() {
 	case g.inv && g.p(70) && p == fmt.Sprintf("g%d_0", g.id):
 		// The claim is about this one: a value the prover knows cannot fail it.
 		g.line("%s = %s", p, g.small())
+	case k == kInt && g.p(60) && strings.Contains(p, ".put("): // beside it, something made of what put writes
+		v, ok := g.variable(kPStruct)
+		if !ok {
+			v = p[strings.Index(p, "[")+1 : strings.Index(p, ".put(")]
+		}
+		g.line("%s = %s", p, pick(g, "[]int{"+v+".A, "+g.small()+"}[0]", "(&"+g.s()+"{A: "+v+".A}).A", v+".A", g.expr(kInt, 2)))
 	case k == kInt && p != "_" && g.p(40):
 		g.line("%s %s", p, pick(g, "+= "+g.expr(k, 1), "-= "+g.expr(k, 1), "*= "+g.factor()))
 	case k == kInt && p != "_" && g.p(20):
@@ -811,6 +835,12 @@ func (g *gen) header() {
 		g.line("// @ preserves s != nil && reads(s.A, 1/4)")
 		g.line("func (s *%s) get() int { return s.A }", g.s())
 	}
+	if g.puts = g.p(40); g.puts {
+		g.line("")
+		g.line("// @ preserves s != nil && owns(s.A)")
+		g.line("// @ ensures s.A == n && result == r")
+		g.line("func (s *%s) put(n, r int) int {\n\ts.A = n\n\treturn r\n}", g.s())
+	}
 }
 
 // program returns the source of program id; its function is P<id>.
@@ -832,6 +862,9 @@ func program(seed int64, id int) string {
 	g.push()
 	if named {
 		g.declare("res", kInt, false)
+	}
+	if g.puts {
+		g.decl(kPStruct)
 	}
 	for range 2 + g.r.Intn(3) {
 		g.decl(kind(g.r.Intn(int(kAny))))

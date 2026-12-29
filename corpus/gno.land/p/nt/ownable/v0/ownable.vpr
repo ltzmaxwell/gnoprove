@@ -513,7 +513,7 @@ method Ownable_TransferOwnership(o: Ref, a0: Int, rlm: Ref, newOwner: Seq[Int]) 
   var caller: Seq[Int]
   var tmp3: Bool
   var prevOwner: Seq[Int]
-  var tmp4: Seq[Int]
+  var pg1: Seq[Int]
   inhale inI64(a0)
   tmp2 := gno0p9_realm_IsCurrent(rlm)
   if ((!tmp2)) {
@@ -532,8 +532,8 @@ method Ownable_TransferOwnership(o: Ref, a0: Int, rlm: Ref, newOwner: Seq[Int]) 
   }
   prevOwner := o.Ownable_owner
   o.Ownable_owner := newOwner
-  tmp4 := gno0p9_address_String(prevOwner)
-  chain_Emit_5(strLit_a1bfa688e772b335(), Seq(102, 114, 111, 109), tmp4, Seq(116, 111), gno0p9_address_String(newOwner))
+  pg1 := gno0p9_address_String(prevOwner)
+  chain_Emit_5(strLit_a1bfa688e772b335(), Seq(102, 114, 111, 109), pg1, Seq(116, 111), gno0p9_address_String(newOwner))
   res0 := null
   label ret_end
 }
@@ -545,19 +545,19 @@ method Ownable_DropOwnership(o: Ref, a0: Int, rlm: Ref) returns (res0: Ref)
   ensures (res0 != null ==> o.Ownable_owner == old(o.Ownable_owner))
   ensures (res0 == null ==> callerOf(rlm) == old(o.Ownable_owner) && o.Ownable_owner == Seq[Int]())
 {
-  var tmp5: Bool
+  var tmp4: Bool
   var caller: Seq[Int]
-  var tmp6: Bool
+  var tmp5: Bool
   var prevOwner: Seq[Int]
   inhale inI64(a0)
-  tmp5 := gno0p9_realm_IsCurrent(rlm)
-  if ((!tmp5)) {
+  tmp4 := gno0p9_realm_IsCurrent(rlm)
+  if ((!tmp4)) {
     res0 := glob_ErrUnauthorized()
     goto ret_end
   }
   caller := gno0p9_realm_Address(gno0p9_realm_Previous(rlm))
-  tmp6 := Ownable_OwnedBy(o, caller)
-  if ((!tmp6)) {
+  tmp5 := Ownable_OwnedBy(o, caller)
+  if ((!tmp5)) {
     res0 := glob_ErrUnauthorized()
     goto ret_end
   }

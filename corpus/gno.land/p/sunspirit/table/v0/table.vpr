@@ -1858,8 +1858,8 @@ method Table_AddColumn(t: Ref, header: Seq[Int], values: Ref) returns (res0: Ref
   var tmp257: Perm
   var tmp258: Perm
   var value: Seq[Int]
+  var pg2: Ref
   var tmp260: Ref
-  var tmp261: Ref
   inhale 0 <= values.slice_len && values.slice_len <= 9223372036854775807
   inhale 0 <= t.Table_rows.slice_len && t.Table_rows.slice_len <= 9223372036854775807
   if ((values.slice_len != t.Table_rows.slice_len)) {
@@ -1892,10 +1892,10 @@ method Table_AddColumn(t: Ref, header: Seq[Int], values: Ref) returns (res0: Ref
   {
     value := aloc(tmp253.slice_arr, tmp253.slice_off + i).elem_Str
     inhale 0 <= tmp254 && tmp254 <= 9223372036854775807
-    tmp260 := t.Table_rows
-    tmp261 := appendStr(aloc(t.Table_rows.slice_arr, t.Table_rows.slice_off + i).elem_Ref, value)
-    inhale !isNilSlice(tmp261)
-    aloc(tmp260.slice_arr, tmp260.slice_off + i).elem_Ref := tmp261
+    pg2 := t.Table_rows
+    tmp260 := appendStr(aloc(t.Table_rows.slice_arr, t.Table_rows.slice_off + i).elem_Ref, value)
+    inhale !isNilSlice(tmp260)
+    aloc(pg2.slice_arr, pg2.slice_off + i).elem_Ref := tmp260
     i := i + 1
   }
   res0 := null
@@ -1907,12 +1907,14 @@ method Table_RemoveRow(t: Ref, index: Int) returns (res0: Ref)
   ensures (res0 == null ==> t.Table_rows.slice_len == old(t.Table_rows.slice_len) - 1)
   ensures (res0 != null ==> t.Table_rows == old(t.Table_rows))
 {
+  var tmp261: Bool
   var tmp262: Ref
   var tmp263: Ref
   var tmp264: Ref
   var tmp265: Ref
   inhale inI64(index)
-  if (((index < 0) || (index >= t.Table_rows.slice_len))) {
+  tmp261 := (index < 0)
+  if ((tmp261 || (index >= t.Table_rows.slice_len))) {
     tmp262 := ufmt_Errorf_2(strLit_1539761b1f06b39c(), boxInt(index))
     res0 := tmp262
     goto ret_end
@@ -1941,61 +1943,63 @@ method Table_RemoveColumn(t: Ref, index: Int) returns (res0: Ref)
   ensures (res0 == null ==> t.Table_header.slice_len == old(t.Table_header.slice_len) - 1)
   ensures (res0 != null ==> t.Table_header == old(t.Table_header) && t.Table_rows == old(t.Table_rows))
 {
-  var tmp266: Ref
+  var tmp266: Bool
   var tmp267: Ref
   var tmp268: Ref
   var tmp269: Ref
   var tmp270: Ref
-  var tmp271: Int
+  var tmp271: Ref
+  var tmp272: Int
   var i: Int
-  var tmp272: Perm
   var tmp273: Perm
   var tmp274: Perm
   var tmp275: Perm
-  var tmp276: Ref
+  var tmp276: Perm
+  var pg1: Ref
   var tmp277: Ref
   var tmp278: Ref
   var tmp279: Ref
   inhale inI64(index)
-  if (((index < 0) || (index >= t.Table_header.slice_len))) {
-    tmp266 := ufmt_Errorf_2(strLit_1539761b1f06b39c(), boxInt(index))
-    res0 := tmp266
+  tmp266 := (index < 0)
+  if ((tmp266 || (index >= t.Table_header.slice_len))) {
+    tmp267 := ufmt_Errorf_2(strLit_1539761b1f06b39c(), boxInt(index))
+    res0 := tmp267
     goto ret_end
   }
-  tmp267 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp267.slice_arr := t.Table_header.slice_arr
-  tmp267.slice_off := t.Table_header.slice_off + 0
-  tmp267.slice_len := index - 0
-  tmp267.slice_cap := t.Table_header.slice_cap - 0
-  inhale isNilSlice(tmp267) == isNilSlice(t.Table_header)
   tmp268 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp268.slice_arr := t.Table_header.slice_arr
-  tmp268.slice_off := t.Table_header.slice_off + wrapI64((index + 1))
-  tmp268.slice_len := t.Table_header.slice_len - wrapI64((index + 1))
-  tmp268.slice_cap := t.Table_header.slice_cap - wrapI64((index + 1))
+  tmp268.slice_off := t.Table_header.slice_off + 0
+  tmp268.slice_len := index - 0
+  tmp268.slice_cap := t.Table_header.slice_cap - 0
   inhale isNilSlice(tmp268) == isNilSlice(t.Table_header)
-  tmp269 := appendAllStr(tmp267, tmp268)
-  inhale isNilSlice(tmp269) == (isNilSlice(tmp267) && tmp268.slice_len == 0)
-  t.Table_header := tmp269
-  tmp270 := t.Table_rows
-  tmp271 := tmp270.slice_len
-  inhale 0 <= tmp271 && tmp271 <= 9223372036854775807
+  tmp269 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp269.slice_arr := t.Table_header.slice_arr
+  tmp269.slice_off := t.Table_header.slice_off + wrapI64((index + 1))
+  tmp269.slice_len := t.Table_header.slice_len - wrapI64((index + 1))
+  tmp269.slice_cap := t.Table_header.slice_cap - wrapI64((index + 1))
+  inhale isNilSlice(tmp269) == isNilSlice(t.Table_header)
+  tmp270 := appendAllStr(tmp268, tmp269)
+  inhale isNilSlice(tmp270) == (isNilSlice(tmp268) && tmp269.slice_len == 0)
+  t.Table_header := tmp270
+  tmp271 := t.Table_rows
+  tmp272 := tmp271.slice_len
+  inhale 0 <= tmp272 && tmp272 <= 9223372036854775807
   i := 0
-  tmp272 := perm(tmp270.slice_arr)
-  tmp273 := perm(tmp270.slice_off)
-  tmp274 := perm(tmp270.slice_len)
-  tmp275 := perm(tmp270.slice_cap)
-  while (i < tmp271)
-    invariant tmp272 >= none && acc(tmp270.slice_arr, tmp272)
-    invariant tmp273 >= none && acc(tmp270.slice_off, tmp273)
-    invariant tmp274 >= none && acc(tmp270.slice_len, tmp274)
-    invariant tmp275 >= none && acc(tmp270.slice_cap, tmp275)
-    invariant tmp270.slice_off >= 0 && 0 <= tmp270.slice_len && tmp270.slice_len <= tmp270.slice_cap
-    invariant tmp271 == tmp270.slice_len
+  tmp273 := perm(tmp271.slice_arr)
+  tmp274 := perm(tmp271.slice_off)
+  tmp275 := perm(tmp271.slice_len)
+  tmp276 := perm(tmp271.slice_cap)
+  while (i < tmp272)
+    invariant tmp273 >= none && acc(tmp271.slice_arr, tmp273)
+    invariant tmp274 >= none && acc(tmp271.slice_off, tmp274)
+    invariant tmp275 >= none && acc(tmp271.slice_len, tmp275)
+    invariant tmp276 >= none && acc(tmp271.slice_cap, tmp276)
+    invariant tmp271.slice_off >= 0 && 0 <= tmp271.slice_len && tmp271.slice_len <= tmp271.slice_cap
+    invariant tmp272 == tmp271.slice_len
     invariant 0 <= i
   {
-    inhale 0 <= tmp271 && tmp271 <= 9223372036854775807
-    tmp276 := t.Table_rows
+    inhale 0 <= tmp272 && tmp272 <= 9223372036854775807
+    pg1 := t.Table_rows
     tmp277 := new(slice_arr, slice_off, slice_len, slice_cap)
     tmp277.slice_arr := aloc(t.Table_rows.slice_arr, t.Table_rows.slice_off + i).elem_Ref.slice_arr
     tmp277.slice_off := aloc(t.Table_rows.slice_arr, t.Table_rows.slice_off + i).elem_Ref.slice_off + 0
@@ -2010,7 +2014,7 @@ method Table_RemoveColumn(t: Ref, index: Int) returns (res0: Ref)
     inhale isNilSlice(tmp278) == isNilSlice(aloc(t.Table_rows.slice_arr, t.Table_rows.slice_off + i).elem_Ref)
     tmp279 := appendAllStr(tmp277, tmp278)
     inhale isNilSlice(tmp279) == (isNilSlice(tmp277) && tmp278.slice_len == 0)
-    aloc(tmp276.slice_arr, tmp276.slice_off + i).elem_Ref := tmp279
+    aloc(pg1.slice_arr, pg1.slice_off + i).elem_Ref := tmp279
     i := i + 1
   }
   res0 := null

@@ -113,10 +113,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 				if zero := t.zeroOfType(elem); zero != "" {
 					// The key and the map are evaluated once: asking t.expr
 					// for the whole index would hoist any call in them a
-					// second time. The map is read before a call in the key.
-					if !t.stdValueCalls(ix.Index) {
-						defer t.snapOperands([]gnolang.Expr{ix.X, ix.Index}, &pre, indent)()
-					}
+					// second time.
 					base := t.expr(ix.X, &pre, indent)
 					key := t.valueExpr(ix.Index, &pre, indent)
 					key, ok := t.mapKey(mt, key, ix.GetSpan())
@@ -721,15 +718,7 @@ func (t *translator) mapTreeRefill(l, r gnolang.Expr) bool {
 	if !t.ptrTreeField(l, t.ti, t.tinv.mapStruct, t.tinv.mapPtrField) {
 		return false
 	}
-	names := map[string]bool{}
-	if t.ti != nil && t.ti.pkg != nil {
-		for _, imp := range t.ti.pkg.Imports() {
-			if avlPathRe.MatchString(imp.Path()) {
-				names[imp.Name()] = true
-			}
-		}
-	}
-	return isNewTreeRhs(r, names)
+	return isNewTreeRhs(r, avlNames(t.ti))
 }
 
 // compoundValue is the value `l op= rhs` stores, where lhs reads l: `a += b`
@@ -867,38 +856,6 @@ func (t *translator) hasUserCall(e gnolang.Expr) bool {
 		return n, gnolang.TRANS_SKIP
 	})
 	return found
-}
-
-// stdValueCalls: every call e makes is of a function of the standard library
-// that is given and gives only numbers, strings and bools, so it changes
-// nothing this package reads.
-func (t *translator) stdValueCalls(e gnolang.Expr) bool {
-	plain := func(tup *types.Tuple) bool {
-		for i := range tup.Len() {
-			if _, ok := tup.At(i).Type().Underlying().(*types.Basic); !ok {
-				return false
-			}
-		}
-		return true
-	}
-	ok := true
-	gnolang.Transcribe(e, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
-		call, isCall := n.(*gnolang.CallExpr)
-		if !isCall || stage != gnolang.TRANS_ENTER || !t.hasUserCall(call) {
-			return n, gnolang.TRANS_CONTINUE
-		}
-		sel, isSel := call.Func.(*gnolang.SelectorExpr)
-		if !isSel || !t.ti.isPackage(sel.X.GetSpan()) {
-			ok = false
-			return n, gnolang.TRANS_SKIP
-		}
-		fn := t.ti.externFuncAt(call.Func.GetSpan(), string(sel.Sel))
-		sig, _ := nonNil(t.ti.at(call.Func.GetSpan())).(*types.Signature)
-		ok = ok && fn != nil && fn.Pkg() != nil && !strings.Contains(fn.Pkg().Path(), ".") &&
-			sig != nil && plain(sig.Params()) && plain(sig.Results())
-		return n, gnolang.TRANS_CONTINUE
-	})
-	return ok
 }
 
 // incDecInPlace is `l++` / `l--` on a target with no location of its own,

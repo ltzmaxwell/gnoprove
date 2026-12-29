@@ -1500,7 +1500,6 @@ type treeInvState struct {
 
 var (
 	typeInvRe = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)(?:\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\))?\s*:\s+(\S.*)$`)
-	avlPathRe = regexp.MustCompile(`/avl(/v[0-9]+)?$`)
 )
 
 // treeKey marks a tree's predicate, not its field, in a write set.
@@ -1529,8 +1528,6 @@ func isBPTree(typ types.Type) bool {
 	n, ok := typ.(*types.Named)
 	return ok && n.Obj().Name() == "BPTree" && n.Obj().Pkg() != nil && bptreePathRe.MatchString(n.Obj().Pkg().Path())
 }
-
-var bptreePathRe = regexp.MustCompile(`/bptree(/v[0-9]+)?$`)
 
 // structNamed is the struct type this package declares under name.
 func (t *translator) structNamed(name string) *types.Struct {

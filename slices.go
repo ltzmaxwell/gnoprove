@@ -124,9 +124,6 @@ func (t *translator) reslice(x *gnolang.SliceExpr, pre *[]string, indent string)
 		t.errorf(x.GetSpan(), "slicing a local array is unsupported: it is a value here, so the slice could not write back to it (an array FIELD the package slices does live on the heap)")
 		return "0"
 	}
-	// The sliced operand is read first, then low, high and max: a heap read
-	// before a later bound's call is copied, and a call keeps its place.
-	defer t.snapOperands([]gnolang.Expr{x.X, x.Low, x.High, x.Max}, pre, indent)()
 	base, isStr := "", false
 	if hdr, _, ok := t.arrBox(x.X); ok {
 		base = hdr
@@ -213,9 +210,6 @@ func (t *translator) makeSlice(call *gnolang.CallExpr, pre *[]string, indent str
 	if field == "" {
 		t.errorf(call.GetSpan(), "make of a non-slice is unsupported")
 		return "0"
-	}
-	if len(call.Args) > 2 {
-		defer t.snapOperands(call.Args[1:], pre, indent)()
 	}
 	length := t.expr(call.Args[1], pre, indent)
 	// make([]T, n, c) reserves c, and the memory is fresh all the way to it:
@@ -318,7 +312,6 @@ func (t *translator) deleteMap(call *gnolang.CallExpr, pre *[]string, indent str
 		return ""
 	}
 	t.noteGlobalWriteTo(call.Args[0])
-	defer t.snapOperands(call.Args, pre, indent)()
 	m := t.expr(call.Args[0], pre, indent)
 	k := t.valueExpr(call.Args[1], pre, indent)
 	k, ok := t.mapKey(mt, k, call.Args[1].GetSpan())
@@ -1131,7 +1124,6 @@ func (t *translator) copySlice(call *gnolang.CallExpr, pre *[]string, indent str
 		t.errorf(call.GetSpan(), "copying into this value is unsupported")
 		return "0"
 	}
-	defer t.snapOperands(call.Args, pre, indent)()
 	srcTyp := t.ti.at(call.Args[1].GetSpan())
 	if t.sliceElem(srcTyp) != field {
 		if field == "elem_Int" && isStringy(srcTyp) {
@@ -1319,9 +1311,6 @@ func (t *translator) isUnaliasedAppendCoinsLocal(arg gnolang.Expr) bool {
 // array. The helper consumes the whole range up to the capacity, so no such
 // slice can exist and the two cases cannot be told apart.
 func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent string) string {
-	if t.refuseLateReads(call.Args) {
-		return "0"
-	}
 	if len(call.Args) >= 2 && (t.persists(call.Args[0]) || t.persistsRef(call.Args[0])) {
 		for _, elem := range call.Args[1:] {
 			if v := t.realmValueIn(elem); v != nil {
@@ -1334,7 +1323,6 @@ func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent s
 		t.errorf(call.GetSpan(), "appending to an aliased or existing chain.Coins slice is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
 		return "0"
 	}
-	defer t.snapOperands(call.Args, pre, indent)()
 	if call.Varg {
 		if len(call.Args) != 2 {
 			t.errorf(call.GetSpan(), "append with ... takes one slice")

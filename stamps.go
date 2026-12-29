@@ -57,8 +57,6 @@ func realmPathOf(path string, src []byte) string {
 	return ""
 }
 
-func isRealmPath(p string) bool { return strings.Contains(p, "/r/") }
-
 // ownPath is the package path of the file being translated, or "".
 func (t *translator) ownPath() string {
 	if t.ti == nil {
@@ -133,12 +131,8 @@ func (t *translator) runtimeUnsafePkg(pkg string) bool {
 	if t.ti == nil || t.ti.pkg == nil {
 		return false
 	}
-	for _, imp := range t.ti.pkg.Imports() {
-		if imp.Name() == pkg && strings.Contains(imp.Path(), "runtime/unsafe") {
-			return true
-		}
-	}
-	return false
+	imp := t.ti.fileImports[pkg]
+	return imp != nil && imp.Path() == unsafePath
 }
 
 // unsafeFrameCall reports whether call is one of the frame model's own stack

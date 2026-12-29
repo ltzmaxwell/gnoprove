@@ -1004,32 +1004,40 @@ method Node_calcHeightAndSize(node: Ref)
   ensures noNil(node.Node_leftNode) == old(noNil(node.Node_leftNode)) && noNil(node.Node_rightNode) == old(noNil(node.Node_rightNode))
 decreases
 {
+  var pg1: Ref
+  var pg2: Int
+  var pg3: Ref
   var tmp0: Int
-  var tmp1: Int
-  var tmp2: Int
+  var pg4: Ref
+  var pg5: Int
+  var pg6: Ref
+  var tmp1: Ref
+  var tmp2: Ref
   var tmp3: Ref
   var tmp4: Ref
-  var tmp5: Ref
-  var tmp6: Ref
   inhale perm(node.Node_height) > none ==> inI8(node.Node_height)
   inhale perm(node.Node_size) > none ==> inI64(node.Node_size)
   unfold acc(Mem(node.Node_leftNode))
   unfold acc(Mem(node.Node_rightNode))
-  inhale inI8(Node_getLeftNode(node).Node_height)
-  tmp0 := Node_getLeftNode(node).Node_height
-  inhale inI8(Node_getRightNode(node).Node_height)
-  tmp1 := maxInt8(tmp0, Node_getRightNode(node).Node_height)
-  node.Node_height := wrapI8((tmp1 + 1))
-  inhale inI64(Node_getLeftNode(node).Node_size)
-  tmp2 := Node_getLeftNode(node).Node_size
-  inhale inI64(Node_getRightNode(node).Node_size)
-  node.Node_size := wrapI64((tmp2 + Node_getRightNode(node).Node_size))
-  tmp3 := node
-  tmp4 := node
-  tmp5 := node.Node_rightNode
-  tmp6 := node.Node_leftNode
-  tmp3.Node_leftNode := tmp5
-  tmp4.Node_rightNode := tmp6
+  pg1 := Node_getLeftNode(node)
+  inhale inI8(pg1.Node_height)
+  pg2 := pg1.Node_height
+  pg3 := Node_getRightNode(node)
+  inhale inI8(pg3.Node_height)
+  tmp0 := maxInt8(pg2, pg3.Node_height)
+  node.Node_height := wrapI8((tmp0 + 1))
+  pg4 := Node_getLeftNode(node)
+  inhale inI64(pg4.Node_size)
+  pg5 := pg4.Node_size
+  pg6 := Node_getRightNode(node)
+  inhale inI64(pg6.Node_size)
+  node.Node_size := wrapI64((pg5 + pg6.Node_size))
+  tmp1 := node
+  tmp2 := node
+  tmp3 := node.Node_rightNode
+  tmp4 := node.Node_leftNode
+  tmp1.Node_leftNode := tmp3
+  tmp2.Node_rightNode := tmp4
   fold acc(Mem(node.Node_leftNode))
   fold acc(Mem(node.Node_rightNode))
   assert (forall k: Seq[Int] :: {inTree(node.Node_leftNode, k)} inTree(node.Node_leftNode, k) == old(inTree(node.Node_leftNode, k)))

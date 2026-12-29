@@ -1018,6 +1018,7 @@ method NewStorage() returns (res0: Ref)
   ensures res0 != null
 {
   var tmp3: Ref
+  var pg1: Ref
   var tmp14: Ref
   var tmp25: Ref
   tmp3 := bptree_NewBPTree32()
@@ -1058,6 +1059,7 @@ method NewStorage() returns (res0: Ref)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  pg1 := tmp3
   tmp14 := bptree_NewBPTree32()
   slot_reentry()
   label opq_f15
@@ -1098,7 +1100,7 @@ method NewStorage() returns (res0: Ref)
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
   tmp25 := new(anon580edadcb0a65cbe_byID, anon580edadcb0a65cbe_byName)
   inhale typeOf(tmp25) == 1
-  tmp25.anon580edadcb0a65cbe_byID := tmp3
+  tmp25.anon580edadcb0a65cbe_byID := pg1
   tmp25.anon580edadcb0a65cbe_byName := tmp14
   res0 := (tmp25 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2Estorage() : tmp25)
 }
@@ -8430,9 +8432,9 @@ method storage_Size(s: storage_v) returns (res0: Int)
 
 method makeBoardKey(boardID: Int) returns (res0: Seq[Int])
 {
-  var tmp3927: Seq[Int]
+  var tmp3926: Seq[Int]
   inhale inU64(boardID)
-  tmp3927 := ID_Key(boardID)
+  tmp3926 := ID_Key(boardID)
   slot_reentry()
   label opq_w15
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
@@ -8440,7 +8442,7 @@ method makeBoardKey(boardID: Int) returns (res0: Seq[Int])
   label opq_w16
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
-  res0 := tmp3927
+  res0 := tmp3926
 }
 
 method makeBoardNameKey(name: Seq[Int]) returns (res0: Seq[Int])

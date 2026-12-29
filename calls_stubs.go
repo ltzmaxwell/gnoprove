@@ -251,7 +251,7 @@ func isStringBasic(t types.Type) bool {
 // share this predicate so the two passes never disagree.
 func (t *translator) isInertVariadicAssume(obj *types.Func, sig *types.Signature) bool {
 	return obj != nil && obj.Pkg() != nil &&
-		!strings.Contains(obj.Pkg().Path(), "/r/") &&
+		!isRealmPath(obj.Pkg().Path()) &&
 		t.assumedVariadic[t.viperForeignName(obj)] &&
 		clauselessVariadicSigInert(sig)
 }

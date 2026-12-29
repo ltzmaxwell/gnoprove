@@ -943,6 +943,7 @@ method New(id: Int) returns (res0: Ref)
   var held213: Perm
   var held214: Perm
   var held215: Perm
+  var pg1: Ref
   var tmp216: Ref
   var tmp217: Ref
   var tmp218: Ref
@@ -1072,6 +1073,7 @@ method New(id: Int) returns (res0: Ref)
   var held427: Perm
   var held428: Perm
   var held429: Perm
+  var pg2: Ref
   var tmp430: time_Time_v
   var tmp431: Ref
   var tmp432: Ref
@@ -1802,6 +1804,7 @@ method New(id: Int) returns (res0: Ref)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  pg1 := tmp3
   tmp216 := NewIdentifierGenerator()
   if (perm(res0.Board_Aliases) > none) {
     tmp217 := res0.Board_Aliases
@@ -2124,9 +2127,9 @@ method New(id: Int) returns (res0: Ref)
   label opq_f314
   exhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byName } acc(hr0.anon580edadcb0a65cbe_byName, perm(hr0.anon580edadcb0a65cbe_byName)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byName } acc(hr0.anon580edadcb0a65cbe_byName, old[opq_f314](perm(hr0.anon580edadcb0a65cbe_byName)))
-  held315 := perm(tmp3.anon591792f8d46e5174_posts)
-  exhale acc(tmp3.anon591792f8d46e5174_posts, held315) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.anon591792f8d46e5174_posts, held315)
+  held315 := perm(pg1.anon591792f8d46e5174_posts)
+  exhale acc(pg1.anon591792f8d46e5174_posts, held315) // opaque call: only private locals keep their facts
+  inhale acc(pg1.anon591792f8d46e5174_posts, held315)
   if (tmp217 != null) {
     if (perm(tmp217.slice_arr) > none && perm(tmp217.slice_off) > none && perm(tmp217.slice_len) > none && perm(tmp217.slice_cap) > none) {
       opqg320 := true
@@ -2531,6 +2534,7 @@ method New(id: Int) returns (res0: Ref)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  pg2 := tmp216
   tmp430 := time_Now()
   tmp431 := new(Board_ID, Board_Name, Board_Aliases, Board_Readonly, Board_Threads, Board_ThreadsSequence, Board_Permissions, Board_Creator, Board_Meta, Board_CreatedAt, Board_UpdatedAt)
   inhale typeOf(tmp431) == 19
@@ -2543,8 +2547,8 @@ method New(id: Int) returns (res0: Ref)
   inhale isNilSlice(tmp432)
   tmp431.Board_Aliases := tmp432
   tmp431.Board_Readonly := false
-  tmp431.Board_Threads := tmp3
-  tmp431.Board_ThreadsSequence := tmp216
+  tmp431.Board_Threads := pg1
+  tmp431.Board_ThreadsSequence := pg2
   tmp431.Board_Permissions := null
   tmp431.Board_Creator := Seq[Int]()
   tmp431.Board_Meta := null

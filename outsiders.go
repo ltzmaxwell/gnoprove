@@ -521,7 +521,7 @@ func keepsNothing(call *ast.CallExpr, ti *typeIndex) bool {
 		o = ti.goInfo.Uses[x.Sel]
 	}
 	f, ok := o.(*types.Func)
-	return ok && (f.Pkg() == nil || f.Pkg() == ti.pkg || !strings.Contains(f.Pkg().Path(), "/r/"))
+	return ok && (f.Pkg() == nil || f.Pkg() == ti.pkg || !isRealmPath(f.Pkg().Path()))
 }
 
 // notePointed adds each pointer and slice type info has an expression of.

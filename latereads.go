@@ -167,8 +167,8 @@ func (t *translator) refuseHeldRedefine(x *gnolang.AssignStmt) bool {
 	return false
 }
 
-// refuseLateRead refuses a struct or array op that a call in later may write:
-// the VM copies op only once every operand is read, so it sees that write.
+// refuseLateRead refuses a struct or array op, a switch's tag, that a call in
+// later may write: the VM copies op only once every operand is read, so it sees that write.
 func (t *translator) refuseLateRead(op gnolang.Expr, later []gnolang.Expr) bool {
 	if !t.sharesPlace(op) {
 		return false
@@ -176,16 +176,6 @@ func (t *translator) refuseLateRead(op gnolang.Expr, later []gnolang.Expr) bool 
 	for _, l := range later {
 		if l != nil && t.hasUserCall(l) {
 			t.errorf(op.GetSpan(), "reading %s before the later %s is unsupported: the Gno VM copies a struct or array only once the whole list is read, so it sees what that call changes (copy it on its own line first)", exprSrc(op), exprSrc(l))
-			return true
-		}
-	}
-	return false
-}
-
-// refuseLateReads is refuseLateRead over a whole list, each op against the rest.
-func (t *translator) refuseLateReads(ops []gnolang.Expr) bool {
-	for i, op := range ops {
-		if t.refuseLateRead(op, ops[i+1:]) {
 			return true
 		}
 	}

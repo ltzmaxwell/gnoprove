@@ -412,7 +412,6 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 		}
 		args = append(args, results...)
 	} else {
-		defer t.snapOperands(call.Args, pre, indent)()
 		for i, a := range call.Args {
 			// A walk's context parameters are the call's arguments; when one
 			// is a constant, the lifted callback is proved with it, so an
@@ -823,7 +822,7 @@ func (t *translator) callArg(a gnolang.Expr, contract string, ctx []string, iter
 		}
 	}
 	t.errorf(a.GetSpan(),
-		"a callback supplied where %s is required must be a function literal, a package function, or a parameter bound to %s",
+		"unsupported: a callback supplied where %s is required must be a function literal, a package function, or a parameter bound to %s",
 		contract, contract)
 	return "0"
 }
@@ -1298,7 +1297,7 @@ domain Box_%s {
 // variables as they were; any other package may assign its own at any call.
 func frozenPkg(pkg *types.Package) bool {
 	first, _, _ := strings.Cut(pkg.Path(), "/")
-	return strings.Contains(pkg.Path(), "/p/") || !strings.Contains(first, ".")
+	return isLibPath(pkg.Path()) || !strings.Contains(first, ".")
 }
 
 // importedVarName is the one Viper name of another package's variable, by

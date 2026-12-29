@@ -1653,7 +1653,7 @@ func (t *translator) checkPunCut(call *gnolang.CallExpr) {
 		return
 	}
 	path := fn.Pkg().Path()
-	if isRealmPath(path) || !strings.Contains(path, "/p/") || t.specContracted(fn) {
+	if !isLibPath(path) || t.specContracted(fn) {
 		return
 	}
 	sig, ok := fn.Type().(*types.Signature)
@@ -1696,7 +1696,7 @@ func (t *translator) foreignObject(typ types.Type) bool {
 	if t.isLocalPkg(n.Obj().Pkg()) {
 		p = t.ownPath()
 	}
-	return p != t.ownPath() && (isRealmPath(p) || strings.Contains(p, "/p/"))
+	return p != t.ownPath() && (isRealmPath(p) || isLibPath(p))
 }
 
 func (t *translator) conversion(call *gnolang.CallExpr, pre *[]string, indent string) (string, bool) {

@@ -19,9 +19,8 @@ func TestAttack11Emits(t *testing.T) {
 		"promoted_slice_not_nil":             "!isNilSlice(res0.A_v_B.B_v_S)",
 		"promoted_pointer_into_any":          "((a.A_v_B.B_v_P == null ? nilBox__",
 		"promoted_any_compared":              "res0.A_v_B.B_v_V == (p == null ? nilBox__",
-		"function_field_read_late":           "tmp2 := c.box_f\n  tmp3 := put(c)",
-		"function_variable_read_late":        "tmp1 := globals().glob_hook\n",
-		"function_in_a_literal_read_late":    "tmp2 := c.box_f\n  tmp3 := put(c)",
+		"function_field_read_late":           "pg1 := c.box_f\n  tmp2 := put(c)",
+		"function_variable_read_late":        "pg1 := globals().glob_hook\n",
 		"value_method_of_a_pointer":          "!(M_Nil(res0.ptr_Ref))",
 		"value_method_of_a_pointer_argument": "ensures res0 == M_Empty(p.ptr_Ref)",
 	} {
@@ -32,6 +31,9 @@ func TestAttack11Emits(t *testing.T) {
 	}
 	if vpr, errs := attack10(t, "receiver_call_run_twice"); errs != "" || strings.Count(vpr, ":= mk(c)") != 1 {
 		t.Errorf("receiver_call_run_twice: mk(c) runs %d times, refusals %q", strings.Count(vpr, ":= mk(c)"), errs)
+	}
+	if _, errs := attack10(t, "function_in_a_literal_read_late"); !strings.Contains(errs, "must be a function literal, a package function") {
+		t.Errorf("function_in_a_literal_read_late: %q", errs)
 	}
 	if _, errs := attack10(t, "nil_branch_of_ite"); !strings.Contains(errs, "the nil in `ite(p == nil, nil, p)` goes into an interface") {
 		t.Errorf("nil_branch_of_ite: %q", errs)

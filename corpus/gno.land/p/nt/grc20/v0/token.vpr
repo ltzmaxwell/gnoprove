@@ -510,22 +510,24 @@ method validName(name: Seq[Int]) returns (res0: Bool)
   ensures (res0 ==> name != Seq[Int]() && |name| <= 64)
 {
   var opq_via: Bool
-  var tmp0: Seq[Int]
+  var tmp0: Bool
+  var tmp1: Seq[Int]
   var i_range: Int
   var c: Int
   opq_via := false
+  tmp0 := (name == Seq[Int]())
   inhale |name| <= 9223372036854775807
-  if (((name == Seq[Int]()) || (|name| > 64))) {
+  if ((tmp0 || (|name| > 64))) {
     res0 := false
     goto ret_end
   }
-  tmp0 := name
-  inhale |tmp0| <= 9223372036854775807
+  tmp1 := name
+  inhale |tmp1| <= 9223372036854775807
   i_range := 0
-  while (i_range < |runesOf(tmp0)|)
+  while (i_range < |runesOf(tmp1)|)
     invariant 0 <= i_range
   {
-    c := runesOf(tmp0)[i_range]
+    c := runesOf(tmp1)[i_range]
     if (((c < 32) || (c == 127))) {
       opq_via := true
       res0 := false
@@ -541,25 +543,27 @@ method validSymbol(s: Seq[Int]) returns (res0: Bool)
   ensures (res0 ==> s != Seq[Int]() && |s| <= 11)
 {
   var opq_via: Bool
-  var tmp1: Seq[Int]
+  var tmp2: Bool
+  var tmp3: Seq[Int]
   var i_range: Int
   var c: Int
-  var tmp2: Bool
+  var tmp4: Bool
   opq_via := false
+  tmp2 := (s == Seq[Int]())
   inhale |s| <= 9223372036854775807
-  if (((s == Seq[Int]()) || (|s| > 11))) {
+  if ((tmp2 || (|s| > 11))) {
     res0 := false
     goto ret_end
   }
-  tmp1 := s
-  inhale |tmp1| <= 9223372036854775807
+  tmp3 := s
+  inhale |tmp3| <= 9223372036854775807
   i_range := 0
-  while (i_range < |runesOf(tmp1)|)
+  while (i_range < |runesOf(tmp3)|)
     invariant 0 <= i_range
   {
-    c := runesOf(tmp1)[i_range]
-    tmp2 := isAlnum(c)
-    if ((((!tmp2) && (c != 95)) && (c != 45))) {
+    c := runesOf(tmp3)[i_range]
+    tmp4 := isAlnum(c)
+    if ((((!tmp4) && (c != 95)) && (c != 45))) {
       opq_via := true
       res0 := false
       goto ret_end
@@ -612,10 +616,10 @@ method Token_KnownAccounts(tok: Token_v) returns (res0: Int)
   requires acc(tok.Token_v_ledger.PrivateLedger_balances, 1/4) && acc(Tree(tok.Token_v_ledger.PrivateLedger_balances), 1/2)
   ensures acc(tok.Token_v_ledger.PrivateLedger_balances, 1/4) && acc(Tree(tok.Token_v_ledger.PrivateLedger_balances), 1/2)
 {
-  var tmp3: Int
+  var tmp5: Int
   inhale inI64(tok.Token_v_decimals)
-  tmp3 := avl_Tree_Size(tok.Token_v_ledger.PrivateLedger_balances)
-  res0 := tmp3
+  tmp5 := avl_Tree_Size(tok.Token_v_ledger.PrivateLedger_balances)
+  res0 := tmp5
 }
 
 method Token_ID(tok: Ref) returns (res0: Seq[Int])
@@ -631,10 +635,10 @@ method Token_HasAddr(tok: Token_v, addr: Seq[Int]) returns (res0: Bool)
   requires acc(tok.Token_v_ledger.PrivateLedger_totalSupply, 1/2) && acc(tok.Token_v_ledger.PrivateLedger_balances, 1/2) && acc(tok.Token_v_ledger.PrivateLedger_allowances, 1/2) && acc(tok.Token_v_ledger.PrivateLedger_token, 1/2) && acc(Tree(tok.Token_v_ledger.PrivateLedger_balances), 1/2)
   ensures acc(tok.Token_v_ledger.PrivateLedger_totalSupply, 1/2) && acc(tok.Token_v_ledger.PrivateLedger_balances, 1/2) && acc(tok.Token_v_ledger.PrivateLedger_allowances, 1/2) && acc(tok.Token_v_ledger.PrivateLedger_token, 1/2) && acc(Tree(tok.Token_v_ledger.PrivateLedger_balances), 1/2)
 {
-  var tmp4: Bool
+  var tmp6: Bool
   inhale inI64(tok.Token_v_decimals)
-  tmp4 := PrivateLedger_hasAddr(PrivateLedger_v_mk(tok.Token_v_ledger.PrivateLedger_totalSupply, tok.Token_v_ledger.PrivateLedger_balances, tok.Token_v_ledger.PrivateLedger_allowances, tok.Token_v_ledger.PrivateLedger_token), addr)
-  res0 := tmp4
+  tmp6 := PrivateLedger_hasAddr(PrivateLedger_v_mk(tok.Token_v_ledger.PrivateLedger_totalSupply, tok.Token_v_ledger.PrivateLedger_balances, tok.Token_v_ledger.PrivateLedger_allowances, tok.Token_v_ledger.PrivateLedger_token), addr)
+  res0 := tmp6
 }
 
 method Token_BalanceOf(tok: Token_v, addr: Seq[Int]) returns (res0: Int)
@@ -642,10 +646,10 @@ method Token_BalanceOf(tok: Token_v, addr: Seq[Int]) returns (res0: Int)
   ensures acc(tok.Token_v_ledger.PrivateLedger_totalSupply, 1/2) && acc(tok.Token_v_ledger.PrivateLedger_balances, 1/2) && acc(tok.Token_v_ledger.PrivateLedger_allowances, 1/2) && acc(tok.Token_v_ledger.PrivateLedger_token, 1/2) && acc(Tree(tok.Token_v_ledger.PrivateLedger_balances), 1/2)
   ensures res0 == bal(tok.Token_v_ledger.PrivateLedger_balances, addr) && res0 >= 0
 {
-  var tmp5: Int
+  var tmp7: Int
   inhale inI64(tok.Token_v_decimals)
-  tmp5 := PrivateLedger_balanceOf(PrivateLedger_v_mk(tok.Token_v_ledger.PrivateLedger_totalSupply, tok.Token_v_ledger.PrivateLedger_balances, tok.Token_v_ledger.PrivateLedger_allowances, tok.Token_v_ledger.PrivateLedger_token), addr)
-  res0 := tmp5
+  tmp7 := PrivateLedger_balanceOf(PrivateLedger_v_mk(tok.Token_v_ledger.PrivateLedger_totalSupply, tok.Token_v_ledger.PrivateLedger_balances, tok.Token_v_ledger.PrivateLedger_allowances, tok.Token_v_ledger.PrivateLedger_token), addr)
+  res0 := tmp7
 }
 
 method Token_Allowance(tok: Token_v, owner: Seq[Int], spender: Seq[Int]) returns (res0: Int)
@@ -653,22 +657,22 @@ method Token_Allowance(tok: Token_v, owner: Seq[Int], spender: Seq[Int]) returns
   ensures acc(tok.Token_v_ledger.PrivateLedger_totalSupply, 1/2) && acc(tok.Token_v_ledger.PrivateLedger_balances, 1/2) && acc(tok.Token_v_ledger.PrivateLedger_allowances, 1/2) && acc(tok.Token_v_ledger.PrivateLedger_token, 1/2) && acc(Tree(tok.Token_v_ledger.PrivateLedger_allowances), 1/2)
   ensures res0 == bal(tok.Token_v_ledger.PrivateLedger_allowances, allowanceKey(owner, spender)) && res0 >= 0
 {
-  var tmp6: Int
+  var tmp8: Int
   inhale inI64(tok.Token_v_decimals)
-  tmp6 := PrivateLedger_allowance(PrivateLedger_v_mk(tok.Token_v_ledger.PrivateLedger_totalSupply, tok.Token_v_ledger.PrivateLedger_balances, tok.Token_v_ledger.PrivateLedger_allowances, tok.Token_v_ledger.PrivateLedger_token), owner, spender)
-  res0 := tmp6
+  tmp8 := PrivateLedger_allowance(PrivateLedger_v_mk(tok.Token_v_ledger.PrivateLedger_totalSupply, tok.Token_v_ledger.PrivateLedger_balances, tok.Token_v_ledger.PrivateLedger_allowances, tok.Token_v_ledger.PrivateLedger_token), owner, spender)
+  res0 := tmp8
 }
 
 method PrivateLedger_hasAddr(led: PrivateLedger_v, addr: Seq[Int]) returns (res0: Bool)
   requires acc(Tree(led.PrivateLedger_v_balances), 1/2)
   ensures acc(Tree(led.PrivateLedger_v_balances), 1/2)
 {
-  var tmp7: Ref
-  var tmp8: Bool
+  var tmp9: Ref
+  var tmp10: Bool
   inhale inI64(led.PrivateLedger_v_totalSupply)
-  tmp7 := led.PrivateLedger_v_balances
-  tmp8 := avl_Tree_Has(tmp7, gno0p9_address_String(addr))
-  res0 := tmp8
+  tmp9 := led.PrivateLedger_v_balances
+  tmp10 := avl_Tree_Has(tmp9, gno0p9_address_String(addr))
+  res0 := tmp10
 }
 
 method PrivateLedger_balanceOf(led: PrivateLedger_v, addr: Seq[Int]) returns (res0: Int)
@@ -676,13 +680,13 @@ method PrivateLedger_balanceOf(led: PrivateLedger_v, addr: Seq[Int]) returns (re
   ensures acc(Tree(led.PrivateLedger_v_balances), 1/2)
   ensures res0 == bal(led.PrivateLedger_v_balances, addr)
 {
-  var tmp9: Ref
-  var tmp10: Ref
+  var tmp11: Ref
+  var tmp12: Ref
   var balance: Ref
   inhale inI64(led.PrivateLedger_v_totalSupply)
-  tmp9 := led.PrivateLedger_v_balances
-  tmp10 := avl_Tree_Get(tmp9, gno0p9_address_String(addr))
-  balance := tmp10
+  tmp11 := led.PrivateLedger_v_balances
+  tmp12 := avl_Tree_Get(tmp11, gno0p9_address_String(addr))
+  balance := tmp12
   if ((balance == null)) {
     res0 := 0
     goto ret_end
@@ -697,15 +701,15 @@ method PrivateLedger_allowance(led: PrivateLedger_v, owner: Seq[Int], spender: S
   ensures acc(Tree(led.PrivateLedger_v_allowances), 1/2)
   ensures res0 == bal(led.PrivateLedger_v_allowances, allowanceKey(owner, spender))
 {
-  var tmp11: Ref
-  var tmp12: Seq[Int]
   var tmp13: Ref
+  var tmp14: Seq[Int]
+  var tmp15: Ref
   var allowance: Ref
   inhale inI64(led.PrivateLedger_v_totalSupply)
-  tmp11 := led.PrivateLedger_v_allowances
-  tmp12 := allowanceKey(owner, spender)
-  tmp13 := avl_Tree_Get(tmp11, tmp12)
-  allowance := tmp13
+  tmp13 := led.PrivateLedger_v_allowances
+  tmp14 := allowanceKey(owner, spender)
+  tmp15 := avl_Tree_Get(tmp13, tmp14)
+  allowance := tmp15
   if ((allowance == null)) {
     res0 := 0
     goto ret_end

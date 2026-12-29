@@ -1111,85 +1111,85 @@ method Ledger_SetDefaultRoyalty(led: Ref, receiver: Seq[Int], bps: Int) returns 
   ensures (res0 == null ==> led.Ledger_st.storage_hasDefault && led.Ledger_st.storage_def.RoyaltyInfo_v_Receiver == receiver && led.Ledger_st.storage_def.RoyaltyInfo_v_Bps == bps)
   ensures (res0 != null ==> led.Ledger_st.storage_def == old(led.Ledger_st.storage_def) && led.Ledger_st.storage_hasDefault == old(led.Ledger_st.storage_hasDefault))
 {
-  var tmp73: Ref
+  var tmp81: Ref
   var err: Ref
-  var tmp84: Perm
-  var tmp85: Perm
+  var tmp92: Perm
+  var tmp93: Perm
+  var held94: Perm
+  var held95: Perm
+  var held96: Perm
+  var held97: Perm
+  var tmp82: Ref
+  var held83: Perm
+  var held84: Perm
+  var held85: Perm
   var held86: Perm
   var held87: Perm
   var held88: Perm
   var held89: Perm
-  var tmp74: Ref
-  var held75: Perm
-  var held76: Perm
-  var held77: Perm
-  var held78: Perm
-  var held79: Perm
-  var held80: Perm
-  var held81: Perm
-  var held82: Perm
-  var held83: Perm
+  var held90: Perm
+  var held91: Perm
   inhale inI64(bps)
-  tmp73 := Ledger_validate(led, receiver, bps)
-  err := tmp73
+  tmp81 := Ledger_validate(led, receiver, bps)
+  err := tmp81
   if ((err != null)) {
     res0 := err
     goto ret_end
   }
   led.Ledger_st.storage_def := RoyaltyInfo_v_mk(receiver, bps)
   led.Ledger_st.storage_hasDefault := true
-  tmp84 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, tmp84) // led's address left the frame: a re-entry may write it
-  tmp85 := perm(led.Ledger_st)
-  exhale acc(led.Ledger_st, tmp85) // led's address left the frame: a re-entry may write it
+  tmp92 := perm(led.Ledger_core)
+  exhale acc(led.Ledger_core, tmp92) // led's address left the frame: a re-entry may write it
+  tmp93 := perm(led.Ledger_st)
+  exhale acc(led.Ledger_st, tmp93) // led's address left the frame: a re-entry may write it
   Ledger_emitRoyaltyUpdate(led, strLit_ebada5168620c5fe(), Seq[Int](), receiver, bps)
-  inhale acc(led.Ledger_core, tmp84)
-  inhale acc(led.Ledger_st, tmp85)
-  held86 := perm(led.Ledger_st.storage_maxBps)
-  exhale acc(led.Ledger_st.storage_maxBps, held86) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(led.Ledger_st.storage_maxBps, held86)
-  held87 := perm(led.Ledger_st.storage_hasDefault)
-  exhale acc(led.Ledger_st.storage_hasDefault, held87) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(led.Ledger_st.storage_hasDefault, held87)
-  held88 := perm(led.Ledger_st.storage_def)
-  exhale acc(led.Ledger_st.storage_def, held88) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(led.Ledger_st.storage_def, held88)
-  held89 := perm(led.Ledger_st.storage_perToken)
-  exhale acc(led.Ledger_st.storage_perToken, held89) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(led.Ledger_st.storage_perToken, held89)
+  inhale acc(led.Ledger_core, tmp92)
+  inhale acc(led.Ledger_st, tmp93)
+  held94 := perm(led.Ledger_st.storage_maxBps)
+  exhale acc(led.Ledger_st.storage_maxBps, held94) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(led.Ledger_st.storage_maxBps, held94)
+  held95 := perm(led.Ledger_st.storage_hasDefault)
+  exhale acc(led.Ledger_st.storage_hasDefault, held95) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(led.Ledger_st.storage_hasDefault, held95)
+  held96 := perm(led.Ledger_st.storage_def)
+  exhale acc(led.Ledger_st.storage_def, held96) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(led.Ledger_st.storage_def, held96)
+  held97 := perm(led.Ledger_st.storage_perToken)
+  exhale acc(led.Ledger_st.storage_perToken, held97) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(led.Ledger_st.storage_perToken, held97)
   if (perm(led.Ledger_st) > none) {
-    tmp74 := led.Ledger_st
+    tmp82 := led.Ledger_st
   } else {
-    tmp74 := null
+    tmp82 := null
   }
   slot_reentry()
-  held75 := perm(tmp74.storage_def)
-  exhale acc(tmp74.storage_def, held75) // a call through an interface can re-enter and change this
-  inhale acc(tmp74.storage_def, held75)
-  held76 := perm(tmp74.storage_hasDefault)
-  exhale acc(tmp74.storage_hasDefault, held76) // a call through an interface can re-enter and change this
-  inhale acc(tmp74.storage_hasDefault, held76)
-  held77 := perm(tmp74.storage_maxBps)
-  exhale acc(tmp74.storage_maxBps, held77) // a call through an interface can re-enter and change this
-  inhale acc(tmp74.storage_maxBps, held77)
-  held78 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, held78) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_core, held78)
-  held79 := perm(led.Ledger_st)
-  exhale acc(led.Ledger_st, held79) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_st, held79)
-  held80 := perm(tmp74.storage_maxBps)
-  exhale acc(tmp74.storage_maxBps, held80) // opaque call: only private locals keep their facts
-  inhale acc(tmp74.storage_maxBps, held80)
-  held81 := perm(tmp74.storage_hasDefault)
-  exhale acc(tmp74.storage_hasDefault, held81) // opaque call: only private locals keep their facts
-  inhale acc(tmp74.storage_hasDefault, held81)
-  held82 := perm(tmp74.storage_def)
-  exhale acc(tmp74.storage_def, held82) // opaque call: only private locals keep their facts
-  inhale acc(tmp74.storage_def, held82)
-  held83 := perm(tmp74.storage_perToken)
-  exhale acc(tmp74.storage_perToken, held83) // opaque call: only private locals keep their facts
-  inhale acc(tmp74.storage_perToken, held83)
+  held83 := perm(tmp82.storage_def)
+  exhale acc(tmp82.storage_def, held83) // a call through an interface can re-enter and change this
+  inhale acc(tmp82.storage_def, held83)
+  held84 := perm(tmp82.storage_hasDefault)
+  exhale acc(tmp82.storage_hasDefault, held84) // a call through an interface can re-enter and change this
+  inhale acc(tmp82.storage_hasDefault, held84)
+  held85 := perm(tmp82.storage_maxBps)
+  exhale acc(tmp82.storage_maxBps, held85) // a call through an interface can re-enter and change this
+  inhale acc(tmp82.storage_maxBps, held85)
+  held86 := perm(led.Ledger_core)
+  exhale acc(led.Ledger_core, held86) // opaque call: only private locals keep their facts
+  inhale acc(led.Ledger_core, held86)
+  held87 := perm(led.Ledger_st)
+  exhale acc(led.Ledger_st, held87) // opaque call: only private locals keep their facts
+  inhale acc(led.Ledger_st, held87)
+  held88 := perm(tmp82.storage_maxBps)
+  exhale acc(tmp82.storage_maxBps, held88) // opaque call: only private locals keep their facts
+  inhale acc(tmp82.storage_maxBps, held88)
+  held89 := perm(tmp82.storage_hasDefault)
+  exhale acc(tmp82.storage_hasDefault, held89) // opaque call: only private locals keep their facts
+  inhale acc(tmp82.storage_hasDefault, held89)
+  held90 := perm(tmp82.storage_def)
+  exhale acc(tmp82.storage_def, held90) // opaque call: only private locals keep their facts
+  inhale acc(tmp82.storage_def, held90)
+  held91 := perm(tmp82.storage_perToken)
+  exhale acc(tmp82.storage_perToken, held91) // opaque call: only private locals keep their facts
+  inhale acc(tmp82.storage_perToken, held91)
   label opq_w4
   exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w4](perm(MapTree(opq_q0))))
@@ -1208,72 +1208,72 @@ method Ledger_DeleteDefaultRoyalty(led: Ref)
   ensures acc(led.Ledger_st.storage_def) && acc(led.Ledger_st.storage_hasDefault)
   ensures !(led.Ledger_st.storage_hasDefault) && led.Ledger_st.storage_def.RoyaltyInfo_v_Bps == 0 && led.Ledger_st.storage_def.RoyaltyInfo_v_Receiver == Seq[Int]()
 {
-  var tmp99: Perm
-  var tmp100: Perm
+  var tmp107: Perm
+  var tmp108: Perm
+  var held109: Perm
+  var held110: Perm
+  var held111: Perm
+  var held112: Perm
+  var tmp98: Ref
+  var held99: Perm
+  var held100: Perm
   var held101: Perm
   var held102: Perm
   var held103: Perm
   var held104: Perm
-  var tmp90: Ref
-  var held91: Perm
-  var held92: Perm
-  var held93: Perm
-  var held94: Perm
-  var held95: Perm
-  var held96: Perm
-  var held97: Perm
-  var held98: Perm
+  var held105: Perm
+  var held106: Perm
   led.Ledger_st.storage_hasDefault := false
   led.Ledger_st.storage_def := RoyaltyInfo_v_mk(Seq[Int](), 0)
-  tmp99 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, tmp99) // led's address left the frame: a re-entry may write it
-  tmp100 := perm(led.Ledger_st)
-  exhale acc(led.Ledger_st, tmp100) // led's address left the frame: a re-entry may write it
+  tmp107 := perm(led.Ledger_core)
+  exhale acc(led.Ledger_core, tmp107) // led's address left the frame: a re-entry may write it
+  tmp108 := perm(led.Ledger_st)
+  exhale acc(led.Ledger_st, tmp108) // led's address left the frame: a re-entry may write it
   Ledger_emitRoyaltyUpdate(led, strLit_ebada5168620c5fe(), Seq[Int](), glob_zeroAddress(), 0)
-  inhale acc(led.Ledger_core, tmp99)
-  inhale acc(led.Ledger_st, tmp100)
-  held101 := perm(led.Ledger_st.storage_maxBps)
-  exhale acc(led.Ledger_st.storage_maxBps, held101) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(led.Ledger_st.storage_maxBps, held101)
-  held102 := perm(led.Ledger_st.storage_hasDefault)
-  exhale acc(led.Ledger_st.storage_hasDefault, held102) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(led.Ledger_st.storage_hasDefault, held102)
-  held103 := perm(led.Ledger_st.storage_def)
-  exhale acc(led.Ledger_st.storage_def, held103) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(led.Ledger_st.storage_def, held103)
-  held104 := perm(led.Ledger_st.storage_perToken)
-  exhale acc(led.Ledger_st.storage_perToken, held104) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(led.Ledger_st.storage_perToken, held104)
+  inhale acc(led.Ledger_core, tmp107)
+  inhale acc(led.Ledger_st, tmp108)
+  held109 := perm(led.Ledger_st.storage_maxBps)
+  exhale acc(led.Ledger_st.storage_maxBps, held109) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(led.Ledger_st.storage_maxBps, held109)
+  held110 := perm(led.Ledger_st.storage_hasDefault)
+  exhale acc(led.Ledger_st.storage_hasDefault, held110) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(led.Ledger_st.storage_hasDefault, held110)
+  held111 := perm(led.Ledger_st.storage_def)
+  exhale acc(led.Ledger_st.storage_def, held111) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(led.Ledger_st.storage_def, held111)
+  held112 := perm(led.Ledger_st.storage_perToken)
+  exhale acc(led.Ledger_st.storage_perToken, held112) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(led.Ledger_st.storage_perToken, held112)
   if (perm(led.Ledger_st) > none) {
-    tmp90 := led.Ledger_st
+    tmp98 := led.Ledger_st
   } else {
-    tmp90 := null
+    tmp98 := null
   }
   slot_reentry()
-  held91 := perm(tmp90.storage_def)
-  exhale acc(tmp90.storage_def, held91) // a call through an interface can re-enter and change this
-  inhale acc(tmp90.storage_def, held91)
-  held92 := perm(tmp90.storage_hasDefault)
-  exhale acc(tmp90.storage_hasDefault, held92) // a call through an interface can re-enter and change this
-  inhale acc(tmp90.storage_hasDefault, held92)
-  held93 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, held93) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_core, held93)
-  held94 := perm(led.Ledger_st)
-  exhale acc(led.Ledger_st, held94) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_st, held94)
-  held95 := perm(tmp90.storage_maxBps)
-  exhale acc(tmp90.storage_maxBps, held95) // opaque call: only private locals keep their facts
-  inhale acc(tmp90.storage_maxBps, held95)
-  held96 := perm(tmp90.storage_hasDefault)
-  exhale acc(tmp90.storage_hasDefault, held96) // opaque call: only private locals keep their facts
-  inhale acc(tmp90.storage_hasDefault, held96)
-  held97 := perm(tmp90.storage_def)
-  exhale acc(tmp90.storage_def, held97) // opaque call: only private locals keep their facts
-  inhale acc(tmp90.storage_def, held97)
-  held98 := perm(tmp90.storage_perToken)
-  exhale acc(tmp90.storage_perToken, held98) // opaque call: only private locals keep their facts
-  inhale acc(tmp90.storage_perToken, held98)
+  held99 := perm(tmp98.storage_def)
+  exhale acc(tmp98.storage_def, held99) // a call through an interface can re-enter and change this
+  inhale acc(tmp98.storage_def, held99)
+  held100 := perm(tmp98.storage_hasDefault)
+  exhale acc(tmp98.storage_hasDefault, held100) // a call through an interface can re-enter and change this
+  inhale acc(tmp98.storage_hasDefault, held100)
+  held101 := perm(led.Ledger_core)
+  exhale acc(led.Ledger_core, held101) // opaque call: only private locals keep their facts
+  inhale acc(led.Ledger_core, held101)
+  held102 := perm(led.Ledger_st)
+  exhale acc(led.Ledger_st, held102) // opaque call: only private locals keep their facts
+  inhale acc(led.Ledger_st, held102)
+  held103 := perm(tmp98.storage_maxBps)
+  exhale acc(tmp98.storage_maxBps, held103) // opaque call: only private locals keep their facts
+  inhale acc(tmp98.storage_maxBps, held103)
+  held104 := perm(tmp98.storage_hasDefault)
+  exhale acc(tmp98.storage_hasDefault, held104) // opaque call: only private locals keep their facts
+  inhale acc(tmp98.storage_hasDefault, held104)
+  held105 := perm(tmp98.storage_def)
+  exhale acc(tmp98.storage_def, held105) // opaque call: only private locals keep their facts
+  inhale acc(tmp98.storage_def, held105)
+  held106 := perm(tmp98.storage_perToken)
+  exhale acc(tmp98.storage_perToken, held106) // opaque call: only private locals keep their facts
+  inhale acc(tmp98.storage_perToken, held106)
   label opq_w7
   exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w7](perm(MapTree(opq_q0))))
@@ -1289,45 +1289,45 @@ method Ledger_emitRoyaltyUpdate(led: Ref, scope: Seq[Int], tokenID: Seq[Int], re
   requires acc(led.Ledger_core, 1/2)
   ensures acc(led.Ledger_core, 1/2)
 {
-  var tmp281: Seq[Int]
-  var tmp282: Ref
-  var held283: Perm
-  var held284: Perm
-  var held285: Perm
-  var held286: Perm
-  var held287: Perm
-  var held288: Perm
-  var held289: Perm
-  var tmp290: Seq[Int]
+  var tmp313: Seq[Int]
+  var tmp314: Ref
+  var held315: Perm
+  var held316: Perm
+  var held317: Perm
+  var held318: Perm
+  var held319: Perm
+  var held320: Perm
+  var held321: Perm
+  var pg2: Seq[Int]
   inhale inI64(bps)
-  tmp281 := grc721_Token_ID(led.Ledger_core)
+  tmp313 := grc721_Token_ID(led.Ledger_core)
   if (perm(led.Ledger_st) > none) {
-    tmp282 := led.Ledger_st
+    tmp314 := led.Ledger_st
   } else {
-    tmp282 := null
+    tmp314 := null
   }
   slot_reentry()
-  held283 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, held283) // a call through an interface can re-enter and change this
-  inhale acc(led.Ledger_core, held283)
-  held284 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, held284) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_core, held284)
-  held285 := perm(led.Ledger_st)
-  exhale acc(led.Ledger_st, held285) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_st, held285)
-  held286 := perm(tmp282.storage_maxBps)
-  exhale acc(tmp282.storage_maxBps, held286) // opaque call: only private locals keep their facts
-  inhale acc(tmp282.storage_maxBps, held286)
-  held287 := perm(tmp282.storage_hasDefault)
-  exhale acc(tmp282.storage_hasDefault, held287) // opaque call: only private locals keep their facts
-  inhale acc(tmp282.storage_hasDefault, held287)
-  held288 := perm(tmp282.storage_def)
-  exhale acc(tmp282.storage_def, held288) // opaque call: only private locals keep their facts
-  inhale acc(tmp282.storage_def, held288)
-  held289 := perm(tmp282.storage_perToken)
-  exhale acc(tmp282.storage_perToken, held289) // opaque call: only private locals keep their facts
-  inhale acc(tmp282.storage_perToken, held289)
+  held315 := perm(led.Ledger_core)
+  exhale acc(led.Ledger_core, held315) // a call through an interface can re-enter and change this
+  inhale acc(led.Ledger_core, held315)
+  held316 := perm(led.Ledger_core)
+  exhale acc(led.Ledger_core, held316) // opaque call: only private locals keep their facts
+  inhale acc(led.Ledger_core, held316)
+  held317 := perm(led.Ledger_st)
+  exhale acc(led.Ledger_st, held317) // opaque call: only private locals keep their facts
+  inhale acc(led.Ledger_st, held317)
+  held318 := perm(tmp314.storage_maxBps)
+  exhale acc(tmp314.storage_maxBps, held318) // opaque call: only private locals keep their facts
+  inhale acc(tmp314.storage_maxBps, held318)
+  held319 := perm(tmp314.storage_hasDefault)
+  exhale acc(tmp314.storage_hasDefault, held319) // opaque call: only private locals keep their facts
+  inhale acc(tmp314.storage_hasDefault, held319)
+  held320 := perm(tmp314.storage_def)
+  exhale acc(tmp314.storage_def, held320) // opaque call: only private locals keep their facts
+  inhale acc(tmp314.storage_def, held320)
+  held321 := perm(tmp314.storage_perToken)
+  exhale acc(tmp314.storage_perToken, held321) // opaque call: only private locals keep their facts
+  inhale acc(tmp314.storage_perToken, held321)
   label opq_w10
   exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w10](perm(MapTree(opq_q0))))
@@ -1337,8 +1337,8 @@ method Ledger_emitRoyaltyUpdate(led: Ref, scope: Seq[Int], tokenID: Seq[Int], re
   label opq_w12
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  tmp290 := gno0p9_address_String(receiver)
-  chain_Emit_11(strLit_effb299088a1a6de(), strLit_26c4b17d50b3c152(), tmp281, strLit_c1074ffbe7efe44b(), scope, strLit_e41e9308d33a41ff(), tokenID, strLit_05e1ad671457ea90(), tmp290, Seq(98, 112, 115), strconv_FormatInt(bps, 10))
+  pg2 := tmp313
+  chain_Emit_11(strLit_effb299088a1a6de(), strLit_26c4b17d50b3c152(), pg2, strLit_c1074ffbe7efe44b(), scope, strLit_e41e9308d33a41ff(), tokenID, strLit_05e1ad671457ea90(), gno0p9_address_String(receiver), Seq(98, 112, 115), strconv_FormatInt(bps, 10))
 }
 
 method Ledger_validate(led: Ref, receiver: Seq[Int], bps: Int) returns (res0: Ref)

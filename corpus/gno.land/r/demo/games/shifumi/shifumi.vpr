@@ -886,12 +886,13 @@ method NewGame(cur: Ref, player: Seq[Int]) returns (res0: Int)
   ensures acc(globals().glob_games, wildcard) && acc(TreeOf_game(globals().glob_games)) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> obj(globals().glob_games, k) != null && keyOf(globals().glob_games, obj(globals().glob_games, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> acc(obj(globals().glob_games, k).anond508efd926e6f976_player1) && acc(obj(globals().glob_games, k).anond508efd926e6f976_player2) && acc(obj(globals().glob_games, k).anond508efd926e6f976_move1) && acc(obj(globals().glob_games, k).anond508efd926e6f976_move2)) && acc(globals().glob_id, 1/2) && acc(globals().glob_id.ptr_Int)
   ensures (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anond508efd926e6f976_move1 && obj(globals().glob_games, k).anond508efd926e6f976_move1 < 4 && 0 <= obj(globals().glob_games, k).anond508efd926e6f976_move2 && obj(globals().glob_games, k).anond508efd926e6f976_move2 < 4))
 {
-  var tmp3: Ref
-  var tmp4: Int
+  var tmp3: Int
+  var held4: Perm
   var held5: Perm
   var held6: Perm
   var held7: Perm
-  var held8: Perm
+  var pg1: Int
+  var tmp8: Ref
   var tmp9: Seq[Int]
   var held10: Perm
   var held11: Perm
@@ -906,24 +907,23 @@ method NewGame(cur: Ref, player: Seq[Int]) returns (res0: Int)
   var held20: Perm
   var tmp21: Ref
   var tmp22: Bool
-  tmp3 := globals().glob_games
   inhale inU64(globals().glob_id.ptr_Int)
   assert (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anond508efd926e6f976_move1 && obj(globals().glob_games, k).anond508efd926e6f976_move1 < 4 && 0 <= obj(globals().glob_games, k).anond508efd926e6f976_move2 && obj(globals().glob_games, k).anond508efd926e6f976_move2 < 4)) // a call that may re-enter owes the invariant
-  tmp4 := seqid_ID_Next(globals().glob_id)
+  tmp3 := seqid_ID_Next(globals().glob_id)
   slot_reentry()
+  held4 := perm(globals().glob_id.ptr_Int)
+  exhale acc(globals().glob_id.ptr_Int, held4) // a call with no contract can change this
+  inhale acc(globals().glob_id.ptr_Int, held4)
   held5 := perm(globals().glob_id.ptr_Int)
-  exhale acc(globals().glob_id.ptr_Int, held5) // a call with no contract can change this
+  exhale acc(globals().glob_id.ptr_Int, held5) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_id.ptr_Int, held5)
-  held6 := perm(globals().glob_id.ptr_Int)
-  exhale acc(globals().glob_id.ptr_Int, held6) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_id.ptr_Int, held6)
   havoc_games()
-  held7 := perm(globals().glob_games)
-  exhale acc(globals().glob_games, held7) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_games, held7)
-  held8 := perm(globals().glob_id.ptr_Int)
-  exhale acc(globals().glob_id.ptr_Int, held8) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_id.ptr_Int, held8)
+  held6 := perm(globals().glob_games)
+  exhale acc(globals().glob_games, held6) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_games, held6)
+  held7 := perm(globals().glob_id.ptr_Int)
+  exhale acc(globals().glob_id.ptr_Int, held7) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_id.ptr_Int, held7)
   label opq_w1
   exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w1](perm(TreeOf_game(opq_q0))))
@@ -934,8 +934,10 @@ method NewGame(cur: Ref, player: Seq[Int]) returns (res0: Int)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anond508efd926e6f976_move1 && obj(globals().glob_games, k).anond508efd926e6f976_move1 < 4 && 0 <= obj(globals().glob_games, k).anond508efd926e6f976_move2 && obj(globals().glob_games, k).anond508efd926e6f976_move2 < 4)) // every entry re-establishes it
+  pg1 := tmp3
+  tmp8 := globals().glob_games
   assert (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anond508efd926e6f976_move1 && obj(globals().glob_games, k).anond508efd926e6f976_move1 < 4 && 0 <= obj(globals().glob_games, k).anond508efd926e6f976_move2 && obj(globals().glob_games, k).anond508efd926e6f976_move2 < 4)) // a call that may re-enter owes the invariant
-  tmp9 := seqid_ID_String(tmp4)
+  tmp9 := seqid_ID_String(pg1)
   slot_reentry()
   held10 := perm(globals().glob_id.ptr_Int)
   exhale acc(globals().glob_id.ptr_Int, held10) // a call through an interface can re-enter and change this
@@ -1009,7 +1011,7 @@ method NewGame(cur: Ref, player: Seq[Int]) returns (res0: Int)
   tmp21.anond508efd926e6f976_player2 := player
   tmp21.anond508efd926e6f976_move1 := 0
   tmp21.anond508efd926e6f976_move2 := 0
-  tmp22 := avl_Tree_Set_game(tmp3, tmp9, (tmp21 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fshifumi_X2Egame() : tmp21))
+  tmp22 := avl_Tree_Set_game(tmp8, tmp9, (tmp21 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fshifumi_X2Egame() : tmp21))
   inhale inU64(globals().glob_id.ptr_Int)
   res0 := wrapI64(globals().glob_id.ptr_Int)
 }
