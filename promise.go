@@ -199,7 +199,7 @@ func tickets(src string) []ticket {
 		if !ok {
 			return true
 		}
-		t := ticket{full: true, text: types.ExprString(call)}
+		t := ticket{full: true, text: strings.ReplaceAll(types.ExprString(call), " / ", "/")} // a share is written 1/2
 		switch place := call.Args[0]; id.Name {
 		case "acc", "accAll", "owns", "ownsAll", "reads", "readsAll":
 			if len(call.Args) > 1 {
