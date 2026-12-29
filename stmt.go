@@ -445,8 +445,14 @@ func (t *translator) refuseMapTargets(lhs []gnolang.Expr) bool {
 }
 
 func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) string {
+	errs := len(t.errs)
 	out := t.stmtText(s, indent, fd)
-	t.refuseRunTwice(s, out)
+	switch s.(type) {
+	case *gnolang.AssignStmt, *gnolang.IncDecStmt, *gnolang.ExprStmt, *gnolang.DeclStmt, *gnolang.ReturnStmt, *gnolang.DeferStmt:
+		if len(t.errs) == errs { // the others hold statements: expr checks their heads
+			t.refuseRunTwice(s, out)
+		}
+	}
 	return out
 }
 

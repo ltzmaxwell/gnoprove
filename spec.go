@@ -369,7 +369,7 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 				out = trimmedRest
 			} else {
 				var decType types.Type
-				out, decType, err = t.specExprWithType(trimmedRest, &clauseSC, fd)
+				out, decType, err = t.specExprWithType(trimmedRest, &clauseSC, fd, nil)
 				if err == "" && decType != nil {
 					if vt := t.viperOf(decType); vt != "" && vt != "Int" && vt != "Ref" {
 						err = fmt.Sprintf("decreases measure must have integer type, got %s", decType.String())
@@ -428,8 +428,9 @@ func (t *translator) specExpr(src string, sc *specScope, fd *gnolang.FuncDecl) (
 
 // specExprWithType parses a Gno expression, returns its Viper form, inferred
 // Go type (or nil if indeterminate), and any translation error.
-func (t *translator) specExprWithType(src string, sc *specScope, fd *gnolang.FuncDecl) (string, types.Type, string) {
-	s := &specTrans{t: t, sc: sc, fd: fd}
+// want is the type it is put in, or nil.
+func (t *translator) specExprWithType(src string, sc *specScope, fd *gnolang.FuncDecl, want types.Type) (string, types.Type, string) {
+	s := &specTrans{t: t, sc: sc, fd: fd, want: want}
 	trimmed := strings.TrimSpace(src)
 	out := s.text(trimmed)
 	if s.err != "" {
@@ -501,11 +502,16 @@ func (t *translator) validPredApp(vpr string) bool {
 // whole: `forall k int :: P` is not Go syntax, so the quantifiers are peeled
 // off here and the rest handed to the parser.
 func (s *specTrans) text(src string) string {
+	want := s.want // only the whole expression goes there, not its parts
+	s.want = nil
 	src, bad := s.sugar().desugar(src)
 	if bad != "" {
 		return s.fail("%s", bad)
 	}
 	if q, ok := splitQuantifier(src); ok {
+		if want != nil && types.IsInterface(want) {
+			return s.fail("unsupported: a quantifier put in an interface")
+		}
 		return s.quantifier(q)
 	}
 	// `unfolding P in e` reads under a predicate without opening it for
@@ -520,6 +526,7 @@ func (s *specTrans) text(src string) string {
 			if !s.t.validPredApp(pred) {
 				return s.fail("unfolding target must be a predicate application, got `%s`", strings.TrimSpace(rest[:at]))
 			}
+			s.want = want
 			body := s.text(strings.TrimSpace(rest[at+4:]))
 			return fmt.Sprintf("(unfolding %s in %s)", pred, body)
 		}
@@ -534,6 +541,7 @@ func (s *specTrans) text(src string) string {
 	heldQuantifiers(e, s.holds)
 	// A failed v.(T) panics on the VM, so the clause holds only with its tests.
 	text, def := s.sub(e)
+	text = s.into(e, text, want)
 	if s.wantBool && s.err == "" {
 		if sv := s.knownSort(e); sv != "" && sv != "Bool" {
 			return s.fail("type mismatch in specification: clause expects Bool, got %s", sv)
@@ -927,6 +935,8 @@ type specTrans struct {
 	inBody bool
 	// Top-level assertion/clause must be boolean (or permission/predicate).
 	wantBool bool
+	want     types.Type // the type the whole expression is put in, or nil
+	wholeAny bool       // typeOfSpec types every any(...) (goType)
 	// A quantifier read here may stand under a `!`: false for less than its
 	// type's own values would then prove the clause.
 	strict bool

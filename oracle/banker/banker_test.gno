@@ -53,7 +53,7 @@ func TestOriginSend(t *testing.T) {
 
 // NewBanker carries the minting realm and the type; a readonly banker reads.
 func TestNewBanker(cur realm, t *testing.T) {
-	// assume func banker.NewBanker(bt banker.BankerType, rlm realm) *banker.Banker
+	// assume func banker.NewBanker(bt banker.BankerType, rlm realm) banker.Banker
 	//   requires bt != 0
 	//   requires bt < 4
 	//   requires bt == 1 ==> rlm.Previous().IsUserCall()
@@ -64,7 +64,7 @@ func TestNewBanker(cur realm, t *testing.T) {
 	if b := banker.NewBanker(banker.BankerTypeRealmSend, cur); b == nil {
 		t.Error("NewBanker(RealmSend, cur) = nil")
 	}
-	// assume func banker.NewReadonlyBanker() *banker.Banker
+	// assume func banker.NewReadonlyBanker() banker.Banker
 	//   ensures  canonicalBanker(result)
 	//   ensures  btype(result) == 0
 	if b := banker.NewReadonlyBanker(); b == nil {

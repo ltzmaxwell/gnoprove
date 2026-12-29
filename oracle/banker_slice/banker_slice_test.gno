@@ -7,7 +7,7 @@ import (
 
 func TestBankerGetCoinsSliceContract(t *testing.T) {
 	var b banker.Banker
-	// assume func banker.NewReadonlyBanker() *banker.Banker
+	// assume func banker.NewReadonlyBanker() banker.Banker
 	//   ensures result != nil && canonicalBanker(result)
 	if b = banker.NewReadonlyBanker(); b == nil {
 		t.Fatal("NewReadonlyBanker returned nil")

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
+
+	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 )
 
 // writeKinds are the types of the memory a call may write. A nil one, or any
@@ -252,6 +254,117 @@ func (t *translator) movesOf(fn *types.Func) *writeKinds {
 	}
 	ix.kinds[key] = k
 	return k
+}
+
+// mayThrow: fn may panic with what its i-th parameter leads to, -1 being the
+// receiver. A native function has no body here and throws nothing it is handed.
+func (t *translator) mayThrow(fn *types.Func, i int) bool {
+	ix := t.ti.codeIndexOf()
+	u := ix.decls[fn]
+	if u == nil {
+		return false
+	}
+	key := fmt.Sprintf("%p %d throws", fn, i)
+	ps := paramObjs(t.ti, u.typ.Params)
+	if i < 0 {
+		ps, i = paramObjs(t.ti, u.recv), 0
+	}
+	if len(ps) == 0 || ps[min(i, len(ps)-1)] == nil {
+		return false
+	}
+	k, ok := ix.answers[key]
+	if !ok {
+		s := newWriteScan(t.ti, ix, false, true)
+		s.reach(u, false)
+		s.hold(ps[min(i, len(ps)-1)])
+		s.run(false)
+		k = s.thrown
+		ix.answers[key] = k
+	}
+	return k
+}
+
+// caught: code of others may recover a panic of fd and so hold what it threw.
+// A panic that leaves its realm cannot be recovered, so what only functions
+// entered with cross run is safe; what others may run in this realm is not.
+func (t *translator) caught(fd *gnolang.FuncDecl) bool {
+	ix := t.ti.codeIndexOf()
+	fn := t.funcObject(fd)
+	if fn == nil {
+		return true
+	}
+	if ix.caught == nil {
+		ix.caught = map[*types.Func]bool{}
+		for _, u := range ix.own {
+			fd, ok := u.node.(*ast.FuncDecl)
+			if !ok {
+				t.runsCaught(u.body, false)
+				continue
+			}
+			f, _ := t.ti.objectOf(fd.Name).(*types.Func)
+			if f == nil || len(ix.values[f]) > 0 || u.recv != nil || fd.Name.IsExported() && !crossing(f.Type()) {
+				t.noteCaught(f)
+			}
+			t.runsCaught(u.body, false)
+		}
+	}
+	return ix.caught[fn] || ix.recovers
+}
+
+func (t *translator) noteCaught(fn *types.Func) {
+	ix := t.ti.codeIndexOf()
+	if fn == nil || ix.caught[fn] {
+		return
+	}
+	ix.caught[fn] = true
+	if u := ix.decls[fn]; u != nil {
+		t.runsCaught(u.body, true)
+	}
+}
+
+// runsCaught notes what body calls where a panic may be caught: everywhere
+// when all, else in a function literal and in a body that defers others' code.
+func (t *translator) runsCaught(body *ast.BlockStmt, all bool) {
+	ix := t.ti.codeIndexOf()
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.FuncLit:
+			t.runsCaught(x.Body, true)
+			return all
+		case *ast.DeferStmt:
+			if all {
+				break
+			}
+			var id *ast.Ident
+			switch f := ast.Unparen(x.Call.Fun).(type) {
+			case *ast.Ident:
+				id = f
+			case *ast.SelectorExpr:
+				id = f.Sel
+			case *ast.FuncLit:
+				return true
+			}
+			fn, _ := t.ti.objectOf(id).(*types.Func)
+			if fn == nil || fn.Pkg() != t.ti.pkg {
+				ix.recovers = true // it may recover for us
+			}
+		case *ast.CallExpr:
+			if b := t.ti.builtinAST(x.Fun); b == "recover" || b == "revive" {
+				ix.recovers = true
+			}
+			var id *ast.Ident
+			switch f := ast.Unparen(x.Fun).(type) {
+			case *ast.Ident:
+				id = f
+			case *ast.SelectorExpr:
+				id = f.Sel
+			}
+			if fn, ok := t.ti.objectOf(id).(*types.Func); ok && all && fn.Pkg() == t.ti.pkg {
+				t.noteCaught(fn)
+			}
+		}
+		return true
+	})
 }
 
 // has: an object of type typ (what a pointer points to) is, holds inline or is

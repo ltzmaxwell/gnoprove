@@ -859,6 +859,21 @@ func (t *translator) operandPure(op gnolang.Expr) bool {
 	return t.constantAt(op.GetSpan()) != nil
 }
 
+// funcPlace: op, a function value, is read from a variable, a field or an
+// element, which a later call may change; a declared function stays itself.
+func (t *translator) funcPlace(op gnolang.Expr) bool {
+	switch x := op.(type) {
+	case *gnolang.NameExpr:
+		_, isVar := t.ti.objectAt(x.GetSpan()).(*types.Var)
+		return isVar
+	case *gnolang.SelectorExpr:
+		return t.ti.methodOf(x.GetSpan(), string(x.Sel)) == nil && !t.ti.isPackage(x.X.GetSpan())
+	case *gnolang.IndexExpr, *gnolang.StarExpr, *gnolang.TypeAssertExpr:
+		return true
+	}
+	return false
+}
+
 // snapOperands evaluates now, in order, each operand of ops that a later
 // operand's call follows: the VM reads it before that call, so the model must
 // too (T231). expr returns the snapshot; the returned func drops unread ones.
@@ -905,7 +920,7 @@ func (t *translator) snapOperands(ops []gnolang.Expr, pre *[]string, indent stri
 		if t.operandPure(op) {
 			continue
 		}
-		if _, fn := nonNil(t.ti.at(op.GetSpan())).(*types.Signature); fn {
+		if _, fn := nonNil(t.ti.at(op.GetSpan())).(*types.Signature); fn && !t.funcPlace(op) {
 			continue
 		}
 		typ := t.viperTypeAt(op)
@@ -1142,7 +1157,7 @@ func (t *translator) snapLHS(ops []gnolang.Expr, rhsHasCall, rhsCalls bool, pre 
 		if !later[i] || t.operandPure(op) {
 			continue
 		}
-		if _, fn := nonNil(t.ti.at(op.GetSpan())).(*types.Signature); fn {
+		if _, fn := nonNil(t.ti.at(op.GetSpan())).(*types.Signature); fn && !t.funcPlace(op) {
 			continue
 		}
 		typ := t.viperTypeAt(op)
@@ -1187,7 +1202,7 @@ func (t *translator) forceSnapOperands(ops []gnolang.Expr, pre *[]string, indent
 		if op == nil || t.operandPure(op) {
 			continue
 		}
-		if _, fn := nonNil(t.ti.at(op.GetSpan())).(*types.Signature); fn {
+		if _, fn := nonNil(t.ti.at(op.GetSpan())).(*types.Signature); fn && !t.funcPlace(op) {
 			continue
 		}
 		if t.ti.isPackage(op.GetSpan()) {
@@ -1301,6 +1316,18 @@ func (t *translator) snapValueForced(v, typ string, pre *[]string, indent string
 }
 
 func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
+	if pre == nil || !t.hasUserCall(e) {
+		return t.exprOnce(e, pre, indent)
+	}
+	from, errs := len(*pre), len(t.errs)
+	out := t.exprOnce(e, pre, indent)
+	if len(t.errs) == errs && from <= len(*pre) {
+		t.refuseRunTwice(e, strings.Join((*pre)[from:], "\n"))
+	}
+	return out
+}
+
+func (t *translator) exprOnce(e gnolang.Expr, pre *[]string, indent string) string {
 	if t.refuseFuncIface(e) {
 		return "null"
 	}

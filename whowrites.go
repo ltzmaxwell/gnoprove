@@ -48,6 +48,9 @@ type codeIndex struct {
 	spotIn    map[ast.Node]*ast.FuncDecl // the function around a realm's literal that nothing keeps
 	unitKinds map[string]*writeKinds
 	unitKept  map[string]bool
+
+	caught   map[*types.Func]bool // functions whose panic others may recover
+	recovers bool                 // this package, or what it defers, recovers
 }
 
 // writeScan watches a set of places through every body a call may run.

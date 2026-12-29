@@ -1724,10 +1724,10 @@ chain/banker
     ensures forall d string :: {result.AmountOf(d)} result.AmountOf(d) == originSend().AmountOf(d)
     ensures validCoins(result)
   pure func canonicalBanker(b banker.Banker) bool
-  assume pure func btype(b *banker.Banker) int
-  assume pure func bpkgaddr(b *banker.Banker) address
-  assume pure func bpkgpath(b *banker.Banker) string
-  assume func banker.NewBanker(bt banker.BankerType, rlm realm) *banker.Banker
+  assume pure func btype(b banker.Banker) int
+  assume pure func bpkgaddr(b banker.Banker) address
+  assume pure func bpkgpath(b banker.Banker) string
+  assume func banker.NewBanker(bt banker.BankerType, rlm realm) banker.Banker
     requires bt != 0
     requires bt < 4
     requires bt == 1 ==> rlm.Previous().IsUserCall()
@@ -1735,7 +1735,7 @@ chain/banker
     ensures  btype(result) == bt
     ensures  bpkgaddr(result) == rlm.Address()
     ensures  bpkgpath(result) == rlm.PkgPath()
-  assume func banker.NewReadonlyBanker() *banker.Banker
+  assume func banker.NewReadonlyBanker() banker.Banker
     ensures  canonicalBanker(result)
     ensures  btype(result) == 0
   assume func (b banker.Banker) SendCoins(from address, to address, amt chain.Coins)
@@ -1787,7 +1787,7 @@ chain/banker
 
 chain/banker_slice
   pure func canonicalBanker(b banker.Banker) bool
-  assume func banker.NewReadonlyBanker() *banker.Banker
+  assume func banker.NewReadonlyBanker() banker.Banker
     ensures result != nil && canonicalBanker(result)
   assume func (b banker.Banker) GetCoins(addr address) chain.Coins
     requires canonicalBanker(b)
@@ -3128,7 +3128,9 @@ reason about.
 | `unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s writes the frozen state of %s (a /p/ package variable after init; §3.3, §6 row 3)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: /p/ method %s on a potentially foreign value receiver writes through argument %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: `%s` is a %s and a %s is wanted here`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` on the same line is read as a note: put it on a line of its own`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: `%s` reads what an embedded pointer points to: name the embedded field`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` takes the address of `%s`, and a specification reads its value: call it on a pointer`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `use "avl/map" %s`, because %s is not a struct: name the struct whose avl.Tree fields are maps`` | use a map key and value type the ghost language carries |
 | ``unsupported: `use "avl/map" %s`, because %s is not a type this package declares`` | use a map key and value type the ghost language carries |
@@ -3137,6 +3139,7 @@ reason about.
 | `unsupported: a %s held in the %s operand reaches an invariant that cannot be checked at a call that may re-enter` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: a call that may run code of others beside the coins in %s, which that code may hold and change: AmountOf and validCoins are read off the slice, not its elements` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a package variable's start value shares %s, by its address or a slice of it, because %s is a value here that has no address` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: a quantifier put in an interface` | keep the dynamic type known where the clause reads it |
 | `` unsupported: a result is `result` or `result2` onwards, not `%s` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: a second `use "avl/map" %s`, because a package holds one map model (it already uses %s)`` | use a map key and value type the ghost language carries |
 | ``unsupported: a second `use "avl/objects" %s`, because a package holds one type of object per model (it already uses %s)`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3148,6 +3151,8 @@ reason about.
 | `unsupported: calling %s inside an iteration callback in %s writes %s (mutation during iteration)` | do not write the walked structure from inside the callback |
 | `unsupported: calling %s on a tree inside an iteration callback (mutation during iteration)` | do not write the walked structure from inside the callback |
 | `unsupported: cannot cur-call %s: a crossing function of %s called with the caller's cur from %s; use cross(cur)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: cannot tell what type `%s` has, and it goes into an interface`` | keep the dynamic type known where the clause reads it |
+| ``unsupported: cannot tell what type `%s` has, and it is compared with nil`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: constructing a value of %s, a type of another realm (%s): the VM rejects foreign realm construction (§6 row 6)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: copying the realm value %s into %s: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: handing the coins in %s to a call that may change them: AmountOf and validCoins are read off the slice, not its elements` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3169,6 +3174,7 @@ reason about.
 | ``unsupported: the invariant `%s(%s): %s`, because no exported entry receives or returns a %s, so nothing owes it`` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: the invariant of %s cannot be stated on %s%s at a call that may re-enter` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: the method value .%s keeps the address of %s, a value here that has none` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: the nil in `%s` goes into an interface, as nil or as a typed nil: write any(...) around the other branch`` | keep the dynamic type known where the clause reads it |
 | `unsupported: the spread argument of type %s carries a %s, whose invariant cannot be checked at a call that may re-enter` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: the spread argument of type %s hands a slice of %s whose contents cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: the spread argument of type %s reaches a %s, whose reach cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |

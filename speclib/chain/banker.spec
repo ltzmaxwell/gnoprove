@@ -111,15 +111,15 @@ assume pure func unsafe.OriginSend() chain.Coins
 // NewReadonlyBanker, not an arbitrary user type implementing banker.Banker),
 // and the realm that minted it (whose address is the only from SendCoins takes).
 pure func canonicalBanker(b banker.Banker) bool
-assume pure func btype(b *banker.Banker) int
-assume pure func bpkgaddr(b *banker.Banker) address
-assume pure func bpkgpath(b *banker.Banker) string
+assume pure func btype(b banker.Banker) int
+assume pure func bpkgaddr(b banker.Banker) address
+assume pure func bpkgpath(b banker.Banker) string
 
 // NewBanker: Readonly (0) is refused, the type must be in range, an origin
 // send needs a user-call previous realm, and the result carries the type
 // and the realm that minted it. frameOf(rlm) == top and sub-realm gating are
 // checked by the body translator, not here: they need the frame model.
-assume func banker.NewBanker(bt banker.BankerType, rlm realm) *banker.Banker
+assume func banker.NewBanker(bt banker.BankerType, rlm realm) banker.Banker
   requires bt != 0
   requires bt < 4
   requires bt == 1 ==> rlm.Previous().IsUserCall()
@@ -128,7 +128,7 @@ assume func banker.NewBanker(bt banker.BankerType, rlm realm) *banker.Banker
   ensures  bpkgaddr(result) == rlm.Address()
   ensures  bpkgpath(result) == rlm.PkgPath()
 
-assume func banker.NewReadonlyBanker() *banker.Banker
+assume func banker.NewReadonlyBanker() banker.Banker
   ensures  canonicalBanker(result)
   ensures  btype(result) == 0
 
