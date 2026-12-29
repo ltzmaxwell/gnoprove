@@ -2344,7 +2344,7 @@ func (t *translator) typeReaches(typ string, root types.Type, cands []types.Type
 		return t.typeReaches(typ, x.Elem(), cands, seen, seenIface)
 	case *types.Named:
 		if x.Obj().Pkg() != t.ti.pkg {
-			return false
+			return false // it cannot name ours: one gets in through an interface, a place of its own
 		}
 		if x.Obj().Name() == typ {
 			return true
@@ -2395,6 +2395,9 @@ func (t *translator) typeReaches(typ string, root types.Type, cands []types.Type
 				}
 			}
 		}
+	case *types.Basic:
+	default:
+		return true // a kind of type nobody has looked at
 	}
 	return false
 }

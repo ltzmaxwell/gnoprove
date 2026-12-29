@@ -341,6 +341,7 @@ method init(cur: Ref)
   var held4: Perm
   var held5: Perm
   var held6: Perm
+  var held7: Perm
   inhale frameOf(cur) == top
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 99, 114, 111, 115, 115, 114, 101, 97, 108, 109) // the crossing entry runs in its own realm
   tmp0 := new(Struct_A)
@@ -364,11 +365,14 @@ method init(cur: Ref)
   exhale acc(globals().glob_s.Struct_A.ptr_Int, held4) // a call with no contract can change this
   inhale acc(globals().glob_s.Struct_A.ptr_Int, held4)
   held5 := perm(globals().glob_s)
-  exhale acc(globals().glob_s, held5) // opaque call: only private locals keep their facts
+  exhale acc(globals().glob_s, held5) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_s, held5)
-  held6 := perm(tmp3.Struct_A.ptr_Int)
-  exhale acc(tmp3.Struct_A.ptr_Int, held6) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.Struct_A.ptr_Int, held6)
+  held6 := perm(globals().glob_s)
+  exhale acc(globals().glob_s, held6) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_s, held6)
+  held7 := perm(tmp3.Struct_A.ptr_Int)
+  exhale acc(tmp3.Struct_A.ptr_Int, held7) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.Struct_A.ptr_Int, held7)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))

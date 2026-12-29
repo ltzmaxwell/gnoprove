@@ -110,6 +110,11 @@ func boxedTypes(ti *typeIndex) []boxed {
 						}
 					}
 					return true
+				case "", "len", "cap", "copy", "delete", "print", "println", "make", "new", "recover", "min", "max", "cross", "istypednil", "revive":
+				default: // one nobody has looked at keeps what it is given
+					for _, a := range x.Args {
+						out = append(out, boxed{typ: info.TypeOf(a), at: a})
+					}
 				}
 				sig, ok := underlying(info.TypeOf(x.Fun)).(*types.Signature)
 				if !ok || ti.builtinAST(x.Fun) != "" {
@@ -143,8 +148,30 @@ func boxedTypes(ti *typeIndex) []boxed {
 			}
 			walk(d, nil)
 		}
+		ast.PreorderStack(f, nil, func(n ast.Node, up []ast.Node) bool {
+			e, ok := n.(ast.Expr)
+			if !ok || len(up) == 0 || knownPlace(up[len(up)-1]) {
+				return true
+			}
+			if tv := info.Types[e]; tv.IsValue() && !types.IsInterface(tv.Type) {
+				out = append(out, boxed{typ: tv.Type, at: e})
+			}
+			return true
+		})
 	}
 	return out
+}
+
+// knownPlace: boxedTypes knows what p does with a value in it. It looks at the
+// first row above; what stands in the second does not keep a value as another type.
+func knownPlace(p ast.Node) bool {
+	switch p.(type) {
+	case *ast.ReturnStmt, *ast.AssignStmt, *ast.ValueSpec, *ast.RangeStmt, *ast.CompositeLit, *ast.KeyValueExpr, *ast.CallExpr,
+		*ast.ParenExpr, *ast.SelectorExpr, *ast.StarExpr, *ast.UnaryExpr, *ast.BinaryExpr, *ast.IndexExpr, *ast.SliceExpr, *ast.TypeAssertExpr,
+		*ast.ExprStmt, *ast.IncDecStmt, *ast.IfStmt, *ast.ForStmt, *ast.SwitchStmt, *ast.CaseClause, *ast.DeferStmt, *ast.ArrayType:
+		return true
+	}
+	return false
 }
 
 // dynamicAST: which function fun is, only the run knows.

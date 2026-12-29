@@ -334,6 +334,8 @@ method init(cur: Ref)
   var tmp2: Seq[Int]
   var held3: Perm
   var held4: Perm
+  var held5: Perm
+  var held6: Perm
   inhale frameOf(cur) == top
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 100, 101, 109, 111, 47, 116, 101, 115, 116, 105, 110, 105, 116) // the crossing entry runs in its own realm
   globals().glob_addr := frameRealmAddr(frameOrigin(top))
@@ -343,11 +345,17 @@ method init(cur: Ref)
   tmp2 := tests_InitOriginCaller(tmp1)
   slot_reentry()
   held3 := perm(globals().glob_addr)
-  exhale acc(globals().glob_addr, held3) // opaque call: only private locals keep their facts
+  exhale acc(globals().glob_addr, held3) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_addr, held3)
   held4 := perm(globals().glob_addrInit)
-  exhale acc(globals().glob_addrInit, held4) // opaque call: only private locals keep their facts
+  exhale acc(globals().glob_addrInit, held4) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_addrInit, held4)
+  held5 := perm(globals().glob_addr)
+  exhale acc(globals().glob_addr, held5) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_addr, held5)
+  held6 := perm(globals().glob_addrInit)
+  exhale acc(globals().glob_addrInit, held6) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_addrInit, held6)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))

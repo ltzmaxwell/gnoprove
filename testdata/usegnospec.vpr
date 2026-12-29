@@ -351,11 +351,15 @@ method idHeld(tok: Ref) returns (res0: Seq[Int])
 {
   var tmp2: Seq[Int]
   var held3: Perm
+  var held4: Perm
   tmp2 := grc721_Token_ID(tok)
   slot_reentry()
   held3 := perm(tok.grc721_Token_id)
-  exhale acc(tok.grc721_Token_id, held3) // opaque call: only private locals keep their facts
+  exhale acc(tok.grc721_Token_id, held3) // a call through an interface can re-enter and change this
   inhale acc(tok.grc721_Token_id, held3)
+  held4 := perm(tok.grc721_Token_id)
+  exhale acc(tok.grc721_Token_id, held4) // opaque call: only private locals keep their facts
+  inhale acc(tok.grc721_Token_id, held4)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
@@ -366,17 +370,21 @@ method view(s: Ref) returns (res0: Ref)
   requires acc(s.addrset_Set_tree, 1/2)
   ensures res0.addrset_ReadonlySet_set == s
 {
-  var tmp4: Ref
-  var held5: Perm
-  tmp4 := addrset_Set_Readonly(s)
+  var tmp5: Ref
+  var held6: Perm
+  var held7: Perm
+  tmp5 := addrset_Set_Readonly(s)
   slot_reentry()
-  held5 := perm(s.addrset_Set_tree)
-  exhale acc(s.addrset_Set_tree, held5) // opaque call: only private locals keep their facts
-  inhale acc(s.addrset_Set_tree, held5)
+  held6 := perm(s.addrset_Set_tree)
+  exhale acc(s.addrset_Set_tree, held6) // a call through an interface can re-enter and change this
+  inhale acc(s.addrset_Set_tree, held6)
+  held7 := perm(s.addrset_Set_tree)
+  exhale acc(s.addrset_Set_tree, held7) // opaque call: only private locals keep their facts
+  inhale acc(s.addrset_Set_tree, held7)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  res0 := tmp4
+  res0 := tmp5
 }
 
 method zeroPair() returns (res0: Pair_v)
