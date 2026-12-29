@@ -1,8 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -10,23 +13,32 @@ import (
 // A type's rule holds for every T an entry receives, so two things break it:
 // a T that gets out by a way no entry answers for, and state two T share.
 
-// boxed is what a package puts into interfaces, and what it panics with.
-type boxed struct{ into, panics []types.Type }
+// boxed is a value put into an interface, a panic's included, or handed to code
+// only the run knows.
+type boxed struct {
+	typ types.Type
+	at  ast.Expr
+	in  *ast.FuncDecl
+	arg bool // an argument of a call, which owes the rule
+	loc bool // the start of a local variable
+}
 
-// boxedTypes walks every place where Go turns a value into an interface.
-func boxedTypes(ti *typeIndex) boxed {
-	var out boxed
+// boxedTypes walks every place where the package does either.
+func boxedTypes(ti *typeIndex) []boxed {
+	var out []boxed
 	if ti == nil || ti.goInfo == nil {
 		return out
 	}
 	info := ti.goInfo
+	var in *ast.FuncDecl
+	arg, loc := false, false
 	put := func(dst types.Type, e ast.Expr) {
 		if dst == nil || e == nil {
 			return
 		}
 		src := info.TypeOf(e)
 		if src != nil && types.IsInterface(dst) && !types.IsInterface(src) {
-			out.into = append(out.into, src)
+			out = append(out, boxed{src, e, in, arg, loc})
 		}
 	}
 	// puts gives each expression, or each value of the one call, its place.
@@ -35,7 +47,7 @@ func boxedTypes(ti *typeIndex) boxed {
 			if tup, ok := info.TypeOf(es[0]).(*types.Tuple); ok {
 				for i := 0; i < tup.Len(); i++ {
 					if d := dst(i); d != nil && types.IsInterface(d) && !types.IsInterface(tup.At(i).Type()) {
-						out.into = append(out.into, tup.At(i).Type())
+						out = append(out, boxed{typ: tup.At(i).Type(), at: es[0]})
 					}
 				}
 				return
@@ -69,10 +81,14 @@ func boxedTypes(ti *typeIndex) boxed {
 				}
 			case *ast.ValueSpec:
 				if x.Type != nil {
+					loc = in != nil
 					puts(func(int) types.Type { return info.TypeOf(x.Type) }, x.Values)
+					loc = false
 				}
 			case *ast.RangeStmt:
-				out.into = append(out.into, rangedInto(info, x)...)
+				for _, typ := range rangedInto(info, x) {
+					out = append(out, boxed{typ: typ, at: x.X})
+				}
 			case *ast.CompositeLit:
 				putElems(info, x, put)
 			case *ast.CallExpr:
@@ -85,7 +101,7 @@ func boxedTypes(ti *typeIndex) boxed {
 				}
 				switch ti.builtinAST(x.Fun) {
 				case "panic":
-					out.panics = append(out.panics, info.TypeOf(x.Args[0]))
+					put(types.Universe.Lookup("any").Type(), x.Args[0])
 					return true
 				case "append":
 					if s, ok := underlying(info.TypeOf(x.Args[0])).(*types.Slice); ok && !x.Ellipsis.IsValid() {
@@ -96,10 +112,19 @@ func boxedTypes(ti *typeIndex) boxed {
 					return true
 				}
 				sig, ok := underlying(info.TypeOf(x.Fun)).(*types.Signature)
-				if !ok {
+				if !ok || ti.builtinAST(x.Fun) != "" {
 					return true
 				}
+				arg = true
 				puts(func(i int) types.Type { return paramAt(sig, i, x.Ellipsis.IsValid()) }, x.Args)
+				if ti.dynamicAST(x.Fun) {
+					for _, a := range x.Args {
+						if typ := info.TypeOf(a); typ != nil && !types.IsInterface(typ) {
+							out = append(out, boxed{typ, a, in, true, false})
+						}
+					}
+				}
+				arg = false
 			}
 			return true
 		})
@@ -109,7 +134,9 @@ func boxedTypes(ti *typeIndex) boxed {
 			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
 				if o := info.Defs[fd.Name]; o != nil {
 					if sig, ok := o.Type().(*types.Signature); ok {
+						in = fd
 						walk(fd.Body, sig.Results())
+						in = nil
 						continue
 					}
 				}
@@ -118,6 +145,23 @@ func boxedTypes(ti *typeIndex) boxed {
 		}
 	}
 	return out
+}
+
+// dynamicAST: which function fun is, only the run knows.
+func (ti *typeIndex) dynamicAST(fun ast.Expr) bool {
+	fun = ast.Unparen(fun)
+	if sel, ok := fun.(*ast.SelectorExpr); ok {
+		if s := ti.goInfo.Selections[sel]; s != nil {
+			return s.Kind() == types.FieldVal || types.IsInterface(s.Recv())
+		}
+		fun = sel.Sel
+	}
+	id, ok := fun.(*ast.Ident)
+	if !ok {
+		return true
+	}
+	_, static := ti.goInfo.Uses[id].(*types.Func)
+	return !static
 }
 
 func underlying(typ types.Type) types.Type {
@@ -217,49 +261,307 @@ func putElems(info *types.Info, x *ast.CompositeLit, put func(types.Type, ast.Ex
 	}
 }
 
-// boxes: the package puts a T, or something that reaches one, into an interface.
-func (t *translator) boxes(typ string, cands []types.Type) bool {
+// getsOut says how code outside the package may come to hold a T no entry
+// answers for, or a value it can turn into one. Outside code is given a T by a
+// signature that names it (holderOf) or inside an interface.
+func (t *translator) getsOut(inv typeInv, cands []types.Type) string {
 	if t.tinv.boxed == nil {
-		b := boxedTypes(t.ti)
-		t.tinv.boxed = &b
+		t.tinv.boxed = append(boxedTypes(t.ti), boxed{})
 	}
-	for _, b := range t.tinv.boxed.into {
-		if t.typeReaches(typ, b, cands, map[*types.Named]bool{}, map[*types.Interface]bool{}) {
+	for _, b := range t.tinv.boxed {
+		if b.typ != nil && t.typeReaches(inv.typ, b.typ, cands, map[*types.Named]bool{}, map[*types.Interface]bool{}) && !t.ti.staysGood(b, inv.typ) {
+			return fmt.Sprintf("%s hands on a %s, and the package may write to that %s with no entry answering for it", t.ti.lineOf(b.at), t.shortType(b.typ), inv.typ)
+		}
+	}
+	o := t.ti.pkg.Scope().Lookup(inv.typ)
+	if o == nil {
+		return ""
+	}
+	if at := t.ti.twinOf(o); at != nil {
+		return fmt.Sprintf("the type at %s has the same fields, and outside code may convert a value of it to a %s", t.ti.lineOf(at), inv.typ)
+	}
+	if at := t.ti.addressOf(o.Type(), readFields(inv)); at != nil {
+		return fmt.Sprintf("%s takes the address of what it reads, and a write there owes nothing", t.ti.lineOf(at))
+	}
+	return ""
+}
+
+// staysGood: the call that takes b owes the rule, and after it the package does
+// not write to the T: b is a copy, a parameter only an entry has, or a local
+// object nothing else names and nothing mentions again.
+func (ti *typeIndex) staysGood(b boxed, name string) bool {
+	if !b.arg && !b.loc || b.in == nil {
+		return false
+	}
+	info := ti.goInfo
+	inside := func(typ types.Type) bool { return ti.onlyInside(typ, name) }
+	if b.arg && inside(b.typ) {
+		return true
+	}
+	id, ok := ast.Unparen(b.at).(*ast.Ident)
+	ptr, isPtr := types.Unalias(b.typ).(*types.Pointer)
+	if !ok || !isPtr || !inside(ptr.Elem()) {
+		return false
+	}
+	v, _ := info.Uses[id].(*types.Var)
+	param := false
+	for _, fl := range []*ast.FieldList{b.in.Recv, b.in.Type.Params} {
+		for i := 0; fl != nil && i < len(fl.List); i++ {
+			for _, n := range fl.List[i].Names {
+				param = param || v != nil && info.Defs[n] == v
+			}
+		}
+	}
+	if v == nil || param && (b.loc || !b.in.Name.IsExported() || ti.usedHere(info.Defs[b.in.Name])) {
+		return false
+	}
+	good, defined := true, param
+	ast.PreorderStack(b.in.Body, nil, func(n ast.Node, up []ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.TypeAssertExpr:
+			good = good && !b.loc
+		case *ast.Ident:
+			if info.Defs[x] == v {
+				as, ok := up[len(up)-1].(*ast.AssignStmt)
+				defined = ok && len(as.Lhs) == 1 && len(as.Rhs) == 1 && newObject(as.Rhs[0])
+				return true
+			}
+			if info.Uses[x] != v || x == id {
+				good = good && !(x == id && !param && ti.runsAgain(up, v))
+				return true
+			}
+			good = good && ti.fieldOnly(x, up) && (param || x.Pos() < id.Pos() && !ti.runsAgain(up, v))
+		}
+		return true
+	})
+	return good && defined
+}
+
+// onlyInside: a value of typ holds each T it has inside itself, not behind a
+// pointer, so a copy of it shares none.
+func (ti *typeIndex) onlyInside(typ types.Type, name string) bool {
+	isT := func(h types.Type) bool { return isDirectNamedType(h, ti.pkg, name) }
+	switch u := typ.Underlying().(type) {
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if !ti.onlyInside(u.Field(i).Type(), name) {
+				return false
+			}
+		}
+		return true
+	case *types.Array:
+		return ti.onlyInside(u.Elem(), name)
+	case *types.Basic:
+		return true
+	case *types.Interface, *types.Signature:
+		return false
+	}
+	return !holdsType(typ, func(h types.Type) bool {
+		switch h.Underlying().(type) {
+		case *types.Interface, *types.Signature:
+			return true
+		}
+		return isT(h)
+	})
+}
+
+// newObject is `&T{…}`.
+func newObject(e ast.Expr) bool {
+	u, ok := ast.Unparen(e).(*ast.UnaryExpr)
+	if !ok || u.Op != token.AND {
+		return false
+	}
+	_, ok = ast.Unparen(u.X).(*ast.CompositeLit)
+	return ok
+}
+
+// runsAgain: a loop, a label, a defer or a function literal that began after v
+// was declared runs what is under up later, or more than once.
+func (ti *typeIndex) runsAgain(up []ast.Node, v *types.Var) bool {
+	for _, n := range up {
+		switch n.(type) {
+		case *ast.ForStmt, *ast.RangeStmt, *ast.LabeledStmt, *ast.DeferStmt, *ast.FuncLit:
+			if n.Pos() > v.Pos() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// fieldOnly: the mention x reads or writes a field, and gives no address away.
+func (ti *typeIndex) fieldOnly(x ast.Expr, up []ast.Node) bool {
+	fields := 0
+	for i := len(up) - 1; i >= 0; i-- {
+		switch p := up[i].(type) {
+		case *ast.ParenExpr:
+		case *ast.SelectorExpr:
+			if s := ti.goInfo.Selections[p]; s == nil || s.Kind() != types.FieldVal {
+				return false
+			}
+			fields++
+		case *ast.IndexExpr:
+			if p.X != x {
+				return fields > 0
+			}
+		case *ast.UnaryExpr:
+			return fields > 0 && p.Op != token.AND
+		case *ast.SliceExpr:
+			return false
+		default:
+			return fields > 0
+		}
+		x = up[i].(ast.Expr)
+	}
+	return false
+}
+
+// usedHere: the package itself names o.
+func (ti *typeIndex) usedHere(o types.Object) bool {
+	for _, u := range ti.goInfo.Uses {
+		if u == o {
 			return true
 		}
 	}
 	return false
 }
 
-// holdsForeign: outside code reads a T out of a value of typ through a type of
-// another package that keeps it in an interface (an avl.Tree, a struct{ V any }).
-func (t *translator) holdsForeign(typ string, h types.Type, cands []types.Type) bool {
-	return typeReaches(h, t.ti.pkg, func(u types.Type) bool {
-		n, ok := types.Unalias(u).(*types.Named)
-		return ok && n.Obj().Pkg() != nil && n.Obj().Pkg() != t.ti.pkg &&
-			!isRealmType(n) && !isRuntimeRealmType(n) && holdsType(n, func(v types.Type) bool {
-			return types.IsInterface(v) && !isRealmType(v) && !isRuntimeRealmType(v)
-		})
-	}) && t.boxes(typ, cands)
+func (ti *typeIndex) lineOf(n ast.Node) string {
+	p := ti.goFset.Position(n.Pos())
+	return fmt.Sprintf("%s:%d", filepath.Base(p.Filename), p.Line)
 }
 
-// panicsWith is a type the package panics with that may be or hold a T: whoever
-// recovers has it, and no entry answers for it.
-func (t *translator) panicsWith(typ string, cands []types.Type) string {
-	t.boxes(typ, cands) // fills t.tinv.boxed
-	for _, h := range t.tinv.boxed.panics {
-		if h == nil {
-			continue
+// twinOf is another type of the package a T converts to and from.
+func (ti *typeIndex) twinOf(o types.Object) ast.Node {
+	var out ast.Node
+	for _, f := range ti.goFiles {
+		ast.Inspect(f, func(n ast.Node) bool {
+			var typ types.Type
+			switch x := n.(type) {
+			case *ast.TypeSpec:
+				// Outside code cannot get at a type local to a function.
+				if d := ti.goInfo.Defs[x.Name]; d == nil || d.Name() == o.Name() || d.Parent() != o.Parent() {
+					return false
+				}
+				typ = ti.goInfo.TypeOf(x.Name)
+			case *ast.StructType:
+				typ = ti.goInfo.TypeOf(x)
+			}
+			if out == nil && typ != nil && !types.Identical(typ, o.Type()) && types.IdenticalIgnoreTags(typ.Underlying(), o.Type().Underlying()) {
+				out = n
+			}
+			return out == nil
+		})
+	}
+	return out
+}
+
+// readFields is the fields of T that inv's clause reads.
+func readFields(inv typeInv) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range regexp.MustCompile(`\b`+regexp.QuoteMeta(inv.binder)+`\s*\.\s*([A-Za-z_]\w*)`).FindAllStringSubmatch(blankStrings(inv.clause), -1) {
+		out[m[1]] = true
+	}
+	return out
+}
+
+// addressOf finds where the package takes, and may keep, the address of one of
+// those fields of a T, or of a part of one. A method called on the field
+// takes it too, and is let through while it keeps no receiver.
+func (ti *typeIndex) addressOf(typ types.Type, fields map[string]bool) ast.Node {
+	info := ti.goInfo
+	var part func(e ast.Expr) bool // e lies inside such a field, no pointer between
+	part = func(e ast.Expr) bool {
+		switch x := ast.Unparen(e).(type) {
+		case *ast.IndexExpr:
+			_, isArr := underlying(info.TypeOf(x.X)).(*types.Array)
+			return isArr && part(x.X)
+		case *ast.SelectorExpr:
+			sel := info.Selections[x]
+			if sel == nil || sel.Kind() != types.FieldVal {
+				return false
+			}
+			at := sel.Recv()
+			in := part(x.X)
+			for _, i := range sel.Index() {
+				if p, ok := at.Underlying().(*types.Pointer); ok {
+					at, in = p.Elem(), false
+				}
+				st, ok := at.Underlying().(*types.Struct)
+				if !ok {
+					return false
+				}
+				in = in || types.Identical(at, typ) && fields[st.Field(i).Name()]
+				at = st.Field(i).Type()
+			}
+			return in
 		}
-		held := t.typeReaches(typ, h, cands, map[*types.Named]bool{}, map[*types.Interface]bool{})
-		if types.IsInterface(h) {
-			held = held && t.boxes(typ, cands)
-		}
-		if held || t.holdsForeign(typ, h, cands) {
-			return t.shortType(h)
+		return false
+	}
+	var out ast.Node
+	for _, f := range ti.goFiles {
+		ast.Inspect(f, func(n ast.Node) bool {
+			var e ast.Expr
+			switch x := n.(type) {
+			case *ast.UnaryExpr:
+				if x.Op == token.AND {
+					e = x.X
+				}
+			case *ast.SliceExpr:
+				if _, isArr := underlying(info.TypeOf(x.X)).(*types.Array); isArr {
+					e = x.X
+				}
+			case *ast.SelectorExpr:
+				if sel := info.Selections[x]; sel != nil && sel.Kind() == types.MethodVal && ti.keepsReceiver(sel) {
+					e = x.X
+				}
+			}
+			if out == nil && e != nil && part(e) {
+				out = n
+			}
+			return out == nil
+		})
+	}
+	return out
+}
+
+// keepsReceiver: the method takes a pointer, and may return it, a part of it,
+// or, written in this package, use it as a value.
+func (ti *typeIndex) keepsReceiver(sel *types.Selection) bool {
+	fn := sel.Obj().(*types.Func)
+	sig := fn.Type().(*types.Signature)
+	if _, ptr := types.Unalias(sig.Recv().Type()).(*types.Pointer); !ptr {
+		return false
+	}
+	if givesReceiver(sig) {
+		return true
+	}
+	kept := false
+	for _, f := range ti.goFiles {
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Body == nil || ti.goInfo.Defs[fd.Name] != fn || len(fd.Recv.List[0].Names) == 0 {
+				continue
+			}
+			recv := ti.goInfo.Defs[fd.Recv.List[0].Names[0]]
+			whole := map[*ast.Ident]bool{}
+			ast.Inspect(fd.Body, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.SelectorExpr:
+					if id, ok := ast.Unparen(x.X).(*ast.Ident); ok {
+						s := ti.goInfo.Selections[x]
+						whole[id] = s != nil && s.Kind() == types.FieldVal
+					}
+				case *ast.UnaryExpr:
+					kept = kept || x.Op == token.AND
+				case *ast.Ident:
+					kept = kept || ti.goInfo.Uses[x] == recv && !whole[x]
+				}
+				return true
+			})
 		}
 	}
-	return ""
+	return kept
 }
 
 var binderPath = regexp.MustCompile(`^(?:\s*\.\s*[A-Za-z_]\w*)+`)

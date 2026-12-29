@@ -41,6 +41,7 @@ Read this before trusting an answer.
   - Sized integers wrap (`wrapI64`, `wrapU64`, `wrapI8`, ...), matching the GnoVM; overflow is not an error unless `-check-overflow` is passed.
   - Parameters are assumed to fit their Go integer width; values read from the heap are not unless stated in a contract.
 - **A pointer converted to another type:** after `*(*my)(p) = 3` the GnoVM gives the place `p` leads to the type `my`, so even `*p == 3` is false. Such a conversion is refused in the package and in library code it may reach. A caller outside the run may still hand in a pointer whose place was changed that way: that is assumed not to happen.
+- **A rune constant with an int constant:** `'a' + 1` has the type `int` on the GnoVM and `rune` in Go. Where that type matters (`x := 'a' + 1`, an `any`), the function is refused; write `rune('a') + 1`.
 - **Outside the model:** Gas metering, on-chain persistence/storage limits, concurrency, and `recover()` are not modelled. Termination is proved only for functions with a `decreases` measure (unannotated functions are proved for partial correctness only, noted on the `TERMINATES` line).
 - **Refusals:** Constructs the model cannot safely approximate (such as recursive/unbounded opaque reaches, `recover()`, unsupported promoted-field writes, or `cur`-calls to foreign crossing methods) are refused by name rather than guessed. See [language.md#refusals](language.md#refusals).
 

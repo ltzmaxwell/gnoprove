@@ -74,16 +74,16 @@ func (x *C) Arg(c int) bool { return x.n >= c }
 			t.Errorf("%s does not hold c.n whole:\n%s", m, got)
 		}
 	}
-	// &c.n gives the field a cell, so it sits apart from the others.
-	addr, refused := translateSrc(t, `package p
+	// A write through &c.n owes nothing, so the rule goes.
+	_, refused = translateSrc(t, `package p
 
 // @ invariant C(c): c.n >= 0
 type C struct{ n int }
 
 func (c *C) Addr() { p := &c.n; *p = 1 }
 `)
-	if len(refused) > 0 || !strings.Contains(addr, "method C_Addr(c: Ref)\n  requires acc(c.C_n) && acc(c.C_n.ptr_Int)\n") {
-		t.Errorf("Addr does not hold c.n whole (refused %v):\n%s", refused, addr)
+	if len(refused) != 1 || !strings.Contains(refused[0], "takes the address of what it reads") {
+		t.Errorf("Addr: refused %v", refused)
 	}
 	for _, want := range []string{
 		"requires acc(c.C_n, 1/2)\n  requires c.C_n >= 0\n  ensures acc(c.C_n, 1/2)\n  ensures c.C_n == old(c.C_n)\n",

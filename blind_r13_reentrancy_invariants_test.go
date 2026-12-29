@@ -276,7 +276,7 @@ func getExportedFlag() bool { return ExportedFlag }
 type Vault struct { bal int }
 func CheckVault(v *Vault) bool { return ExportedFlag }
 `
-		f2 := filepath.Join(dir, "tinv_exp.gno")
+		f2 := filepath.Join(t.TempDir(), "tinv_exp.gno")
 		if err := os.WriteFile(f2, []byte(srcExp), 0o644); err != nil {
 			t.Fatal(err)
 		}

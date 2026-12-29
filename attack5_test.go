@@ -65,10 +65,10 @@ func TestTypeRuleLeaks(t *testing.T) {
 	const head = "// @ invariant T(t): t.n == 0\ntype T struct{ n int }\n\n// @ requires t != nil\nfunc Look(t *T) int { return t.n }\n\n"
 	for src, want := range map[string]string{
 		"func Mk() **T { t := &T{3}; return &t }":                                "every T to be a direct receiver",
-		"func Bad() { panic(&T{3}) }":                                            "a panic hands a",
-		"func Bad() { panic([]*T{{3}}) }":                                        "a panic hands a",
-		"type E struct{ t *T }\nfunc Bad() { panic(E{&T{3}}) }":                  "a panic hands a",
-		"func Bad() { var e any = &T{3}; panic(e) }":                             "a panic hands a",
+		"func Bad() { panic(&T{3}) }":                                            "hands on a",
+		"func Bad() { panic([]*T{{3}}) }":                                        "hands on a",
+		"type E struct{ t *T }\nfunc Bad() { panic(E{&T{3}}) }":                  "hands on a",
+		"func Bad() { var e any = &T{3}; panic(e) }":                             "hands on a",
 		"func Bad() { panic(\"no\") }":                                           "",
 		"func Bad(e error) { panic(e) }":                                         "",
 		"func New() *T { return &T{} }":                                          "",
@@ -191,6 +191,14 @@ func TestRulesFileDiffers(t *testing.T) {
 		{"type T struct{ f func(_, n int) bool }\n\nfunc F() int { return 1 }", "type T struct{ f func(int) bool }\n\n// @ ensures result == 1\nfunc F() int", "T.f is `func(int) bool` here and `func(int, int) bool` in the source: refused"},
 		{"var n int\n\nfunc init() { n = 1 }\n\nfunc init(cur realm) { n = 2 }", "// @ ensures true\nfunc init()\n\n// @ ensures true\nfunc init_2(cur realm)", ""},
 		{"func F(a int) (x int, y int) { return 1, a }", "// @ ensures y == a\nfunc F(a int) (y int, x int)", "F: refused, result 1 is named"},
+		{"var m = 50\n\nfunc F() int { return 1 }", "const m = 10\n\n// @ ensures result <= m\nfunc F() int", "m is `10` here and `a variable` in the source: refused"},
+		{"const m = len([...]int{1, 2, 3})\n\nfunc F() int { return 3 }", "const m = len([...]int{1})\n\n// @ ensures result <= m\nfunc F() int", "in the source: refused"},
+		{"type ID int\n\nfunc F() any { return ID(5) }", "type ID = int\n\n// @ ensures result == any(ID(5))\nfunc F() any", "ID is `= int` here and `int` in the source: refused"},
+		{"// @ pure\nfunc L() int { return 50 }\n\nfunc F() int { return 40 }", "func L() int { return 10 }\n\n// @ ensures result <= L()\nfunc F() int", "the body of L is `return 10` here"},
+		{"const Fee = 5\n\nfunc F(Fee int) int { return Fee }", "const Fee = 5\n\n// @ ensures result == Fee\nfunc F(int) int", "`Fee` in its promises is a name the source gives"},
+		{"const Fee = 5\n\nfunc F(n int) (Fee int) { return n }", "const Fee = 5\n\n// @ ensures Fee == n\nfunc F(n int) int", "`Fee` in its promises is a name the source gives"},
+		{"type C struct{ n int }\n\nfunc (c *C) F() int { return 1 }", "type C struct{ n int }\n\n// @ ensures result == 1\nfunc (c C) F() int", "its receiver is (C) here and (*C) in the source"},
+		{"func F() int { return 1 }", "// @ ensures(result == 1)\nfunc F() int", "write a space after `ensures`"},
 		{"func F() int { return 1 }", "// @ ensures result == 1\nfunc F() int\n\n// @ ensures result == 1\nfunc F() int", "F is written twice: refused"},
 	} {
 		dir := t.TempDir()
