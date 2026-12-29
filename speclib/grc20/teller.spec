@@ -6,16 +6,13 @@ assume func (t *grc20.Token) ID() string
   requires t != nil
   ensures  len(result) >= 0
 
-assume pure func (t *grc20.Token) GetName() string
+assume func (t *grc20.Token) GetName() string
   ensures len(result) >= 0
 
-pure func tokenSymbol(t *grc20.Token) string
+assume func (t *grc20.Token) GetSymbol() string
   ensures len(result) >= 0
 
-assume pure func (t *grc20.Token) GetSymbol() string
-  ensures result == tokenSymbol(t)
-
-assume pure func (t *grc20.Token) GetDecimals() int
+assume func (t *grc20.Token) GetDecimals() int
   ensures result >= 0
 
 assume func (t *grc20.Token) TotalSupply() int64

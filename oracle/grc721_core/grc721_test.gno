@@ -31,7 +31,7 @@ func TestGRC721CoreOracle(cur realm, t *testing.T) {
 	if led.RegisterExtension(&noopExt{}); false {
 		t.Fatal("unreachable")
 	}
-	// assume pure func (tok *grc721.Token) ID() string
+	// assume func (tok *grc721.Token) ID() string
 	//   requires tok != nil
 	//   ensures  len(result) >= 0
 	if len(tok.ID()) < 0 {

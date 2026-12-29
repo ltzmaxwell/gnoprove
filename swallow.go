@@ -287,6 +287,9 @@ func findSwallowed(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg 
 					return true
 				}
 				x, ok := n.(*ast.CallExpr)
+				if ok && printsOthers(info, x) {
+					note(&out.foreign, x, "%s, which runs Error or String of what it is given", types.ExprString(x.Fun))
+				}
 				if !ok || info.Types[x.Fun].IsType() || callsBuiltin(info, x) != "" {
 					return true
 				}
@@ -304,6 +307,22 @@ func findSwallowed(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg 
 	h := &halves{info: info, fset: fset, pkg: pkg, s: s, wrote: map[*types.Func]map[spot]bool{}, half: map[*types.Func]halfDone{}, lits: map[*types.Var]bool{}, fresh: freshLocals(gofs, info, pkg)}
 	out.half = h.find(gofs)
 	return out
+}
+
+// printsOthers: x prints a value whose Error or String others may have written.
+func printsOthers(info *types.Info, x *ast.CallExpr) bool {
+	b := callsBuiltin(info, x)
+	return (b == "print" || b == "println") && slices.ContainsFunc(x.Args, func(a ast.Expr) bool {
+		tv := info.Types[a]
+		if tv.Type == nil || tv.IsNil() || !typeMayDispatchPrint(tv.Type) {
+			return false
+		}
+		to := tv.Type
+		if p, ok := to.Underlying().(*types.Pointer); ok {
+			to = p.Elem()
+		}
+		return holdsAny(to) || holdsCode(to, map[types.Type]bool{})
+	})
 }
 
 // onlyLits is the local variables of fd that only ever hold function literals.
@@ -423,7 +442,7 @@ func runsForeign(x *ast.CallExpr, fn *types.Func, info *types.Info, pkg *types.P
 	name := types.ExprString(x.Fun)
 	if fn == nil {
 		if f := namedFunc(info, x.Fun); f != nil {
-			if openMethod(f) {
+			if openMethod(f) && f.Exported() { // others have no hidden method of ours
 				return "the method " + name + " of an interface"
 			}
 			return ""
@@ -638,10 +657,16 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 			maps.Copy(half.into[p], w)
 		}
 	}
+	stop := func(n ast.Node) { panics(n, halfDone{}, libFunc{}) }
 	write := func(l ast.Expr) {
+		if ix, ok := ast.Unparen(l).(*ast.IndexExpr); ok && isMapType(h.info.TypeOf(ix.X)) {
+			stop(l) // a nil map
+		}
 		maps.Copy(wrote, places(h.info, l))
 	}
 	var walk func(ast.Node) bool
+	var later []ast.Node            // deferred calls
+	tags := map[ast.Node]ast.Expr{} // what a case is compared with
 	each := func(ns ...ast.Node) {
 		for _, n := range ns {
 			ast.Inspect(n, walk)
@@ -664,7 +689,20 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 			}
 			return false
 		case *ast.RangeStmt:
-			each(x.X, x.Body, x.Body)
+			each(x.X)
+			if isPointerType(h.info.TypeOf(x.X)) {
+				stop(x)
+			}
+			for range 2 {
+				for _, l := range []ast.Expr{x.Key, x.Value} {
+					if l != nil && x.Tok == token.ASSIGN {
+						each(l)
+						write(l)
+						stop(l) // the other one, or the place of this one
+					}
+				}
+				each(x.Body)
+			}
 			return false
 		case *ast.AssignStmt:
 			for _, r := range x.Rhs {
@@ -673,17 +711,20 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 			for _, l := range x.Lhs {
 				each(l)
 			}
-			if x.Tok == token.QUO_ASSIGN || x.Tok == token.REM_ASSIGN {
-				panics(x, halfDone{}, libFunc{})
+			switch x.Tok {
+			case token.QUO_ASSIGN, token.REM_ASSIGN, token.SHL_ASSIGN, token.SHR_ASSIGN:
+				if h.info.Types[x.Rhs[0]].Value == nil {
+					stop(x)
+				}
 			}
 			for _, l := range x.Lhs {
 				if id, ok := ast.Unparen(l).(*ast.Ident); ok {
 					delete(solid, h.info.ObjectOf(id))
 				}
-				if ix, ok := ast.Unparen(l).(*ast.IndexExpr); ok && isMapType(h.info.TypeOf(ix.X)) {
-					panics(x, halfDone{}, libFunc{})
-				}
 				write(l)
+			}
+			if slices.ContainsFunc(x.Lhs[1:], notName) || len(x.Lhs) > 1 && notName(x.Lhs[0]) {
+				stop(x) // each place is looked up when its turn comes
 			}
 			return false
 		case *ast.IncDecStmt:
@@ -700,12 +741,27 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 			}
 			if (x.Op == token.QUO || x.Op == token.REM || x.Op == token.SHL || x.Op == token.SHR) && h.info.Types[x.Y].Value == nil {
 				each(x.X, x.Y)
-				panics(x, halfDone{}, libFunc{})
+				stop(x)
 				return false
 			}
+			if (x.Op == token.EQL || x.Op == token.NEQ) && h.mayNotCompare(x.X, x.Y) {
+				each(x.X, x.Y)
+				stop(x)
+				return false
+			}
+		case *ast.SwitchStmt:
+			for _, c := range x.Body.List {
+				tags[c] = x.Tag
+			}
+		case *ast.DeferStmt:
+			later = append(later, x.Call)
+		case *ast.CompositeLit:
+			if isMapType(h.info.TypeOf(x)) && holdsAny(h.info.TypeOf(x).Underlying().(*types.Map).Key()) {
+				stop(x)
+			}
 		case *ast.IndexExpr:
-			if !isMapType(h.info.TypeOf(x.X)) {
-				panics(x, halfDone{}, libFunc{})
+			if m, ok := typeUnder(h.info.TypeOf(x.X)).(*types.Map); !ok || holdsAny(m.Key()) {
+				stop(x)
 			}
 		case *ast.BlockStmt, *ast.CaseClause:
 			if n != body {
@@ -717,7 +773,9 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 					c := n.(*ast.CaseClause)
 					stmts = c.Body
 					for _, e := range c.List {
-						each(e)
+						if each(e); tags[c] != nil && h.mayNotCompare(tags[c], e) {
+							stop(e)
+						}
 					}
 				}
 				for _, s := range stmts {
@@ -748,7 +806,49 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 		return true
 	}
 	ast.Inspect(body, walk)
+	if jumps(body) {
+		ast.Inspect(body, walk)
+	}
+	for range 2 {
+		each(later...) // they run last, in the other order
+	}
 	return wrote, half
+}
+
+func notName(e ast.Expr) bool { _, ok := ast.Unparen(e).(*ast.Ident); return !ok }
+
+// jumps: body has a goto, so its lines run in another order than written.
+func jumps(body *ast.BlockStmt) bool {
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		b, ok := n.(*ast.BranchStmt)
+		found = found || ok && b.Tok == token.GOTO
+		return true
+	})
+	return found
+}
+
+// mayNotCompare: a == b panics when both hold, say, a slice in an interface.
+func (h *halves) mayNotCompare(a, b ast.Expr) bool {
+	x, y := h.info.Types[a], h.info.Types[b]
+	return !x.IsNil() && !y.IsNil() && x.Type != nil && y.Type != nil && holdsAny(x.Type) && holdsAny(y.Type)
+}
+
+// holdsAny: a value of type t is an interface, or has one inside it.
+func holdsAny(t types.Type) bool {
+	switch u := t.Underlying().(type) {
+	case *types.Interface:
+		return true
+	case *types.Array:
+		return holdsAny(u.Elem())
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if holdsAny(u.Field(i).Type()) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (h *halves) call(x *ast.CallExpr, each func(...ast.Node), wrote map[spot]bool, panics func(ast.Node, halfDone, libFunc)) {
@@ -765,7 +865,15 @@ func (h *halves) call(x *ast.CallExpr, each func(...ast.Node), wrote map[spot]bo
 	switch b := callsBuiltin(h.info, x); b {
 	case "":
 	case "delete", "copy":
+		if m, ok := typeUnder(h.info.TypeOf(x.Args[0])).(*types.Map); ok && holdsAny(m.Key()) {
+			panics(x, halfDone{}, libFunc{})
+		}
 		reach(x.Args[0])
+		return
+	case "print", "println":
+		if slices.ContainsFunc(x.Args, func(a ast.Expr) bool { return typeMayDispatchPrint(h.info.TypeOf(a)) }) {
+			panics(x, halfDone{}, libFunc{})
+		}
 		return
 	case "panic", "make", "revive":
 		panics(x, halfDone{}, libFunc{})
@@ -781,6 +889,11 @@ func (h *halves) call(x *ast.CallExpr, each func(...ast.Node), wrote map[spot]bo
 	}
 	if fn != nil {
 		panics(x, halfDone{}, libFunc{fn.Pkg().Path(), fn.FullName()})
+	} else if own := h.implementations(x); own != nil {
+		for _, m := range own {
+			panics(x, h.half[m], libFunc{})
+			maps.Copy(wrote, h.wrote[m])
+		}
 	} else if !h.checkedBefore(x) {
 		panics(x, halfDone{}, libFunc{})
 	}
@@ -802,6 +915,22 @@ func (h *halves) call(x *ast.CallExpr, each func(...ast.Node), wrote map[spot]bo
 		}
 		maps.Copy(wrote, h.behind(sel.X, t, lib))
 	}
+}
+
+// implementations is what x may run when it calls a hidden method through an
+// interface: this package's methods of that name, for others have none.
+func (h *halves) implementations(x *ast.CallExpr) (out []*types.Func) {
+	f := namedFunc(h.info, x.Fun)
+	if f == nil || f.Exported() || !openMethod(f) {
+		return nil
+	}
+	for m := range h.wrote {
+		if m.Id() == f.Id() && m.Signature().Recv() != nil {
+			out = append(out, m)
+		}
+	}
+	slices.SortFunc(out, func(a, b *types.Func) int { return int(a.Pos() - b.Pos()) })
+	return out
 }
 
 // checkedBefore: x runs a function handed in or an open interface's method, so

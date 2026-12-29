@@ -15,7 +15,7 @@ var predBody = regexp.MustCompile(`\bpredicate\s+(\w+)\s*\([^)]*\)\s*\{`)
 // parameters: neither says anything about what a field holds.
 var (
 	plainOwn  = regexp.MustCompile(`\bacc\(\s*\w+\.\w+\s*(,[^()]*)?\)`)
-	plainPred = regexp.MustCompile(`(?:\bacc\(\s*)?\b(\w+)\(\s*(?:\w+\s*(?:,\s*\w+\s*)*)?\)(?:\s*(?:,[^()]*)?\))?`)
+	plainPred = regexp.MustCompile(`(?:\bacc\(\s*)?\b(\w+)\(\s*(?:\w+\s*(?:,\s*\w+\s*)*)?\)(?:\s*(,[^()]*)?\))?`)
 	callsOut  = regexp.MustCompile(`\w\(`)
 	fieldRead = regexp.MustCompile(`\.([A-Za-z_][\w$]*)`)
 )
@@ -54,11 +54,13 @@ func predClaims(text string, once map[string]bool) map[string]bool {
 	}
 	out, holds := map[string]bool{}, map[string][]string{}
 	for name, body := range bodies {
-		rest := plainOwn.ReplaceAllString(body, " true ")
+		rest := plainOwn.ReplaceAllStringFunc(body, func(s string) string {
+			return " true " + plainOwn.FindStringSubmatch(s)[1] // the share may read a field
+		})
 		rest = plainPred.ReplaceAllStringFunc(rest, func(s string) string {
-			if p := plainPred.FindStringSubmatch(s)[1]; declared[p] {
-				holds[name] = append(holds[name], p)
-				return " true "
+			if m := plainPred.FindStringSubmatch(s); declared[m[1]] {
+				holds[name] = append(holds[name], m[1])
+				return " true " + m[2]
 			}
 			return s
 		})
@@ -79,53 +81,93 @@ func predClaims(text string, once map[string]bool) map[string]bool {
 	return out
 }
 
-// accPaths leaves of each `acc(a.b.f, p)` what it reads to get there: a.b.
+// accPaths leaves of each `acc(a.b.f, p)` what it reads: a.b and p.
 func accPaths(s string) string {
-	return accPath.ReplaceAllString(s, "$1")
+	return accPath.ReplaceAllString(s, "$1$2")
 }
 
-var accPath = regexp.MustCompile(`\bacc\(\s*(\w+(?:\.\w+)*)\.\w+\s*(?:,[^()]*)?\)`)
+var accPath = regexp.MustCompile(`\bacc\(\s*(\w+(?:\.\w+)*)\.\w+\s*(,[^()]*)?\)`)
 
 // envClaims lists the method values whose contract says what a field behind
 // the receiver holds: a call nobody knows may change it, as in predClaims.
 func (t *translator) envClaims() []int {
 	var out []int
 	for _, tag := range slices.Sorted(maps.Keys(t.selfOf)) {
-		all := t.selfOf[tag]
-		if slices.ContainsFunc(all, func(own string) bool { return t.envClaim(own, all) }) {
+		if slices.ContainsFunc(t.selfOf[tag], t.envClaim) {
 			out = append(out, tag)
 		}
 	}
 	return out
 }
 
-// deepOwn is a ticket for what a capture leads to: `acc(fval.env_p.T_n)`.
-var deepOwn = regexp.MustCompile(`\bacc\(\s*(\w+\.\w+(?:\.\w+)+)`)
+// capture is the first step of what a method value reads: `fval.mv1_self`.
+var capture = regexp.MustCompile(`\b` + envParam + `\.\w+`)
 
-func (t *translator) envClaim(own string, all []string) bool {
-	if strings.Contains(withoutAcc(own), "aloc(") {
-		return true
-	}
-	once := t.onceNames()
-	for _, m := range deepOwn.FindAllStringSubmatch(strings.Join(all, " && "), -1) {
-		if once[m[1][strings.LastIndex(m[1], ".")+1:]] {
-			continue
-		}
-		at := regexp.MustCompile(regexp.QuoteMeta(m[1]) + `\b`)
-		if at.MatchString(regexp.MustCompile(`\bacc\(\s*`+regexp.QuoteMeta(m[1])+`\s*[,)]`).ReplaceAllString(own, "")) {
-			return true
-		}
-	}
+func (t *translator) envClaim(own string) bool {
 	for name, claims := range t.predClaims {
 		if claims && reWord(name).MatchString(own) {
 			return true
 		}
 	}
-	return false
+	said := capture.ReplaceAllString(withoutAcc(accPaths(own)), "") // tickets out, their shares kept
+	if strings.Contains(said, "aloc(") {
+		return true
+	}
+	return slices.ContainsFunc(fieldRead.FindAllStringSubmatch(said, -1), func(m []string) bool { return !t.fixed[m[1]] }) ||
+		slices.ContainsFunc(callName.FindAllStringSubmatch(said, -1), func(m []string) bool { return t.heapFuncs[m[1]] })
 }
 
-// envField is a ticket for a field of the receiver a method value holds.
-var envField = regexp.MustCompile(`^acc\(\w+\.\w+\.\w+(\s*,\s*[\w/]+)?\)$`)
+var (
+	callName = regexp.MustCompile(`\b(\w+)\(`)
+	funcDecl = regexp.MustCompile(`\bfunction\s+(\w+)\s*\(`)
+	nextDecl = regexp.MustCompile(`(?m)^\s*(?:function|method|predicate|field|domain|adt)\b`)
+)
+
+var (
+	adtDecl   = regexp.MustCompile(`(?m)^adt \w+ \{\s*\w+\((.*)\)$`)
+	adtPart   = regexp.MustCompile(`(\w+): `)
+	fieldDecl = regexp.MustCompile(`(?m)^\s*field (\w+):`)
+)
+
+// fixedNames is once and the parts of structs held by value: a copy is what
+// it is, whatever happens to the place it was copied from.
+func fixedNames(text string, once map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range adtDecl.FindAllStringSubmatch(text, -1) {
+		for _, p := range adtPart.FindAllStringSubmatch(m[1], -1) {
+			out[p[1]] = true
+		}
+	}
+	for _, m := range fieldDecl.FindAllStringSubmatch(text, -1) {
+		delete(out, m[1])
+	}
+	maps.Copy(out, once)
+	return out
+}
+
+// heapFuncs names the functions of a Viper text that ask for a ticket, so
+// their answer changes with what the ticket is for.
+func heapFuncs(text string, preds map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range funcDecl.FindAllStringSubmatchIndex(text, -1) {
+		rest := text[m[1]:]
+		if end := nextDecl.FindStringIndex(rest); end != nil {
+			rest = rest[:end[0]]
+		}
+		named := slices.ContainsFunc(callName.FindAllStringSubmatch(rest, -1), func(m []string) bool { _, pred := preds[m[1]]; return pred })
+		if named || strings.Contains(rest, "acc(") {
+			out[text[m[2]:m[3]]] = true
+		}
+	}
+	return out
+}
+
+// envField is a ticket for a field of the receiver a method value holds, and
+// envPred one for a predicate of it.
+var (
+	envField = regexp.MustCompile(`^acc\(\w+\.\w+\.\w+(\s*,\s*[\w/]+)?\)$`)
+	envPred  = regexp.MustCompile(`^acc\((\w+)\(\w+\.\w+\)(\s*,\s*[\w/]+)?\)$`)
+)
 
 // closureOwn is what an opaque call leaves of a method value whose contract
 // says what a field holds: the receiver and its fields, at any value.
@@ -135,8 +177,13 @@ func (t *translator) closureOwn() string {
 		own := t.envOf[tag][:1:1]
 		for _, c := range t.selfOf[tag] {
 			for _, one := range topConjuncts(c) {
-				if one = strings.TrimSpace(one); envField.MatchString(one) {
+				one = strings.TrimSpace(one)
+				if envField.MatchString(one) {
 					own = append(own, one)
+				} else if m := envPred.FindStringSubmatch(one); m != nil {
+					if claims, pred := t.predClaims[m[1]]; pred && !claims {
+						own = append(own, one)
+					}
 				}
 			}
 		}

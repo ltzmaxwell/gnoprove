@@ -2295,7 +2295,9 @@ func (t *translator) noteOpaquePreds(declarations string) {
 	for _, m := range matches {
 		add(m[1], m[2])
 	}
-	t.predClaims = predClaims(text, t.onceNames())
+	t.fixed = fixedNames(text, t.onceNames())
+	t.predClaims = predClaims(text, t.fixed)
+	t.heapFuncs = heapFuncs(text, t.predClaims)
 	for i, p := range t.opqPreds {
 		t.opqPreds[i].claims = t.predClaims[p.name]
 	}

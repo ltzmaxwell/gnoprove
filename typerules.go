@@ -466,7 +466,7 @@ func (ti *typeIndex) twinOf(o types.Object) ast.Node {
 // readFields is the fields of T that inv's clause reads.
 func readFields(inv typeInv) map[string]bool {
 	out := map[string]bool{}
-	for _, m := range regexp.MustCompile(`\b`+regexp.QuoteMeta(inv.binder)+`\s*\.\s*([A-Za-z_]\w*)`).FindAllStringSubmatch(blankStrings(inv.clause), -1) {
+	for _, m := range binderField(inv.binder).FindAllStringSubmatch(blankStrings(inv.clause), -1) {
 		out[m[1]] = true
 	}
 	return out
@@ -569,6 +569,42 @@ func (ti *typeIndex) keepsReceiver(sel *types.Selection) bool {
 		}
 	}
 	return kept
+}
+
+// promotedWriter is an exported method that T gets from a field held by value
+// which inv reads, and that takes the address of the field, or "".
+func (t *translator) promotedWriter(inv typeInv) string {
+	o := t.ti.pkg.Scope().Lookup(inv.typ)
+	if o == nil {
+		return ""
+	}
+	st, ok := o.Type().Underlying().(*types.Struct)
+	if !ok {
+		return ""
+	}
+	reads := map[int]bool{} // the fields of T itself
+	for name := range readFields(inv) {
+		if _, index, _ := types.LookupFieldOrMethod(o.Type(), true, t.ti.pkg, name); len(index) > 0 {
+			reads[index[0]] = true
+		}
+	}
+	bare := len(reWord(inv.binder).FindAllString(blankStrings(inv.clause), -1)) > len(binderField(inv.binder).FindAllString(blankStrings(inv.clause), -1))
+	ms := types.NewMethodSet(types.NewPointer(o.Type()))
+	for i := range ms.Len() {
+		sel := ms.At(i)
+		fn, ok := sel.Obj().(*types.Func)
+		if !ok || !fn.Exported() || len(sel.Index()) < 2 || !bare && !reads[sel.Index()[0]] {
+			continue
+		}
+		if _, ptr := types.Unalias(fn.Signature().Recv().Type()).(*types.Pointer); ptr && !isPointerType(st.Field(sel.Index()[0]).Type()) {
+			return fn.Name()
+		}
+	}
+	return ""
+}
+
+func binderField(binder string) *regexp.Regexp {
+	return regexp.MustCompile(`\b` + regexp.QuoteMeta(binder) + `\s*\.\s*([A-Za-z_]\w*)`)
 }
 
 var binderPath = regexp.MustCompile(`^(?:\s*\.\s*[A-Za-z_]\w*)+`)
