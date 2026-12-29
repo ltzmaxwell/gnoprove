@@ -283,6 +283,15 @@ function wrapU64(a: Int): Int
   ensures inU64(result)
 { inU64(a) ? a : a % 18446744073709551616 }
 
+// The package's own state. Gno has package-level variables and
+// Viper has none, so they are fields of one object -- which gives
+// them a location, and so lets them be assigned to.
+function globals(): Ref
+
+field glob_ErrInvalidAddress: Ref
+
+field glob_ErrUnauthorized: Ref
+
 // Ownable: heap fields for *Ownable, an ADT for Ownable by value
 field Ownable_owner: Seq[Int]
 adt Ownable_v {
@@ -658,12 +667,6 @@ domain BoxNamed_int64 {
   function boxN_int64(v: Int): Ref
   axiom { forall v: Int :: {boxN_int64(v)} unboxInt(boxN_int64(v)) == v && typeOf(boxN_int64(v)) == -10 }
 }
-// ErrUnauthorized, a package-level error: errors.New never returns nil
-function glob_ErrUnauthorized(): Ref
-  ensures result != null
-// ErrInvalidAddress, a package-level error: errors.New never returns nil
-function glob_ErrInvalidAddress(): Ref
-  ensures result != null
 // chain_Emit_5, declared in package chain: an assumed clause-less contract, so it changes nothing
 method chain_Emit_5(a0: Seq[Int], a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4: Seq[Int])
 
@@ -681,7 +684,9 @@ method Ownable_OwnedBy(o: Ref, addr: Seq[Int]) returns (res0: Bool)
 }
 
 method Ownable_TransferOwnership(o: Ref, a0: Int, rlm: Ref, newOwner: Seq[Int]) returns (res0: Ref)
+  requires acc(globals().glob_ErrInvalidAddress, 1/2) && acc(globals().glob_ErrUnauthorized, 1/2)
   requires acc(o.Ownable_owner)
+  ensures acc(globals().glob_ErrInvalidAddress, 1/2) && acc(globals().glob_ErrUnauthorized, 1/2)
   ensures acc(o.Ownable_owner)
   ensures (res0 != null ==> o.Ownable_owner == old(o.Ownable_owner))
   ensures (res0 == null ==> o.Ownable_owner == newOwner)
@@ -695,17 +700,17 @@ method Ownable_TransferOwnership(o: Ref, a0: Int, rlm: Ref, newOwner: Seq[Int]) 
   inhale inI64(a0)
   tmp0 := gno0p9_realm_IsCurrent(rlm)
   if ((!tmp0)) {
-    res0 := glob_ErrUnauthorized()
+    res0 := globals().glob_ErrUnauthorized
     goto ret_end
   }
   caller := gno0p9_realm_Address(gno0p9_realm_Previous(rlm))
   tmp1 := Ownable_OwnedBy(o, caller)
   if ((!tmp1)) {
-    res0 := glob_ErrUnauthorized()
+    res0 := globals().glob_ErrUnauthorized
     goto ret_end
   }
   if ((!gno0p9_address_IsValid(newOwner))) {
-    res0 := glob_ErrInvalidAddress()
+    res0 := globals().glob_ErrInvalidAddress
     goto ret_end
   }
   prevOwner := o.Ownable_owner

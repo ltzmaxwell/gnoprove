@@ -290,6 +290,18 @@ function wrapU64(a: Int): Int
 // them a location, and so lets them be assigned to.
 function globals(): Ref
 
+field glob_ErrInsufficientBalance: Ref
+
+field glob_ErrInvalidAddress: Ref
+
+field glob_ErrInvalidAmount: Ref
+
+field glob_ErrMintOverflow: Ref
+
+field glob_ErrNegativeAmount: Ref
+
+field glob_ErrOverflow: Ref
+
 field glob_games: Ref
 
 // game: heap fields for *game, an ADT for game by value
@@ -784,26 +796,8 @@ domain BoxNamed_int64 {
   function boxN_int64(v: Int): Ref
   axiom { forall v: Int :: {boxN_int64(v)} unboxInt(boxN_int64(v)) == v && typeOf(boxN_int64(v)) == -10 }
 }
-// ErrInvalidAddress, a package-level error: errors.New never returns nil
-function glob_ErrInvalidAddress(): Ref
-  ensures result != null
-// ErrInvalidAmount, a package-level error: errors.New never returns nil
-function glob_ErrInvalidAmount(): Ref
-  ensures result != null
-// ErrMintOverflow, a package-level error: errors.New never returns nil
-function glob_ErrMintOverflow(): Ref
-  ensures result != null
-// ErrNegativeAmount, a package-level error: errors.New never returns nil
-function glob_ErrNegativeAmount(): Ref
-  ensures result != null
 // *avl_Tree, declared outside this file: its heap fields
 field avl_Tree_node: Ref
-// ErrInsufficientBalance, a package-level error: errors.New never returns nil
-function glob_ErrInsufficientBalance(): Ref
-  ensures result != null
-// ErrOverflow, a package-level error: errors.New never returns nil
-function glob_ErrOverflow(): Ref
-  ensures result != null
 
 method game_play(g: Ref, player: Seq[Int], move: Int) returns (res0: Ref)
   requires acc(globals().glob_games, wildcard) && acc(TreeOf_game(globals().glob_games)) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> obj(globals().glob_games, k) != null && keyOf(globals().glob_games, obj(globals().glob_games, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> acc(obj(globals().glob_games, k).game_player1) && acc(obj(globals().glob_games, k).game_player2) && acc(obj(globals().glob_games, k).game_move1) && acc(obj(globals().glob_games, k).game_move2))
@@ -887,10 +881,12 @@ method PrivateLedger_balanceOf(led: PrivateLedger_v, addr: Seq[Int]) returns (re
 }
 
 method PrivateLedger_Mint(led: Ref, addr: Seq[Int], amount: Int) returns (res0: Ref)
+  requires acc(globals().glob_ErrInvalidAddress, 1/2) && acc(globals().glob_ErrInvalidAmount, 1/2) && acc(globals().glob_ErrMintOverflow, 1/2)
   requires acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
   requires acc(led.PrivateLedger_allowances, 1/4)
   requires led.PrivateLedger_totalSupply == sum(led.PrivateLedger_balances)
   requires (forall k: Seq[Int] :: {bal(led.PrivateLedger_balances, k)} bal(led.PrivateLedger_balances, k) <= led.PrivateLedger_totalSupply)
+  ensures acc(globals().glob_ErrInvalidAddress, 1/2) && acc(globals().glob_ErrInvalidAmount, 1/2) && acc(globals().glob_ErrMintOverflow, 1/2)
   ensures acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
   ensures led.PrivateLedger_balances == old(led.PrivateLedger_balances)
   ensures acc(led.PrivateLedger_allowances, 1/4)
@@ -906,17 +902,17 @@ method PrivateLedger_Mint(led: Ref, addr: Seq[Int], amount: Int) returns (res0: 
   inhale perm(led.PrivateLedger_totalSupply) > none ==> inI64(led.PrivateLedger_totalSupply)
   inhale inI64(amount)
   if ((!gno0p9_address_IsValid(addr))) {
-    res0 := glob_ErrInvalidAddress()
+    res0 := globals().glob_ErrInvalidAddress
     goto ret_end
   }
   if ((amount < 0)) {
-    res0 := glob_ErrInvalidAmount()
+    res0 := globals().glob_ErrInvalidAmount
     goto ret_end
   }
   inhale inI64(led.PrivateLedger_totalSupply)
   tmp5 := overflow_Sub64p(9223372036854775807, led.PrivateLedger_totalSupply)
   if ((amount > tmp5)) {
-    res0 := glob_ErrMintOverflow()
+    res0 := globals().glob_ErrMintOverflow
     goto ret_end
   }
   led.PrivateLedger_totalSupply := wrapI64(led.PrivateLedger_totalSupply + (amount))
@@ -991,9 +987,11 @@ method addChecked(a: Int, b: Int) returns (res0: Int, res1: Bool)
 }
 
 method Votes_Transfer(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount: Int) returns (res0: Ref)
+  requires acc(globals().glob_ErrInsufficientBalance, 1/2) && acc(globals().glob_ErrNegativeAmount, 1/2) && acc(globals().glob_ErrOverflow, 1/2)
   requires acc(v.Votes_balances, 1/2) && acc(v.Votes_delegates, 1/4) && acc(v.Votes_power, 1/4) && acc(v.Votes_total, 1/4)
   requires acc(Tree(v.Votes_balances))
   requires bal(v.Votes_balances, from) <= 9223372036854775807
+  ensures acc(globals().glob_ErrInsufficientBalance, 1/2) && acc(globals().glob_ErrNegativeAmount, 1/2) && acc(globals().glob_ErrOverflow, 1/2)
   ensures acc(v.Votes_balances, 1/2) && acc(v.Votes_delegates, 1/4) && acc(v.Votes_power, 1/4) && acc(v.Votes_total, 1/4)
   ensures acc(Tree(v.Votes_balances))
   ensures sum(v.Votes_balances) == old(sum(v.Votes_balances))
@@ -1011,13 +1009,13 @@ method Votes_Transfer(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount:
   inhale inI64(height)
   inhale inI64(amount)
   if ((amount < 0)) {
-    res0 := glob_ErrNegativeAmount()
+    res0 := globals().glob_ErrNegativeAmount
     goto ret_end
   }
   tmp13 := Votes_Balance(v, from)
   fromBalance := tmp13
   if ((fromBalance < amount)) {
-    res0 := glob_ErrInsufficientBalance()
+    res0 := globals().glob_ErrInsufficientBalance
     goto ret_end
   }
   if (((from == to) || (amount == 0))) {
@@ -1027,7 +1025,7 @@ method Votes_Transfer(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount:
   tmp14 := Votes_Balance(v, to)
   toBalance, ok := addChecked(tmp14, amount)
   if ((!ok)) {
-    res0 := glob_ErrOverflow()
+    res0 := globals().glob_ErrOverflow
     goto ret_end
   }
   tmp15 := Votes_DelegateOf(v, from)

@@ -178,11 +178,11 @@ func shareLine(clauses []string, stmts []gnolang.Stmt) map[gnolang.Stmt][]string
 
 // setOnce finds the variables that no call can change: nothing writes them
 // after their declaration, or only a line of an init, which nobody calls.
-// Another package can call a pointer method on an exported one: wit.X.Set(5).
+// Code outside may set an exported one: wit.X.Set(5), wit.Box.Put(&wit.X).
 func (p *plain) setOnce() {
 	p.fixed = map[types.Object]bool{}
 	for id, o := range p.info.Defs {
-		if v, ok := o.(*types.Var); ok && id != nil && !v.IsField() && !(packageVar(v) && v.Exported() && setByMethod(v.Type())) {
+		if v, ok := o.(*types.Var); ok && id != nil && !v.IsField() && !(packageVar(v) && (v.Exported() && setByMethod(v.Type()) || p.ti.setOutside(v, v.Pkg().Name()))) {
 			p.fixed[o] = true
 		}
 	}

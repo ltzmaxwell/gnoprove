@@ -70,19 +70,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 			if !ok1 || !ok2 {
 				return ""
 			}
-			// Go assigns left-to-right (target before okName). When both targets
-			// may alias (e.g. `b, b = x.(bool)` or field/index targets), stage
-			// test into a fresh Bool so okName wins after target is written.
-			if target == okName || strings.Contains(target, ".") || strings.Contains(okName, ".") {
-				okTmp := t.fresh("Bool")
-				fmt.Fprintf(&b, "%svar %s: Bool\n", indent, okTmp)
-				fmt.Fprintf(&b, "%s%s := %s\n", indent, okTmp, test)
-				fmt.Fprintf(&b, "%s%s := (%s ? %s : %s)\n", indent, target, okTmp, value, zero)
-				fmt.Fprintf(&b, "%s%s := %s\n", indent, okName, okTmp)
-			} else {
-				fmt.Fprintf(&b, "%s%s := %s\n", indent, okName, test)
-				fmt.Fprintf(&b, "%s%s := (%s ? %s : %s)\n", indent, target, okName, value, zero)
-			}
+			b.WriteString(t.storeCommaOk(x, target, okName, test, value, zero, ty, indent))
 			t.noteRefAlias(x.Lhs[0], nil)
 			t.noteGlobalAlias(x.Lhs[0], x.Rhs[0])
 			t.noteRefAlias(x.Lhs[1], nil)
@@ -150,18 +138,8 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 					if !ok1 || !ok2 {
 						return ""
 					}
-					if target == okName || strings.Contains(target, ".") || strings.Contains(okName, ".") {
-						okTmp := t.fresh("Bool")
-						fmt.Fprintf(&b, "%svar %s: Bool\n", indent, okTmp)
-						fmt.Fprintf(&b, "%s%s := (%s in domain(%s.%s))\n", indent, okTmp, key, base, field)
-						fmt.Fprintf(&b, "%s%s := (%s ? %s.%s[%s] : %s)\n",
-							indent, target, okTmp, base, field, key, zero)
-						fmt.Fprintf(&b, "%s%s := %s\n", indent, okName, okTmp)
-					} else {
-						fmt.Fprintf(&b, "%s%s := (%s in domain(%s.%s))\n", indent, okName, key, base, field)
-						fmt.Fprintf(&b, "%s%s := (%s ? %s.%s[%s] : %s)\n",
-							indent, target, okName, base, field, key, zero)
-					}
+					b.WriteString(t.storeCommaOk(x, target, okName, fmt.Sprintf("(%s in domain(%s.%s))", key, base, field),
+						fmt.Sprintf("%s.%s[%s]", base, field, key), zero, elem, indent))
 					t.noteRefAlias(x.Lhs[0], nil)
 					t.noteGlobalAlias(x.Lhs[0], x.Rhs[0])
 					t.noteRefAlias(x.Lhs[1], nil)
@@ -1337,6 +1315,38 @@ func (t *translator) setNestedElement(ix *gnolang.IndexExpr, value string, pre *
 // holds a reference, so writing the value unboxed is ill-typed.
 func (t *translator) boxInto(lhs, rhs gnolang.Expr, value string) string {
 	return t.boxTo(t.ti.at(lhs.GetSpan()), rhs, value)
+}
+
+// storeCommaOk writes the two results of `v, ok = x.(T)` or `v, ok = m[k]`: v,
+// of type typ, and then ok, as Go orders them. ok waits in a local of its own
+// when writing v could change what it names, or when it goes into an interface.
+func (t *translator) storeCommaOk(x *gnolang.AssignStmt, target, okName, test, value, zero string, typ types.Type, indent string) string {
+	ok, first, last := okName, "", ""
+	boxed := t.boxAs(x.Lhs[1], types.Typ[types.Bool], okName) != okName
+	if boxed || target == okName || strings.Contains(target, ".") || strings.Contains(okName, ".") {
+		ok = t.fresh("Bool")
+		first = fmt.Sprintf("%svar %s: Bool\n", indent, ok)
+		last = fmt.Sprintf("%s%s := %s\n", indent, okName, t.boxAs(x.Lhs[1], types.Typ[types.Bool], ok))
+	}
+	v := t.boxAs(x.Lhs[0], typ, fmt.Sprintf("(%s ? %s : %s)", ok, value, zero))
+	return fmt.Sprintf("%s%s%s := %s\n%s%s := %s\n%s", first, indent, ok, test, indent, target, v, last)
+}
+
+// boxAs is boxInto for a value of type rt that no expression of its own
+// stands for: a comma-ok result, or what a range hands out.
+func (t *translator) boxAs(lhs gnolang.Expr, rt types.Type, value string) string {
+	lt := t.ti.at(lhs.GetSpan())
+	if n, ok := lhs.(*gnolang.NameExpr); ok && n.Name == "_" || lt == nil || rt == nil {
+		return value
+	}
+	if !types.IsInterface(lt) || types.IsInterface(rt) {
+		return t.adaptType(lhs.GetSpan(), lt, rt, value)
+	}
+	if _, isFn := nonNil(rt).Underlying().(*types.Signature); isFn || isStructValue(rt) {
+		t.errorf(lhs.GetSpan(), "storing a %s into an interface here is unsupported: take it into a variable of its type first", rt)
+		return value
+	}
+	return t.box(value, rt)
 }
 
 // adaptType checks implicit/explicit type adaptation from rt -> lt:

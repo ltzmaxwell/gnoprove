@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
+	"slices"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 )
@@ -17,6 +18,9 @@ import (
 type writeKinds struct {
 	any  bool
 	list []types.Type // a struct, a slice (its backing array), a map, or what a pointer points to
+	// owners are the receivers, by what they point to, whose owner does such a
+	// write: one of another argument of the call must be this realm's too.
+	owners []types.Type
 }
 
 func (k *writeKinds) add(typ types.Type) bool {
@@ -57,6 +61,13 @@ func (k *writeKinds) hits(typ types.Type) bool {
 		}
 	}
 	return false
+}
+
+// reachedBy: something a value of type typ leads to is of one of these types.
+func (k *writeKinds) reachedBy(typ types.Type) bool {
+	return k.any || typeReaches(typ, nil, func(h types.Type) bool {
+		return types.IsInterface(h) || slices.ContainsFunc(k.list, func(m types.Type) bool { return types.Identical(h, m) })
+	})
 }
 
 // memoryHas: memory of type typ is, or has inline in it, memory of type part.
@@ -193,10 +204,12 @@ func (s *writeScan) ownersRun() {
 		if ro := paramObjs(s.ti, u.recv); len(ro) == 1 && ro[0] != nil {
 			if ptr, ok := typeUnder(ro[0].Type()).(*types.Pointer); ok {
 				s.kinds.add(ptr.Elem())
+				s.kinds.owners = append(s.kinds.owners, ptr.Elem())
 				continue
 			}
 		}
 		s.kinds.add(nil)
+		s.kinds.owners = append(s.kinds.owners, nil)
 	}
 }
 

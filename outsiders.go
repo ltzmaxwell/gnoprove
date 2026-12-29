@@ -503,6 +503,51 @@ func takenTypes(ti *typeIndex, pkgName string) []types.Type {
 	return slices.Collect(maps.Keys(seen))
 }
 
+// noteLibTakes adds what the methods and function literals of a library take.
+// Whoever calls one of an object this realm made writes as this realm: an
+// outsider may hand it the address of an exported variable. A method of the
+// standard library (methods false) runs as its caller.
+func noteLibTakes(gofs []*ast.File, info *types.Info, methods bool, into map[string]types.Type) {
+	params := func(l *ast.FieldList) {
+		for _, f := range l.List {
+			typ := info.TypeOf(f.Type)
+			if e, ok := f.Type.(*ast.Ellipsis); ok {
+				typ = info.TypeOf(e.Elt)
+			}
+			if typ != nil {
+				into[typeKey(typ)] = typ
+			}
+		}
+	}
+	for _, f := range gofs {
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.FuncDecl:
+				if methods && x.Recv != nil {
+					params(x.Type.Params)
+				}
+			case *ast.FuncLit:
+				params(x.Type.Params)
+			}
+			return true
+		})
+	}
+}
+
+// setOutside: code outside the package may write its exported variable v.
+func (ti *typeIndex) setOutside(v *types.Var, pkgName string) bool {
+	if !v.Exported() {
+		return false
+	}
+	if ti.takes == nil {
+		ti.takes = takenTypes(ti, pkgName)
+		if !isLibPath(ti.realm) { // a library's own variables are frozen
+			ti.takes = append(ti.takes, slices.Collect(maps.Values(ti.libTakes))...)
+		}
+	}
+	return !isStructValue(v.Type()) && setByMethod(v.Type()) || addressTaken(v, ti.takes, ti.pointed)
+}
+
 // keepsNothing: call is a conversion, a builtin, or calls a function known by
 // name that is not a realm's. The package's own are read where they stand.
 func keepsNothing(call *ast.CallExpr, ti *typeIndex) bool {

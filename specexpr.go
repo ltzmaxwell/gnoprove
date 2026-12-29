@@ -1331,20 +1331,11 @@ func (s *specTrans) importedPkg(x ast.Expr) (p *types.Package, why string) {
 	if !ok || s.sc.names[id.Name] != nil || s.t.ti == nil || s.t.ti.pkg == nil {
 		return nil, ""
 	}
-	for _, imp := range s.t.ti.pkg.Imports() {
-		if imp.Name() != id.Name {
-			continue
-		}
-		if p != nil && p != imp {
-			p = s.t.ti.fileImports[id.Name]
-			break
-		}
-		p = imp
-	}
+	p, here := s.t.ti.importNamed(id.Name)
 	if _, own := s.t.bodyNames[id.Name]; own && p != nil && s.inBody {
 		return nil, fmt.Sprintf("`%s` is an import and also a variable of this function, which is unsupported: rename the variable", id.Name)
 	}
-	if here := s.t.ti.fileImports[id.Name]; p != nil && here != nil && here != p {
+	if here != nil {
 		return nil, fmt.Sprintf("`%s` is this file's name for %s, and also the name of %s: rename the import", id.Name, here.Path(), p.Path())
 	}
 	return p, ""
@@ -1579,6 +1570,20 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 	// it, while a non-func object does not (T179). A ghost whose Viper name is
 	// the field's own name cannot be declared beside it: refuse, never read
 	// the field in its place (T179 fix5).
+	if s.sc.pkg != nil && s.sc.names[fn.Name] == nil && !s.t.realmContext[fn.Name] {
+		obj := s.sc.pkg.Scope().Lookup(fn.Name)
+		if v, isVar := obj.(*types.Var); isVar {
+			if _, isFn := v.Type().Underlying().(*types.Signature); isFn {
+				return s.fail("unsupported: %s is a variable of this package, and a specification cannot call what it holds: rename the variable if a word of the contract language or a ghost is meant", fn.Name)
+			}
+		}
+		if tn, isType := obj.(*types.TypeName); isType && len(x.Args) == 1 && (fn.Name == "old" || s.t.ghostNames[fn.Name] || s.t.pkgGhostNames[fn.Name]) {
+			// With an argument it cannot convert, only the ghost is meant.
+			if from := s.goType(x.Args[0]); from == nil || types.ConvertibleTo(from, tn.Type()) {
+				return s.fail("unsupported: %s is a type of this package, and also a word of the contract language or a ghost: rename the type", fn.Name)
+			}
+		}
+	}
 	if len(x.Args) == 0 {
 		var obj types.Object
 		if s.sc.pkg != nil {
@@ -2696,6 +2701,11 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 		}
 		if ls, rs := s.knownSort(args[1]), s.knownSort(args[2]); ls != "" && rs != "" && ls != rs {
 			return s.fail("type mismatch in specification: ite branches have incompatible types %s and %s", ls, rs)
+		}
+		// It is of one type, which an interface it goes into remembers.
+		if lt, rt := s.goType(args[1]), s.goType(args[2]); lt != nil && rt != nil && !isUntyped(lt) && !isUntyped(rt) &&
+			!types.IsInterface(lt) && !types.IsInterface(rt) && !types.Identical(lt, rt) && !isNilWord(args[1]) && !isNilWord(args[2]) {
+			return s.fail("unsupported: the two results of ite are a %s and a %s: convert one to the type of the other", lt, rt)
 		}
 		if want := s.ifaceType(&ast.CallExpr{Fun: ast.NewIdent(name), Args: args}); want != nil {
 			a, b = s.into(args[1], a, want), s.into(args[2], b, want)

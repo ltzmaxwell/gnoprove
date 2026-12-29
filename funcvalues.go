@@ -189,6 +189,7 @@ func (t *translator) launderValueCall(call *gnolang.CallExpr, args []string, arg
 	cs, _ := newWriteScan(t.ti, ix, false, true).callees(x)
 	callee := callText(call.Func)
 	unboxed := t.argExprs[call]
+	owners := &ownerRuns{}
 	hand := func(i int, arg string, typ types.Type, objs []string, e gnolang.Expr, what string) {
 		if typ == nil || !holdsRef(typ) || isRealmValueType(typ) || (t.frameMode() && isRuntimeRealmType(typ)) {
 			return
@@ -208,6 +209,7 @@ func (t *translator) launderValueCall(call *gnolang.CallExpr, args []string, arg
 				return
 			}
 			kinds.any = kinds.any || k.any
+			owners.join(i, k)
 			for _, w := range k.list {
 				kinds.add(w)
 			}
@@ -215,7 +217,9 @@ func (t *translator) launderValueCall(call *gnolang.CallExpr, args []string, arg
 		if !kinds.none() {
 			t.launderCheckValue(arg, typ, objs, e, callee, what, "", false, false, false, kinds, pre, indent, 0)
 		}
+		owners.arg(i, objs, typ, what)
 	}
+	defer func() { t.refuseForeignOwner(call, callee, owners) }()
 	if inner, isig := t.multiArg(call); inner != nil {
 		for i := 0; i < isig.Results().Len() && argBase+i < len(args); i++ {
 			hand(i, args[argBase+i], isig.Results().At(i).Type(), t.launderCallResultObjects(inner, i), nil, fmt.Sprintf("argument %d", i))

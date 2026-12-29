@@ -1375,10 +1375,9 @@ func (t *translator) untranslatedWrites(tis []*typeIndex) {
 			}
 		}
 		if !t.library {
-			takes := takenTypes(ti, pkgName)
 			for _, name := range ti.pkg.Scope().Names() { // sorted: globals are numbered as met
 				v, ok := ti.pkg.Scope().Lookup(name).(*types.Var)
-				if ok && named[v] && v.Exported() && (!isStructValue(v.Type()) && setByMethod(v.Type()) || addressTaken(v, takes, ti.pointed)) {
+				if ok && named[v] && ti.setOutside(v, pkgName) {
 					t.noteGlobal(v.Name(), t.viperOf(v.Type()))
 				}
 			}

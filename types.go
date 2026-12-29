@@ -87,6 +87,10 @@ type typeIndex struct {
 	// pointed is every pointer and slice type this package or an import has a
 	// value of, by name.
 	pointed map[string]bool
+	// libTakes is what the methods and literals of the imports take, and takes
+	// that and what this package takes: see setOutside.
+	libTakes map[string]types.Type
+	takes    []types.Type
 	// badLen holds lines whose array length is built from one.
 	badConst map[*types.Const]bool
 	badLen   []int
@@ -936,7 +940,7 @@ func checkTypes(path string, src []byte) *typeIndex {
 	idx.runeInts = mr.lines(gofs, gofset, mpkg.Path, self, imp)
 	idx.vmTypes = otherOnVM(gofs, gofset, info, checked, self)
 	notePointed(info, imp.pointed)
-	idx.pointed, idx.heldRuns = imp.pointed, imp.heldRuns
+	idx.pointed, idx.heldRuns, idx.libTakes = imp.pointed, imp.heldRuns, imp.libTakes
 	noteSet(gofs, info, imp.set)
 	held := map[*types.Package]map[string]bool{}
 	for _, f := range append(hiddenFields(ownFiles(gofs, gofset), info), imp.hidden...) {
@@ -1462,8 +1466,9 @@ type gnoImporter struct {
 	// Packages declaring an array whose length is built from a rounded value.
 	badLenPkg map[string]bool
 	// Every pointer and slice type an import's code has a value of.
-	pointed map[string]bool
-	retypes map[*ast.CallExpr]string // see typeIndex.retypes
+	pointed  map[string]bool
+	libTakes map[string]types.Type    // see noteLibTakes
+	retypes  map[*ast.CallExpr]string // see typeIndex.retypes
 }
 
 // detectDomainRoots infers local repository roots from a directory's gnomod.toml
@@ -1507,7 +1512,7 @@ func newGnoImporter(from string) *gnoImporter {
 		astFiles: map[string][]*ast.File{}, objects: map[*ast.Ident]types.Object{},
 		types: map[ast.Expr]types.TypeAndValue{}, implicits: map[ast.Node]types.Object{},
 		shimFiles: map[*ast.File]bool{}, stdlib: map[string]bool{},
-		badConst: map[*types.Const]bool{}, mixedRunes: map[*types.Const]bool{}, runeIntPkg: map[string]bool{}, heldRuns: map[string]bool{}, set: map[types.Object]bool{}, swallows: newSwallows(), badLenPkg: map[string]bool{}, pointed: map[string]bool{},
+		badConst: map[*types.Const]bool{}, mixedRunes: map[*types.Const]bool{}, runeIntPkg: map[string]bool{}, heldRuns: map[string]bool{}, set: map[types.Object]bool{}, swallows: newSwallows(), badLenPkg: map[string]bool{}, pointed: map[string]bool{}, libTakes: map[string]types.Type{},
 		retypes: map[*ast.CallExpr]string{}}
 	if root != "" {
 		imp.stdlibRoot = filepath.Join(root, "gnovm", "stdlibs")
@@ -1635,6 +1640,9 @@ func (imp *gnoImporter) checkSource(path, name string, files []*std.MemFile) (*t
 	noteSet(gofs, info, imp.set)
 	imp.hidden = append(imp.hidden, hiddenFields(ownFiles(gofs, gofset), info)...)
 	notePointed(info, imp.pointed)
+	if !isRealmPath(path) {
+		noteLibTakes(ownFiles(gofs, gofset), info, isLibPath(path), imp.libTakes)
+	}
 	if len(badLenLines(gofs, gofset, info, "", imp)) > 0 {
 		imp.badLenPkg[path] = true
 	}

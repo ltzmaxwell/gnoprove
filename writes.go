@@ -18,6 +18,8 @@ package main
 import (
 	"fmt"
 	"go/types"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
@@ -181,6 +183,20 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 
 	// mayWrite counts a write in a closure the call returns; the message says so.
 	byClosure := false
+	owners := &ownerRuns{}
+	defer func() {
+		t.refuseForeignOwner(call, callee, owners)
+		if borrowedRecv == nil || borrowedRealm == "" {
+			return
+		}
+		for _, param := range slices.Sorted(maps.Keys(owners.kinds)) { // and what a borrowed receiver holds
+			if k := owners.kinds[param]; param >= 0 && k.reachedBy(borrowedRecv.typ) {
+				t.launderSeen = map[string]bool{}
+				t.launderCheckValue(borrowedRecv.viperArg, borrowedRecv.typ, borrowedRecv.objs, borrowedRecv.expr, callee, borrowedRecv.label, borrowedRealm, false, false, false, k, pre, indent, 0)
+				t.launderSeen = nil
+			}
+		}
+	}()
 	for i := 0; i < sig.Results().Len(); i++ {
 		_, isFunc := types.Unalias(sig.Results().At(i).Type()).Underlying().(*types.Signature)
 		byClosure = byClosure || isFunc
@@ -188,6 +204,9 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 	for _, it := range items {
 		if it.typ == nil || isRealmValueType(it.typ) || (t.frameMode() && isRuntimeRealmType(it.typ)) {
 			continue
+		}
+		if !it.isRecv || borrowedRecv == nil {
+			owners.arg(paramIndex(sig, it.paramIdx), it.objs, it.typ, it.label)
 		}
 		if t.refuseKeptWrite(call, f, it.paramIdx, isMethodExpr, it.typ, callee, it.label) {
 			continue
@@ -220,6 +239,7 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 		if !t.mayWrite(f, []int{pidx}, false, true) && kinds.none() {
 			continue
 		}
+		owners.join(pidx, kinds)
 		if borrowedRecv != nil {
 			if borrowedRealm == "" {
 				t.errorf(call.GetSpan(), "unsupported: /p/ method %s on a potentially foreign value receiver writes through argument %s", callee, it.label)
@@ -229,6 +249,60 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 			continue
 		}
 		t.launderCheckValue(it.viperArg, it.typ, it.objs, it.expr, callee, it.label, "", false, byClosure, false, kinds, pre, indent, 0)
+	}
+}
+
+// paramIndex is the parameter of sig that takes the i-th argument.
+func paramIndex(sig *types.Signature, i int) int {
+	if n := sig.Params().Len(); sig.Variadic() && i >= n {
+		return n - 1
+	}
+	return i
+}
+
+// ownerRuns gathers, for one library call, the receivers whose owner writes what
+// the call was handed, and the arguments that may lead to another realm's object.
+type ownerRuns struct {
+	kinds map[int]*writeKinds // by the parameter written, -1 the receiver
+	args  []ownerArg
+}
+
+type ownerArg struct {
+	param int
+	objs  []string
+	typ   types.Type
+	what  string
+}
+
+func (o *ownerRuns) join(param int, k *writeKinds) {
+	if k == nil {
+		return
+	}
+	for _, r := range k.owners {
+		if o.kinds == nil {
+			o.kinds = map[int]*writeKinds{}
+		}
+		if o.kinds[param] == nil {
+			o.kinds[param] = &writeKinds{}
+		}
+		o.kinds[param].add(r)
+	}
+}
+
+func (o *ownerRuns) arg(param int, objs []string, typ types.Type, what string) {
+	o.args = append(o.args, ownerArg{param, objs, typ, what})
+}
+
+// refuseForeignOwner refuses a library call that may write this realm's object
+// in a method it calls on another realm's: the VM runs that as the other realm.
+func (t *translator) refuseForeignOwner(call *gnolang.CallExpr, callee string, o *ownerRuns) {
+	for _, a := range o.args {
+		for param, k := range o.kinds { // an argument's own check looks inside it
+			if param != a.param && k.reachedBy(a.typ) && t.launderMayReachForeign(a.objs, a.typ, 0) {
+				t.errorf(call.GetSpan(), "unsupported: %s may write what it is handed in a method it calls on %s, which may be another realm's object: the VM rejects that write", callee, a.what)
+				return
+			}
+		}
 	}
 }
 
@@ -262,6 +336,11 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 		recv = t.launderFieldObjects(recv, e.Name())
 	}
 	callee := callText(call.Func)
+	owners := &ownerRuns{}
+	for i, a := range call.Args {
+		owners.arg(paramIndex(sig, i), t.launderObjects(a), t.ti.at(a.GetSpan()), launderArgName(a, i))
+	}
+	defer func() { t.refuseForeignOwner(call, callee, owners) }()
 	done := map[int]bool{}
 	for _, lm := range t.libMethods(m) {
 		borrows := t.launderBorrows(lm.fn, recv)
@@ -284,6 +363,7 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 			if argBase+i >= len(args) || !t.mayWrite(lm.fn, []int{pidx}, false, true) && kinds.none() {
 				continue
 			}
+			owners.join(pidx, kinds)
 			owner := ""
 			if borrows { // it runs as the receiver's owner
 				if argBase == 0 || !isPointer(lm.fn.Type().(*types.Signature).Recv().Type()) {
@@ -920,14 +1000,17 @@ func writableArgType(typ types.Type) bool {
 	return false
 }
 
-// writableRecv: a receiver the method may write through: a pointer, slice or
-// map, or a struct or array that may hold one.
+// writableRecv: a receiver the method may write through or run as the owner of:
+// a pointer, slice, map or function, or a struct or array that may hold one.
 func writableRecv(typ types.Type) bool {
 	if writableArgType(typ) {
 		return true
 	}
 	if typ == nil {
 		return false
+	}
+	if _, isFn := types.Unalias(typ).Underlying().(*types.Signature); isFn {
+		return true
 	}
 	return isValueRecv(typ)
 }

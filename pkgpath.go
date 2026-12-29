@@ -1,6 +1,7 @@
 package main
 
 import (
+	"go/types"
 	"regexp"
 	"strings"
 )
@@ -32,3 +33,60 @@ var (
 	avlPathRe    = regexp.MustCompile(`^gno\.land/p/nt/avl(/v0)?$`)
 	bptreePathRe = regexp.MustCompile(`^gno\.land/p/nt/bptree(/v0)?$`)
 )
+
+// importNamed is the import a contract of this file means by name: contracts
+// use package names. When two share it, the one this file calls so, or nil.
+// other is set when this file gives the name to another package than p.
+func (ti *typeIndex) importNamed(name string) (p, other *types.Package) {
+	here := ti.fileImports[name]
+	for _, imp := range ti.pkg.Imports() {
+		if imp.Name() != name {
+			continue
+		}
+		if p != nil && p != imp {
+			if here != nil && here.Name() != name {
+				return nil, nil
+			}
+			return here, nil
+		}
+		p = imp
+	}
+	if p != nil && here != nil && here != p {
+		return p, here
+	}
+	return p, nil
+}
+
+// typeNamed is the type that pkg.bare names in a contract: of a direct import,
+// or of the only package one import further that has it.
+func (ti *typeIndex) typeNamed(pkg, bare string) types.Type {
+	if p, other := ti.importNamed(pkg); other != nil {
+		return nil
+	} else if p != nil {
+		if obj, ok := p.Scope().Lookup(bare).(*types.TypeName); ok {
+			return obj.Type()
+		}
+	}
+	var found *types.TypeName
+	for _, imp := range ti.pkg.Imports() {
+		if imp.Name() == pkg {
+			return nil
+		}
+	}
+	for _, imp := range ti.pkg.Imports() {
+		for _, q := range imp.Imports() {
+			obj, ok := q.Scope().Lookup(bare).(*types.TypeName)
+			if q.Name() != pkg || !ok || obj == found {
+				continue
+			}
+			if found != nil {
+				return nil
+			}
+			found = obj
+		}
+	}
+	if found == nil {
+		return nil
+	}
+	return found.Type()
+}
