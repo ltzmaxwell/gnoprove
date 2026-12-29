@@ -164,6 +164,21 @@ func TestRefuses(t *testing.T) {
 			"type In struct{ G int }\ntype Out struct{ In }\nfunc f(o Out) Out {\n\to.G += 1\n\treturn o\n}",
 			"assigning to the promoted field .G",
 		},
+		{
+			"an element of a promoted array field",
+			"type In struct{ V [2]int; S struct{ X int } }\ntype Out struct{ *In }\nfunc f(o Out) { o.V[0] = 1 }",
+			"assigning to a part of the promoted field .V is unsupported: name the embedded field it is in (.In.V)",
+		},
+		{
+			"the same through a pointer, which holds another object",
+			"type In struct{ V [2]int; S struct{ X int } }\ntype Out struct{ *In }\nfunc f(o *Out) { o.V[0]++ }",
+			"assigning to a part of the promoted field .V is unsupported",
+		},
+		{
+			"a field of a promoted struct field, in a swap",
+			"type In struct{ V [2]int; S struct{ X int } }\ntype Out struct{ *In }\nfunc f(o Out) { o.S.X, o.V[1] = o.V[1], o.S.X }",
+			"assigning to a part of the promoted field .S is unsupported",
+		},
 
 		{
 			// A scalar global gets a cell when its address is taken; a

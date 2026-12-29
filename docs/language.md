@@ -2902,6 +2902,7 @@ reason about.
 | `assigning an addressed struct local %s in a comma-ok assignment is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `assigning to %s is unsupported: it holds the slot %s, which a value of %s would fill with no fit` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `assigning to a package-level variable is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `assigning to a part of the promoted field .%s is unsupported: name the embedded field it is in (.%s.%s)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `assigning to a struct-value field, array element, or map entry in %s is unsupported` | use a map key and value type the ghost language carries |
 | `assigning to the promoted field .%s is unsupported: it sits in an embedded value, which has no location of its own here` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `assignment operator %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |

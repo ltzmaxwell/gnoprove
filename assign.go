@@ -15,6 +15,11 @@ import (
 // assign covers single assignment, define, and the multi-value forms, which
 // Viper only allows when the right-hand side is a single call.
 func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
+	for _, l := range x.Lhs {
+		if t.refusePromoted(l) {
+			return ""
+		}
+	}
 	if t.refusePersistStore(x) {
 		return ""
 	}
@@ -781,16 +786,32 @@ func (t *translator) inPlaceTarget(l gnolang.Expr) bool {
 	return false
 }
 
-// refusePromoted refuses a write to a promoted field: it is read through
-// the embedded value that holds it, and a write would have to rebuild
-// every value on the way out, which this does not do.
+// refusePromoted refuses a write to a promoted field or a part of it (e.V,
+// e.V[0], e.T.X): it sits in an embedded value or in another object, whose
+// realm the write check must ask for. Naming the embedded field says which.
 func (t *translator) refusePromoted(l gnolang.Expr) bool {
-	sel, ok := l.(*gnolang.SelectorExpr)
-	if !ok || len(t.ti.embedPath(sel.GetSpan(), string(sel.Sel))) == 0 {
-		return false
+	for whole := true; ; whole = false {
+		if ix, ok := l.(*gnolang.IndexExpr); ok && t.isArrayExpr(ix.X) {
+			l = ix.X
+			continue
+		}
+		sel, ok := l.(*gnolang.SelectorExpr)
+		if !ok {
+			return false
+		}
+		if path := t.ti.embedPath(sel.GetSpan(), string(sel.Sel)); len(path) > 0 {
+			if whole {
+				t.errorf(sel.GetSpan(), "assigning to the promoted field .%s is unsupported: it sits in an embedded value, which has no location of its own here", sel.Sel)
+			} else {
+				t.errorf(sel.GetSpan(), "assigning to a part of the promoted field .%s is unsupported: name the embedded field it is in (.%s.%s)", sel.Sel, path[len(path)-1].Name(), sel.Sel)
+			}
+			return true
+		}
+		if !isStructValue(nonNil(t.ti.at(sel.X.GetSpan()))) {
+			return false
+		}
+		l = sel.X
 	}
-	t.errorf(sel.GetSpan(), "assigning to the promoted field .%s is unsupported: it sits in an embedded value, which has no location of its own here", sel.Sel)
-	return true
 }
 
 // hasCall reports whether e makes a call anywhere: reading and writing it

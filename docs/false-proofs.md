@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**206 of 218 closed, 12 open.**
+**208 of 220 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -310,6 +310,8 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`rule_names_object_with_spaces`](../fp/rule_names_object_with_spaces) | Closed | `REFUSED` | The same rule spelled box . N; Read is asserted 0, VM 5 |
 | [`rule_names_object_by_view`](../fp/rule_names_object_by_view) | Closed | `REFUSED` | The same rule through view(boxes)[k].N; Read is asserted 0, VM 5 |
 | [`rule_names_object_in_predicate`](../fp/rule_names_object_in_predicate) | Closed | `REFUSED` | The same rule inside a predicate it names; Read is asserted 0, VM 5 |
+| [`part_of_a_promoted_field`](../fp/part_of_a_promoted_field) | Closed | `REFUSED` | a.Day[0] = 7, Day promoted from an embedded *Limits, left everything as it was; result is asserted 1, VM 7 |
+| [`promoted_write_asks_the_holder`](../fp/promoted_write_asks_the_holder) | Closed | `REFUSED` | The same write through a pointer asked who owns a, not the embedded *Limits it writes; proved, the VM always panics |
 <!-- fp-list:end -->
 
 ---
