@@ -161,6 +161,9 @@ func realmProgram(seed int64, id int) string {
 	}
 	g.line("%s = nil", g.hook())
 	g.budget = 6 + g.r.Intn(10)
+	if g.puts {
+		g.decl(kPStruct)
+	}
 	for range g.r.Intn(3) {
 		g.decl(kind(g.r.Intn(int(kAny))))
 	}
