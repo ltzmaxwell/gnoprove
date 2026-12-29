@@ -911,13 +911,15 @@ method IsValidPath(path: Seq[Int]) returns (res0: Bool)
   ensures (res0 ==> |path| > 0 && |path| <= 200)
 {
   var opq_via: Bool
+  var tmp74: Bool
   var segStart: Int
   var i: Int
   var seg: Seq[Int]
-  var tmp74: Bool
+  var tmp75: Bool
   opq_via := false
+  tmp74 := (path == Seq[Int]())
   inhale |path| <= 9223372036854775807
-  if (((path == Seq[Int]()) || (|path| > 200))) {
+  if ((tmp74 || (|path| > 200))) {
     res0 := false
     goto ret_end
   }
@@ -938,8 +940,8 @@ method IsValidPath(path: Seq[Int]) returns (res0: Bool)
       segStart := wrapI64((i + 1))
       goto cont1
     }
-    tmp74 := isPathChar(path[i])
-    if ((!tmp74)) {
+    tmp75 := isPathChar(path[i])
+    if ((!tmp75)) {
       opq_via := true
       res0 := false
       goto ret_end

@@ -34,6 +34,7 @@ func TestDeadLocalChangesNothing(t *testing.T) {
 		if ti == nil || !ti.ok || ti.pkg == nil {
 			continue
 		}
+		ti = checkTypes(path, []byte(src)) // of the text as written, not as plain.go left it
 		for _, name := range usedPkgNames(ti) {
 			want, _, wantErrs := translateAs(t, path, withDeadLocal(ti, src, name, name+"zq"))
 			got, _, gotErrs := translateAs(t, path, withDeadLocal(ti, src, name, name))

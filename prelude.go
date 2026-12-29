@@ -1987,9 +1987,7 @@ func (ti *typeIndex) litAppendsTo(x *gnolang.FuncLitExpr, name string) bool {
 		}
 		if call, ok := n.(*gnolang.CallExpr); ok && len(call.Args) >= 1 {
 			if ti.builtin(call.Func) == "append" {
-				if arg0, ok := call.Args[0].(*gnolang.NameExpr); ok && string(arg0.Name) == name {
-					found = true
-				}
+				found = found || ti.heldName(call.Args[0]) == name
 			}
 		}
 		return n, gnolang.TRANS_CONTINUE

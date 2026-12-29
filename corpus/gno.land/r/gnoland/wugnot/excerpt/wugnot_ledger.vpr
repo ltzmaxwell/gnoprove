@@ -942,9 +942,8 @@ method Deposit(cur: Ref)
   var caller: Seq[Int]
   var sent: Ref
   var amount: Int
-  var tmp15: Bool
-  var tmp16: Seq[Int]
-  var tmp17: Ref
+  var tmp15: Seq[Int]
+  var tmp16: Ref
   inhale !frameIsSub(cur) // a crossing entry runs on its realm, not a synthesized sub-realm
   inhale frameIsUserCall(framePrev(frameOf(cur))) ==> (forall d: Seq[Int] :: {coinbal(frameRealmAddr(cur), d)} coinbal(frameRealmAddr(cur), d) >= chain_Coins_AmountOf(originSend(), d)) && (forall d: Seq[Int] :: {originSpent(d)} originSpent(d) == 0)
   assert acc(Bank()) // a call that may re-enter owes the invariant
@@ -1001,13 +1000,12 @@ method Deposit(cur: Ref)
   caller := gno0p9_realm_Address(gno0p9_realm_Previous(cur))
   sent := unsafe_OriginSend()
   amount := chain_Coins_AmountOf(sent, strLit_dcefcd182e7de8fa())
-  tmp15 := (amount >= 1000)
   assert acc(Bank()) // a call that may re-enter owes the invariant
-  tmp16 := ufmt_Sprintf_3(strLit_87eee749234209de(), boxN_int64(amount), boxN_int64(1000))
-  require(tmp15, tmp16)
+  tmp15 := ufmt_Sprintf_3(strLit_87eee749234209de(), boxN_int64(amount), boxN_int64(1000))
+  require((amount >= 1000), tmp15)
   unfold Tok(globals().glob_Token, globals().glob_adm)
-  tmp17 := grc20_PrivateLedger_Mint(globals().glob_adm, caller, amount)
-  checkErr(tmp17)
+  tmp16 := grc20_PrivateLedger_Mint(globals().glob_adm, caller, amount)
+  checkErr(tmp16)
   fold Tok(globals().glob_Token, globals().glob_adm)
 }
 
@@ -1023,7 +1021,8 @@ method Withdraw(cur: Ref, amount: Int)
   ensures wbal(globals().glob_Token, globals().glob_adm, callerOf(cur)) == old(wbal(globals().glob_Token, globals().glob_adm, callerOf(cur))) - amount
   ensures wsupply(globals().glob_Token, globals().glob_adm) == old(wsupply(globals().glob_Token, globals().glob_adm)) - amount
 {
-  var tmp18: Ref
+  var tmp17: Ref
+  var held18: Perm
   var held19: Perm
   var held20: Perm
   var held21: Perm
@@ -1034,62 +1033,59 @@ method Withdraw(cur: Ref, amount: Int)
   var held26: Perm
   var held27: Perm
   var held28: Perm
-  var held29: Perm
-  var tmp30: Bool
-  var tmp31: Seq[Int]
+  var tmp29: Seq[Int]
   var caller: Seq[Int]
   var pkgaddr: Seq[Int]
   var callerBal: Int
-  var tmp32: Bool
-  var tmp33: Seq[Int]
-  var tmp34: Ref
+  var tmp30: Seq[Int]
+  var tmp31: Ref
   var stdBanker: Ref
-  var tmp35: Ref
+  var tmp32: Ref
   var send: Ref
-  var tmp37: Ref
+  var tmp34: Ref
   inhale !frameIsSub(cur) // a crossing entry runs on its realm, not a synthesized sub-realm
   inhale frameIsUserCall(framePrev(frameOf(cur))) ==> (forall d: Seq[Int] :: {coinbal(frameRealmAddr(cur), d)} coinbal(frameRealmAddr(cur), d) >= chain_Coins_AmountOf(originSend(), d)) && (forall d: Seq[Int] :: {originSpent(d)} originSpent(d) == 0)
   inhale inI64(amount)
   assert acc(Bank()) // a call that may re-enter owes the invariant
   runtime_AssertOriginCall()
   if (perm(globals().glob_Token) > none) {
-    tmp18 := globals().glob_Token
+    tmp17 := globals().glob_Token
   } else {
-    tmp18 := null
+    tmp17 := null
   }
   slot_reentry()
-  held19 := perm(Bank())
-  exhale acc(Bank(), held19) // a call through an interface can re-enter and change this
-  held20 := perm(globals().glob_Token)
-  exhale acc(globals().glob_Token, held20) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_Token, held20)
+  held18 := perm(Bank())
+  exhale acc(Bank(), held18) // a call through an interface can re-enter and change this
+  held19 := perm(globals().glob_Token)
+  exhale acc(globals().glob_Token, held19) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_Token, held19)
+  held20 := perm(globals().glob_adm)
+  exhale acc(globals().glob_adm, held20) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_adm, held20)
   held21 := perm(globals().glob_adm)
-  exhale acc(globals().glob_adm, held21) // a call through an interface can re-enter and change this
+  exhale acc(globals().glob_adm, held21) // opaque call: only private locals keep their facts
   inhale acc(globals().glob_adm, held21)
-  held22 := perm(globals().glob_adm)
-  exhale acc(globals().glob_adm, held22) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_adm, held22)
-  held23 := perm(globals().glob_Token)
-  exhale acc(globals().glob_Token, held23) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_Token, held23)
-  held24 := perm(tmp18.grc20_Token_id)
-  exhale acc(tmp18.grc20_Token_id, held24) // opaque call: only private locals keep their facts
-  inhale acc(tmp18.grc20_Token_id, held24)
-  held25 := perm(tmp18.grc20_Token_name)
-  exhale acc(tmp18.grc20_Token_name, held25) // opaque call: only private locals keep their facts
-  inhale acc(tmp18.grc20_Token_name, held25)
-  held26 := perm(tmp18.grc20_Token_symbol)
-  exhale acc(tmp18.grc20_Token_symbol, held26) // opaque call: only private locals keep their facts
-  inhale acc(tmp18.grc20_Token_symbol, held26)
-  held27 := perm(tmp18.grc20_Token_decimals)
-  exhale acc(tmp18.grc20_Token_decimals, held27) // opaque call: only private locals keep their facts
-  inhale acc(tmp18.grc20_Token_decimals, held27)
-  held28 := perm(tmp18.grc20_Token_ledger)
-  exhale acc(tmp18.grc20_Token_ledger, held28) // opaque call: only private locals keep their facts
-  inhale acc(tmp18.grc20_Token_ledger, held28)
-  held29 := perm(tmp18.grc20_Token_origRealm)
-  exhale acc(tmp18.grc20_Token_origRealm, held29) // opaque call: only private locals keep their facts
-  inhale acc(tmp18.grc20_Token_origRealm, held29)
+  held22 := perm(globals().glob_Token)
+  exhale acc(globals().glob_Token, held22) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Token, held22)
+  held23 := perm(tmp17.grc20_Token_id)
+  exhale acc(tmp17.grc20_Token_id, held23) // opaque call: only private locals keep their facts
+  inhale acc(tmp17.grc20_Token_id, held23)
+  held24 := perm(tmp17.grc20_Token_name)
+  exhale acc(tmp17.grc20_Token_name, held24) // opaque call: only private locals keep their facts
+  inhale acc(tmp17.grc20_Token_name, held24)
+  held25 := perm(tmp17.grc20_Token_symbol)
+  exhale acc(tmp17.grc20_Token_symbol, held25) // opaque call: only private locals keep their facts
+  inhale acc(tmp17.grc20_Token_symbol, held25)
+  held26 := perm(tmp17.grc20_Token_decimals)
+  exhale acc(tmp17.grc20_Token_decimals, held26) // opaque call: only private locals keep their facts
+  inhale acc(tmp17.grc20_Token_decimals, held26)
+  held27 := perm(tmp17.grc20_Token_ledger)
+  exhale acc(tmp17.grc20_Token_ledger, held27) // opaque call: only private locals keep their facts
+  inhale acc(tmp17.grc20_Token_ledger, held27)
+  held28 := perm(tmp17.grc20_Token_origRealm)
+  exhale acc(tmp17.grc20_Token_origRealm, held28) // opaque call: only private locals keep their facts
+  inhale acc(tmp17.grc20_Token_origRealm, held28)
   label opq_w5
   exhale forall opq_q0: Ref :: { Ledger(opq_q0) } acc(Ledger(opq_q0), perm(Ledger(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Ledger(opq_q0) } acc(Ledger(opq_q0), old[opq_w5](perm(Ledger(opq_q0))))
@@ -1101,37 +1097,35 @@ method Withdraw(cur: Ref, amount: Int)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
   inhale acc(Bank()) // every entry re-establishes it
-  tmp30 := (amount >= 1)
   assert acc(Bank()) // a call that may re-enter owes the invariant
-  tmp31 := ufmt_Sprintf_3(strLit_7fdb752bd3750f75(), boxN_int64(amount), boxN_int64(1))
-  require(tmp30, tmp31)
+  tmp29 := ufmt_Sprintf_3(strLit_7fdb752bd3750f75(), boxN_int64(amount), boxN_int64(1))
+  require((amount >= 1), tmp29)
   caller := gno0p9_realm_Address(gno0p9_realm_Previous(cur))
   pkgaddr := gno0p9_realm_Address(cur)
   unfold Tok(globals().glob_Token, globals().glob_adm)
   callerBal := grc20_Token_BalanceOf(grc20_Token_v_mk(globals().glob_Token.grc20_Token_id, globals().glob_Token.grc20_Token_name, globals().glob_Token.grc20_Token_symbol, globals().glob_Token.grc20_Token_decimals, globals().glob_Token.grc20_Token_ledger, globals().glob_Token.grc20_Token_origRealm), caller)
-  tmp32 := (amount <= callerBal)
   assert acc(Bank()) // a call that may re-enter owes the invariant
-  tmp33 := ufmt_Sprintf_3(strLit_76f24ffad1df139e(), boxN_int64(callerBal), boxN_int64(amount))
-  require(tmp32, tmp33)
+  tmp30 := ufmt_Sprintf_3(strLit_76f24ffad1df139e(), boxN_int64(callerBal), boxN_int64(amount))
+  require((amount <= callerBal), tmp30)
   assert 2 == 2 || !frameIsSub(cur) // banker: sub-realm only supports BankerTypeRealmSend
-  tmp34 := banker_NewBanker(2, cur)
-  stdBanker := tmp34
-  tmp35 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp35.slice_off := 0
-  tmp35.slice_len := 1
-  tmp35.slice_cap := 1
-  inhale 0 <= tmp35.slice_len && tmp35.slice_len <= tmp35.slice_cap
-  inhale forall q36: Int :: { aloc(tmp35.slice_arr, q36) } 0 <= q36 && q36 < 1 ==> acc(aloc(tmp35.slice_arr, q36).elem_chain_Coin_v)
-  inhale !isNilSlice(tmp35)
-  inhale aloc(tmp35.slice_arr, tmp35.slice_off + 0).elem_chain_Coin_v == chain_Coin_v_mk(strLit_dcefcd182e7de8fa(), amount)
+  tmp31 := banker_NewBanker(2, cur)
+  stdBanker := tmp31
+  tmp32 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp32.slice_off := 0
+  tmp32.slice_len := 1
+  tmp32.slice_cap := 1
+  inhale 0 <= tmp32.slice_len && tmp32.slice_len <= tmp32.slice_cap
+  inhale forall q33: Int :: { aloc(tmp32.slice_arr, q33) } 0 <= q33 && q33 < 1 ==> acc(aloc(tmp32.slice_arr, q33).elem_chain_Coin_v)
+  inhale !isNilSlice(tmp32)
+  inhale aloc(tmp32.slice_arr, tmp32.slice_off + 0).elem_chain_Coin_v == chain_Coin_v_mk(strLit_dcefcd182e7de8fa(), amount)
   inhale validDenom(strLit_dcefcd182e7de8fa()) // "ugnot": valid by the chain's rule
-  inhale validCoins(tmp35) == (amount > 0) // valid when every amount is positive
-  inhale forall d: Seq[Int] :: {chain_Coins_AmountOf(tmp35, d)} chain_Coins_AmountOf(tmp35, d) == (d == Seq(117, 103, 110, 111, 116) ? amount : 0)
-  send := tmp35
+  inhale validCoins(tmp32) == (amount > 0) // valid when every amount is positive
+  inhale forall d: Seq[Int] :: {chain_Coins_AmountOf(tmp32, d)} chain_Coins_AmountOf(tmp32, d) == (d == Seq(117, 103, 110, 111, 116) ? amount : 0)
+  send := tmp32
   assert pkgaddr == bpkgaddr(stdBanker) // banker: from must be the banker's realm
   banker_Banker_SendCoins(stdBanker, pkgaddr, caller, send)
-  tmp37 := grc20_PrivateLedger_Burn(globals().glob_adm, caller, amount)
-  checkErr(tmp37)
+  tmp34 := grc20_PrivateLedger_Burn(globals().glob_adm, caller, amount)
+  checkErr(tmp34)
   fold Tok(globals().glob_Token, globals().glob_adm)
 }
 

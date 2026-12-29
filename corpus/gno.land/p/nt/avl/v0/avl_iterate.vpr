@@ -468,6 +468,7 @@ method lit1(fval: Ref, n: Ref) returns (res0: Bool)
   ensures acc(n.Node_key, 1/2) && acc(n.Node_value, 1/2)
 {
   var tmp1: Seq[Int]
+  var pg1: Seq[Int]
   var tmp2: Ref
   var tmp3: Bool
   var tmp4: Ref
@@ -481,6 +482,7 @@ method lit1(fval: Ref, n: Ref) returns (res0: Bool)
   inhale perm(n.Node_height) > none ==> inI8(n.Node_height)
   inhale perm(n.Node_size) > none ==> inI64(n.Node_size)
   tmp1 := Node_Key(n)
+  pg1 := tmp1
   tmp2 := Node_Value(n)
   tmp4 := fval.lit1_env_cb
   tmp5 := perm(n.Node_key)
@@ -495,7 +497,7 @@ method lit1(fval: Ref, n: Ref) returns (res0: Bool)
   exhale acc(n.Node_leftNode, tmp9) // node's address left the frame: a re-entry may write it
   tmp10 := perm(n.Node_rightNode)
   exhale acc(n.Node_rightNode, tmp10) // node's address left the frame: a re-entry may write it
-  tmp3 := IterCb_call(tmp4, tmp1, tmp2)
+  tmp3 := IterCb_call(tmp4, pg1, tmp2)
   inhale acc(n.Node_key, tmp5)
   inhale acc(n.Node_value, tmp6)
   inhale acc(n.Node_height, tmp7)

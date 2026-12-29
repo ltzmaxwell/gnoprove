@@ -896,8 +896,8 @@ domain NilSlice {
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l43(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l43(sk, i) } opqP_opq_l43(sk, i) >= none }
+  function opqP_opq_l42(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l42(sk, i) } opqP_opq_l42(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1008,112 +1008,112 @@ method coinsPayment_String(cp: coinsPayment_v) returns (res0: Seq[Int])
   ensures |res0| >= 4
 {
   var tmp19: Seq[Int]
-  var tmp20: Seq[Int]
+  var pg1: Seq[Int]
   tmp19 := chain_Coins_String(cp.coinsPayment_v_coins)
-  tmp20 := (tmp19 ++ Seq(32, 116, 111, 32))
-  res0 := (tmp20 ++ gno0p9_address_String(cp.coinsPayment_v_toAddress))
+  pg1 := (tmp19 ++ Seq(32, 116, 111, 32))
+  res0 := (pg1 ++ gno0p9_address_String(cp.coinsPayment_v_toAddress))
 }
 
 method NewCoinsPayment(coins: Ref, toAddress: Seq[Int]) returns (res0: Ref)
   requires coins.slice_len >= 0 && coins.slice_off >= 0 && coins.slice_len <= coins.slice_cap
   ensures res0 != null
 {
-  var tmp21: Ref
-  var tmp23: Ref
-  var opqh38: Ref
+  var tmp20: Ref
+  var tmp22: Ref
+  var opqh37: Ref
+  var opqh38: Int
   var opqh39: Int
   var opqh40: Int
-  var opqh41: Int
-  var opqg42: Bool
-  var opqs43: Ref
+  var opqg41: Bool
+  var opqs42: Ref
   var cz: Ref
-  var tmp44: Ref
-  var tmp45: Int
+  var tmp43: Ref
+  var tmp44: Int
   var i_range: Int
+  var tmp45: Perm
   var tmp46: Perm
   var tmp47: Perm
   var tmp48: Perm
-  var tmp49: Perm
   var c: chain_Coin_v
-  tmp21 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp21.slice_off := 0
-  tmp21.slice_len := 0
-  tmp21.slice_cap := 0
-  inhale 0 <= tmp21.slice_len && tmp21.slice_len <= tmp21.slice_cap
-  inhale forall q22: Int :: { aloc(tmp21.slice_arr, q22) } 0 <= q22 && q22 < 0 ==> acc(aloc(tmp21.slice_arr, q22).elem_chain_Coin_v)
-  inhale !isNilSlice(tmp21)
-  inhale validCoins(tmp21) // valid by the literal's denoms and amounts
-  tmp23 := chain_Coins_Add(tmp21, coins)
+  tmp20 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp20.slice_off := 0
+  tmp20.slice_len := 0
+  tmp20.slice_cap := 0
+  inhale 0 <= tmp20.slice_len && tmp20.slice_len <= tmp20.slice_cap
+  inhale forall q21: Int :: { aloc(tmp20.slice_arr, q21) } 0 <= q21 && q21 < 0 ==> acc(aloc(tmp20.slice_arr, q21).elem_chain_Coin_v)
+  inhale !isNilSlice(tmp20)
+  inhale validCoins(tmp20) // valid by the literal's denoms and amounts
+  tmp22 := chain_Coins_Add(tmp20, coins)
   slot_reentry()
-  label opq_f24
+  label opq_f23
   exhale forall hr0: Ref :: { hr0.CoinsBanker_banker } acc(hr0.CoinsBanker_banker, perm(hr0.CoinsBanker_banker)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.CoinsBanker_banker } acc(hr0.CoinsBanker_banker, old[opq_f24](perm(hr0.CoinsBanker_banker)))
-  label opq_f25
+  inhale forall hr0: Ref :: { hr0.CoinsBanker_banker } acc(hr0.CoinsBanker_banker, old[opq_f23](perm(hr0.CoinsBanker_banker)))
+  label opq_f24
   exhale forall hr0: Ref :: { hr0.CoinsBanker_owner } acc(hr0.CoinsBanker_owner, perm(hr0.CoinsBanker_owner)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.CoinsBanker_owner } acc(hr0.CoinsBanker_owner, old[opq_f25](perm(hr0.CoinsBanker_owner)))
-  label opq_f26
+  inhale forall hr0: Ref :: { hr0.CoinsBanker_owner } acc(hr0.CoinsBanker_owner, old[opq_f24](perm(hr0.CoinsBanker_owner)))
+  label opq_f25
   exhale forall hr0: Ref :: { hr0.coinsPayment_coins } acc(hr0.coinsPayment_coins, perm(hr0.coinsPayment_coins)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.coinsPayment_coins } acc(hr0.coinsPayment_coins, old[opq_f26](perm(hr0.coinsPayment_coins)))
-  label opq_f27
+  inhale forall hr0: Ref :: { hr0.coinsPayment_coins } acc(hr0.coinsPayment_coins, old[opq_f25](perm(hr0.coinsPayment_coins)))
+  label opq_f26
   exhale forall hr0: Ref :: { hr0.coinsPayment_toAddress } acc(hr0.coinsPayment_toAddress, perm(hr0.coinsPayment_toAddress)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.coinsPayment_toAddress } acc(hr0.coinsPayment_toAddress, old[opq_f27](perm(hr0.coinsPayment_toAddress)))
-  label opq_f28
+  inhale forall hr0: Ref :: { hr0.coinsPayment_toAddress } acc(hr0.coinsPayment_toAddress, old[opq_f26](perm(hr0.coinsPayment_toAddress)))
+  label opq_f27
   exhale forall hr0: Ref :: { hr0.elem_Balance_v } acc(hr0.elem_Balance_v, perm(hr0.elem_Balance_v)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Balance_v } acc(hr0.elem_Balance_v, old[opq_f28](perm(hr0.elem_Balance_v)))
-  label opq_f29
+  inhale forall hr0: Ref :: { hr0.elem_Balance_v } acc(hr0.elem_Balance_v, old[opq_f27](perm(hr0.elem_Balance_v)))
+  label opq_f28
   exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f29](perm(hr0.elem_Bool)))
-  label opq_f30
+  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f28](perm(hr0.elem_Bool)))
+  label opq_f29
   exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f30](perm(hr0.elem_Int)))
-  label opq_f31
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f29](perm(hr0.elem_Int)))
+  label opq_f30
   exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f31](perm(hr0.elem_Ref)))
-  label opq_f32
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f30](perm(hr0.elem_Ref)))
+  label opq_f31
   exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f32](perm(hr0.elem_Str)))
-  label opq_f33
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f31](perm(hr0.elem_Str)))
+  label opq_f32
   exhale forall hr0: Ref :: { hr0.elem_chain_Coin_v } acc(hr0.elem_chain_Coin_v, perm(hr0.elem_chain_Coin_v)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_chain_Coin_v } acc(hr0.elem_chain_Coin_v, old[opq_f33](perm(hr0.elem_chain_Coin_v)))
-  label opq_f34
+  inhale forall hr0: Ref :: { hr0.elem_chain_Coin_v } acc(hr0.elem_chain_Coin_v, old[opq_f32](perm(hr0.elem_chain_Coin_v)))
+  label opq_f33
   exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f34](perm(hr0.ptr_Bool)))
-  label opq_f35
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f33](perm(hr0.ptr_Bool)))
+  label opq_f34
   exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f35](perm(hr0.ptr_Int)))
-  label opq_f36
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f34](perm(hr0.ptr_Int)))
+  label opq_f35
   exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f36](perm(hr0.ptr_Ref)))
-  label opq_f37
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f35](perm(hr0.ptr_Ref)))
+  label opq_f36
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f37](perm(hr0.ptr_Str)))
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f36](perm(hr0.ptr_Str)))
   if (coins != null) {
     if (perm(coins.slice_arr) > none && perm(coins.slice_off) > none && perm(coins.slice_len) > none && perm(coins.slice_cap) > none) {
-      opqg42 := true
-      opqh38 := coins.slice_arr
-      opqh39 := coins.slice_off
-      opqh40 := coins.slice_len
-      opqh41 := coins.slice_cap
+      opqg41 := true
+      opqh37 := coins.slice_arr
+      opqh38 := coins.slice_off
+      opqh39 := coins.slice_len
+      opqh40 := coins.slice_cap
     } else {
-      opqg42 := false
-      opqh38 := null
+      opqg41 := false
+      opqh37 := null
+      opqh38 := 0
       opqh39 := 0
       opqh40 := 0
-      opqh41 := 0
     }
   } else {
-    opqg42 := false
-    opqh38 := null
+    opqg41 := false
+    opqh37 := null
+    opqh38 := 0
     opqh39 := 0
     opqh40 := 0
-    opqh41 := 0
   }
-  opqs43 := new()
-  if (opqg42) {
-    inhale (coins != null ==> ((forall hq0: Int :: { aloc(opqh38, hq0) } opqh39 <= hq0 && hq0 < opqh39 + opqh41 ==> opqP_opq_l43(opqs43, hq0) == perm(aloc(opqh38, hq0).elem_chain_Coin_v))))
-    label opq_l43 // a call through an interface can re-enter and change this
-    exhale (coins != null ==> ((forall hq0: Int :: { aloc(opqh38, hq0) } opqh39 <= hq0 && hq0 < opqh39 + opqh41 ==> acc(aloc(opqh38, hq0).elem_chain_Coin_v, opqP_opq_l43(opqs43, hq0))))) // a call through an interface can re-enter and change this
-    inhale (coins != null ==> ((forall hq0: Int :: { aloc(opqh38, hq0) } opqh39 <= hq0 && hq0 < opqh39 + opqh41 ==> acc(aloc(opqh38, hq0).elem_chain_Coin_v, opqP_opq_l43(opqs43, hq0)))))
+  opqs42 := new()
+  if (opqg41) {
+    inhale (coins != null ==> ((forall hq0: Int :: { aloc(opqh37, hq0) } opqh38 <= hq0 && hq0 < opqh38 + opqh40 ==> opqP_opq_l42(opqs42, hq0) == perm(aloc(opqh37, hq0).elem_chain_Coin_v))))
+    label opq_l42 // a call through an interface can re-enter and change this
+    exhale (coins != null ==> ((forall hq0: Int :: { aloc(opqh37, hq0) } opqh38 <= hq0 && hq0 < opqh38 + opqh40 ==> acc(aloc(opqh37, hq0).elem_chain_Coin_v, opqP_opq_l42(opqs42, hq0))))) // a call through an interface can re-enter and change this
+    inhale (coins != null ==> ((forall hq0: Int :: { aloc(opqh37, hq0) } opqh38 <= hq0 && hq0 < opqh38 + opqh40 ==> acc(aloc(opqh37, hq0).elem_chain_Coin_v, opqP_opq_l42(opqs42, hq0)))))
   } else {
     exhale (coins != null ==> (perm(coins.slice_arr) > none && perm(coins.slice_off) > none && perm(coins.slice_len) > none && perm(coins.slice_cap) > none ==> (forall hq0: Int :: { aloc(coins.slice_arr, hq0) } coins.slice_off <= hq0 && hq0 < coins.slice_off + coins.slice_cap ==> acc(aloc(coins.slice_arr, hq0).elem_chain_Coin_v)))) // a call through an interface can re-enter and change this
     inhale (coins != null ==> (perm(coins.slice_arr) > none && perm(coins.slice_off) > none && perm(coins.slice_len) > none && perm(coins.slice_cap) > none ==> (forall hq0: Int :: { aloc(coins.slice_arr, hq0) } coins.slice_off <= hq0 && hq0 < coins.slice_off + coins.slice_cap ==> acc(aloc(coins.slice_arr, hq0).elem_chain_Coin_v))))
@@ -1124,27 +1124,27 @@ method NewCoinsPayment(coins: Ref, toAddress: Seq[Int]) returns (res0: Ref)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  cz := tmp23
-  tmp44 := cz
-  tmp45 := tmp44.slice_len
-  inhale 0 <= tmp45 && tmp45 <= 9223372036854775807
+  cz := tmp22
+  tmp43 := cz
+  tmp44 := tmp43.slice_len
+  inhale 0 <= tmp44 && tmp44 <= 9223372036854775807
   i_range := 0
-  tmp46 := perm(tmp44.slice_arr)
-  tmp47 := perm(tmp44.slice_off)
-  tmp48 := perm(tmp44.slice_len)
-  tmp49 := perm(tmp44.slice_cap)
-  while (i_range < tmp45)
-    invariant tmp46 >= none && acc(tmp44.slice_arr, tmp46)
-    invariant tmp47 >= none && acc(tmp44.slice_off, tmp47)
-    invariant tmp48 >= none && acc(tmp44.slice_len, tmp48)
-    invariant tmp49 >= none && acc(tmp44.slice_cap, tmp49)
-    invariant tmp44.slice_off >= 0 && 0 <= tmp44.slice_len && tmp44.slice_len <= tmp44.slice_cap
-    invariant forall q50: Int :: { aloc(tmp44.slice_arr, q50) } tmp44.slice_off <= q50 && q50 < tmp44.slice_off + tmp44.slice_cap ==> acc(aloc(tmp44.slice_arr, q50).elem_chain_Coin_v, tmp46)
-    invariant tmp45 == tmp44.slice_len
+  tmp45 := perm(tmp43.slice_arr)
+  tmp46 := perm(tmp43.slice_off)
+  tmp47 := perm(tmp43.slice_len)
+  tmp48 := perm(tmp43.slice_cap)
+  while (i_range < tmp44)
+    invariant tmp45 >= none && acc(tmp43.slice_arr, tmp45)
+    invariant tmp46 >= none && acc(tmp43.slice_off, tmp46)
+    invariant tmp47 >= none && acc(tmp43.slice_len, tmp47)
+    invariant tmp48 >= none && acc(tmp43.slice_cap, tmp48)
+    invariant tmp43.slice_off >= 0 && 0 <= tmp43.slice_len && tmp43.slice_len <= tmp43.slice_cap
+    invariant forall q49: Int :: { aloc(tmp43.slice_arr, q49) } tmp43.slice_off <= q49 && q49 < tmp43.slice_off + tmp43.slice_cap ==> acc(aloc(tmp43.slice_arr, q49).elem_chain_Coin_v, tmp45)
+    invariant tmp44 == tmp43.slice_len
     invariant 0 <= i_range
   {
-    c := aloc(tmp44.slice_arr, tmp44.slice_off + i_range).elem_chain_Coin_v
-    inhale 0 <= tmp45 && tmp45 <= 9223372036854775807
+    c := aloc(tmp43.slice_arr, tmp43.slice_off + i_range).elem_chain_Coin_v
+    inhale 0 <= tmp44 && tmp44 <= 9223372036854775807
     if ((!chain_Coin_IsPositive(c))) {
       assume false // panic
     }

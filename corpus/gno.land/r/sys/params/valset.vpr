@@ -756,10 +756,10 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l106(sk, i) } opqP_opq_l106(sk, i) >= none }
   function opqP_opq_l112(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l112(sk, i) } opqP_opq_l112(sk, i) >= none }
-  function opqP_opq_l121(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l121(sk, i) } opqP_opq_l121(sk, i) >= none }
-  function opqP_opq_l127(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l127(sk, i) } opqP_opq_l127(sk, i) >= none }
+  function opqP_opq_l120(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l120(sk, i) } opqP_opq_l120(sk, i) >= none }
+  function opqP_opq_l126(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l126(sk, i) } opqP_opq_l126(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1177,17 +1177,15 @@ method parseEntry(entry: Seq[Int]) returns (res0: validators_Validator_v, res1: 
   var pkStr: Seq[Int]
   var pStr: Seq[Int]
   var ok: Bool
-  var tmp113: validators_Validator_v
-  var tmp114: Ref
+  var tmp113: Ref
   var addr: Seq[Int]
   var err: Ref
   var power: Int
   pkStr, pStr, ok := strings_Cut(entry, Seq(58))
   if ((!ok)) {
-    tmp113 := validators_Validator_v_mk(Seq[Int](), Seq[Int](), 0)
-    res0 := tmp113
-    tmp114 := errors_New((strLit_564d31fe081a1c77() ++ entry))
-    res1 := tmp114
+    res0 := validators_Validator_v_mk(Seq[Int](), Seq[Int](), 0)
+    tmp113 := errors_New((strLit_564d31fe081a1c77() ++ entry))
+    res1 := tmp113
     goto ret_end
   }
   addr, err := chain_PubKeyAddress(pkStr)
@@ -1215,79 +1213,79 @@ method GetValsetPubKeyTypes() returns (res0: Ref)
   ensures true
 {
   var types: Ref
-  var tmp115: Bool
-  var opqh116: Ref
+  var tmp114: Bool
+  var opqh115: Ref
+  var opqh116: Int
   var opqh117: Int
   var opqh118: Int
-  var opqh119: Int
-  var opqg120: Bool
-  var opqs121: Ref
-  var opqh122: Ref
+  var opqg119: Bool
+  var opqs120: Ref
+  var opqh121: Ref
+  var opqh122: Int
   var opqh123: Int
   var opqh124: Int
-  var opqh125: Int
-  var opqg126: Bool
-  var opqs127: Ref
-  types, tmp115 := prms_GetSysParamStrings(Seq(110, 111, 100, 101), strLit_542c72cf36eecb34(), strLit_f18ee61a682784bd())
+  var opqg125: Bool
+  var opqs126: Ref
+  types, tmp114 := prms_GetSysParamStrings(Seq(110, 111, 100, 101), strLit_542c72cf36eecb34(), strLit_f18ee61a682784bd())
   slot_reentry()
   if (res0 != null) {
     if (perm(res0.slice_arr) > none && perm(res0.slice_off) > none && perm(res0.slice_len) > none && perm(res0.slice_cap) > none) {
-      opqg120 := true
-      opqh116 := res0.slice_arr
-      opqh117 := res0.slice_off
-      opqh118 := res0.slice_len
-      opqh119 := res0.slice_cap
+      opqg119 := true
+      opqh115 := res0.slice_arr
+      opqh116 := res0.slice_off
+      opqh117 := res0.slice_len
+      opqh118 := res0.slice_cap
     } else {
-      opqg120 := false
-      opqh116 := null
+      opqg119 := false
+      opqh115 := null
+      opqh116 := 0
       opqh117 := 0
       opqh118 := 0
-      opqh119 := 0
     }
   } else {
-    opqg120 := false
-    opqh116 := null
+    opqg119 := false
+    opqh115 := null
+    opqh116 := 0
     opqh117 := 0
     opqh118 := 0
-    opqh119 := 0
   }
-  opqs121 := new()
-  if (opqg120) {
-    inhale (res0 != null ==> (forall hq31: Int :: { aloc(opqh116, hq31) } opqh117 <= hq31 && hq31 < opqh117 + opqh119 ==> opqP_opq_l121(opqs121, hq31) == perm(aloc(opqh116, hq31).elem_Str)))
-    label opq_l121 // opaque call: only private locals keep their facts
-    exhale (res0 != null ==> (forall hq31: Int :: { aloc(opqh116, hq31) } opqh117 <= hq31 && hq31 < opqh117 + opqh119 ==> acc(aloc(opqh116, hq31).elem_Str, opqP_opq_l121(opqs121, hq31)))) // opaque call: only private locals keep their facts
-    inhale (res0 != null ==> (forall hq31: Int :: { aloc(opqh116, hq31) } opqh117 <= hq31 && hq31 < opqh117 + opqh119 ==> acc(aloc(opqh116, hq31).elem_Str, opqP_opq_l121(opqs121, hq31))))
+  opqs120 := new()
+  if (opqg119) {
+    inhale (res0 != null ==> (forall hq31: Int :: { aloc(opqh115, hq31) } opqh116 <= hq31 && hq31 < opqh116 + opqh118 ==> opqP_opq_l120(opqs120, hq31) == perm(aloc(opqh115, hq31).elem_Str)))
+    label opq_l120 // opaque call: only private locals keep their facts
+    exhale (res0 != null ==> (forall hq31: Int :: { aloc(opqh115, hq31) } opqh116 <= hq31 && hq31 < opqh116 + opqh118 ==> acc(aloc(opqh115, hq31).elem_Str, opqP_opq_l120(opqs120, hq31)))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq31: Int :: { aloc(opqh115, hq31) } opqh116 <= hq31 && hq31 < opqh116 + opqh118 ==> acc(aloc(opqh115, hq31).elem_Str, opqP_opq_l120(opqs120, hq31))))
   } else {
     exhale (res0 != null ==> (forall hq31: Int :: { aloc(res0.slice_arr, hq31) } res0.slice_off <= hq31 && hq31 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq31).elem_Str))) // opaque call: only private locals keep their facts
     inhale (res0 != null ==> (forall hq31: Int :: { aloc(res0.slice_arr, hq31) } res0.slice_off <= hq31 && hq31 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq31).elem_Str)))
   }
   if (types != null) {
     if (perm(types.slice_arr) > none && perm(types.slice_off) > none && perm(types.slice_len) > none && perm(types.slice_cap) > none) {
-      opqg126 := true
-      opqh122 := types.slice_arr
-      opqh123 := types.slice_off
-      opqh124 := types.slice_len
-      opqh125 := types.slice_cap
+      opqg125 := true
+      opqh121 := types.slice_arr
+      opqh122 := types.slice_off
+      opqh123 := types.slice_len
+      opqh124 := types.slice_cap
     } else {
-      opqg126 := false
-      opqh122 := null
+      opqg125 := false
+      opqh121 := null
+      opqh122 := 0
       opqh123 := 0
       opqh124 := 0
-      opqh125 := 0
     }
   } else {
-    opqg126 := false
-    opqh122 := null
+    opqg125 := false
+    opqh121 := null
+    opqh122 := 0
     opqh123 := 0
     opqh124 := 0
-    opqh125 := 0
   }
-  opqs127 := new()
-  if (opqg126) {
-    inhale (types != null ==> (forall hq33: Int :: { aloc(opqh122, hq33) } opqh123 <= hq33 && hq33 < opqh123 + opqh125 ==> opqP_opq_l127(opqs127, hq33) == perm(aloc(opqh122, hq33).elem_Str)))
-    label opq_l127 // opaque call: only private locals keep their facts
-    exhale (types != null ==> (forall hq33: Int :: { aloc(opqh122, hq33) } opqh123 <= hq33 && hq33 < opqh123 + opqh125 ==> acc(aloc(opqh122, hq33).elem_Str, opqP_opq_l127(opqs127, hq33)))) // opaque call: only private locals keep their facts
-    inhale (types != null ==> (forall hq33: Int :: { aloc(opqh122, hq33) } opqh123 <= hq33 && hq33 < opqh123 + opqh125 ==> acc(aloc(opqh122, hq33).elem_Str, opqP_opq_l127(opqs127, hq33))))
+  opqs126 := new()
+  if (opqg125) {
+    inhale (types != null ==> (forall hq33: Int :: { aloc(opqh121, hq33) } opqh122 <= hq33 && hq33 < opqh122 + opqh124 ==> opqP_opq_l126(opqs126, hq33) == perm(aloc(opqh121, hq33).elem_Str)))
+    label opq_l126 // opaque call: only private locals keep their facts
+    exhale (types != null ==> (forall hq33: Int :: { aloc(opqh121, hq33) } opqh122 <= hq33 && hq33 < opqh122 + opqh124 ==> acc(aloc(opqh121, hq33).elem_Str, opqP_opq_l126(opqs126, hq33)))) // opaque call: only private locals keep their facts
+    inhale (types != null ==> (forall hq33: Int :: { aloc(opqh121, hq33) } opqh122 <= hq33 && hq33 < opqh122 + opqh124 ==> acc(aloc(opqh121, hq33).elem_Str, opqP_opq_l126(opqs126, hq33))))
   } else {
     exhale (types != null ==> (forall hq33: Int :: { aloc(types.slice_arr, hq33) } types.slice_off <= hq33 && hq33 < types.slice_off + types.slice_cap ==> acc(aloc(types.slice_arr, hq33).elem_Str))) // opaque call: only private locals keep their facts
     inhale (types != null ==> (forall hq33: Int :: { aloc(types.slice_arr, hq33) } types.slice_off <= hq33 && hq33 < types.slice_off + types.slice_cap ==> acc(aloc(types.slice_arr, hq33).elem_Str)))

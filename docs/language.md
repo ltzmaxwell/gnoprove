@@ -283,6 +283,13 @@ evaluates it once. A compound assignment is checked as the expanded
 `p.f` or `a[i]` carries the same nil and bounds assert as the load, whatever
 the stored value's size.
 
+**Order inside one statement.** Before translation (`plain.go`), a statement
+that reads something a later call in it may change is split, in the VM's order:
+`r = f(c.N, c.Put(1))` becomes `pg1 := c.N; r = f(pg1, c.Put(1))` on the same
+line. Where Go text cannot show that order (a loop condition, an `else if`, a
+struct the VM copies only once the whole list is read), the statement is
+refused: put its parts on lines of their own.
+
 Calls resolve through the type checker's own objects: a package-level function
 is a call, while a function variable or an interface method is refused. Taking
 a value-receiver method value on a pointer asserts `p != null`, as calling it
@@ -3138,6 +3145,7 @@ reason about.
 | ``unsupported: `use "avl/pkgmap"` needs a package-level *avl.Tree variable, and this package declares none`` | use a map key and value type the ghost language carries |
 | `unsupported: a %s held in the %s operand reaches an invariant that cannot be checked at a call that may re-enter` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: a call that may run code of others beside the coins in %s, which that code may hold and change: AmountOf and validCoins are read off the slice, not its elements` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: a callback supplied where %s is required must be a function literal, a package function, or a parameter bound to %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a package variable's start value shares %s, by its address or a slice of it, because %s is a value here that has no address` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a quantifier put in an interface` | keep the dynamic type known where the clause reads it |
 | `` unsupported: a result is `result` or `result2` onwards, not `%s` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3178,6 +3186,8 @@ reason about.
 | `unsupported: the spread argument of type %s carries a %s, whose invariant cannot be checked at a call that may re-enter` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: the spread argument of type %s hands a slice of %s whose contents cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: the spread argument of type %s reaches a %s, whose reach cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: this function reads as `pure` in one place and not in another: write `pure` on the line above func`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: this statement reads something before a call that may change it, and cannot be split here to show that order (%s): put its parts on lines of their own` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: type invariant on exported struct %s: cannot construct zero value because its fields are not known` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: type invariant on exported struct %s: cannot construct zero value for field %s` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported: zero-value check for exported struct invariant `%s(%s): %s` did not translate`` | state the invariant in a form that translates, or drop what owes it |

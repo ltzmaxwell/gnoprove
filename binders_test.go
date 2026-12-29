@@ -137,16 +137,16 @@ func TestForgetTermsNotMergedAcrossValues(t *testing.T) {
 		quantified         string
 	}{
 		{"testdata/opq/merge_swap.gno", "W", "Swap()",
-			`^\s*(tmp\d+) := globals\(\)\.glob_s$`, `^\s*(tmp\d+) := globals\(\)\.glob_s$`, ""},
+			`^\s*((?:tmp|pg)\d+) := globals\(\)\.glob_s$`, `^\s*((?:tmp|pg)\d+) := globals\(\)\.glob_s$`, ""},
 		{"testdata/opq/merge_field.gno", "W2", "O_Reset(",
-			`^\s*(tmp\d+) := o\.O_s$`, `^\s*(tmp\d+) := o\.O_s$`, ""},
+			`^\s*((?:tmp|pg)\d+) := o\.O_s$`, `^\s*((?:tmp|pg)\d+) := o\.O_s$`, ""},
 		{"testdata/opq/merge_field.gno", "E", "bump(",
-			`^\s*(tmp\d+) := aloc\(es\.slice_arr, es\.slice_off \+ i_c\.ptr_Int\)\.elem_Ref$`, "",
+			`^\s*((?:tmp|pg)\d+) := aloc\(es\.slice_arr, es\.slice_off \+ i_c\.ptr_Int\)\.elem_Ref$`, "",
 			`exhale forall hr[0-9]+: Ref :: \{ hr[0-9]+\.K_X \}`},
 		{"testdata/opq/merge_field.gno", "D", "repoint(",
-			`^\s*(tmp\d+) := p_c\.ptr_Ref$`, `^\s*(tmp\d+) := p_c\.ptr_Ref$`, ""},
+			`^\s*((?:tmp|pg)\d+) := p_c\.ptr_Ref$`, `^\s*((?:tmp|pg)\d+) := p_c\.ptr_Ref$`, ""},
 		{"testdata/opq/merge_field.gno", "R", "grow(",
-			`^\s*(tmp\d+) := new\(slice_arr.*$`, `^\s*(tmp\d+) := s_c\.ptr_Ref$`, ""},
+			`^\s*(pg\d+) := tmp\d+$`, `^\s*((?:tmp|pg)\d+) := s_c\.ptr_Ref$`, ""},
 	}
 	vprs := map[string]string{}
 	for _, tc := range cases {

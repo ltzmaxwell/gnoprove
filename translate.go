@@ -5,6 +5,7 @@ import (
 	"go/constant"
 	"go/types"
 	"hash/fnv"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -455,17 +456,9 @@ type translator struct {
 	reenterCalls map[*gnolang.CallExpr]bool
 	// a composite literal's value bound for a slot field -> that slot
 	slotValues map[gnolang.Expr]slotDest
-	// snapped: operands snapOperands evaluated early, read back once by expr.
+	// snapped: a write target's operands, evaluated by forceSnapOperands for
+	// the whole statement, so the read and the write share them (T241 round 2).
 	snapped map[gnolang.Expr]string
-	// snapFrozen: a saved global read, which a later call in the same
-	// expression may assign, so it is never the live variable (A90).
-	snapFrozen map[string]bool
-	// forcedSnap: a snapped call operand is its result temporary, so a
-	// location use reads it back too rather than calling again (T232).
-	forcedSnap map[gnolang.Expr]bool
-	// holdSnap: a write target's operand stays its temporary for the whole
-	// statement, so the read and the write share it (T241 round 2).
-	holdSnap map[gnolang.Expr]bool
 	// cells shared by several literals: how many hold each, and what this
 	// body lends besides the envs (see expandLends)
 	cellShare map[string]int
@@ -674,7 +667,7 @@ func (t *translator) constantAt(span gnolang.Span) constant.Value {
 }
 
 func (t *translator) errorf(span gnolang.Span, format string, args ...any) {
-	t.errs = append(t.errs, fmt.Sprintf("%d: %s", span.Pos.Line, fmt.Sprintf(format, args...)))
+	t.errs = append(t.errs, fmt.Sprintf("%d: %s", span.Pos.Line, t.ti.asWritten(fmt.Sprintf(format, args...))))
 }
 
 // ---------- identifiers ----------
@@ -874,330 +867,17 @@ func (t *translator) funcPlace(op gnolang.Expr) bool {
 	return false
 }
 
-// snapOperands evaluates now, in order, each operand of ops that a later
-// operand's call follows: the VM reads it before that call, so the model must
-// too (T231). expr returns the snapshot; the returned func drops unread ones.
-func (t *translator) snapOperands(ops []gnolang.Expr, pre *[]string, indent string) func() {
-	last := -1
-	for i, op := range ops {
-		if op != nil && t.hasUserCall(op) {
-			last = i
-		}
-	}
-	if t.refuseLateReads(ops) {
-		return func() {}
-	}
-	if pre == nil || t.pure[t.inMethod] || last <= 0 {
-		return func() {}
-	}
-	giveBack := t.snapsOf(ops)
-	for i, op := range ops[:last] {
-		if op == nil {
-			continue
-		}
-		// The value this operand reads now may differ from the live site after
-		// a later user call: copy it and keep the copy out of the merge (A99).
-		frozen := t.snapOperandFrozen(op, ops[i+1:])
-		// An operand that itself calls runs here, in order, and its value is
-		// kept for the parent, so its calls are not pushed past later operands.
-		if t.hasUserCall(op) {
-			if t.snapped == nil {
-				t.snapped = map[gnolang.Expr]string{}
-			}
-			typ := t.viperTypeAt(op)
-			v := t.expr(op, pre, indent)
-			if typ != "" && !t.ti.isPackage(op.GetSpan()) {
-				v = t.snapValue(v, typ, pre, indent)
-			}
-			t.snapped[op] = v
-			if strings.HasPrefix(v, "tmp") && t.types[v] != "" {
-				t.noteRefTemp(v, t.ti.at(op.GetSpan()))
-			}
-			continue
-		}
-		// A conversion, builtin, literal or address reads the heap too: copy it
-		// unless it is provably a constant (T241 R1).
-		if t.operandPure(op) {
-			continue
-		}
-		if _, fn := nonNil(t.ti.at(op.GetSpan())).(*types.Signature); fn && !t.funcPlace(op) {
-			continue
-		}
-		typ := t.viperTypeAt(op)
-		if t.ti.isPackage(op.GetSpan()) {
-			continue
-		}
-		if typ == "" {
-			t.errorf(op.GetSpan(), "an operand read before a later call cannot be copied: this expression is unsupported here")
-			continue
-		}
-		if t.snapped == nil {
-			t.snapped = map[gnolang.Expr]string{}
-		}
-		t.snapped[op] = t.snapValueForced(t.expr(op, pre, indent), typ, pre, indent, frozen)
-		if v := t.snapped[op]; strings.HasPrefix(v, "tmp") && t.types[v] != "" {
-			t.noteRefTemp(v, t.ti.at(op.GetSpan()))
-		}
-		if v := t.snapped[op]; frozen && strings.HasPrefix(v, "tmp") {
-			// A read a later call may change is a snapshot, not the live
-			// site: its forget term names the temporary alone (A90, A99).
-			if t.snapFrozen == nil {
-				t.snapFrozen = map[string]bool{}
-			}
-			t.snapFrozen[v] = true
-		}
-	}
-	return giveBack
-}
-
-// snapsOf returns what puts back the copies ops have now: a copy an outer
-// expression holds must outlive the inner one that copies the same operand.
-func (t *translator) snapsOf(ops []gnolang.Expr) func() {
-	type snap struct {
-		v      string
-		forced bool
-	}
-	held := map[gnolang.Expr]snap{}
-	for _, op := range ops {
-		if v, ok := t.snapped[op]; ok && t.holdSnap[op] {
-			held[op] = snap{v, t.forcedSnap[op]}
-		}
-	}
-	return func() {
-		for _, op := range ops {
-			delete(t.snapped, op)
-			delete(t.forcedSnap, op)
-			delete(t.holdSnap, op)
-			if h, ok := held[op]; ok {
-				t.snapped[op], t.holdSnap[op] = h.v, true
-				if h.forced {
-					t.forcedSnap[op] = true
-				}
-			}
-		}
-	}
-}
-
-// snapOperandFrozen reports whether a later operand's user call could change
-// the value op reads. A bare local changes only when its address is taken; a
-// wider expression changes when a later call can reach one of its names. When
-// in doubt it says yes, so both values keep their own forget term (A99).
-func (t *translator) snapOperandFrozen(op gnolang.Expr, later []gnolang.Expr) bool {
-	roots := t.snapRoots(op)
-	if len(roots) == 0 {
-		return false
-	}
-	for n := range roots {
-		if obj, ok := t.ti.pkg.Scope().Lookup(n).(*types.Var); ok && obj != nil && !t.locals[n] {
-			return true
-		}
-	}
-	name, bare := t.bareLocal(op)
-	for _, l := range later {
-		if l == nil || !t.hasUserCall(l) {
-			continue
-		}
-		if bare {
-			if t.snapAddrTaken(l)[name] {
-				return true
-			}
-			if t.snapRecvRoots(l)[name] && !snapValueKind(t.ti.at(op.GetSpan())) {
-				return true
-			}
-			continue
-		}
-		for n := range t.snapRoots(l) {
-			if roots[n] {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// bareLocal: op is a local variable read as a whole.
-func (t *translator) bareLocal(op gnolang.Expr) (string, bool) {
-	if n, ok := op.(*gnolang.NameExpr); ok && t.locals[string(n.Name)] {
-		return string(n.Name), true
-	}
-	return "", false
-}
-
-// snapValueKind: a value of this type is reassigned only through its own
-// address, so a method call on it cannot change the value read.
-func snapValueKind(typ types.Type) bool {
-	switch nonNil(typ).(type) {
-	case *types.Pointer, *types.Slice, *types.Map, *types.Interface, *types.Signature:
-		return true
-	}
-	return false
-}
-
-// snapAddrTaken is the root names whose address a later expression takes.
-func (t *translator) snapAddrTaken(e gnolang.Expr) map[string]bool {
-	out := map[string]bool{}
-	gnolang.Transcribe(e, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
-		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
-		if stage == gnolang.TRANS_ENTER {
-			if ref, ok := n.(*gnolang.RefExpr); ok {
-				if r := t.exprRoot(ref.X); r != "" {
-					out[r] = true
-				}
-			}
-		}
-		return n, gnolang.TRANS_CONTINUE
-	})
-	return out
-}
-
-// snapRecvRoots is the root name of every call's receiver in e.
-func (t *translator) snapRecvRoots(e gnolang.Expr) map[string]bool {
-	out := map[string]bool{}
-	gnolang.Transcribe(e, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
-		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
-		if stage != gnolang.TRANS_ENTER {
-			return n, gnolang.TRANS_CONTINUE
-		}
-		if call, ok := n.(*gnolang.CallExpr); ok {
-			if sel, ok := call.Func.(*gnolang.SelectorExpr); ok {
-				if r := t.exprRoot(sel.X); r != "" {
-					out[r] = true
-				}
-			}
-		}
-		return n, gnolang.TRANS_CONTINUE
-	})
-	return out
-}
-
-// exprRoot is the base variable of a selector or index chain, or "".
-func (t *translator) exprRoot(e gnolang.Expr) string {
-	for {
-		switch x := e.(type) {
-		case *gnolang.NameExpr:
-			if t.locals[string(x.Name)] || t.ti.isGlobal(x.GetSpan()) {
-				return string(x.Name)
-			}
-			return ""
-		case *gnolang.SelectorExpr:
-			e = x.X
-		case *gnolang.IndexExpr:
-			e = x.X
-		default:
-			return ""
-		}
-	}
-}
-
-// snapRoots is every name op reads, bar package names, types and constants.
-func (t *translator) snapRoots(e gnolang.Expr) map[string]bool {
-	out := map[string]bool{}
-	if e == nil {
-		return out
-	}
-	gnolang.Transcribe(e, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
-		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
-		if stage != gnolang.TRANS_ENTER {
-			return n, gnolang.TRANS_CONTINUE
-		}
-		if nm, ok := n.(*gnolang.NameExpr); ok {
-			s := string(nm.Name)
-			if !t.ti.isPackage(nm.GetSpan()) && !t.ti.denotesType(nm.GetSpan()) && t.constantAt(nm.GetSpan()) == nil {
-				out[s] = true
-			}
-		}
-		return n, gnolang.TRANS_CONTINUE
-	})
-	return out
-}
-
-// snapLHS evaluates a write target's operands before the right-hand side runs:
-// a call there keeps its place, and a read before any later call is copied.
-// Held snaps survive the statement so an op-assign's read and write agree.
-func (t *translator) snapLHS(ops []gnolang.Expr, rhsHasCall, rhsCalls bool, pre *[]string, indent string) func() {
-	if pre == nil || t.pure[t.inMethod] {
-		return func() {}
-	}
-	later, calls := make([]bool, len(ops)), make([]bool, len(ops))
-	has := rhsHasCall
-	for i := len(ops) - 1; i >= 0; i-- {
-		later[i], calls[i] = has, rhsCalls
-		if ops[i] != nil && t.hasUserCall(ops[i]) {
-			has, rhsCalls = true, true
-		}
-	}
-	giveBack := t.snapsOf(ops)
-	for i, op := range ops {
-		if op == nil {
-			continue
-		}
-		if t.hasUserCall(op) {
-			if t.snapped == nil {
-				t.snapped = map[gnolang.Expr]string{}
-			}
-			typ := t.viperTypeAt(op)
-			v := t.expr(op, pre, indent)
-			if typ != "" && !t.ti.isPackage(op.GetSpan()) {
-				v = t.snapValue(v, typ, pre, indent)
-			}
-			t.snapped[op] = v
-			if t.forcedSnap == nil {
-				t.forcedSnap = map[gnolang.Expr]bool{}
-			}
-			t.forcedSnap[op] = true
-			if t.holdSnap == nil {
-				t.holdSnap = map[gnolang.Expr]bool{}
-			}
-			t.holdSnap[op] = true
-			if strings.HasPrefix(v, "tmp") && t.types[v] != "" {
-				t.noteRefTemp(v, t.ti.at(op.GetSpan()))
-			}
-			continue
-		}
-		if !later[i] || t.operandPure(op) {
-			continue
-		}
-		if _, fn := nonNil(t.ti.at(op.GetSpan())).(*types.Signature); fn && !t.funcPlace(op) {
-			continue
-		}
-		typ := t.viperTypeAt(op)
-		if t.ti.isPackage(op.GetSpan()) {
-			continue
-		}
-		if typ == "" {
-			t.errorf(op.GetSpan(), "an operand read before a later call cannot be copied: this expression is unsupported here")
-			continue
-		}
-		if t.snapped == nil {
-			t.snapped = map[gnolang.Expr]string{}
-		}
-		t.snapped[op] = t.snapValue(t.expr(op, pre, indent), typ, pre, indent)
-		if t.holdSnap == nil {
-			t.holdSnap = map[gnolang.Expr]bool{}
-		}
-		t.holdSnap[op] = true
-		// The store goes where op led before the call, wherever it leads after.
-		if calls[i] && !t.unheldLocal(op) {
-			if t.forcedSnap == nil {
-				t.forcedSnap = map[gnolang.Expr]bool{}
-			}
-			t.forcedSnap[op] = true
-		}
-		if v := t.snapped[op]; strings.HasPrefix(v, "tmp") && t.types[v] != "" {
-			t.noteRefTemp(v, t.ti.at(op.GetSpan()))
-		}
-	}
-	return giveBack
-}
-
 // forceSnapOperands evaluates every write-target operand into a temporary, in
 // order, before the right side: a later write must not move a value an earlier
-// target read. A bare local is copied too, unlike snapOperands (T241 R4/R5).
+// target read (T241 R4/R5). The returned func puts back an outer statement's.
 func (t *translator) forceSnapOperands(ops []gnolang.Expr, pre *[]string, indent string) func() {
 	if pre == nil || t.pure[t.inMethod] {
 		return func() {}
 	}
-	giveBack := t.snapsOf(ops)
+	outer := maps.Clone(t.snapped)
+	if t.snapped == nil {
+		t.snapped = map[gnolang.Expr]string{}
+	}
 	for _, op := range ops {
 		if op == nil || t.operandPure(op) {
 			continue
@@ -1213,15 +893,6 @@ func (t *translator) forceSnapOperands(ops []gnolang.Expr, pre *[]string, indent
 			t.errorf(op.GetSpan(), "an operand read before a later call cannot be copied: this expression is unsupported here")
 			continue
 		}
-		if t.snapped == nil {
-			t.snapped = map[gnolang.Expr]string{}
-		}
-		if t.forcedSnap == nil {
-			t.forcedSnap = map[gnolang.Expr]bool{}
-		}
-		if t.holdSnap == nil {
-			t.holdSnap = map[gnolang.Expr]bool{}
-		}
 		v := t.expr(op, pre, indent)
 		if !isConstArg(v) {
 			tmp := t.fresh(typ)
@@ -1230,13 +901,11 @@ func (t *translator) forceSnapOperands(ops []gnolang.Expr, pre *[]string, indent
 			v = tmp
 		}
 		t.snapped[op] = v
-		t.forcedSnap[op] = true
-		t.holdSnap[op] = true
 		if strings.HasPrefix(v, "tmp") && t.types[v] != "" {
 			t.noteRefTemp(v, t.ti.at(op.GetSpan()))
 		}
 	}
-	return giveBack
+	return func() { t.snapped = outer }
 }
 
 var (
@@ -1277,6 +946,22 @@ func (t *translator) emitGuarded(pre *[]string, indent string, fn func() string)
 	*pre = append(*pre, body...)
 	*pre = append(*pre, indent+"}")
 	return v
+}
+
+// leftFirst reads the left side v of && or || before what the right side runs,
+// which may change it. done puts the copy in, if the right side ran something.
+func (t *translator) leftFirst(x *gnolang.BinaryExpr, v string, pre *[]string, indent string) (left string, done func()) {
+	if pre == nil || !hasCall(x.Right) || bareIdent.MatchString(v) || t.operandPure(x.Left) {
+		return v, func() {}
+	}
+	n, tmp := len(*pre), t.fresh("Bool")
+	return tmp, func() {
+		cp := []string{fmt.Sprintf("%svar %s: Bool", indent, tmp), fmt.Sprintf("%s%s := %s", indent, tmp, v)}
+		if len(t.guardConds) > t.guardDepth { // under an outer && or ||
+			cp[1] = fmt.Sprintf("%sif (%s) { %s := %s }", indent, strings.Join(t.guardConds[t.guardDepth:], " && "), tmp, v)
+		}
+		*pre = slices.Insert(*pre, n, cp...)
+	}
 }
 
 // hoistGuarded emits a call hoisted out of the right operand of && or || under
@@ -1351,11 +1036,7 @@ func (t *translator) exprOnce(e gnolang.Expr, pre *[]string, indent string) stri
 		}
 		return t.slotStore(d.what, d.contract, e, pre, indent)
 	}
-	if v, ok := t.snapped[e]; ok && t.writeAt != e && (t.locUse != e || t.forcedSnap[e]) {
-		if !t.holdSnap[e] {
-			delete(t.snapped, e)
-			delete(t.forcedSnap, e)
-		}
+	if v, ok := t.snapped[e]; ok && t.writeAt != e {
 		return v
 	}
 	switch x := e.(type) {
@@ -1535,17 +1216,9 @@ func (t *translator) exprOnce(e gnolang.Expr, pre *[]string, indent string) stri
 	case *gnolang.CompositeLitExpr:
 		return t.emitGuarded(pre, indent, func() string {
 			t.markSlotLit(x)
-			ops := make([]gnolang.Expr, 0, 2*len(x.Elts))
-			for _, kv := range x.Elts {
-				ops = append(ops, kv.Key, kv.Value)
-			}
-			defer t.snapOperands(ops, pre, indent)()
 			return t.compositeLit(x, pre, indent)
 		})
 	case *gnolang.IndexExpr:
-		if t.writeAt != gnolang.Expr(x) && t.locUse != gnolang.Expr(x) {
-			defer t.snapOperands([]gnolang.Expr{x.X, x.Index}, pre, indent)()
-		}
 		// An element read as a value is a copy; read through, it is a location.
 		if t.locUse != gnolang.Expr(x) && t.refuseShared(x.GetSpan(), t.ti.at(x.GetSpan())) {
 			return "null"
@@ -1567,10 +1240,11 @@ func (t *translator) exprOnce(e gnolang.Expr, pre *[]string, indent string) stri
 			return t.reslice(x, pre, indent)
 		})
 	case *gnolang.BinaryExpr:
-		defer t.snapOperands([]gnolang.Expr{x.Left, x.Right}, pre, indent)()
 		left := t.expr(x.Left, pre, indent)
 		lazy := x.Op == gnolang.LAND || x.Op == gnolang.LOR
+		var leftFirst func()
 		if lazy {
+			left, leftFirst = t.leftFirst(x, left, pre, indent)
 			t.guarded++
 			cond := left
 			if x.Op == gnolang.LOR {
@@ -1582,6 +1256,7 @@ func (t *translator) exprOnce(e gnolang.Expr, pre *[]string, indent string) stri
 		if lazy {
 			t.guarded--
 			t.guardConds = t.guardConds[:len(t.guardConds)-1]
+			leftFirst()
 		}
 		if x.Op == gnolang.EQL || x.Op == gnolang.NEQ {
 			left, right = t.heldValue(x.Left, left), t.heldValue(x.Right, right)
@@ -2601,16 +2276,6 @@ func (t *translator) structLitAddr(lit *gnolang.CompositeLitExpr, span gnolang.S
 		return "0"
 	}
 
-	ops := make([]gnolang.Expr, 0, len(lit.Elts))
-	for _, kv := range lit.Elts {
-		if kv.Value != nil {
-			ops = append(ops, kv.Value)
-		}
-	}
-	if t.refuseLateReads(ops) {
-		return "null"
-	}
-	defer t.snapOperands(ops, pre, indent)()
 	values := t.literalValues(lit, name, fields, pre, indent)
 	tmp := t.fresh("Ref")
 	*pre = append(*pre, fmt.Sprintf("%svar %s: Ref", indent, tmp))
@@ -2716,7 +2381,6 @@ func (t *translator) minMax(call *gnolang.CallExpr, least bool, pre *[]string, i
 		t.errorf(call.GetSpan(), "min and max of floats are unsupported: floats are uninterpreted here, and on a NaN or a signed zero the result is not a comparison's pick")
 		return "fZero()"
 	}
-	defer t.snapOperands(call.Args, pre, indent)()
 	isStr := isStringy(t.ti.at(call.GetSpan())) || t.viperTypeAt(call) == "Seq[Int]"
 	out := t.expr(call.Args[0], pre, indent)
 	for _, a := range call.Args[1:] {

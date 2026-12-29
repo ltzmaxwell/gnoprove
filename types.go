@@ -218,6 +218,11 @@ type typeIndex struct {
 	goFiles []*ast.File
 	goFset  *token.FileSet
 	goInfo  *types.Info
+	stands  map[string]string // names the plain layer made: the text each stands for
+	// Lines the plain layer has no form for, and why.
+	notPlain map[int]string
+	asPure   map[int]bool // functions the layer left alone as pure
+	goErrs   int          // what the checker complained of, and went on
 	// The package file carrying a line directive (or one that could not be
 	// read): every position keyed from this package is then untrustworthy.
 	lineDirective string
@@ -605,8 +610,9 @@ func checkTypes(path string, src []byte) *typeIndex {
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 	}
 	imp := newGnoImporter(path)
+	errs := 0
 	conf := types.Config{
-		Error:                    func(error) {}, // keep going on what cannot be resolved
+		Error:                    func(error) { errs++ }, // keep going on what cannot be resolved
 		Importer:                 imp,
 		DisableUnusedImportCheck: true,
 	}
@@ -652,6 +658,7 @@ func checkTypes(path string, src []byte) *typeIndex {
 		goFiles:       gofs,
 		goFset:        gofset,
 		goInfo:        info,
+		goErrs:        errs,
 		ok:            true,
 		realm:         realmPathOf(path, src),
 		lineDirective: directive,

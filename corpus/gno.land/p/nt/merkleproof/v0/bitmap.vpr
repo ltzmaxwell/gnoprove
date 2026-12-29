@@ -389,7 +389,6 @@ method Bitmap_Set_g(b: Ref, index: Int) returns (res0: Bool)
   var tmp4: Int
   var word: Int
   var bit: Int
-  var tmp5: Ref
   inhale perm(b.Bitmap_count) > none ==> inU64(b.Bitmap_count)
   inhale inU64(index)
   if ((b.Bitmap_words == null)) {
@@ -406,9 +405,8 @@ method Bitmap_Set_g(b: Ref, index: Int) returns (res0: Bool)
     res0 := false
     goto ret_end
   }
-  tmp5 := b.Bitmap_words
-  inhale inU64((word in domain(tmp5.map_Int_Int) ? tmp5.map_Int_Int[word] : 0))
-  tmp5.map_Int_Int := tmp5.map_Int_Int[word := bOr((word in domain(tmp5.map_Int_Int) ? tmp5.map_Int_Int[word] : 0), bit)]
+  inhale inU64((word in domain(b.Bitmap_words.map_Int_Int) ? b.Bitmap_words.map_Int_Int[word] : 0))
+  b.Bitmap_words.map_Int_Int := b.Bitmap_words.map_Int_Int[word := bOr((word in domain(b.Bitmap_words.map_Int_Int) ? b.Bitmap_words.map_Int_Int[word] : 0), bit)]
   inhale inU64(b.Bitmap_count)
   b.Bitmap_count := wrapU64(b.Bitmap_count + 1)
   res0 := true

@@ -400,30 +400,30 @@ method Storage_Put(s: Ref, value: Seq[Int]) returns (res0: Ref)
   ensures s.Storage_values.slice_len >= 1 && s.Storage_values.slice_len <= s.Storage_maxValues
   ensures res0 == null && aloc(s.Storage_values.slice_arr, s.Storage_values.slice_off + s.Storage_values.slice_len - 1).elem_feed_Value_v.feed_Value_v_String == value
 {
-  var tmp4: Ref
-  var tmp5: time_Time_v
+  var pg1: Ref
+  var tmp4: time_Time_v
+  var tmp5: Ref
   var tmp6: Ref
-  var tmp7: Ref
   inhale perm(s.Storage_maxValues) > none ==> inU64(s.Storage_maxValues)
   if ((s == null)) {
     res0 := storage_ErrUndefined()
     goto ret_end
   }
-  tmp4 := s.Storage_values
-  tmp5 := time_Now()
-  tmp6 := appendfeed_Value_v(tmp4, feed_Value_v_mk(value, tmp5))
-  inhale !isNilSlice(tmp6)
-  s.Storage_values := tmp6
+  pg1 := s.Storage_values
+  tmp4 := time_Now()
+  tmp5 := appendfeed_Value_v(pg1, feed_Value_v_mk(value, tmp4))
+  inhale !isNilSlice(tmp5)
+  s.Storage_values := tmp5
   inhale 0 <= s.Storage_values.slice_len && s.Storage_values.slice_len <= 9223372036854775807
   inhale inU64(s.Storage_maxValues)
   if ((wrapU64(s.Storage_values.slice_len) > s.Storage_maxValues)) {
-    tmp7 := new(slice_arr, slice_off, slice_len, slice_cap)
-    tmp7.slice_arr := s.Storage_values.slice_arr
-    tmp7.slice_off := s.Storage_values.slice_off + 1
-    tmp7.slice_len := s.Storage_values.slice_len - 1
-    tmp7.slice_cap := s.Storage_values.slice_cap - 1
-    inhale isNilSlice(tmp7) == isNilSlice(s.Storage_values)
-    s.Storage_values := tmp7
+    tmp6 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp6.slice_arr := s.Storage_values.slice_arr
+    tmp6.slice_off := s.Storage_values.slice_off + 1
+    tmp6.slice_len := s.Storage_values.slice_len - 1
+    tmp6.slice_cap := s.Storage_values.slice_cap - 1
+    inhale isNilSlice(tmp6) == isNilSlice(s.Storage_values)
+    s.Storage_values := tmp6
   }
   res0 := null
   label ret_end

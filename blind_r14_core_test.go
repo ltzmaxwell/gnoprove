@@ -75,9 +75,9 @@ func IncCall() {
 		if refs := tr.refusals(); len(refs) > 0 {
 			t.Fatalf("unexpected refusals: %v", refs)
 		}
-		// Must call getBox into tmp1, then assert rlm(tmp1) == 1 (not an uninitialized tmp2).
-		if !strings.Contains(vpr, "tmp1 := getBox(") || !strings.Contains(vpr, "assert rlm(tmp1) == 1") {
-			t.Fatalf("expected write check on snapped getBox() result tmp1:\n%s", vpr)
+		// The check is on what getBox gave, which plain.go names pg1.
+		if !strings.Contains(vpr, "tmp1 := getBox(") || !strings.Contains(vpr, "pg1 := tmp1") || !strings.Contains(vpr, "assert rlm(pg1) == 1") {
+			t.Fatalf("expected write check on getBox()'s result pg1:\n%s", vpr)
 		}
 		if faults := selfCheck(vpr); len(faults) > 0 {
 			t.Fatalf("selfCheck failed: %v", faults)

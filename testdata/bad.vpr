@@ -1904,9 +1904,9 @@ domain BoxNamed_address {
   axiom { forall v: Seq[Int] :: {boxN_address(v)} unboxStr(boxN_address(v)) == v && typeOf(boxN_address(v)) == 13 }
 }
 // a call through a grc20.Token, held opaque: a fresh unknown every time
-function grc20_Token_GetName_opaque1034(a0: Ref): Seq[Int]
-// a call through a grc20.Token, held opaque: a fresh unknown every time
 function grc20_Token_GetName_opaque1035(a0: Ref): Seq[Int]
+// a call through a grc20.Token, held opaque: a fresh unknown every time
+function grc20_Token_GetName_opaque1036(a0: Ref): Seq[Int]
 
 method maxInt8(a: Int, b: Int) returns (res: Int)
   ensures res > a && res > b
@@ -8598,13 +8598,15 @@ method nftTransferByStrangerWrong(l: Ref, spender: Seq[Int], from: Seq[Int], to:
   var tmp997: Ref
   var owner: Ref
   var tmp998: Bool
+  var tmp999: Bool
   tmp997 := avl_Tree_Get_nftLedger(l.nftLedger_owners, tid)
   owner := tmp997
-  if (((owner == null) || !((typeOf(owner) == -6 && typeOf(boxN_address(from)) == -6 ? fEq(unboxFlt(owner), unboxFlt(boxN_address(from))) : (typeOf(owner) == -5 && typeOf(boxN_address(from)) == -5 ? fEq(unboxFlt(owner), unboxFlt(boxN_address(from))) : ifaceRefEq(owner, boxN_address(from))))))) {
+  tmp998 := (owner == null)
+  if ((tmp998 || !((typeOf(owner) == -6 && typeOf(boxN_address(from)) == -6 ? fEq(unboxFlt(owner), unboxFlt(boxN_address(from))) : (typeOf(owner) == -5 && typeOf(boxN_address(from)) == -5 ? fEq(unboxFlt(owner), unboxFlt(boxN_address(from))) : ifaceRefEq(owner, boxN_address(from))))))) {
     res0 := false
     goto ret_end
   }
-  tmp998 := avl_Tree_Set_nftLedger(l.nftLedger_owners, tid, boxN_address(to))
+  tmp999 := avl_Tree_Set_nftLedger(l.nftLedger_owners, tid, boxN_address(to))
   res0 := true
   label ret_end
 }
@@ -8614,8 +8616,8 @@ method nftApprovalStaysWrong(l: Ref, to: Seq[Int], tid: Seq[Int])
   ensures acc(l.nftLedger_owners, 1/2) && acc(MapTree(l.nftLedger_owners)) && acc(l.nftLedger_tokenApprovals, 1/2) && acc(MapTree(l.nftLedger_tokenApprovals))
   ensures stored(l.nftLedger_owners, tid) == boxN_address(to) && stored(l.nftLedger_tokenApprovals, tid) == null
 {
-  var tmp999: Bool
-  tmp999 := avl_Tree_Set_nftLedger(l.nftLedger_owners, tid, boxN_address(to))
+  var tmp1000: Bool
+  tmp1000 := avl_Tree_Set_nftLedger(l.nftLedger_owners, tid, boxN_address(to))
 }
 
 method nftBalanceWrong(l: Ref, from: Seq[Int], to: Seq[Int], tid: Seq[Int])
@@ -8627,23 +8629,23 @@ method nftBalanceWrong(l: Ref, from: Seq[Int], to: Seq[Int], tid: Seq[Int])
   ensures (forall k: Seq[Int] :: {stored(l.nftLedger_balances, k)} (countOf(l.nftLedger_owners, boxN_address(k)) > 0 ==> stored(l.nftLedger_balances, k) == boxN_int64(countOf(l.nftLedger_owners, boxN_address(k)))))
 {
   var n: Int
-  var tmp1000: Ref
   var tmp1001: Ref
-  var b: Ref
   var tmp1002: Ref
-  var tmp1003: Bool
+  var b: Ref
+  var tmp1003: Ref
   var tmp1004: Bool
+  var tmp1005: Bool
   n := 0
-  tmp1000 := l.nftLedger_balances
-  tmp1001 := avl_Tree_Get_nftLedger(tmp1000, gno0p9_address_String(to))
-  b := tmp1001
+  tmp1001 := l.nftLedger_balances
+  tmp1002 := avl_Tree_Get_nftLedger(tmp1001, gno0p9_address_String(to))
+  b := tmp1002
   if ((b != null)) {
     assert typeOf(b) == -10
     n := unboxInt(b)
   }
-  tmp1002 := l.nftLedger_balances
-  tmp1003 := avl_Tree_Set_nftLedger(tmp1002, gno0p9_address_String(to), boxN_int64(wrapI64((n + 1))))
-  tmp1004 := avl_Tree_Set_nftLedger(l.nftLedger_owners, tid, boxN_address(to))
+  tmp1003 := l.nftLedger_balances
+  tmp1004 := avl_Tree_Set_nftLedger(tmp1003, gno0p9_address_String(to), boxN_int64(wrapI64((n + 1))))
+  tmp1005 := avl_Tree_Set_nftLedger(l.nftLedger_owners, tid, boxN_address(to))
 }
 
 method nftMintExistsWrong(l: Ref, to: Seq[Int], tid: Seq[Int]) returns (res0: Bool)
@@ -8651,12 +8653,12 @@ method nftMintExistsWrong(l: Ref, to: Seq[Int], tid: Seq[Int]) returns (res0: Bo
   ensures acc(l.nftLedger_owners, 1/2) && acc(MapTree(l.nftLedger_owners))
   ensures (res0 ==> old(stored(l.nftLedger_owners, tid)) == null && stored(l.nftLedger_owners, tid) == boxN_address(to))
 {
-  var tmp1005: Bool
+  var tmp1006: Bool
   if ((tid == Seq[Int]())) {
     res0 := false
     goto ret_end
   }
-  tmp1005 := avl_Tree_Set_nftLedger(l.nftLedger_owners, tid, boxN_address(to))
+  tmp1006 := avl_Tree_Set_nftLedger(l.nftLedger_owners, tid, boxN_address(to))
   res0 := true
   label ret_end
 }
@@ -8668,27 +8670,27 @@ method nftApproved(l: Ref, addr: Seq[Int], tid: Seq[Int], key: Seq[Int]) returns
   ensures acc(l.nftLedger_operatorApprovals, 1/2) && acc(MapTree(l.nftLedger_operatorApprovals), 1/2)
   ensures (res0 ==> stored(l.nftLedger_owners, tid) != null)
 {
-  var tmp1006: Ref
+  var tmp1007: Ref
   var owner: Ref
-  var tmp1007: Bool
-  var tmp1008: Ref
-  var tmp1009: Bool
-  var tmp1010: Ref
-  tmp1006 := avl_Tree_Get_nftLedger(l.nftLedger_owners, tid)
-  owner := tmp1006
+  var tmp1008: Bool
+  var tmp1009: Ref
+  var tmp1010: Bool
+  var tmp1011: Ref
+  tmp1007 := avl_Tree_Get_nftLedger(l.nftLedger_owners, tid)
+  owner := tmp1007
   if ((owner == null)) {
     res0 := false
     goto ret_end
   }
-  tmp1007 := (typeOf(owner) == -6 && typeOf(boxN_address(addr)) == -6 ? fEq(unboxFlt(owner), unboxFlt(boxN_address(addr))) : (typeOf(owner) == -5 && typeOf(boxN_address(addr)) == -5 ? fEq(unboxFlt(owner), unboxFlt(boxN_address(addr))) : ifaceRefEq(owner, boxN_address(addr))))
-  if (!(tmp1007)) {
-    tmp1008 := avl_Tree_Get_nftLedger(l.nftLedger_operatorApprovals, key)
+  tmp1008 := (typeOf(owner) == -6 && typeOf(boxN_address(addr)) == -6 ? fEq(unboxFlt(owner), unboxFlt(boxN_address(addr))) : (typeOf(owner) == -5 && typeOf(boxN_address(addr)) == -5 ? fEq(unboxFlt(owner), unboxFlt(boxN_address(addr))) : ifaceRefEq(owner, boxN_address(addr))))
+  if (!(tmp1008)) {
+    tmp1009 := avl_Tree_Get_nftLedger(l.nftLedger_operatorApprovals, key)
   }
-  tmp1009 := (tmp1007 || (typeOf(tmp1008) == -6 && typeOf(boxBool(true)) == -6 ? fEq(unboxFlt(tmp1008), unboxFlt(boxBool(true))) : (typeOf(tmp1008) == -5 && typeOf(boxBool(true)) == -5 ? fEq(unboxFlt(tmp1008), unboxFlt(boxBool(true))) : ifaceRefEq(tmp1008, boxBool(true)))))
-  if (!(tmp1009)) {
-    tmp1010 := avl_Tree_Get_nftLedger(l.nftLedger_tokenApprovals, tid)
+  tmp1010 := (tmp1008 || (typeOf(tmp1009) == -6 && typeOf(boxBool(true)) == -6 ? fEq(unboxFlt(tmp1009), unboxFlt(boxBool(true))) : (typeOf(tmp1009) == -5 && typeOf(boxBool(true)) == -5 ? fEq(unboxFlt(tmp1009), unboxFlt(boxBool(true))) : ifaceRefEq(tmp1009, boxBool(true)))))
+  if (!(tmp1010)) {
+    tmp1011 := avl_Tree_Get_nftLedger(l.nftLedger_tokenApprovals, tid)
   }
-  res0 := (tmp1009 || (typeOf(tmp1010) == -6 && typeOf(boxN_address(addr)) == -6 ? fEq(unboxFlt(tmp1010), unboxFlt(boxN_address(addr))) : (typeOf(tmp1010) == -5 && typeOf(boxN_address(addr)) == -5 ? fEq(unboxFlt(tmp1010), unboxFlt(boxN_address(addr))) : ifaceRefEq(tmp1010, boxN_address(addr)))))
+  res0 := (tmp1010 || (typeOf(tmp1011) == -6 && typeOf(boxN_address(addr)) == -6 ? fEq(unboxFlt(tmp1011), unboxFlt(boxN_address(addr))) : (typeOf(tmp1011) == -5 && typeOf(boxN_address(addr)) == -5 ? fEq(unboxFlt(tmp1011), unboxFlt(boxN_address(addr))) : ifaceRefEq(tmp1011, boxN_address(addr)))))
   label ret_end
 }
 
@@ -8726,36 +8728,36 @@ method roleNonAdminWrong(r: Ref, rlm: Ref, account: Seq[Int]) returns (res0: Boo
   ensures acc(r.roleT_holders, 1/2) && acc(Tree(r.roleT_holders)) && acc(r.roleT_admin, 1/2) && acc(Owned(r.roleT_admin), 1/4)
   ensures (res0 ==> r.roleT_admin != null && callerOf(rlm) == ownerOf(r.roleT_admin))
 {
-  var tmp1011: Ref
-  var tmp1012: Bool
-  tmp1011 := r.roleT_holders
-  tmp1012 := avl_Tree_Set_g(tmp1011, gno0p9_address_String(account), boxN_int64(1))
+  var tmp1012: Ref
+  var tmp1013: Bool
+  tmp1012 := r.roleT_holders
+  tmp1013 := avl_Tree_Set_g(tmp1012, gno0p9_address_String(account), boxN_int64(1))
   res0 := true
 }
 
 method namesTwiceWrong() returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q1013: Int :: { aloc(res0.slice_arr, q1013) } res0.slice_off <= q1013 && q1013 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1013).elem_anonf85ac643b4babd34_v)) && res0.slice_len <= res0.slice_cap
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q1014: Int :: { aloc(res0.slice_arr, q1014) } res0.slice_off <= q1014 && q1014 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1014).elem_anonf85ac643b4babd34_v)) && res0.slice_len <= res0.slice_cap
   ensures (forall i: Int, j: Int :: {viewanonf85ac643b4babd34_v(res0)[i], viewanonf85ac643b4babd34_v(res0)[j]} (0 <= i && i < |viewanonf85ac643b4babd34_v(res0)| ==> (0 <= j && j < |viewanonf85ac643b4babd34_v(res0)| && i < j ==> viewanonf85ac643b4babd34_v(res0)[i].anonf85ac643b4babd34_v_Name != viewanonf85ac643b4babd34_v(res0)[j].anonf85ac643b4babd34_v_Name)))
 {
-  var tmp1014: Ref
-  tmp1014 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp1014.slice_off := 0
-  tmp1014.slice_len := 2
-  tmp1014.slice_cap := 2
-  inhale 0 <= tmp1014.slice_len && tmp1014.slice_len <= tmp1014.slice_cap
-  inhale forall q1015: Int :: { aloc(tmp1014.slice_arr, q1015) } 0 <= q1015 && q1015 < 2 ==> acc(aloc(tmp1014.slice_arr, q1015).elem_anonf85ac643b4babd34_v)
-  inhale !isNilSlice(tmp1014)
-  inhale aloc(tmp1014.slice_arr, tmp1014.slice_off + 0).elem_anonf85ac643b4babd34_v == anonf85ac643b4babd34_v_mk(Seq(103, 110, 111), strLit_9d267124e567449f())
-  inhale aloc(tmp1014.slice_arr, tmp1014.slice_off + 1).elem_anonf85ac643b4babd34_v == anonf85ac643b4babd34_v_mk(Seq(103, 110, 111), strLit_2da733ee689ec052())
-  res0 := tmp1014
+  var tmp1015: Ref
+  tmp1015 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp1015.slice_off := 0
+  tmp1015.slice_len := 2
+  tmp1015.slice_cap := 2
+  inhale 0 <= tmp1015.slice_len && tmp1015.slice_len <= tmp1015.slice_cap
+  inhale forall q1016: Int :: { aloc(tmp1015.slice_arr, q1016) } 0 <= q1016 && q1016 < 2 ==> acc(aloc(tmp1015.slice_arr, q1016).elem_anonf85ac643b4babd34_v)
+  inhale !isNilSlice(tmp1015)
+  inhale aloc(tmp1015.slice_arr, tmp1015.slice_off + 0).elem_anonf85ac643b4babd34_v == anonf85ac643b4babd34_v_mk(Seq(103, 110, 111), strLit_9d267124e567449f())
+  inhale aloc(tmp1015.slice_arr, tmp1015.slice_off + 1).elem_anonf85ac643b4babd34_v == anonf85ac643b4babd34_v_mk(Seq(103, 110, 111), strLit_2da733ee689ec052())
+  res0 := tmp1015
 }
 
 method namesStrangerTransferWrong(address_XXX: Seq[Int], namespace: Seq[Int]) returns (res0: Bool)
   ensures (res0 ==> gno0p9_address_String(address_XXX) == namespace)
 {
-  var tmp1016: Bool
-  tmp1016 := (namespace != Seq[Int]())
-  res0 := (tmp1016 && gno0p9_address_IsValid(address_XXX))
+  var tmp1017: Bool
+  tmp1017 := (namespace != Seq[Int]())
+  res0 := (tmp1017 && gno0p9_address_IsValid(address_XXX))
 }
 
 method daoExecuteTwiceWrong(st: Ref, passed: Bool) returns (res0: Bool)
@@ -8793,11 +8795,11 @@ method usersAliasDroppedWrong(t: Ref, oldName: Seq[Int], newName: Seq[Int], u: R
   ensures acc(BTree(t))
   ensures (forall n: Seq[Int] :: {bstored(t, n)} (old(bstored(t, n)) != null ==> (typeOf(bstored(t, n)) == -6 && typeOf(old(bstored(t, n))) == -6 ? fEq(unboxFlt(bstored(t, n)), unboxFlt(old(bstored(t, n)))) : (typeOf(bstored(t, n)) == -5 && typeOf(old(bstored(t, n))) == -5 ? fEq(unboxFlt(bstored(t, n)), unboxFlt(old(bstored(t, n)))) : ifaceRefEq(bstored(t, n), old(bstored(t, n)))))))
 {
-  var tmp1017: Ref
-  var tmp1018: Bool
+  var tmp1018: Ref
   var tmp1019: Bool
-  tmp1017, tmp1018 := bptree_BPTree_Remove(t, oldName)
-  tmp1019 := bptree_BPTree_Set_g(t, newName, u)
+  var tmp1020: Bool
+  tmp1018, tmp1019 := bptree_BPTree_Remove(t, oldName)
+  tmp1020 := bptree_BPTree_Set_g(t, newName, u)
 }
 
 method usersTwoAddressesWrong(a: Ref, k1: Seq[Int], k2: Seq[Int], rec: Ref)
@@ -8806,10 +8808,10 @@ method usersTwoAddressesWrong(a: Ref, k1: Seq[Int], k2: Seq[Int], rec: Ref)
   ensures acc(BTree(a))
   ensures (forall k: Seq[Int] :: {bstored(a, k)} (bstored(a, k) != null ==> bkeyOf(a, bstored(a, k)) == k))
 {
-  var tmp1020: Bool
   var tmp1021: Bool
-  tmp1020 := bptree_BPTree_Set_g(a, k1, rec)
-  tmp1021 := bptree_BPTree_Set_g(a, k2, rec)
+  var tmp1022: Bool
+  tmp1021 := bptree_BPTree_Set_g(a, k1, rec)
+  tmp1022 := bptree_BPTree_Set_g(a, k2, rec)
 }
 
 method usersStrangerWritesWrong(t: Ref, ctl: Ref, caller: Seq[Int], name: Seq[Int], rec: Ref)
@@ -8817,8 +8819,8 @@ method usersStrangerWritesWrong(t: Ref, ctl: Ref, caller: Seq[Int], name: Seq[In
   ensures acc(BTree(t)) && acc(ASet(ctl), 1/2)
   ensures (!((typeOf(bstored(t, name)) == -6 && typeOf(old(bstored(t, name))) == -6 ? fEq(unboxFlt(bstored(t, name)), unboxFlt(old(bstored(t, name)))) : (typeOf(bstored(t, name)) == -5 && typeOf(old(bstored(t, name))) == -5 ? fEq(unboxFlt(bstored(t, name)), unboxFlt(old(bstored(t, name)))) : ifaceRefEq(bstored(t, name), old(bstored(t, name)))))) ==> amember(ctl, caller))
 {
-  var tmp1022: Bool
-  tmp1022 := bptree_BPTree_Set_g(t, name, rec)
+  var tmp1023: Bool
+  tmp1023 := bptree_BPTree_Set_g(t, name, rec)
 }
 
 method commondaoMemberWrong(council: Ref, caller: Seq[Int]) returns (res0: Bool)
@@ -8832,8 +8834,8 @@ method groupsTwiceWrong(s: Ref, addr: Seq[Int])
   requires acc(ASet(s))
   ensures acc(ASet(s)) && asize(s) == old(asize(s)) + 1
 {
-  var tmp1023: Bool
-  tmp1023 := addrset_Set_Add(s, addr)
+  var tmp1024: Bool
+  tmp1024 := addrset_Set_Add(s, addr)
 }
 
 method init()
@@ -8846,30 +8848,30 @@ method init()
 
 // fromRefZero: not translated: its contract below is ASSUMED, not checked
 method fromRefZero(p: Ref)
-  requires acc(p.Cpair_a) && acc(p.Cpair_b) && acc(p.Cpair_a.Cbuf_arr) && acc(p.Cpair_a.Cbuf_arr.slice_arr) && acc(p.Cpair_a.Cbuf_arr.slice_off) && acc(p.Cpair_a.Cbuf_arr.slice_len) && acc(p.Cpair_a.Cbuf_arr.slice_cap) && p.Cpair_a.Cbuf_arr.slice_off >= 0 && 0 <= p.Cpair_a.Cbuf_arr.slice_len && p.Cpair_a.Cbuf_arr.slice_len <= p.Cpair_a.Cbuf_arr.slice_cap && (forall q1024: Int :: { aloc(p.Cpair_a.Cbuf_arr.slice_arr, q1024) } p.Cpair_a.Cbuf_arr.slice_off <= q1024 && q1024 < p.Cpair_a.Cbuf_arr.slice_off + p.Cpair_a.Cbuf_arr.slice_cap ==> acc(aloc(p.Cpair_a.Cbuf_arr.slice_arr, q1024).elem_Int)) && p.Cpair_a.Cbuf_arr.slice_len == 4 && aloc(p.Cpair_a.Cbuf_arr.slice_arr, p.Cpair_a.Cbuf_arr.slice_off + 0).elem_Int == 5
-  requires acc(p.Cpair_b.Cbuf_arr) && acc(p.Cpair_b.Cbuf_arr.slice_arr) && acc(p.Cpair_b.Cbuf_arr.slice_off) && acc(p.Cpair_b.Cbuf_arr.slice_len) && acc(p.Cpair_b.Cbuf_arr.slice_cap) && p.Cpair_b.Cbuf_arr.slice_off >= 0 && 0 <= p.Cpair_b.Cbuf_arr.slice_len && p.Cpair_b.Cbuf_arr.slice_len <= p.Cpair_b.Cbuf_arr.slice_cap && (forall q1025: Int :: { aloc(p.Cpair_b.Cbuf_arr.slice_arr, q1025) } p.Cpair_b.Cbuf_arr.slice_off <= q1025 && q1025 < p.Cpair_b.Cbuf_arr.slice_off + p.Cpair_b.Cbuf_arr.slice_cap ==> acc(aloc(p.Cpair_b.Cbuf_arr.slice_arr, q1025).elem_Int)) && p.Cpair_b.Cbuf_arr.slice_len == 4
-  ensures acc(p.Cpair_a) && acc(p.Cpair_b) && acc(p.Cpair_b.Cbuf_arr) && acc(p.Cpair_b.Cbuf_arr.slice_arr) && acc(p.Cpair_b.Cbuf_arr.slice_off) && acc(p.Cpair_b.Cbuf_arr.slice_len) && acc(p.Cpair_b.Cbuf_arr.slice_cap) && p.Cpair_b.Cbuf_arr.slice_off >= 0 && 0 <= p.Cpair_b.Cbuf_arr.slice_len && p.Cpair_b.Cbuf_arr.slice_len <= p.Cpair_b.Cbuf_arr.slice_cap && (forall q1026: Int :: { aloc(p.Cpair_b.Cbuf_arr.slice_arr, q1026) } p.Cpair_b.Cbuf_arr.slice_off <= q1026 && q1026 < p.Cpair_b.Cbuf_arr.slice_off + p.Cpair_b.Cbuf_arr.slice_cap ==> acc(aloc(p.Cpair_b.Cbuf_arr.slice_arr, q1026).elem_Int)) && p.Cpair_b.Cbuf_arr.slice_len == 4
+  requires acc(p.Cpair_a) && acc(p.Cpair_b) && acc(p.Cpair_a.Cbuf_arr) && acc(p.Cpair_a.Cbuf_arr.slice_arr) && acc(p.Cpair_a.Cbuf_arr.slice_off) && acc(p.Cpair_a.Cbuf_arr.slice_len) && acc(p.Cpair_a.Cbuf_arr.slice_cap) && p.Cpair_a.Cbuf_arr.slice_off >= 0 && 0 <= p.Cpair_a.Cbuf_arr.slice_len && p.Cpair_a.Cbuf_arr.slice_len <= p.Cpair_a.Cbuf_arr.slice_cap && (forall q1025: Int :: { aloc(p.Cpair_a.Cbuf_arr.slice_arr, q1025) } p.Cpair_a.Cbuf_arr.slice_off <= q1025 && q1025 < p.Cpair_a.Cbuf_arr.slice_off + p.Cpair_a.Cbuf_arr.slice_cap ==> acc(aloc(p.Cpair_a.Cbuf_arr.slice_arr, q1025).elem_Int)) && p.Cpair_a.Cbuf_arr.slice_len == 4 && aloc(p.Cpair_a.Cbuf_arr.slice_arr, p.Cpair_a.Cbuf_arr.slice_off + 0).elem_Int == 5
+  requires acc(p.Cpair_b.Cbuf_arr) && acc(p.Cpair_b.Cbuf_arr.slice_arr) && acc(p.Cpair_b.Cbuf_arr.slice_off) && acc(p.Cpair_b.Cbuf_arr.slice_len) && acc(p.Cpair_b.Cbuf_arr.slice_cap) && p.Cpair_b.Cbuf_arr.slice_off >= 0 && 0 <= p.Cpair_b.Cbuf_arr.slice_len && p.Cpair_b.Cbuf_arr.slice_len <= p.Cpair_b.Cbuf_arr.slice_cap && (forall q1026: Int :: { aloc(p.Cpair_b.Cbuf_arr.slice_arr, q1026) } p.Cpair_b.Cbuf_arr.slice_off <= q1026 && q1026 < p.Cpair_b.Cbuf_arr.slice_off + p.Cpair_b.Cbuf_arr.slice_cap ==> acc(aloc(p.Cpair_b.Cbuf_arr.slice_arr, q1026).elem_Int)) && p.Cpair_b.Cbuf_arr.slice_len == 4
+  ensures acc(p.Cpair_a) && acc(p.Cpair_b) && acc(p.Cpair_b.Cbuf_arr) && acc(p.Cpair_b.Cbuf_arr.slice_arr) && acc(p.Cpair_b.Cbuf_arr.slice_off) && acc(p.Cpair_b.Cbuf_arr.slice_len) && acc(p.Cpair_b.Cbuf_arr.slice_cap) && p.Cpair_b.Cbuf_arr.slice_off >= 0 && 0 <= p.Cpair_b.Cbuf_arr.slice_len && p.Cpair_b.Cbuf_arr.slice_len <= p.Cpair_b.Cbuf_arr.slice_cap && (forall q1027: Int :: { aloc(p.Cpair_b.Cbuf_arr.slice_arr, q1027) } p.Cpair_b.Cbuf_arr.slice_off <= q1027 && q1027 < p.Cpair_b.Cbuf_arr.slice_off + p.Cpair_b.Cbuf_arr.slice_cap ==> acc(aloc(p.Cpair_b.Cbuf_arr.slice_arr, q1027).elem_Int)) && p.Cpair_b.Cbuf_arr.slice_len == 4
   ensures aloc(p.Cpair_b.Cbuf_arr.slice_arr, p.Cpair_b.Cbuf_arr.slice_off + 0).elem_Int == 0
 
 // staleSliceWrong: not translated: its contract below is ASSUMED, not checked
 method staleSliceWrong(p: Ref)
   returns (res0: Int)
-  requires acc(p.Cpair_a) && acc(p.Cpair_b) && acc(p.Cpair_a.Cbuf_arr) && acc(p.Cpair_a.Cbuf_arr.slice_arr) && acc(p.Cpair_a.Cbuf_arr.slice_off) && acc(p.Cpair_a.Cbuf_arr.slice_len) && acc(p.Cpair_a.Cbuf_arr.slice_cap) && p.Cpair_a.Cbuf_arr.slice_off >= 0 && 0 <= p.Cpair_a.Cbuf_arr.slice_len && p.Cpair_a.Cbuf_arr.slice_len <= p.Cpair_a.Cbuf_arr.slice_cap && (forall q1027: Int :: { aloc(p.Cpair_a.Cbuf_arr.slice_arr, q1027) } p.Cpair_a.Cbuf_arr.slice_off <= q1027 && q1027 < p.Cpair_a.Cbuf_arr.slice_off + p.Cpair_a.Cbuf_arr.slice_cap ==> acc(aloc(p.Cpair_a.Cbuf_arr.slice_arr, q1027).elem_Int)) && p.Cpair_a.Cbuf_arr.slice_len == 4 && aloc(p.Cpair_a.Cbuf_arr.slice_arr, p.Cpair_a.Cbuf_arr.slice_off + 0).elem_Int == 5
-  requires acc(p.Cpair_b.Cbuf_arr) && acc(p.Cpair_b.Cbuf_arr.slice_arr) && acc(p.Cpair_b.Cbuf_arr.slice_off) && acc(p.Cpair_b.Cbuf_arr.slice_len) && acc(p.Cpair_b.Cbuf_arr.slice_cap) && p.Cpair_b.Cbuf_arr.slice_off >= 0 && 0 <= p.Cpair_b.Cbuf_arr.slice_len && p.Cpair_b.Cbuf_arr.slice_len <= p.Cpair_b.Cbuf_arr.slice_cap && (forall q1028: Int :: { aloc(p.Cpair_b.Cbuf_arr.slice_arr, q1028) } p.Cpair_b.Cbuf_arr.slice_off <= q1028 && q1028 < p.Cpair_b.Cbuf_arr.slice_off + p.Cpair_b.Cbuf_arr.slice_cap ==> acc(aloc(p.Cpair_b.Cbuf_arr.slice_arr, q1028).elem_Int)) && p.Cpair_b.Cbuf_arr.slice_len == 4 && aloc(p.Cpair_b.Cbuf_arr.slice_arr, p.Cpair_b.Cbuf_arr.slice_off + 0).elem_Int == 7
+  requires acc(p.Cpair_a) && acc(p.Cpair_b) && acc(p.Cpair_a.Cbuf_arr) && acc(p.Cpair_a.Cbuf_arr.slice_arr) && acc(p.Cpair_a.Cbuf_arr.slice_off) && acc(p.Cpair_a.Cbuf_arr.slice_len) && acc(p.Cpair_a.Cbuf_arr.slice_cap) && p.Cpair_a.Cbuf_arr.slice_off >= 0 && 0 <= p.Cpair_a.Cbuf_arr.slice_len && p.Cpair_a.Cbuf_arr.slice_len <= p.Cpair_a.Cbuf_arr.slice_cap && (forall q1028: Int :: { aloc(p.Cpair_a.Cbuf_arr.slice_arr, q1028) } p.Cpair_a.Cbuf_arr.slice_off <= q1028 && q1028 < p.Cpair_a.Cbuf_arr.slice_off + p.Cpair_a.Cbuf_arr.slice_cap ==> acc(aloc(p.Cpair_a.Cbuf_arr.slice_arr, q1028).elem_Int)) && p.Cpair_a.Cbuf_arr.slice_len == 4 && aloc(p.Cpair_a.Cbuf_arr.slice_arr, p.Cpair_a.Cbuf_arr.slice_off + 0).elem_Int == 5
+  requires acc(p.Cpair_b.Cbuf_arr) && acc(p.Cpair_b.Cbuf_arr.slice_arr) && acc(p.Cpair_b.Cbuf_arr.slice_off) && acc(p.Cpair_b.Cbuf_arr.slice_len) && acc(p.Cpair_b.Cbuf_arr.slice_cap) && p.Cpair_b.Cbuf_arr.slice_off >= 0 && 0 <= p.Cpair_b.Cbuf_arr.slice_len && p.Cpair_b.Cbuf_arr.slice_len <= p.Cpair_b.Cbuf_arr.slice_cap && (forall q1029: Int :: { aloc(p.Cpair_b.Cbuf_arr.slice_arr, q1029) } p.Cpair_b.Cbuf_arr.slice_off <= q1029 && q1029 < p.Cpair_b.Cbuf_arr.slice_off + p.Cpair_b.Cbuf_arr.slice_cap ==> acc(aloc(p.Cpair_b.Cbuf_arr.slice_arr, q1029).elem_Int)) && p.Cpair_b.Cbuf_arr.slice_len == 4 && aloc(p.Cpair_b.Cbuf_arr.slice_arr, p.Cpair_b.Cbuf_arr.slice_off + 0).elem_Int == 7
   ensures res0 == 7
 
 // addrThenCopyWrong: not translated: its contract below is ASSUMED, not checked
 method addrThenCopyWrong(p: Ref)
   returns (res0: Int)
-  requires acc(p.Cpair_a) && acc(p.Cpair_b) && acc(p.Cpair_a.Cbuf_arr) && acc(p.Cpair_a.Cbuf_arr.slice_arr) && acc(p.Cpair_a.Cbuf_arr.slice_off) && acc(p.Cpair_a.Cbuf_arr.slice_len) && acc(p.Cpair_a.Cbuf_arr.slice_cap) && p.Cpair_a.Cbuf_arr.slice_off >= 0 && 0 <= p.Cpair_a.Cbuf_arr.slice_len && p.Cpair_a.Cbuf_arr.slice_len <= p.Cpair_a.Cbuf_arr.slice_cap && (forall q1029: Int :: { aloc(p.Cpair_a.Cbuf_arr.slice_arr, q1029) } p.Cpair_a.Cbuf_arr.slice_off <= q1029 && q1029 < p.Cpair_a.Cbuf_arr.slice_off + p.Cpair_a.Cbuf_arr.slice_cap ==> acc(aloc(p.Cpair_a.Cbuf_arr.slice_arr, q1029).elem_Int)) && p.Cpair_a.Cbuf_arr.slice_len == 4 && aloc(p.Cpair_a.Cbuf_arr.slice_arr, p.Cpair_a.Cbuf_arr.slice_off + 0).elem_Int == 5
-  requires acc(p.Cpair_b.Cbuf_arr) && acc(p.Cpair_b.Cbuf_arr.slice_arr) && acc(p.Cpair_b.Cbuf_arr.slice_off) && acc(p.Cpair_b.Cbuf_arr.slice_len) && acc(p.Cpair_b.Cbuf_arr.slice_cap) && p.Cpair_b.Cbuf_arr.slice_off >= 0 && 0 <= p.Cpair_b.Cbuf_arr.slice_len && p.Cpair_b.Cbuf_arr.slice_len <= p.Cpair_b.Cbuf_arr.slice_cap && (forall q1030: Int :: { aloc(p.Cpair_b.Cbuf_arr.slice_arr, q1030) } p.Cpair_b.Cbuf_arr.slice_off <= q1030 && q1030 < p.Cpair_b.Cbuf_arr.slice_off + p.Cpair_b.Cbuf_arr.slice_cap ==> acc(aloc(p.Cpair_b.Cbuf_arr.slice_arr, q1030).elem_Int)) && p.Cpair_b.Cbuf_arr.slice_len == 4 && aloc(p.Cpair_b.Cbuf_arr.slice_arr, p.Cpair_b.Cbuf_arr.slice_off + 0).elem_Int == 7
+  requires acc(p.Cpair_a) && acc(p.Cpair_b) && acc(p.Cpair_a.Cbuf_arr) && acc(p.Cpair_a.Cbuf_arr.slice_arr) && acc(p.Cpair_a.Cbuf_arr.slice_off) && acc(p.Cpair_a.Cbuf_arr.slice_len) && acc(p.Cpair_a.Cbuf_arr.slice_cap) && p.Cpair_a.Cbuf_arr.slice_off >= 0 && 0 <= p.Cpair_a.Cbuf_arr.slice_len && p.Cpair_a.Cbuf_arr.slice_len <= p.Cpair_a.Cbuf_arr.slice_cap && (forall q1030: Int :: { aloc(p.Cpair_a.Cbuf_arr.slice_arr, q1030) } p.Cpair_a.Cbuf_arr.slice_off <= q1030 && q1030 < p.Cpair_a.Cbuf_arr.slice_off + p.Cpair_a.Cbuf_arr.slice_cap ==> acc(aloc(p.Cpair_a.Cbuf_arr.slice_arr, q1030).elem_Int)) && p.Cpair_a.Cbuf_arr.slice_len == 4 && aloc(p.Cpair_a.Cbuf_arr.slice_arr, p.Cpair_a.Cbuf_arr.slice_off + 0).elem_Int == 5
+  requires acc(p.Cpair_b.Cbuf_arr) && acc(p.Cpair_b.Cbuf_arr.slice_arr) && acc(p.Cpair_b.Cbuf_arr.slice_off) && acc(p.Cpair_b.Cbuf_arr.slice_len) && acc(p.Cpair_b.Cbuf_arr.slice_cap) && p.Cpair_b.Cbuf_arr.slice_off >= 0 && 0 <= p.Cpair_b.Cbuf_arr.slice_len && p.Cpair_b.Cbuf_arr.slice_len <= p.Cpair_b.Cbuf_arr.slice_cap && (forall q1031: Int :: { aloc(p.Cpair_b.Cbuf_arr.slice_arr, q1031) } p.Cpair_b.Cbuf_arr.slice_off <= q1031 && q1031 < p.Cpair_b.Cbuf_arr.slice_off + p.Cpair_b.Cbuf_arr.slice_cap ==> acc(aloc(p.Cpair_b.Cbuf_arr.slice_arr, q1031).elem_Int)) && p.Cpair_b.Cbuf_arr.slice_len == 4 && aloc(p.Cpair_b.Cbuf_arr.slice_arr, p.Cpair_b.Cbuf_arr.slice_off + 0).elem_Int == 7
   ensures res0 == 7
 
 // elemTypeWrong: not translated: its contract below is ASSUMED, not checked
 method elemTypeWrong(p: Ref)
-  requires acc(p.Spair_a) && acc(p.Spair_b) && acc(p.Spair_a.Sbuf_arr) && acc(p.Spair_a.Sbuf_arr.slice_arr) && acc(p.Spair_a.Sbuf_arr.slice_off) && acc(p.Spair_a.Sbuf_arr.slice_len) && acc(p.Spair_a.Sbuf_arr.slice_cap) && p.Spair_a.Sbuf_arr.slice_off >= 0 && 0 <= p.Spair_a.Sbuf_arr.slice_len && p.Spair_a.Sbuf_arr.slice_len <= p.Spair_a.Sbuf_arr.slice_cap && (forall q1031: Int :: { aloc(p.Spair_a.Sbuf_arr.slice_arr, q1031) } p.Spair_a.Sbuf_arr.slice_off <= q1031 && q1031 < p.Spair_a.Sbuf_arr.slice_off + p.Spair_a.Sbuf_arr.slice_cap ==> acc(aloc(p.Spair_a.Sbuf_arr.slice_arr, q1031).elem_Str)) && p.Spair_a.Sbuf_arr.slice_len == 2
-  requires aloc(p.Spair_a.Sbuf_arr.slice_arr, p.Spair_a.Sbuf_arr.slice_off + 0).elem_Str == Seq(120) && aloc(p.Spair_a.Sbuf_arr.slice_arr, p.Spair_a.Sbuf_arr.slice_off + 1).elem_Str == Seq(121) && acc(p.Spair_b.Sbuf_arr) && acc(p.Spair_b.Sbuf_arr.slice_arr) && acc(p.Spair_b.Sbuf_arr.slice_off) && acc(p.Spair_b.Sbuf_arr.slice_len) && acc(p.Spair_b.Sbuf_arr.slice_cap) && p.Spair_b.Sbuf_arr.slice_off >= 0 && 0 <= p.Spair_b.Sbuf_arr.slice_len && p.Spair_b.Sbuf_arr.slice_len <= p.Spair_b.Sbuf_arr.slice_cap && (forall q1032: Int :: { aloc(p.Spair_b.Sbuf_arr.slice_arr, q1032) } p.Spair_b.Sbuf_arr.slice_off <= q1032 && q1032 < p.Spair_b.Sbuf_arr.slice_off + p.Spair_b.Sbuf_arr.slice_cap ==> acc(aloc(p.Spair_b.Sbuf_arr.slice_arr, q1032).elem_Str)) && p.Spair_b.Sbuf_arr.slice_len == 2
-  ensures acc(p.Spair_a) && acc(p.Spair_b) && acc(p.Spair_b.Sbuf_arr) && acc(p.Spair_b.Sbuf_arr.slice_arr) && acc(p.Spair_b.Sbuf_arr.slice_off) && acc(p.Spair_b.Sbuf_arr.slice_len) && acc(p.Spair_b.Sbuf_arr.slice_cap) && p.Spair_b.Sbuf_arr.slice_off >= 0 && 0 <= p.Spair_b.Sbuf_arr.slice_len && p.Spair_b.Sbuf_arr.slice_len <= p.Spair_b.Sbuf_arr.slice_cap && (forall q1033: Int :: { aloc(p.Spair_b.Sbuf_arr.slice_arr, q1033) } p.Spair_b.Sbuf_arr.slice_off <= q1033 && q1033 < p.Spair_b.Sbuf_arr.slice_off + p.Spair_b.Sbuf_arr.slice_cap ==> acc(aloc(p.Spair_b.Sbuf_arr.slice_arr, q1033).elem_Str)) && p.Spair_b.Sbuf_arr.slice_len == 2
+  requires acc(p.Spair_a) && acc(p.Spair_b) && acc(p.Spair_a.Sbuf_arr) && acc(p.Spair_a.Sbuf_arr.slice_arr) && acc(p.Spair_a.Sbuf_arr.slice_off) && acc(p.Spair_a.Sbuf_arr.slice_len) && acc(p.Spair_a.Sbuf_arr.slice_cap) && p.Spair_a.Sbuf_arr.slice_off >= 0 && 0 <= p.Spair_a.Sbuf_arr.slice_len && p.Spair_a.Sbuf_arr.slice_len <= p.Spair_a.Sbuf_arr.slice_cap && (forall q1032: Int :: { aloc(p.Spair_a.Sbuf_arr.slice_arr, q1032) } p.Spair_a.Sbuf_arr.slice_off <= q1032 && q1032 < p.Spair_a.Sbuf_arr.slice_off + p.Spair_a.Sbuf_arr.slice_cap ==> acc(aloc(p.Spair_a.Sbuf_arr.slice_arr, q1032).elem_Str)) && p.Spair_a.Sbuf_arr.slice_len == 2
+  requires aloc(p.Spair_a.Sbuf_arr.slice_arr, p.Spair_a.Sbuf_arr.slice_off + 0).elem_Str == Seq(120) && aloc(p.Spair_a.Sbuf_arr.slice_arr, p.Spair_a.Sbuf_arr.slice_off + 1).elem_Str == Seq(121) && acc(p.Spair_b.Sbuf_arr) && acc(p.Spair_b.Sbuf_arr.slice_arr) && acc(p.Spair_b.Sbuf_arr.slice_off) && acc(p.Spair_b.Sbuf_arr.slice_len) && acc(p.Spair_b.Sbuf_arr.slice_cap) && p.Spair_b.Sbuf_arr.slice_off >= 0 && 0 <= p.Spair_b.Sbuf_arr.slice_len && p.Spair_b.Sbuf_arr.slice_len <= p.Spair_b.Sbuf_arr.slice_cap && (forall q1033: Int :: { aloc(p.Spair_b.Sbuf_arr.slice_arr, q1033) } p.Spair_b.Sbuf_arr.slice_off <= q1033 && q1033 < p.Spair_b.Sbuf_arr.slice_off + p.Spair_b.Sbuf_arr.slice_cap ==> acc(aloc(p.Spair_b.Sbuf_arr.slice_arr, q1033).elem_Str)) && p.Spair_b.Sbuf_arr.slice_len == 2
+  ensures acc(p.Spair_a) && acc(p.Spair_b) && acc(p.Spair_b.Sbuf_arr) && acc(p.Spair_b.Sbuf_arr.slice_arr) && acc(p.Spair_b.Sbuf_arr.slice_off) && acc(p.Spair_b.Sbuf_arr.slice_len) && acc(p.Spair_b.Sbuf_arr.slice_cap) && p.Spair_b.Sbuf_arr.slice_off >= 0 && 0 <= p.Spair_b.Sbuf_arr.slice_len && p.Spair_b.Sbuf_arr.slice_len <= p.Spair_b.Sbuf_arr.slice_cap && (forall q1034: Int :: { aloc(p.Spair_b.Sbuf_arr.slice_arr, q1034) } p.Spair_b.Sbuf_arr.slice_off <= q1034 && q1034 < p.Spair_b.Sbuf_arr.slice_off + p.Spair_b.Sbuf_arr.slice_cap ==> acc(aloc(p.Spair_b.Sbuf_arr.slice_arr, q1034).elem_Str)) && p.Spair_b.Sbuf_arr.slice_len == 2
   ensures aloc(p.Spair_b.Sbuf_arr.slice_arr, p.Spair_b.Sbuf_arr.slice_off + 0).elem_Str == Seq(121)
 
 // escapeRouteWrong: not translated, so it promises nothing
@@ -8879,7 +8881,7 @@ method escapeRouteWrong(path: Seq[Int])
 // opaqueStateWrong: not translated: its contract below is ASSUMED, not checked
 method opaqueStateWrong(tok: Ref)
   requires has(globals().glob_tokenReg, Seq(120))
-  ensures grc20_Token_GetName_opaque1034(tok) == old(grc20_Token_GetName_opaque1035(tok))
+  ensures grc20_Token_GetName_opaque1035(tok) == old(grc20_Token_GetName_opaque1036(tok))
 
 // redefineAliasWrong: not translated: its contract below is ASSUMED, not checked
 method redefineAliasWrong()

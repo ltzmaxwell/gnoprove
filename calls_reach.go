@@ -1426,14 +1426,14 @@ func uncapture(s string, capExpr map[string]string) string {
 
 // capturedExprs maps every capture emitted into pre so far to the expression
 // it holds, so two copies of one base captured at different times agree. A
-// frozen capture is a global read taken before a later call that may assign
-// it, so it is not the live variable and is left out (A90).
-func capturedExprs(pre []string, frozen map[string]bool) map[string]string {
+// value read before a call that may change it has a name of plain.go's (pg1),
+// which is not a capture (A90).
+func capturedExprs(pre []string) map[string]string {
 	out := map[string]string{}
 	for _, chunk := range pre {
 		for _, l := range strings.Split(chunk, "\n") {
 			m := reCaptured.FindStringSubmatch(l)
-			if m == nil || frozen[m[1]] || strings.Contains(m[2], " ") || strings.HasPrefix(m[2], "null") || m[2] == "0" {
+			if m == nil || strings.Contains(m[2], " ") || strings.HasPrefix(m[2], "null") || m[2] == "0" {
 				continue
 			}
 			out[m[1]] = m[2]
@@ -1638,7 +1638,7 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 	// emitOpaqueForget never tries to exhale an already-exhaled predicate.
 	exhaledPreds := emittedExhaledPreds(*pre, dynFrom)
 	if dyn := emittedHavocTerms(*pre, dynFrom); len(dyn) > 0 || len(exhaledPreds) > 0 {
-		capExpr := capturedExprs(*pre, t.snapFrozen)
+		capExpr := capturedExprs(*pre)
 		for i := range opqOthers {
 			opqOthers[i] = slices.DeleteFunc(opqOthers[i], func(l string) bool {
 				if exhaledPreds[l] {

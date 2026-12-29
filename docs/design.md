@@ -8,6 +8,11 @@
   Gno source (+ optional -spec sidecar)
        │
        ▼
+  Plain Gno (plain.go)
+    • puts what is read before a later call on a line of its own, in the VM's order
+    • the result is still Gno, so tests run both texts on the VM and compare
+       │
+       ▼
   gnolang AST + go/types type index (types.go, keyed by source position)
        │
        ▼

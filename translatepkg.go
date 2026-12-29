@@ -89,6 +89,7 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 			return "", nil, err
 		}
 		src = normalizeSpecCommentPrefix(src)
+		src, ti := inPlainGno(path, src)
 		raws = append(raws, src)
 		fs := token.NewFileSet()
 		astFile, err := parser.ParseFile(fs, path, src, parser.ParseComments)
@@ -107,7 +108,7 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 		srcs = append(srcs, strings.Split(string(src), "\n"))
 		// One index per file: go/types checks the whole package either way,
 		// but line and column repeat across its files.
-		tis = append(tis, checkTypes(path, src))
+		tis = append(tis, ti)
 		if first == nil {
 			first = src
 		}

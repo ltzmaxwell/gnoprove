@@ -1007,24 +1007,24 @@ field lit1_env_boardID: Int
 field lit1_env_threshold: Int
 field lit1_env_caller: Seq[Int]
 field lit1_env_board: Ref
-field lit2_env_caller: Seq[Int]
 field lit2_env_reason: Seq[Int]
+field lit2_env_caller: Seq[Int]
 field lit2_env_board: Ref
 field lit2_env_isRealmOwner: Bool
 field lit2_env_threadID: Int
 field lit3_env_flagThread: Ref
 field lit4_env_reply: Ref
-field lit4_env_caller: Seq[Int]
 field lit4_env_reason: Seq[Int]
+field lit4_env_caller: Seq[Int]
 field lit4_env_board: Ref
 field lit4_env_isRealmOwner: Bool
 field lit4_env_thread: Ref
 field lit5_env_flagReply: Ref
 predicate ClosureEnv(fval: Ref) {
   (closureTag(fval) == 1 ==> acc(fval.lit1_env_boardID, 1/2) && acc(fval.lit1_env_threshold, 1/2) && acc(fval.lit1_env_caller, 1/2) && acc(fval.lit1_env_board, 1/2)) &&
-  (closureTag(fval) == 2 ==> acc(fval.lit2_env_caller, 1/2) && acc(fval.lit2_env_reason, 1/2) && acc(fval.lit2_env_board, 1/2) && acc(fval.lit2_env_isRealmOwner, 1/2) && acc(fval.lit2_env_threadID, 1/2)) &&
+  (closureTag(fval) == 2 ==> acc(fval.lit2_env_reason, 1/2) && acc(fval.lit2_env_caller, 1/2) && acc(fval.lit2_env_board, 1/2) && acc(fval.lit2_env_isRealmOwner, 1/2) && acc(fval.lit2_env_threadID, 1/2)) &&
   (closureTag(fval) == 3 ==> acc(fval.lit3_env_flagThread, 1/2)) &&
-  (closureTag(fval) == 4 ==> acc(fval.lit4_env_reply, 1/2) && acc(fval.lit4_env_caller, 1/2) && acc(fval.lit4_env_reason, 1/2) && acc(fval.lit4_env_board, 1/2) && acc(fval.lit4_env_isRealmOwner, 1/2) && acc(fval.lit4_env_thread, 1/2)) &&
+  (closureTag(fval) == 4 ==> acc(fval.lit4_env_reply, 1/2) && acc(fval.lit4_env_reason, 1/2) && acc(fval.lit4_env_caller, 1/2) && acc(fval.lit4_env_board, 1/2) && acc(fval.lit4_env_isRealmOwner, 1/2) && acc(fval.lit4_env_thread, 1/2)) &&
   (closureTag(fval) == 5 ==> acc(fval.lit5_env_flagReply, 1/2))
 }
 
@@ -1342,93 +1342,93 @@ method chain_Emit_11(a0: Seq[Int], a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4:
 method GetFlaggingThreshold(boardID: Int) returns (res0: Int)
   ensures res0 == flagThreshold(boardID)
 {
-  var tmp474: Ref
+  var tmp473: Ref
+  var held474: Perm
   var held475: Perm
   var held476: Perm
   var held477: Perm
   var held478: Perm
   var held479: Perm
   var held480: Perm
-  var held481: Perm
-  var tmp482: Int
-  var tmp483: Ref
+  var tmp481: Int
+  var tmp482: Ref
+  var held483: Perm
   var held484: Perm
   var held485: Perm
   var held486: Perm
   var held487: Perm
   var held488: Perm
   var held489: Perm
-  var held490: Perm
   inhale inU64(boardID)
   assertBoardExists(boardID)
   if (perm(globals().glob_gLocked) > none) {
-    tmp474 := globals().glob_gLocked
+    tmp473 := globals().glob_gLocked
   } else {
-    tmp474 := null
+    tmp473 := null
   }
   slot_reentry()
-  held475 := perm(globals().glob_gBannedUsers)
-  exhale acc(globals().glob_gBannedUsers, held475) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBannedUsers, held475)
-  held476 := perm(globals().glob_gFlaggingThresholds)
-  exhale acc(globals().glob_gFlaggingThresholds, held476) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gFlaggingThresholds, held476)
-  held477 := perm(globals().glob_gInviteRequests)
-  exhale acc(globals().glob_gInviteRequests, held477) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gInviteRequests, held477)
-  held478 := perm(globals().glob_gListedBoardsByID)
-  exhale acc(globals().glob_gListedBoardsByID, held478) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gListedBoardsByID, held478)
-  held479 := perm(globals().glob_gPerms)
-  exhale acc(globals().glob_gPerms, held479) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gPerms, held479)
-  held480 := perm(tmp474.anonf144ff391f7a317b_realm)
-  exhale acc(tmp474.anonf144ff391f7a317b_realm, held480) // opaque call: only private locals keep their facts
-  inhale acc(tmp474.anonf144ff391f7a317b_realm, held480)
-  held481 := perm(tmp474.anonf144ff391f7a317b_realmMembers)
-  exhale acc(tmp474.anonf144ff391f7a317b_realmMembers, held481) // opaque call: only private locals keep their facts
-  inhale acc(tmp474.anonf144ff391f7a317b_realmMembers, held481)
+  held474 := perm(globals().glob_gBannedUsers)
+  exhale acc(globals().glob_gBannedUsers, held474) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBannedUsers, held474)
+  held475 := perm(globals().glob_gFlaggingThresholds)
+  exhale acc(globals().glob_gFlaggingThresholds, held475) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gFlaggingThresholds, held475)
+  held476 := perm(globals().glob_gInviteRequests)
+  exhale acc(globals().glob_gInviteRequests, held476) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gInviteRequests, held476)
+  held477 := perm(globals().glob_gListedBoardsByID)
+  exhale acc(globals().glob_gListedBoardsByID, held477) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gListedBoardsByID, held477)
+  held478 := perm(globals().glob_gPerms)
+  exhale acc(globals().glob_gPerms, held478) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gPerms, held478)
+  held479 := perm(tmp473.anonf144ff391f7a317b_realm)
+  exhale acc(tmp473.anonf144ff391f7a317b_realm, held479) // opaque call: only private locals keep their facts
+  inhale acc(tmp473.anonf144ff391f7a317b_realm, held479)
+  held480 := perm(tmp473.anonf144ff391f7a317b_realmMembers)
+  exhale acc(tmp473.anonf144ff391f7a317b_realmMembers, held480) // opaque call: only private locals keep their facts
+  inhale acc(tmp473.anonf144ff391f7a317b_realmMembers, held480)
   label opq_w1
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w1](perm(Bank())))
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  tmp482 := getFlaggingThreshold(boardID)
+  tmp481 := getFlaggingThreshold(boardID)
   if (perm(globals().glob_gLocked) > none) {
-    tmp483 := globals().glob_gLocked
+    tmp482 := globals().glob_gLocked
   } else {
-    tmp483 := null
+    tmp482 := null
   }
   slot_reentry()
-  held484 := perm(globals().glob_gBannedUsers)
-  exhale acc(globals().glob_gBannedUsers, held484) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBannedUsers, held484)
-  held485 := perm(globals().glob_gFlaggingThresholds)
-  exhale acc(globals().glob_gFlaggingThresholds, held485) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gFlaggingThresholds, held485)
-  held486 := perm(globals().glob_gInviteRequests)
-  exhale acc(globals().glob_gInviteRequests, held486) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gInviteRequests, held486)
-  held487 := perm(globals().glob_gListedBoardsByID)
-  exhale acc(globals().glob_gListedBoardsByID, held487) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gListedBoardsByID, held487)
-  held488 := perm(globals().glob_gPerms)
-  exhale acc(globals().glob_gPerms, held488) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gPerms, held488)
-  held489 := perm(tmp483.anonf144ff391f7a317b_realm)
-  exhale acc(tmp483.anonf144ff391f7a317b_realm, held489) // opaque call: only private locals keep their facts
-  inhale acc(tmp483.anonf144ff391f7a317b_realm, held489)
-  held490 := perm(tmp483.anonf144ff391f7a317b_realmMembers)
-  exhale acc(tmp483.anonf144ff391f7a317b_realmMembers, held490) // opaque call: only private locals keep their facts
-  inhale acc(tmp483.anonf144ff391f7a317b_realmMembers, held490)
+  held483 := perm(globals().glob_gBannedUsers)
+  exhale acc(globals().glob_gBannedUsers, held483) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBannedUsers, held483)
+  held484 := perm(globals().glob_gFlaggingThresholds)
+  exhale acc(globals().glob_gFlaggingThresholds, held484) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gFlaggingThresholds, held484)
+  held485 := perm(globals().glob_gInviteRequests)
+  exhale acc(globals().glob_gInviteRequests, held485) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gInviteRequests, held485)
+  held486 := perm(globals().glob_gListedBoardsByID)
+  exhale acc(globals().glob_gListedBoardsByID, held486) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gListedBoardsByID, held486)
+  held487 := perm(globals().glob_gPerms)
+  exhale acc(globals().glob_gPerms, held487) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gPerms, held487)
+  held488 := perm(tmp482.anonf144ff391f7a317b_realm)
+  exhale acc(tmp482.anonf144ff391f7a317b_realm, held488) // opaque call: only private locals keep their facts
+  inhale acc(tmp482.anonf144ff391f7a317b_realm, held488)
+  held489 := perm(tmp482.anonf144ff391f7a317b_realmMembers)
+  exhale acc(tmp482.anonf144ff391f7a317b_realmMembers, held489) // opaque call: only private locals keep their facts
+  inhale acc(tmp482.anonf144ff391f7a317b_realmMembers, held489)
   label opq_w3
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w3](perm(Bank())))
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  res0 := tmp482
+  res0 := tmp481
 }
 
 // SetFlaggingThreshold: not translated: its contract below is ASSUMED, not checked

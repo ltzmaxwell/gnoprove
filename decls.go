@@ -657,6 +657,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	}
 	for i := range files {
 		t.lines, t.ti = srcs[i], tis[i]
+		t.refuseNotPlain()
 		uses := t.specImports()
 		if i == 0 && len(t.sidecarUses) > 0 {
 			uses = append(uses, t.sidecarUses...)
@@ -2418,6 +2419,9 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// Purity has to be known before anything is written: a pure function is
 	// a Viper `function`, not a `method`.
 	rawAuthor, pure := splitPure(t.annotationsAbove(fd.GetSpan().Pos.Line))
+	if !pure && t.ti != nil && t.ti.asPure[fd.GetSpan().Pos.Line] {
+		t.errorf(fd.GetSpan(), "unsupported: this function reads as `pure` in one place and not in another: write `pure` on the line above func")
+	}
 	if pure {
 		if t.frameMode() && !crossing {
 			kept := params[:0]

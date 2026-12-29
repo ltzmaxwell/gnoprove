@@ -691,7 +691,7 @@ method Ownable_TransferOwnership(o: Ref, a0: Int, rlm: Ref, newOwner: Seq[Int]) 
   var caller: Seq[Int]
   var tmp1: Bool
   var prevOwner: Seq[Int]
-  var tmp2: Seq[Int]
+  var pg1: Seq[Int]
   inhale inI64(a0)
   tmp0 := gno0p9_realm_IsCurrent(rlm)
   if ((!tmp0)) {
@@ -710,8 +710,8 @@ method Ownable_TransferOwnership(o: Ref, a0: Int, rlm: Ref, newOwner: Seq[Int]) 
   }
   prevOwner := o.Ownable_owner
   o.Ownable_owner := newOwner
-  tmp2 := gno0p9_address_String(prevOwner)
-  chain_Emit_5(strLit_a1bfa688e772b335(), Seq(102, 114, 111, 109), tmp2, Seq(116, 111), gno0p9_address_String(newOwner))
+  pg1 := gno0p9_address_String(prevOwner)
+  chain_Emit_5(strLit_a1bfa688e772b335(), Seq(102, 114, 111, 109), pg1, Seq(116, 111), gno0p9_address_String(newOwner))
   res0 := null
   label ret_end
 }
@@ -754,13 +754,13 @@ method PrivateLedger_balanceOf(led: PrivateLedger_v, addr: Seq[Int]) returns (re
   ensures acc(Tree(led.PrivateLedger_v_balances), 1/2)
   ensures res0 == bal(led.PrivateLedger_v_balances, addr)
 {
+  var tmp2: Ref
   var tmp3: Ref
-  var tmp4: Ref
   var balance: Ref
   inhale inI64(led.PrivateLedger_v_totalSupply)
-  tmp3 := led.PrivateLedger_v_balances
-  tmp4 := avl_Tree_Get(tmp3, gno0p9_address_String(addr))
-  balance := tmp4
+  tmp2 := led.PrivateLedger_v_balances
+  tmp3 := avl_Tree_Get(tmp2, gno0p9_address_String(addr))
+  balance := tmp3
   if ((balance == null)) {
     res0 := 0
     goto ret_end
@@ -774,18 +774,18 @@ method SwapCounts(a: Ref, b: Ref)
   requires acc(a.Counter_n) && acc(b.Counter_n)
   ensures acc(a.Counter_n) && acc(b.Counter_n) && a.Counter_n == old(b.Counter_n) && b.Counter_n == old(a.Counter_n)
 {
+  var tmp4: Ref
   var tmp5: Ref
-  var tmp6: Ref
+  var tmp6: Int
   var tmp7: Int
-  var tmp8: Int
   inhale perm(a.Counter_n) > none ==> inI64(a.Counter_n)
   inhale perm(b.Counter_n) > none ==> inI64(b.Counter_n)
-  tmp5 := a
-  tmp6 := b
+  tmp4 := a
+  tmp5 := b
   inhale inI64(b.Counter_n)
-  tmp7 := b.Counter_n
+  tmp6 := b.Counter_n
   inhale inI64(a.Counter_n)
-  tmp8 := a.Counter_n
+  tmp7 := a.Counter_n
+  tmp4.Counter_n := tmp6
   tmp5.Counter_n := tmp7
-  tmp6.Counter_n := tmp8
 }

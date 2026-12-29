@@ -201,7 +201,8 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 	t.blockSeq++
 	t.blockIDs = append(t.blockIDs, t.blockSeq)
 	defer func() { t.blockIDs = t.blockIDs[:len(t.blockIDs)-1] }()
-	for _, s := range stmts {
+	var ofLine map[gnolang.Stmt][]string
+	for i, s := range stmts {
 		t.stmtSeq++
 		// A Go label becomes a Viper one. Only a label outside every loop
 		// is allowed (see gotoIsFlat), so this never opens a jump into a
@@ -225,7 +226,10 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 		// where the lines above are the function's own contract, not
 		// annotations on that statement.
 		if fd == nil || s.GetSpan().Pos.Line > fd.GetSpan().Pos.Line {
-			ghosts = t.annotationsAbove(s.GetSpan().Pos.Line)
+			if line := s.GetSpan().Pos.Line; i == 0 || stmts[i-1].GetSpan().Pos.Line != line {
+				ofLine = shareLine(t.annotationsAbove(line), stmts[i:])
+			}
+			ghosts = ofLine[s]
 		}
 		// A loop header's own variables are in scope for its invariant, which
 		// is translated before forStmt runs Init (T199 fix 6).
@@ -403,8 +407,6 @@ func (t *translator) mapIncDec(x *gnolang.IncDecStmt, ix *gnolang.IndexExpr, ind
 	}
 	var b strings.Builder
 	var pre []string
-	release := t.snapLHS(t.targetOperands(ix), false, false, &pre, indent)
-	defer release()
 	field := t.mapField(t.ti.at(ix.X.GetSpan()))
 	if field == "" {
 		t.errorf(x.GetSpan(), "a map with this key or value type is unsupported")
@@ -465,24 +467,11 @@ func (t *translator) stmtText(s gnolang.Stmt, indent string, fd *gnolang.FuncDec
 		if t.refuseStarField(x.Lhs) || t.refuseHeldRedefine(x) || t.refuseStaleTarget(x) || t.refuseOverlap(x) {
 			return ""
 		}
-		for _, l := range x.Lhs { // a map's struct key is copied after the right side too
-			if ix, ok := l.(*gnolang.IndexExpr); ok && isMapType(t.ti.at(ix.X.GetSpan())) && t.refuseLateRead(ix.Index, x.Rhs) {
-				return ""
-			}
-		}
-		// A write target's operands are evaluated before the right-hand side:
-		// a call there runs first, and a read before it is copied (T232).
-		// Every form does so, and a simultaneous write copies each operand
-		// before any right side runs (T241 R4/R5).
+		// A simultaneous write finds every place before it stores to one
+		// (T241 R4/R5); plain.go has moved the calls that come before.
 		var lpre []string
 		release := func() {}
-		switch {
-		case len(x.Lhs) == 1 && len(x.Rhs) == 1 && x.Op != gnolang.ASSIGN && x.Op != gnolang.DEFINE:
-			release = t.snapLHS(t.targetOperands(x.Lhs[0]), true, t.hasUserCall(x.Rhs[0]), &lpre, indent)
-		case len(x.Lhs) == 1 && len(x.Rhs) == 1:
-			calls := t.hasUserCall(x.Rhs[0])
-			release = t.snapLHS(t.targetOperands(x.Lhs[0]), calls, calls, &lpre, indent)
-		case len(x.Lhs) > 1:
+		if len(x.Lhs) > 1 {
 			if t.refuseMapTargets(x.Lhs) {
 				return ""
 			}
@@ -523,9 +512,6 @@ func (t *translator) stmtText(s gnolang.Stmt, indent string, fd *gnolang.FuncDec
 				t.resultTyped = true
 				b.WriteString(t.assign(as, indent))
 				t.resultTyped = false
-				continue
-			}
-			if t.refuseLateReads(vd.Values) {
 				continue
 			}
 			for i, name := range vd.NameExprs {
@@ -661,10 +647,6 @@ func (t *translator) stmtText(s gnolang.Stmt, indent string, fd *gnolang.FuncDec
 		if t.refuseStarField([]gnolang.Expr{x.X}) {
 			return ""
 		}
-		unsnap := t.snapLHS(t.targetOperands(x.X), false, false, &pre, indent)
-		defer unsnap()
-		writeAll(&b, pre)
-		pre = nil
 		b.WriteString(t.writeChecks([]gnolang.Expr{x.X}, indent))
 		// A map entry is updated in place: its key is fixed before the entry
 		// is read, so a call in the key runs once, where the VM runs it.
@@ -854,7 +836,7 @@ func (t *translator) stmtText(s gnolang.Stmt, indent string, fd *gnolang.FuncDec
 				}
 			}
 		}
-		if t.refuseLateReads(x.Results) || t.refuseSharedReturn(x) {
+		if t.refuseSharedReturn(x) {
 			break
 		}
 		// Stage multi-value returns when a later return expression can read an
@@ -884,9 +866,6 @@ func (t *translator) stmtText(s gnolang.Stmt, indent string, fd *gnolang.FuncDec
 					}
 				}
 			}
-		}
-		if len(x.Results) > 1 {
-			defer t.snapOperands(x.Results, &pre, indent)()
 		}
 		stagedVals := make([]string, len(x.Results))
 		for i, r := range x.Results {

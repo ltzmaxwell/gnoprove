@@ -412,7 +412,6 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 		}
 		args = append(args, results...)
 	} else {
-		defer t.snapOperands(call.Args, pre, indent)()
 		for i, a := range call.Args {
 			// A walk's context parameters are the call's arguments; when one
 			// is a constant, the lifted callback is proved with it, so an
@@ -823,7 +822,7 @@ func (t *translator) callArg(a gnolang.Expr, contract string, ctx []string, iter
 		}
 	}
 	t.errorf(a.GetSpan(),
-		"a callback supplied where %s is required must be a function literal, a package function, or a parameter bound to %s",
+		"unsupported: a callback supplied where %s is required must be a function literal, a package function, or a parameter bound to %s",
 		contract, contract)
 	return "0"
 }

@@ -964,8 +964,10 @@ method Node_Has(node: Ref, key: Seq[Int]) returns (has: Bool)
 decreases (node == null ? 0 : H(node))
 {
   var tmp0: Ref
+  var pg3: Ref
   var tmp1: Bool
   var tmp2: Ref
+  var pg2: Ref
   var tmp3: Bool
   inhale perm(node.Node_height) > none ==> inI8(node.Node_height)
   inhale perm(node.Node_size) > none ==> inI64(node.Node_size)
@@ -994,7 +996,8 @@ decreases (node == null ? 0 : H(node))
       assert ordered(node.Node_rightNode, Seq[Int](), false, Seq[Int](), false)
       assert inTree(node.Node_rightNode, node.Node_key)
       tmp0 := Node_getLeftNode(node)
-      tmp1 := Node_Has(tmp0, key)
+      pg3 := tmp0
+      tmp1 := Node_Has(pg3, key)
       has := tmp1
       assert ordered(node.Node_leftNode, Seq[Int](), false, node.Node_key, true)
       assert ordered(node.Node_leftNode, Seq[Int](), false, Seq[Int](), false)
@@ -1013,7 +1016,8 @@ decreases (node == null ? 0 : H(node))
       assert ordered(node.Node_rightNode, Seq[Int](), false, Seq[Int](), false)
       assert inTree(node.Node_rightNode, node.Node_key)
       tmp2 := Node_getRightNode(node)
-      tmp3 := Node_Has(tmp2, key)
+      pg2 := tmp2
+      tmp3 := Node_Has(pg2, key)
       has := tmp3
       assert ordered(node.Node_leftNode, Seq[Int](), false, node.Node_key, true)
       assert ordered(node.Node_leftNode, Seq[Int](), false, Seq[Int](), false)
@@ -1063,6 +1067,7 @@ method Node_Get(node: Ref, key: Seq[Int]) returns (index: Int, value: Ref, exist
   ensures (forall lo: Seq[Int], hl: Bool, hi: Seq[Int], hh: Bool :: {orderedStep(node, lo, hl, hi, hh)} (node != null ==> orderedStep(node, lo, hl, hi, hh) == old(orderedStep(node, lo, hl, hi, hh))))
 decreases (node == null ? 0 : H(node))
 {
+  var pg1: Ref
   var rightNode: Ref
   inhale perm(node.Node_height) > none ==> inI8(node.Node_height)
   inhale perm(node.Node_size) > none ==> inI64(node.Node_size)
@@ -1105,7 +1110,8 @@ decreases (node == null ? 0 : H(node))
       assert ordered(node.Node_rightNode, node.Node_key, true, Seq[Int](), false)
       assert ordered(node.Node_rightNode, Seq[Int](), false, Seq[Int](), false)
       assert inTree(node.Node_rightNode, node.Node_key)
-      index, value, exists_g := Node_Get(Node_getLeftNode(node), key)
+      pg1 := Node_getLeftNode(node)
+      index, value, exists_g := Node_Get(pg1, key)
       assert ordered(node.Node_leftNode, Seq[Int](), false, node.Node_key, true)
       assert ordered(node.Node_leftNode, Seq[Int](), false, Seq[Int](), false)
       assert ordered(node.Node_rightNode, node.Node_key, true, Seq[Int](), false)

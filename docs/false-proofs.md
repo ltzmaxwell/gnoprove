@@ -345,7 +345,7 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`receiver_call_run_twice`](../fp/receiver_call_run_twice) | Closed | `FAILS` | mk(c).n.Nil(), Nil taking *N, ran mk twice in an if; T1 is asserted 2, VM 1 |
 | [`function_field_read_late`](../fp/function_field_read_late) | Closed | `FAILS` | isNil(c.f, put(c)) read the function c.f after put had set it; result is asserted false, VM true |
 | [`function_variable_read_late`](../fp/function_variable_read_late) | Closed | `FAILS` | The same with a package variable; result is asserted false, VM true |
-| [`function_in_a_literal_read_late`](../fp/function_in_a_literal_read_late) | Closed | `FAILS` | The same in two{c.f, put(c)}; t.f == nil is asserted false, VM true |
+| [`function_in_a_literal_read_late`](../fp/function_in_a_literal_read_late) | Closed | `REFUSED` | The same in two{c.f, put(c)}; t.f == nil is asserted false, VM true |
 | [`value_method_of_a_pointer`](../fp/value_method_of_a_pointer) | Closed | `FAILS` | result.Nil(), result a *M and Nil a method of M, asked about the pointer; asserted false, VM true |
 | [`value_method_of_a_pointer_argument`](../fp/value_method_of_a_pointer_argument) | Closed | `FAILS` | The same with p.Empty() for an argument; F(p) == p.Empty() is asserted, VM false |
 | [`panic_hands_out_a_box`](../fp/panic_hands_out_a_box) | Closed | `REFUSED` | panic(box) hands box to whoever recovers it; Read is asserted 0, VM 5 |
