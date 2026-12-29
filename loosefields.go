@@ -202,11 +202,11 @@ func withoutAcc(s string) string {
 		if m == nil {
 			return s
 		}
-		end, ok := closeParenOK(s, m[1]-1)
+		end, ok := closeParenOK(s, m[1])
 		if !ok {
 			return s
 		}
-		s = s[:m[0]] + "true" + s[end+1:]
+		s = s[:m[0]] + "true" + s[end:]
 	}
 }
 

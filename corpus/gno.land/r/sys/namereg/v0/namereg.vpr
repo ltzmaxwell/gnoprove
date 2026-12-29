@@ -705,12 +705,12 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l127(sk, i) } opqP_opq_l127(sk, i) >= none }
   function opqP_opq_l136(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l136(sk, i) } opqP_opq_l136(sk, i) >= none }
-  function opqP_opq_l162(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l162(sk, i) } opqP_opq_l162(sk, i) >= none }
-  function opqP_opq_l180(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l180(sk, i) } opqP_opq_l180(sk, i) >= none }
-  function opqP_opq_l227(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l227(sk, i) } opqP_opq_l227(sk, i) >= none }
+  function opqP_opq_l164(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l164(sk, i) } opqP_opq_l164(sk, i) >= none }
+  function opqP_opq_l182(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l182(sk, i) } opqP_opq_l182(sk, i) >= none }
+  function opqP_opq_l229(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l229(sk, i) } opqP_opq_l229(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1585,153 +1585,159 @@ method IsReserved(stem: Seq[Int]) returns (res0: Bool)
   requires acc(globals().glob_reservedSet, 1/2) && acc(globals().glob_reservedSet.map_Str_Ref, 1/2)
   ensures acc(globals().glob_reservedSet, 1/2) && acc(globals().glob_reservedSet.map_Str_Ref, 1/2)
 {
-  var tmp147: Seq[Int]
-  var held148: Perm
+  var tmp147: Ref
+  var tmp148: Seq[Int]
   var held149: Perm
   var held150: Perm
-  var tmp151: Ref
+  var held151: Perm
+  var held152: Perm
+  var tmp153: Ref
   var found: Bool
-  tmp147 := Canonicalize(stem)
+  tmp147 := globals().glob_reservedSet
+  tmp148 := Canonicalize(stem)
   slot_reentry()
-  held148 := perm(globals().glob_reservedSet.map_Str_Ref)
-  exhale acc(globals().glob_reservedSet.map_Str_Ref, held148) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_reservedSet.map_Str_Ref, held148)
-  held149 := perm(globals().glob_reservedSet)
-  held150 := (held149 > none ? perm(globals().glob_reservedSet.map_Str_Ref) : none)
-  if (held149 > none) {
-    exhale acc(globals().glob_reservedSet.map_Str_Ref, held150) // opaque call: only private locals keep their facts
+  held149 := perm(globals().glob_reservedSet.map_Str_Ref)
+  exhale acc(globals().glob_reservedSet.map_Str_Ref, held149) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_reservedSet.map_Str_Ref, held149)
+  held150 := perm(tmp147.map_Str_Ref)
+  exhale acc(tmp147.map_Str_Ref, held150) // opaque call: only private locals keep their facts
+  inhale acc(tmp147.map_Str_Ref, held150)
+  held151 := perm(globals().glob_reservedSet)
+  held152 := (held151 > none ? perm(globals().glob_reservedSet.map_Str_Ref) : none)
+  if (held151 > none) {
+    exhale acc(globals().glob_reservedSet.map_Str_Ref, held152) // opaque call: only private locals keep their facts
   }
-  exhale acc(globals().glob_reservedSet, held149) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_reservedSet, held149)
-  if (held149 > none) { inhale acc(globals().glob_reservedSet.map_Str_Ref, held150) }
+  exhale acc(globals().glob_reservedSet, held151) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_reservedSet, held151)
+  if (held151 > none) { inhale acc(globals().glob_reservedSet.map_Str_Ref, held152) }
   label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
-  found := (tmp147 in domain(globals().glob_reservedSet.map_Str_Ref))
-  tmp151 := (found ? globals().glob_reservedSet.map_Str_Ref[tmp147] : unitValue())
+  found := (tmp148 in domain(tmp147.map_Str_Ref))
+  tmp153 := (found ? tmp147.map_Str_Ref[tmp148] : unitValue())
   res0 := found
 }
 
 method ValidateNymFormat(username: Seq[Int]) returns (res0: Ref)
   requires acc(globals().glob_reservedSet, 1/2) && acc(globals().glob_reservedSet.map_Str_Ref, 1/2)
-  requires acc(glob_reservedPrefixes().slice_arr) && acc(glob_reservedPrefixes().slice_off) && acc(glob_reservedPrefixes().slice_len) && acc(glob_reservedPrefixes().slice_cap) && glob_reservedPrefixes().slice_off >= 0 && 0 <= glob_reservedPrefixes().slice_len && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap && (let q153 == (glob_reservedPrefixes()) in (forall q152: Int :: { aloc(q153.slice_arr, q152) } q153.slice_off <= q152 && q152 < q153.slice_off + q153.slice_cap ==> acc(aloc(q153.slice_arr, q152).elem_Str))) && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap
+  requires acc(glob_reservedPrefixes().slice_arr) && acc(glob_reservedPrefixes().slice_off) && acc(glob_reservedPrefixes().slice_len) && acc(glob_reservedPrefixes().slice_cap) && glob_reservedPrefixes().slice_off >= 0 && 0 <= glob_reservedPrefixes().slice_len && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap && (let q155 == (glob_reservedPrefixes()) in (forall q154: Int :: { aloc(q155.slice_arr, q154) } q155.slice_off <= q154 && q154 < q155.slice_off + q155.slice_cap ==> acc(aloc(q155.slice_arr, q154).elem_Str))) && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap
   ensures acc(globals().glob_reservedSet, 1/2) && acc(globals().glob_reservedSet.map_Str_Ref, 1/2)
-  ensures acc(glob_reservedPrefixes().slice_arr) && acc(glob_reservedPrefixes().slice_off) && acc(glob_reservedPrefixes().slice_len) && acc(glob_reservedPrefixes().slice_cap) && glob_reservedPrefixes().slice_off >= 0 && 0 <= glob_reservedPrefixes().slice_len && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap && (let q155 == (glob_reservedPrefixes()) in (forall q154: Int :: { aloc(q155.slice_arr, q154) } q155.slice_off <= q154 && q154 < q155.slice_off + q155.slice_cap ==> acc(aloc(q155.slice_arr, q154).elem_Str))) && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap
+  ensures acc(glob_reservedPrefixes().slice_arr) && acc(glob_reservedPrefixes().slice_off) && acc(glob_reservedPrefixes().slice_len) && acc(glob_reservedPrefixes().slice_cap) && glob_reservedPrefixes().slice_off >= 0 && 0 <= glob_reservedPrefixes().slice_len && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap && (let q157 == (glob_reservedPrefixes()) in (forall q156: Int :: { aloc(q157.slice_arr, q156) } q157.slice_off <= q156 && q156 < q157.slice_off + q157.slice_cap ==> acc(aloc(q157.slice_arr, q156).elem_Str))) && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap
 {
   var opq_via: Bool
-  var tmp156: Bool
-  var opqh157: Ref
-  var opqh158: Int
-  var opqh159: Int
+  var tmp158: Bool
+  var opqh159: Ref
   var opqh160: Int
-  var opqg161: Bool
-  var opqs162: Ref
-  var held163: Perm
-  var held164: Perm
+  var opqh161: Int
+  var opqh162: Int
+  var opqg163: Bool
+  var opqs164: Ref
   var held165: Perm
   var held166: Perm
   var held167: Perm
   var held168: Perm
   var held169: Perm
+  var held170: Perm
+  var held171: Perm
   var stem: Seq[Int]
-  var tmp172: Ref
-  var tmp173: Int
+  var tmp174: Ref
+  var tmp175: Int
   var i_range: Int
   var p: Seq[Int]
-  var tmp174: Bool
-  var opqh175: Ref
-  var opqh176: Int
-  var opqh177: Int
+  var tmp176: Bool
+  var opqh177: Ref
   var opqh178: Int
-  var opqg179: Bool
-  var opqs180: Ref
-  var held181: Perm
-  var held182: Perm
+  var opqh179: Int
+  var opqh180: Int
+  var opqg181: Bool
+  var opqs182: Ref
   var held183: Perm
   var held184: Perm
   var held185: Perm
   var held186: Perm
   var held187: Perm
+  var held188: Perm
+  var held189: Perm
   opq_via := false
-  tmp156 := regexp_Regexp_MatchString(glob_reNym(), username)
+  tmp158 := regexp_Regexp_MatchString(glob_reNym(), username)
   slot_reentry()
   if (glob_reservedPrefixes() != null) {
     if (perm(glob_reservedPrefixes().slice_arr) > none && perm(glob_reservedPrefixes().slice_off) > none && perm(glob_reservedPrefixes().slice_len) > none && perm(glob_reservedPrefixes().slice_cap) > none) {
-      opqg161 := true
-      opqh157 := glob_reservedPrefixes().slice_arr
-      opqh158 := glob_reservedPrefixes().slice_off
-      opqh159 := glob_reservedPrefixes().slice_len
-      opqh160 := glob_reservedPrefixes().slice_cap
+      opqg163 := true
+      opqh159 := glob_reservedPrefixes().slice_arr
+      opqh160 := glob_reservedPrefixes().slice_off
+      opqh161 := glob_reservedPrefixes().slice_len
+      opqh162 := glob_reservedPrefixes().slice_cap
     } else {
-      opqg161 := false
-      opqh157 := null
-      opqh158 := 0
-      opqh159 := 0
+      opqg163 := false
+      opqh159 := null
       opqh160 := 0
+      opqh161 := 0
+      opqh162 := 0
     }
   } else {
-    opqg161 := false
-    opqh157 := null
-    opqh158 := 0
-    opqh159 := 0
+    opqg163 := false
+    opqh159 := null
     opqh160 := 0
+    opqh161 := 0
+    opqh162 := 0
   }
-  opqs162 := new()
-  if (opqg161) {
-    inhale (forall q73: Int :: { aloc(opqh157, q73) } opqh158 <= q73 && q73 < opqh158 + opqh160 ==> opqP_opq_l162(opqs162, q73) == perm(aloc(opqh157, q73).elem_Str))
-    label opq_l162 // a call through an interface can re-enter and change this
-    exhale (forall q73: Int :: { aloc(opqh157, q73) } opqh158 <= q73 && q73 < opqh158 + opqh160 ==> acc(aloc(opqh157, q73).elem_Str, opqP_opq_l162(opqs162, q73))) // a call through an interface can re-enter and change this
-    inhale (forall q73: Int :: { aloc(opqh157, q73) } opqh158 <= q73 && q73 < opqh158 + opqh160 ==> acc(aloc(opqh157, q73).elem_Str, opqP_opq_l162(opqs162, q73)))
+  opqs164 := new()
+  if (opqg163) {
+    inhale (forall q75: Int :: { aloc(opqh159, q75) } opqh160 <= q75 && q75 < opqh160 + opqh162 ==> opqP_opq_l164(opqs164, q75) == perm(aloc(opqh159, q75).elem_Str))
+    label opq_l164 // a call through an interface can re-enter and change this
+    exhale (forall q75: Int :: { aloc(opqh159, q75) } opqh160 <= q75 && q75 < opqh160 + opqh162 ==> acc(aloc(opqh159, q75).elem_Str, opqP_opq_l164(opqs164, q75))) // a call through an interface can re-enter and change this
+    inhale (forall q75: Int :: { aloc(opqh159, q75) } opqh160 <= q75 && q75 < opqh160 + opqh162 ==> acc(aloc(opqh159, q75).elem_Str, opqP_opq_l164(opqs164, q75)))
   } else {
-    exhale (forall q73: Int :: { aloc(glob_reservedPrefixes().slice_arr, q73) } glob_reservedPrefixes().slice_off <= q73 && q73 < glob_reservedPrefixes().slice_off + glob_reservedPrefixes().slice_cap ==> acc(aloc(glob_reservedPrefixes().slice_arr, q73).elem_Str)) // a call through an interface can re-enter and change this
-    inhale (forall q73: Int :: { aloc(glob_reservedPrefixes().slice_arr, q73) } glob_reservedPrefixes().slice_off <= q73 && q73 < glob_reservedPrefixes().slice_off + glob_reservedPrefixes().slice_cap ==> acc(aloc(glob_reservedPrefixes().slice_arr, q73).elem_Str))
+    exhale (forall q75: Int :: { aloc(glob_reservedPrefixes().slice_arr, q75) } glob_reservedPrefixes().slice_off <= q75 && q75 < glob_reservedPrefixes().slice_off + glob_reservedPrefixes().slice_cap ==> acc(aloc(glob_reservedPrefixes().slice_arr, q75).elem_Str)) // a call through an interface can re-enter and change this
+    inhale (forall q75: Int :: { aloc(glob_reservedPrefixes().slice_arr, q75) } glob_reservedPrefixes().slice_off <= q75 && q75 < glob_reservedPrefixes().slice_off + glob_reservedPrefixes().slice_cap ==> acc(aloc(glob_reservedPrefixes().slice_arr, q75).elem_Str))
   }
-  held163 := perm(globals().glob_reservedSet.map_Str_Ref)
-  exhale acc(globals().glob_reservedSet.map_Str_Ref, held163) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_reservedSet.map_Str_Ref, held163)
-  held164 := perm(glob_reservedPrefixes().slice_arr)
-  exhale acc(glob_reservedPrefixes().slice_arr, held164) // opaque call: only private locals keep their facts
-  inhale acc(glob_reservedPrefixes().slice_arr, held164)
-  held165 := perm(glob_reservedPrefixes().slice_cap)
-  exhale acc(glob_reservedPrefixes().slice_cap, held165) // opaque call: only private locals keep their facts
-  inhale acc(glob_reservedPrefixes().slice_cap, held165)
-  held166 := perm(glob_reservedPrefixes().slice_len)
-  exhale acc(glob_reservedPrefixes().slice_len, held166) // opaque call: only private locals keep their facts
-  inhale acc(glob_reservedPrefixes().slice_len, held166)
-  held167 := perm(glob_reservedPrefixes().slice_off)
-  exhale acc(glob_reservedPrefixes().slice_off, held167) // opaque call: only private locals keep their facts
-  inhale acc(glob_reservedPrefixes().slice_off, held167)
+  held165 := perm(globals().glob_reservedSet.map_Str_Ref)
+  exhale acc(globals().glob_reservedSet.map_Str_Ref, held165) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_reservedSet.map_Str_Ref, held165)
+  held166 := perm(glob_reservedPrefixes().slice_arr)
+  exhale acc(glob_reservedPrefixes().slice_arr, held166) // opaque call: only private locals keep their facts
+  inhale acc(glob_reservedPrefixes().slice_arr, held166)
+  held167 := perm(glob_reservedPrefixes().slice_cap)
+  exhale acc(glob_reservedPrefixes().slice_cap, held167) // opaque call: only private locals keep their facts
+  inhale acc(glob_reservedPrefixes().slice_cap, held167)
+  held168 := perm(glob_reservedPrefixes().slice_len)
+  exhale acc(glob_reservedPrefixes().slice_len, held168) // opaque call: only private locals keep their facts
+  inhale acc(glob_reservedPrefixes().slice_len, held168)
+  held169 := perm(glob_reservedPrefixes().slice_off)
+  exhale acc(glob_reservedPrefixes().slice_off, held169) // opaque call: only private locals keep their facts
+  inhale acc(glob_reservedPrefixes().slice_off, held169)
   inhale glob_reservedPrefixes().slice_off >= 0 && 0 <= glob_reservedPrefixes().slice_len && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap
-  held168 := perm(globals().glob_reservedSet)
-  held169 := (held168 > none ? perm(globals().glob_reservedSet.map_Str_Ref) : none)
-  if (held168 > none) {
-    exhale acc(globals().glob_reservedSet.map_Str_Ref, held169) // opaque call: only private locals keep their facts
+  held170 := perm(globals().glob_reservedSet)
+  held171 := (held170 > none ? perm(globals().glob_reservedSet.map_Str_Ref) : none)
+  if (held170 > none) {
+    exhale acc(globals().glob_reservedSet.map_Str_Ref, held171) // opaque call: only private locals keep their facts
   }
-  exhale acc(globals().glob_reservedSet, held168) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_reservedSet, held168)
-  if (held168 > none) { inhale acc(globals().glob_reservedSet.map_Str_Ref, held169) }
+  exhale acc(globals().glob_reservedSet, held170) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_reservedSet, held170)
+  if (held170 > none) { inhale acc(globals().glob_reservedSet.map_Str_Ref, held171) }
   label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  if ((!tmp156)) {
+  if ((!tmp158)) {
     res0 := glob_ErrInvalidFormat()
     goto ret_end
   }
   inhale |username| <= 9223372036854775807
   stem := username[4..wrapI64((|username| - 3))]
-  tmp172 := glob_reservedPrefixes()
-  tmp173 := tmp172.slice_len
-  inhale 0 <= tmp173 && tmp173 <= 9223372036854775807
+  tmp174 := glob_reservedPrefixes()
+  tmp175 := tmp174.slice_len
+  inhale 0 <= tmp175 && tmp175 <= 9223372036854775807
   i_range := 0
-  while (i_range < tmp173)
+  while (i_range < tmp175)
     invariant acc(globals().glob_reservedSet, 1/2) && acc(globals().glob_reservedSet.map_Str_Ref, 1/2)
-    invariant acc(glob_reservedPrefixes().slice_arr) && acc(glob_reservedPrefixes().slice_off) && acc(glob_reservedPrefixes().slice_len) && acc(glob_reservedPrefixes().slice_cap) && glob_reservedPrefixes().slice_off >= 0 && 0 <= glob_reservedPrefixes().slice_len && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap && (let q171 == (glob_reservedPrefixes()) in (forall q170: Int :: { aloc(q171.slice_arr, q170) } q171.slice_off <= q170 && q170 < q171.slice_off + q171.slice_cap ==> acc(aloc(q171.slice_arr, q170).elem_Str))) && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap
+    invariant acc(glob_reservedPrefixes().slice_arr) && acc(glob_reservedPrefixes().slice_off) && acc(glob_reservedPrefixes().slice_len) && acc(glob_reservedPrefixes().slice_cap) && glob_reservedPrefixes().slice_off >= 0 && 0 <= glob_reservedPrefixes().slice_len && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap && (let q173 == (glob_reservedPrefixes()) in (forall q172: Int :: { aloc(q173.slice_arr, q172) } q173.slice_off <= q172 && q172 < q173.slice_off + q173.slice_cap ==> acc(aloc(q173.slice_arr, q172).elem_Str))) && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap
     invariant 0 <= i_range
-    invariant tmp172 == glob_reservedPrefixes()
-    invariant tmp173 == tmp172.slice_len
+    invariant tmp174 == glob_reservedPrefixes()
+    invariant tmp175 == tmp174.slice_len
   {
-    p := aloc(tmp172.slice_arr, tmp172.slice_off + i_range).elem_Str
-    inhale 0 <= tmp173 && tmp173 <= 9223372036854775807
+    p := aloc(tmp174.slice_arr, tmp174.slice_off + i_range).elem_Str
+    inhale 0 <= tmp175 && tmp175 <= 9223372036854775807
     if (strings_HasPrefix(stem, p)) {
       opq_via := true
       res0 := glob_ErrReservedPrefix()
@@ -1739,67 +1745,67 @@ method ValidateNymFormat(username: Seq[Int]) returns (res0: Ref)
     }
     i_range := i_range + 1
   }
-  tmp174 := IsReserved(stem)
+  tmp176 := IsReserved(stem)
   slot_reentry()
   if (glob_reservedPrefixes() != null) {
     if (perm(glob_reservedPrefixes().slice_arr) > none && perm(glob_reservedPrefixes().slice_off) > none && perm(glob_reservedPrefixes().slice_len) > none && perm(glob_reservedPrefixes().slice_cap) > none) {
-      opqg179 := true
-      opqh175 := glob_reservedPrefixes().slice_arr
-      opqh176 := glob_reservedPrefixes().slice_off
-      opqh177 := glob_reservedPrefixes().slice_len
-      opqh178 := glob_reservedPrefixes().slice_cap
+      opqg181 := true
+      opqh177 := glob_reservedPrefixes().slice_arr
+      opqh178 := glob_reservedPrefixes().slice_off
+      opqh179 := glob_reservedPrefixes().slice_len
+      opqh180 := glob_reservedPrefixes().slice_cap
     } else {
-      opqg179 := false
-      opqh175 := null
-      opqh176 := 0
-      opqh177 := 0
+      opqg181 := false
+      opqh177 := null
       opqh178 := 0
+      opqh179 := 0
+      opqh180 := 0
     }
   } else {
-    opqg179 := false
-    opqh175 := null
-    opqh176 := 0
-    opqh177 := 0
+    opqg181 := false
+    opqh177 := null
     opqh178 := 0
+    opqh179 := 0
+    opqh180 := 0
   }
-  opqs180 := new()
-  if (opqg179) {
-    inhale (forall q73: Int :: { aloc(opqh175, q73) } opqh176 <= q73 && q73 < opqh176 + opqh178 ==> opqP_opq_l180(opqs180, q73) == perm(aloc(opqh175, q73).elem_Str))
-    label opq_l180 // a call through an interface can re-enter and change this
-    exhale (forall q73: Int :: { aloc(opqh175, q73) } opqh176 <= q73 && q73 < opqh176 + opqh178 ==> acc(aloc(opqh175, q73).elem_Str, opqP_opq_l180(opqs180, q73))) // a call through an interface can re-enter and change this
-    inhale (forall q73: Int :: { aloc(opqh175, q73) } opqh176 <= q73 && q73 < opqh176 + opqh178 ==> acc(aloc(opqh175, q73).elem_Str, opqP_opq_l180(opqs180, q73)))
+  opqs182 := new()
+  if (opqg181) {
+    inhale (forall q75: Int :: { aloc(opqh177, q75) } opqh178 <= q75 && q75 < opqh178 + opqh180 ==> opqP_opq_l182(opqs182, q75) == perm(aloc(opqh177, q75).elem_Str))
+    label opq_l182 // a call through an interface can re-enter and change this
+    exhale (forall q75: Int :: { aloc(opqh177, q75) } opqh178 <= q75 && q75 < opqh178 + opqh180 ==> acc(aloc(opqh177, q75).elem_Str, opqP_opq_l182(opqs182, q75))) // a call through an interface can re-enter and change this
+    inhale (forall q75: Int :: { aloc(opqh177, q75) } opqh178 <= q75 && q75 < opqh178 + opqh180 ==> acc(aloc(opqh177, q75).elem_Str, opqP_opq_l182(opqs182, q75)))
   } else {
-    exhale (forall q73: Int :: { aloc(glob_reservedPrefixes().slice_arr, q73) } glob_reservedPrefixes().slice_off <= q73 && q73 < glob_reservedPrefixes().slice_off + glob_reservedPrefixes().slice_cap ==> acc(aloc(glob_reservedPrefixes().slice_arr, q73).elem_Str)) // a call through an interface can re-enter and change this
-    inhale (forall q73: Int :: { aloc(glob_reservedPrefixes().slice_arr, q73) } glob_reservedPrefixes().slice_off <= q73 && q73 < glob_reservedPrefixes().slice_off + glob_reservedPrefixes().slice_cap ==> acc(aloc(glob_reservedPrefixes().slice_arr, q73).elem_Str))
+    exhale (forall q75: Int :: { aloc(glob_reservedPrefixes().slice_arr, q75) } glob_reservedPrefixes().slice_off <= q75 && q75 < glob_reservedPrefixes().slice_off + glob_reservedPrefixes().slice_cap ==> acc(aloc(glob_reservedPrefixes().slice_arr, q75).elem_Str)) // a call through an interface can re-enter and change this
+    inhale (forall q75: Int :: { aloc(glob_reservedPrefixes().slice_arr, q75) } glob_reservedPrefixes().slice_off <= q75 && q75 < glob_reservedPrefixes().slice_off + glob_reservedPrefixes().slice_cap ==> acc(aloc(glob_reservedPrefixes().slice_arr, q75).elem_Str))
   }
-  held181 := perm(globals().glob_reservedSet.map_Str_Ref)
-  exhale acc(globals().glob_reservedSet.map_Str_Ref, held181) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_reservedSet.map_Str_Ref, held181)
-  held182 := perm(glob_reservedPrefixes().slice_arr)
-  exhale acc(glob_reservedPrefixes().slice_arr, held182) // opaque call: only private locals keep their facts
-  inhale acc(glob_reservedPrefixes().slice_arr, held182)
-  held183 := perm(glob_reservedPrefixes().slice_cap)
-  exhale acc(glob_reservedPrefixes().slice_cap, held183) // opaque call: only private locals keep their facts
-  inhale acc(glob_reservedPrefixes().slice_cap, held183)
-  held184 := perm(glob_reservedPrefixes().slice_len)
-  exhale acc(glob_reservedPrefixes().slice_len, held184) // opaque call: only private locals keep their facts
-  inhale acc(glob_reservedPrefixes().slice_len, held184)
-  held185 := perm(glob_reservedPrefixes().slice_off)
-  exhale acc(glob_reservedPrefixes().slice_off, held185) // opaque call: only private locals keep their facts
-  inhale acc(glob_reservedPrefixes().slice_off, held185)
+  held183 := perm(globals().glob_reservedSet.map_Str_Ref)
+  exhale acc(globals().glob_reservedSet.map_Str_Ref, held183) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_reservedSet.map_Str_Ref, held183)
+  held184 := perm(glob_reservedPrefixes().slice_arr)
+  exhale acc(glob_reservedPrefixes().slice_arr, held184) // opaque call: only private locals keep their facts
+  inhale acc(glob_reservedPrefixes().slice_arr, held184)
+  held185 := perm(glob_reservedPrefixes().slice_cap)
+  exhale acc(glob_reservedPrefixes().slice_cap, held185) // opaque call: only private locals keep their facts
+  inhale acc(glob_reservedPrefixes().slice_cap, held185)
+  held186 := perm(glob_reservedPrefixes().slice_len)
+  exhale acc(glob_reservedPrefixes().slice_len, held186) // opaque call: only private locals keep their facts
+  inhale acc(glob_reservedPrefixes().slice_len, held186)
+  held187 := perm(glob_reservedPrefixes().slice_off)
+  exhale acc(glob_reservedPrefixes().slice_off, held187) // opaque call: only private locals keep their facts
+  inhale acc(glob_reservedPrefixes().slice_off, held187)
   inhale glob_reservedPrefixes().slice_off >= 0 && 0 <= glob_reservedPrefixes().slice_len && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap
-  held186 := perm(globals().glob_reservedSet)
-  held187 := (held186 > none ? perm(globals().glob_reservedSet.map_Str_Ref) : none)
-  if (held186 > none) {
-    exhale acc(globals().glob_reservedSet.map_Str_Ref, held187) // opaque call: only private locals keep their facts
+  held188 := perm(globals().glob_reservedSet)
+  held189 := (held188 > none ? perm(globals().glob_reservedSet.map_Str_Ref) : none)
+  if (held188 > none) {
+    exhale acc(globals().glob_reservedSet.map_Str_Ref, held189) // opaque call: only private locals keep their facts
   }
-  exhale acc(globals().glob_reservedSet, held186) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_reservedSet, held186)
-  if (held186 > none) { inhale acc(globals().glob_reservedSet.map_Str_Ref, held187) }
+  exhale acc(globals().glob_reservedSet, held188) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_reservedSet, held188)
+  if (held188 > none) { inhale acc(globals().glob_reservedSet.map_Str_Ref, held189) }
   label opq_w11
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
-  if (tmp174) {
+  if (tmp176) {
     res0 := glob_ErrBlacklisted()
     goto ret_end
   }
@@ -1819,49 +1825,49 @@ method errInvalidPayment() returns (res0: Ref)
   requires acc(globals().glob_registerPrice, 1/2)
   ensures acc(globals().glob_registerPrice, 1/2)
 {
-  var tmp188: Seq[Int]
-  var held189: Perm
-  var held190: Perm
-  var tmp191: Ref
-  tmp188 := error_Error(glob_ErrInvalidPayment())
+  var tmp190: Seq[Int]
+  var held191: Perm
+  var held192: Perm
+  var tmp193: Ref
+  tmp190 := error_Error(glob_ErrInvalidPayment())
   slot_reentry()
-  held189 := perm(globals().glob_registerPrice)
-  exhale acc(globals().glob_registerPrice, held189) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_registerPrice, held189)
-  held190 := perm(globals().glob_registerPrice)
-  exhale acc(globals().glob_registerPrice, held190) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_registerPrice, held190)
+  held191 := perm(globals().glob_registerPrice)
+  exhale acc(globals().glob_registerPrice, held191) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_registerPrice, held191)
+  held192 := perm(globals().glob_registerPrice)
+  exhale acc(globals().glob_registerPrice, held192) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_registerPrice, held192)
   label opq_w12
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
   inhale inI64(globals().glob_registerPrice)
-  tmp191 := ufmt_Errorf_3(strLit_9bba3d893c3a3f58(), boxStr(tmp188), boxN_int64(globals().glob_registerPrice))
-  res0 := tmp191
+  tmp193 := ufmt_Errorf_3(strLit_9bba3d893c3a3f58(), boxStr(tmp190), boxN_int64(globals().glob_registerPrice))
+  res0 := tmp193
 }
 
 method Canonicalize(s: Seq[Int]) returns (res0: Seq[Int])
 {
-  var tmp234: Seq[Int]
-  tmp234 := susers_Canonicalize(s)
+  var tmp236: Seq[Int]
+  tmp236 := susers_Canonicalize(s)
   slot_reentry()
   label opq_w13
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w13](perm(ClosureEnv(opq_q0))))
-  res0 := tmp234
+  res0 := tmp236
 }
 
 method init_2(cur: Ref)
 {
-  var tmp235: Int
-  var tmp236: Ref
-  tmp235 := runtime_ChainHeight()
+  var tmp237: Int
+  var tmp238: Ref
+  tmp237 := runtime_ChainHeight()
   slot_reentry()
   label opq_w14
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
-  if ((tmp235 == 0)) {
-    tmp236 := cross(cur)
-    susers_AddControllerAtGenesis(tmp236, chain_PackageAddress(strLit_467bbfaf974d4262()))
+  if ((tmp237 == 0)) {
+    tmp238 := cross(cur)
+    susers_AddControllerAtGenesis(tmp238, chain_PackageAddress(strLit_467bbfaf974d4262()))
     slot_reentry()
     label opq_w15
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
@@ -1871,5 +1877,5 @@ method init_2(cur: Ref)
 
 // init: not translated: its contract below is ASSUMED, not checked
 method init()
-  requires acc(glob_reservedNames().slice_arr) && acc(glob_reservedNames().slice_off) && acc(glob_reservedNames().slice_len) && acc(glob_reservedNames().slice_cap) && glob_reservedNames().slice_off >= 0 && 0 <= glob_reservedNames().slice_len && glob_reservedNames().slice_len <= glob_reservedNames().slice_cap && (let q238 == (glob_reservedNames()) in (forall q237: Int :: { aloc(q238.slice_arr, q237) } q238.slice_off <= q237 && q237 < q238.slice_off + q238.slice_cap ==> acc(aloc(q238.slice_arr, q237).elem_Str)))
-  ensures acc(glob_reservedNames().slice_arr) && acc(glob_reservedNames().slice_off) && acc(glob_reservedNames().slice_len) && acc(glob_reservedNames().slice_cap) && glob_reservedNames().slice_off >= 0 && 0 <= glob_reservedNames().slice_len && glob_reservedNames().slice_len <= glob_reservedNames().slice_cap && (let q240 == (glob_reservedNames()) in (forall q239: Int :: { aloc(q240.slice_arr, q239) } q240.slice_off <= q239 && q239 < q240.slice_off + q240.slice_cap ==> acc(aloc(q240.slice_arr, q239).elem_Str))) && glob_reservedNames().slice_len <= glob_reservedNames().slice_cap
+  requires acc(glob_reservedNames().slice_arr) && acc(glob_reservedNames().slice_off) && acc(glob_reservedNames().slice_len) && acc(glob_reservedNames().slice_cap) && glob_reservedNames().slice_off >= 0 && 0 <= glob_reservedNames().slice_len && glob_reservedNames().slice_len <= glob_reservedNames().slice_cap && (let q240 == (glob_reservedNames()) in (forall q239: Int :: { aloc(q240.slice_arr, q239) } q240.slice_off <= q239 && q239 < q240.slice_off + q240.slice_cap ==> acc(aloc(q240.slice_arr, q239).elem_Str)))
+  ensures acc(glob_reservedNames().slice_arr) && acc(glob_reservedNames().slice_off) && acc(glob_reservedNames().slice_len) && acc(glob_reservedNames().slice_cap) && glob_reservedNames().slice_off >= 0 && 0 <= glob_reservedNames().slice_len && glob_reservedNames().slice_len <= glob_reservedNames().slice_cap && (let q242 == (glob_reservedNames()) in (forall q241: Int :: { aloc(q242.slice_arr, q241) } q242.slice_off <= q241 && q241 < q242.slice_off + q242.slice_cap ==> acc(aloc(q242.slice_arr, q241).elem_Str))) && glob_reservedNames().slice_len <= glob_reservedNames().slice_cap

@@ -2,6 +2,7 @@ package main
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"path/filepath"
 	"slices"
@@ -183,6 +184,17 @@ func (ti *typeIndex) builtinAST(e ast.Expr) string {
 		return ""
 	}
 	return builtinObject(ti.objectOf(id))
+}
+
+// packageWord is builtinAST for a promise, which no type index covers: the
+// name is looked up as code at the top of the package would.
+func (ti *typeIndex) packageWord(e ast.Expr) string {
+	id, ok := ast.Unparen(e).(*ast.Ident)
+	if !ok || ti.pkg == nil {
+		return ""
+	}
+	_, o := ti.pkg.Scope().LookupParent(id.Name, token.NoPos)
+	return builtinObject(o)
 }
 
 // placeVarNames gives the names of each `var` their position, which the parser

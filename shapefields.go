@@ -78,7 +78,28 @@ func (t *translator) unifyShapeFields(all string) string {
 		}
 		out = append(out, renameFieldRefs(line, rename))
 	}
+	oneTicket(out)
 	return strings.Join(out, "\n")
+}
+
+var reHeld = regexp.MustCompile(`^(\s*held\d+ := )(.*perm\(.*)$`)
+
+// oneTicket: two fields that became one hold one ticket. A forget that reads
+// both shares before giving either up would give the same ticket up twice, so
+// the second share it reads in one run of lines is none.
+func oneTicket(lines []string) {
+	seen := map[string]bool{}
+	for i, l := range lines {
+		m := reHeld.FindStringSubmatch(l)
+		if m == nil {
+			clear(seen)
+			continue
+		}
+		if seen[m[2]] {
+			lines[i] = m[1] + "none"
+		}
+		seen[m[2]] = true
+	}
 }
 
 // fieldMeta is what the model attaches to one Owner_field beyond its type:

@@ -205,7 +205,7 @@ func TestPromotedWriter(t *testing.T) {
 // for a type a realm declares; a library's object may be overwritten whole.
 func TestFixedFieldNeedsARealm(t *testing.T) {
 	for path, want := range map[string]bool{"gno.land/r/x/a": true, "gno.land/p/x/a": false, "": false} {
-		src := "package a\n\ntype T struct{ n int }\n\ntype I interface{ Go() }\n\n/*@\npredicate Good(t *T) { acc(t.n) && t.n == 0 }\n@*/\n\n// @ requires acc(Good(t))\n// @ ensures true\nfunc R(i I, t *T) { i.Go() }\n"
+		src := "package a\n\ntype tt struct{ n int }\n\ntype I interface{ Go() }\n\n/*@\npredicate Good(t *tt) { acc(t.n) && t.n == 0 }\n@*/\n\n// @ requires acc(Good(t))\n// @ ensures true\nfunc run(i I, t *tt) { i.Go() }\n"
 		if path != "" {
 			src = "// PKGPATH: " + path + "\n" + src
 		}

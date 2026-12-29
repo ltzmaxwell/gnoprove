@@ -66,7 +66,7 @@ func findModelWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pk
 				for i := range ms.Len() {
 					m, _, _ := types.LookupFieldOrMethod(from, true, pkg, ms.At(i).Obj().Name())
 					fn, ok := m.(*types.Func)
-					if !ok || fn.Pkg() == nil || fn.Pkg() == pkg || fn.Signature().Recv() == nil || len(s.writes[fn.FullName()]) == 0 {
+					if !ok || fn.Pkg() == nil || fn.Pkg() == pkg || fn.Signature().Recv() == nil || len(s.mayWrite(fn.FullName())) == 0 {
 						continue
 					}
 					out = append(out, modelWrite{line: fset.Position(at.Pos()).Line, owner: ownerOf(fn.Signature().Recv().Type()),
@@ -94,7 +94,7 @@ func findModelWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pk
 				if g == nil {
 					continue
 				}
-				for typ := range s.writes[fn.FullName()] {
+				for typ := range s.mayWrite(fn.FullName()) {
 					if s.mayReach(g, typ, pkg) {
 						out = append(out, modelWrite{line: fset.Position(x.Pos()).Line, owner: typ, fn: fn.FullName(),
 							msg: fmt.Sprintf("a call of %s is unsupported: it has no contract and may write a %s", types.ExprString(x.Fun), typ)})
@@ -214,8 +214,18 @@ func testedIfaces(n ast.Node, info *types.Info) []types.Type {
 // eachConversion calls f for each value of a concrete type that n puts where
 // an interface is declared.
 func eachConversion(n ast.Node, info *types.Info, f func(to, from types.Type, at ast.Node)) {
+	eachPut(n, info, func(to, from types.Type, at ast.Node) {
+		if types.IsInterface(to) && !types.IsInterface(from) {
+			f(to, from, at)
+		}
+	})
+}
+
+// eachPut calls f for each value n puts somewhere: what is declared there, the
+// value's own type, and where it is written.
+func eachPut(n ast.Node, info *types.Info, f func(to, from types.Type, at ast.Node)) {
 	give := func(to, from types.Type, at ast.Node) {
-		if to != nil && from != nil && types.IsInterface(to) && !types.IsInterface(from) {
+		if to != nil && from != nil {
 			f(to, from, at)
 		}
 	}
@@ -302,12 +312,12 @@ func eachConversion(n ast.Node, info *types.Info, f func(to, from types.Type, at
 				return true
 			}
 			sig, ok := info.TypeOf(x.Fun).(*types.Signature)
-			if !ok || x.Ellipsis.IsValid() {
+			if !ok || x.Ellipsis.IsValid() && info.Types[x.Fun].IsBuiltin() {
 				return true
 			}
 			several(func(i int) types.Type {
 				p := sig.Params()
-				if sig.Variadic() && i >= p.Len()-1 {
+				if !x.Ellipsis.IsValid() && sig.Variadic() && i >= p.Len()-1 {
 					if s, ok := p.At(p.Len() - 1).Type().(*types.Slice); ok {
 						return s.Elem()
 					}

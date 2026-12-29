@@ -20,7 +20,9 @@ type lineMsg struct {
 //   - 1<<n beside a constant is compared as a number of any size;
 //   - a comparison put where a named bool goes stays a bool;
 //   - p, ok = m[k], a range with =, f(g()) and return g() do not turn an
-//     unnamed type, or the bool ok, into a named one, though p = m[k] does.
+//     unnamed type, or the bool ok, into a named one, though p = m[k] does;
+//   - x[a:b] of a named string or slice is unnamed to the compiler, so nothing
+//     turns the value, which still has the name, into an unnamed one.
 func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, self string) []lineMsg {
 	var out []lineMsg
 	for _, f := range gofs {
@@ -37,6 +39,20 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 			short := types.RelativeTo(pkg)
 			note(n, "a %s taken from several values at once and put where a %s goes is unsupported: the VM leaves its type as it is, so name the value first and assign it alone", types.TypeString(types.Default(from), short), types.TypeString(to, short))
 		}
+		nameless := namelessIn(f, info)
+		eachPut(f, info, func(to, from types.Type, at ast.Node) {
+			e, _ := at.(ast.Expr)
+			if e == nil || types.IsInterface(to) {
+				return
+			}
+			if _, named := types.Unalias(to).(*types.Named); !named && nameless(e) {
+				name := types.TypeString(from, types.RelativeTo(pkg))
+				note(e, "%s put where a %s goes is unsupported: the VM leaves it a %s, so write %s(...) around it first", types.ExprString(e), to, name, name)
+			}
+		})
+		eachReuse(f, info, nameless, func(at ast.Node, name string) {
+			note(at, "assigning %s is unsupported: it began as a part x[a:b] of a named type, so the VM gives it no name; declare it with its type", name)
+		})
 		turned := map[ast.Expr]bool{} // comparisons whose place does give them the named type
 		var results []*types.Tuple    // of the functions around the node
 		var walk func(ast.Node) bool
@@ -112,12 +128,18 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 				stays(x, k, placeType(info, x.Key))
 				stays(x, v, placeType(info, x.Value))
 			case *ast.SwitchStmt:
+				if x.Tag != nil && nameless(x.Tag) {
+					note(x.Tag, "a switch on %s is unsupported: the VM finds it equal to no constant, so convert it to its type first", types.ExprString(x.Tag))
+				}
 				if x.Tag != nil && looseShift(x.Tag, info) {
 					note(x.Tag, "a switch on %s is unsupported: the VM shifts the constant as a number of any size, so write int(...) around it", types.ExprString(x.Tag))
 				}
 			case *ast.BinaryExpr:
 				if !comparison(x.Op) || info.Types[x].Value != nil {
 					return true
+				}
+				if (x.Op == token.EQL || x.Op == token.NEQ) && nameless(x.X) != nameless(x.Y) {
+					note(x, "%s is unsupported: the VM finds a part x[a:b] of a named string equal to no constant, so convert it to its type first", types.ExprString(x))
 				}
 				l, r := looseShift(x.X, info), looseShift(x.Y, info)
 				same := (x.Op == token.EQL || x.Op == token.NEQ) && plainShift(x.X, info) && plainShift(x.Y, info)
@@ -133,6 +155,73 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 		ast.Inspect(f, walk)
 	}
 	return out
+}
+
+// namelessIn says which expressions of f have a named type that the VM's
+// compiler takes for the unnamed one below it: x[a:b], and what is made of it.
+func namelessIn(f *ast.File, info *types.Info) func(ast.Expr) bool {
+	vars := map[types.Object]bool{}
+	var is func(e ast.Expr) bool
+	is = func(e ast.Expr) bool {
+		switch x := ast.Unparen(e).(type) {
+		case *ast.SliceExpr:
+			t := types.Unalias(info.TypeOf(x))
+			_, named := t.(*types.Named)
+			return named
+		case *ast.Ident:
+			return vars[info.ObjectOf(x)]
+		case *ast.BinaryExpr:
+			return x.Op == token.ADD && (is(x.X) || is(x.Y))
+		case *ast.CallExpr:
+			id, ok := ast.Unparen(x.Fun).(*ast.Ident)
+			return ok && builtinObject(info.Uses[id]) == "append" && len(x.Args) > 0 && is(x.Args[0])
+		}
+		return false
+	}
+	for again := true; again; {
+		again = false
+		note := func(name, v ast.Expr) {
+			if id, ok := name.(*ast.Ident); ok && info.Defs[id] != nil && !vars[info.Defs[id]] && is(v) {
+				vars[info.Defs[id]], again = true, true
+			}
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.AssignStmt:
+				if x.Tok == token.DEFINE && len(x.Lhs) == len(x.Rhs) {
+					for i, v := range x.Rhs {
+						note(x.Lhs[i], v)
+					}
+				}
+			case *ast.ValueSpec:
+				if x.Type == nil && len(x.Names) == len(x.Values) {
+					for i, v := range x.Values {
+						note(x.Names[i], v)
+					}
+				}
+			}
+			return true
+		})
+	}
+	return is
+}
+
+// eachReuse calls f where a variable that nameless names is assigned a value
+// that is not nameless too.
+func eachReuse(f *ast.File, info *types.Info, nameless func(ast.Expr) bool, do func(at ast.Node, name string)) {
+	ast.Inspect(f, func(n ast.Node) bool {
+		as, ok := n.(*ast.AssignStmt)
+		if !ok || as.Tok == token.ADD_ASSIGN {
+			return true
+		}
+		for i, l := range as.Lhs {
+			id, ok := ast.Unparen(l).(*ast.Ident)
+			if ok && info.Defs[id] == nil && nameless(id) && (len(as.Lhs) != len(as.Rhs) || !nameless(as.Rhs[i])) {
+				do(as, id.Name)
+			}
+		}
+		return true
+	})
 }
 
 // markTurned marks the comparisons e, a value that is converted, is made of.

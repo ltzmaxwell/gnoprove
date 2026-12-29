@@ -194,3 +194,22 @@ address_of_a_field_of_a_call FP-175 closed FAILS fp/address_of_a_field_of_a_call
 method_value_with_a_predicate FP-176 closed FAILS fp/method_value_with_a_predicate/vm_test.gno plain A method value asks for a predicate and a field of 0 while an interface call writes it; result==0 is asserted, VM 5
 share_that_reads_a_field FP-177 closed FAILS fp/share_that_reads_a_field/vm_test.gno plain The share of a ticket depends on a field a caller writes; result==0 is asserted, VM 1
 promoted_method_of_a_hidden_type FP-178 closed REFUSED fp/promoted_method_of_a_hidden_type/vm_test.gno plain A method promoted from a hidden embedded type breaks the rule of the outer type; result==0 is asserted, VM -1
+rule_field_in_brackets FP-179 closed REFUSED fp/rule_field_in_brackets/vm_test.gno plain The rule (t).n == 0 hides from the address check that a method hands out &t.n; result==0 is asserted, VM -1
+rule_on_the_whole_value FP-180 closed REFUSED fp/rule_on_the_whole_value/vm_test.gno plain The rule *t == T{} names no field while a method hands out &t.n; result==0 is asserted, VM -1
+exported_field_inside_a_hidden_one FP-181 closed REFUSED fp/exported_field_inside_a_hidden_one/vm_test.gno plain A rule reads a hidden embedded struct whose field N others may write; result==0 is asserted, VM -1
+realm_rule_in_brackets FP-182 closed REFUSED fp/realm_rule_in_brackets/vm_test.gno plain Brackets hide what a realm rule says of a field a library may write; result==0 is asserted, VM 1
+claim_in_brackets FP-182 closed FAILS fp/claim_in_brackets/vm_test.gno plain Brackets hide what a method value asks for while an interface call writes it; result==0 is asserted, VM 5
+whole_realm_value_replaced FP-183 closed FAILS fp/whole_realm_value_replaced/vm_test.gno plain A caller replaces its own value of a realm type whose hidden field is never set; result==0 is asserted, VM 5
+blank_after_a_dot FP-184 closed FAILS fp/blank_after_a_dot/vm_test.gno plain A predicate written in Viper by hand hides a field read behind a blank; result==0 is asserted, VM 1
+blank_before_a_bracket FP-184 closed FAILS fp/blank_before_a_bracket/vm_test.gno plain A function written in Viper by hand hides its ticket behind a blank; result==0 is asserted, VM 5
+library_writes_by_its_own_method FP-185 closed REFUSED fp/library_writes_by_its_own_method/vm_test.gno realms:realms sort.Ints changes xs before a panic others stop; result==3 is asserted, VM 1
+callback_with_a_contract_halfway FP-186 closed REFUSED fp/callback_with_a_contract_halfway/vm_test.gno realms:realms A function run under a contract panics, or writes before a panic, and others stop it; result==0 is asserted, VM 5
+append_in_place_halfway FP-187 closed REFUSED fp/append_in_place_halfway/vm_test.gno realms:realms append(xs[:0], 5) writes xs[0] before a panic others stop; result==0 is asserted, VM 5
+handler_breaks_the_rule FP-188 closed REFUSED fp/handler_breaks_the_rule/vm_test.gno plain A handler given to mux breaks the rule, and its contract does not say so; result==0 is asserted, VM 5
+slot_breaks_the_rule FP-188 closed REFUSED fp/slot_breaks_the_rule/vm_test.gno plain A function kept in a slot breaks the rule, and its contract does not say so; result==0 is asserted, VM 5
+method_value_runs_its_call_once FP-189 closed FAILS fp/method_value_runs_its_call_once/vm_test.gno plain Under nopanic f := mk().M runs mk twice; result==2 is asserted, VM 1
+map_count_runs_its_call_once FP-189 closed FAILS fp/map_count_runs_its_call_once/vm_test.gno plain mk(&c)[ix(&c)]++ runs mk twice; result==3 is asserted, VM 2
+map_count_after_the_map_moves FP-190 closed FAILS fp/map_count_after_the_map_moves/vm_test.gno plain b.m[b.sw()]++ reads the old map and writes the new one; result==21 is asserted, VM 52
+map_read_before_the_key_runs FP-190 closed FAILS fp/map_read_before_the_key_runs/vm_test.gno plain v, ok := b.m[b.sw()] reads b.m after the call; result==5 is asserted, VM 1
+part_of_a_named_string FP-191 closed REFUSED fp/part_of_a_named_string/vm_test.gno plain s[1:] == "bc" for a named string s is false in the VM; result==1 is asserted, VM 2
+part_of_a_named_slice FP-191 closed REFUSED fp/part_of_a_named_slice/vm_test.gno plain []int(s[1:]) of a named slice s keeps the name in the VM; result is asserted true, VM false

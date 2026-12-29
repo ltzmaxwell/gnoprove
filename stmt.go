@@ -445,6 +445,12 @@ func (t *translator) refuseMapTargets(lhs []gnolang.Expr) bool {
 }
 
 func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) string {
+	out := t.stmtText(s, indent, fd)
+	t.refuseRunTwice(s, out)
+	return out
+}
+
+func (t *translator) stmtText(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) string {
 	var b strings.Builder
 	var pre []string
 

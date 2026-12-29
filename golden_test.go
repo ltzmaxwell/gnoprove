@@ -67,7 +67,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"testdata/boxpkgname.gno":                                               2,    // A173: Item{Value any} in any compares recursively through any
 		"testdata/fault-funcvalue.gno":                                          1,    // unicode.IsSpace passed as a value
 		"testdata/fault-iterwrite.gno":                                          1,    // a callback that writes the tree it walks
-		"testdata/directiterwrite.gno":                                          1,    // a callback that removes the tree it walks, directly
+		"testdata/directiterwrite.gno":                                          2,    // a callback that removes the tree it walks, directly, which a rule reads
 		"testdata/fault-invholder.gno":                                          1,    // Box.u holds the U the invariant is on
 		"testdata/fault-linedir/a.gno":                                          2,    // a line directive: both functions refused
 		"testdata/fault-invunplaced.gno":                                        1,    // an invariant on Pot, which no exported method receives
@@ -174,7 +174,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gnoland/boards2/v0/uris_post.gno":                    30,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/gnoland/ghverify/task.gno":                           1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/gnoland/wugnot/excerpt/wugnot_ledger.gno":            1,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/r/gov/dao/excerpt/proxy.gno":                           8,    // opaque args + param-global aliasing guard (R2-1) + outsiders write a handed-out field (FP-88)
+		"corpus/gno.land/r/gov/dao/excerpt/proxy.gno":                           9,    // opaque args + param-global aliasing guard (R2-1) + outsiders write a handed-out field (FP-88)
 		"corpus/gno.land/r/gov/dao/memberstore/v0/memberstore.gno":              4,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/sys/namereg/v0/namereg.gno":                          2,   // opaque calls inside loop with quantified invariant
 		"corpus/gno.land/r/sys/params/run_submitters.gno":                       3,    // a contract-less call may write through an interface/any argument

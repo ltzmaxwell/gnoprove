@@ -3059,6 +3059,7 @@ reason about.
 | `the program gives %s a meaning of its own here, and a rule could not tell it from Gno's, which is unsupported` | rename the declaration of `true`, `false` or `nil` |
 | `the result of %s on the opaque %s has no Viper type` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `this function declares %s with more than one type, so which one it means is not known, which is unsupported: rename one` | give the variable a name nothing else in the package has |
+| `this statement is unsupported: its translation would run %s %d times and the source runs it %d times (give the parts names on their own lines)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `three-index slicing is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `two different array literals hash to %s; refusing rather than give one the other's elements` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `two different string constants hash to %s; refusing rather than give one the other's bytes` | rewrite the Gno so the construct is expressible; the message names the model's limit |

@@ -2742,6 +2742,12 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 			refuse("the method %s of an embedded field is called on a %s from outside too, and owes the rule nothing", m, inv.typ)
 			continue
 		}
+		if o := t.ti.pkg.Scope().Lookup(inv.typ); o != nil {
+			if f := openRead(o.Type(), t.ruleReads(o.Type(), inv.binder, inv.clause, false)); f != "" {
+				refuse("it reads the exported field %s, which code outside the package may write at any time", f)
+				continue
+			}
+		}
 		if part := t.sharedRead(inv); part != "" {
 			refuse("it reads what %s points at, and code outside the package may hold it too, through a copy of the %s or a value an entry returned", part, inv.typ)
 			continue
@@ -2902,11 +2908,19 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 		qualT := t.qualName(tn)
 		for i := 0; i < st.NumFields(); i++ {
 			f := st.Field(i)
+			name := f.Name()
 			if !f.Exported() {
-				continue
+				if !f.Embedded() {
+					continue
+				}
+				inner := map[*types.Var]bool{}
+				allFields(f.Type(), inner)
+				if name = openRead(f.Type(), inner); name == "" {
+					continue
+				}
 			}
 			expFields = append(expFields, struct{ goName, heapPat, adtPat string }{
-				goName:  f.Name(),
+				goName:  name,
 				heapPat: "." + qualT + "_" + f.Name(),
 				adtPat:  "." + destructor(qualT, f.Name()),
 			})

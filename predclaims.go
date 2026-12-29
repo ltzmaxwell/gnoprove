@@ -20,6 +20,27 @@ var (
 	fieldRead = regexp.MustCompile(`\.([A-Za-z_][\w$]*)`)
 )
 
+var (
+	blockNote = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	dotSpace  = regexp.MustCompile(`\s*\.\s*`)
+	openSpace = regexp.MustCompile(`([\w$]+)\s+\(`)
+)
+
+var specWord = map[string]bool{"requires": true, "ensures": true, "invariant": true, "if": true, "else": true}
+
+// plainSpacing writes a Viper text the way the patterns here read it: nothing
+// around a dot, and nothing between a name and its bracket.
+func plainSpacing(s string) string {
+	s = dotSpace.ReplaceAllString(blockNote.ReplaceAllString(s, " "), ".")
+	return openSpace.ReplaceAllStringFunc(s, func(m string) string {
+		w := openSpace.FindStringSubmatch(m)[1]
+		if viperWords[w] && w != "acc" && w != "old" || specWord[w] {
+			return m
+		}
+		return w + "("
+	})
+}
+
 // onceNames is the Viper names of the fields set only while an object is built.
 func (t *translator) onceNames() map[string]bool {
 	out := map[string]bool{}
@@ -118,8 +139,9 @@ func (t *translator) envClaim(own string) bool {
 }
 
 var (
-	callName = regexp.MustCompile(`\b(\w+)\(`)
-	funcDecl = regexp.MustCompile(`\bfunction\s+(\w+)\s*\(`)
+	callName = regexp.MustCompile(`([\w$]+)\(`)
+	funcDecl = regexp.MustCompile(`\bfunction\s+([\w$]+)\s*\(`)
+	macro    = regexp.MustCompile(`\bdefine\s+([\w$]+)`)
 	nextDecl = regexp.MustCompile(`(?m)^\s*(?:function|method|predicate|field|domain|adt)\b`)
 )
 
@@ -158,6 +180,9 @@ func heapFuncs(text string, preds map[string]bool) map[string]bool {
 		if named || strings.Contains(rest, "acc(") {
 			out[text[m[2]:m[3]]] = true
 		}
+	}
+	for _, m := range macro.FindAllStringSubmatch(text, -1) {
+		out[m[1]] = true // it may stand for anything
 	}
 	return out
 }
