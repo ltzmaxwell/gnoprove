@@ -1194,7 +1194,8 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	// A non-pure assumed method on a foreign interface (e.g. grc20.Teller) or
 	// taking a non-sealed method-bearing interface (e.g. sort.Interface) performs
 	// dynamic dispatch and may re-enter exported entries or mutate arg reach.
-	if !pure && assumeIsDynamicInterface(sc, recvName) {
+	// So does one that runs a function its argument holds: a router's handler.
+	if !pure && (assumeIsDynamicInterface(sc, recvName) || t.ti.runsHeldFunc(fnObj) && assumeHoldsFunc(sc)) {
 		t.dynamic[name] = true
 		if t.mutatesArgs == nil {
 			t.mutatesArgs = map[string]bool{}

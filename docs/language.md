@@ -1604,7 +1604,7 @@ bech32/bech32
   assume func bech32.Encode(hrp string, data []byte) (string, error)
     requires readsAll(data, 1/2)
     ensures  readsAll(data, 1/2)
-    ensures  result1 == nil ==> len(result0) >= len(hrp)
+    ensures  result1 == nil ==> len(result0) >= 7
 
 blog/post
   assume func (b *blog.Blog) NewPost(publisher address, slug string, title string, body string, pubDate string, authors any, tags any) error
@@ -1771,19 +1771,24 @@ chain/banker
     ensures  forall d string :: {coinTotal(d)} d != denom ==> coinTotal(d) == old(coinTotal(d))
   assume pure func (b banker.Banker) GetCoin(addr address, denom string) int64
     requires acc(Bank(), wildcard)
-    ensures  canonicalBanker(b) ==> result == coinbal(addr, denom)
+    requires canonicalBanker(b)
+    ensures  result == coinbal(addr, denom)
   assume pure func (b banker.Banker) GetCoins(addr address) chain.Coins
     requires acc(Bank(), wildcard)
-    ensures  canonicalBanker(b) ==> (forall d string :: {result.AmountOf(d)} result.AmountOf(d) == coinbal(addr, d))
+    requires canonicalBanker(b)
+    ensures  (forall d string :: {result.AmountOf(d)} result.AmountOf(d) == coinbal(addr, d))
   assume pure func (b banker.Banker) TotalCoin(denom string) int64
     requires acc(Bank(), wildcard)
-    ensures  canonicalBanker(b) ==> result == coinTotal(denom)
+    requires canonicalBanker(b)
+    ensures  result == coinTotal(denom)
 
 chain/banker_slice
+  pure func canonicalBanker(b banker.Banker) bool
   assume func banker.NewReadonlyBanker() *banker.Banker
-    ensures result != nil
+    ensures result != nil && canonicalBanker(result)
   assume func (b banker.Banker) GetCoins(addr address) chain.Coins
-    ensures ownsAll(result) && len(result) >= 0 && len(result) <= cap(result)
+    requires canonicalBanker(b)
+    ensures  ownsAll(result) && len(result) >= 0 && len(result) <= cap(result)
     raw ensures res0.slice_off >= 0
 
 chain/origsend
@@ -1948,7 +1953,7 @@ grc20/token
 grc721/core
   assume func (led *grc721.PrivateLedger) ReadToken() *grc721.Token
     requires led != nil
-    ensures  result != nil
+    ensures  true
   assume func (led *grc721.PrivateLedger) RegisterExtension(ext grc721.Extension)
     requires led != nil && ext != nil
     ensures  true

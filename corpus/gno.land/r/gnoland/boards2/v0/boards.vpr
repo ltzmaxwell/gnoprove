@@ -809,19 +809,22 @@ method banker_Banker_RemoveCoin(b: Ref, addr: Seq[Int], denom: Seq[Int], amount:
   ensures (forall a: Seq[Int] :: {coinbal(a, denom)} (a != addr ==> coinbal(a, denom) == old(coinbal(a, denom))))
   ensures (forall d: Seq[Int] :: {coinTotal(d)} (d != denom ==> coinTotal(d) == old(coinTotal(d))))
 
-// The reads: a balance, every balance, and the total (guaranteed only for
-// canonical VM bankers, not arbitrary user types implementing banker.Banker).
+// The reads: a balance, every balance, and the total. A user type may
+// implement banker.Banker and answer anything, so they ask for a real one.
 function banker_Banker_GetCoin(b: Ref, addr: Seq[Int], denom: Seq[Int]): Int
   requires acc(Bank(), wildcard)
-  ensures (canonicalBanker(b) ==> result == coinbal(addr, denom))
+  requires canonicalBanker(b)
+  ensures result == coinbal(addr, denom)
 
 function banker_Banker_GetCoins(b: Ref, addr: Seq[Int]): Ref
   requires acc(Bank(), wildcard)
-  ensures (canonicalBanker(b) ==> ((forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == coinbal(addr, d))))
+  requires canonicalBanker(b)
+  ensures ((forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == coinbal(addr, d)))
 
 function banker_Banker_TotalCoin(b: Ref, denom: Seq[Int]): Int
   requires acc(Bank(), wildcard)
-  ensures (canonicalBanker(b) ==> result == coinTotal(denom))
+  requires canonicalBanker(b)
+  ensures result == coinTotal(denom)
 
 // ---- std/chain ----
 // Core chain.Coin, chain.Coins, and address derivation helpers; every clause

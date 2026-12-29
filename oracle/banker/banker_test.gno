@@ -185,20 +185,23 @@ func TestReads(cur realm, t *testing.T) {
 	b := banker.NewReadonlyBanker()
 	// assume pure func (b banker.Banker) GetCoin(addr address, denom string) int64
 	//   requires acc(Bank(), wildcard)
-	//   ensures  canonicalBanker(b) ==> result == coinbal(addr, denom)
+	//   requires canonicalBanker(b)
+	//   ensures  result == coinbal(addr, denom)
 	if got := b.GetCoin(cur.Address(), "ugnot"); got < 0 || got != b.GetCoin(cur.Address(), "ugnot") {
 		t.Errorf("GetCoin(ugnot) = %d", got)
 	}
 	// assume pure func (b banker.Banker) GetCoins(addr address) chain.Coins
 	//   requires acc(Bank(), wildcard)
-	//   ensures  canonicalBanker(b) ==> (forall d string :: {result.AmountOf(d)} result.AmountOf(d) == coinbal(addr, d))
+	//   requires canonicalBanker(b)
+	//   ensures  (forall d string :: {result.AmountOf(d)} result.AmountOf(d) == coinbal(addr, d))
 	if c := b.GetCoins(cur.Address()); c.AmountOf("ugnot") != coinOf(cur.Address(), "ugnot") ||
 		c.AmountOf("foo") != coinOf(cur.Address(), "foo") || c.AmountOf("bar") != coinOf(cur.Address(), "bar") {
 		t.Error("GetCoins does not read the ledger denom by denom")
 	}
 	// assume pure func (b banker.Banker) TotalCoin(denom string) int64
 	//   requires acc(Bank(), wildcard)
-	//   ensures  canonicalBanker(b) ==> result == coinTotal(denom)
+	//   requires canonicalBanker(b)
+	//   ensures  result == coinTotal(denom)
 	if got := b.TotalCoin("ugnot"); got < 0 || got != b.TotalCoin("ugnot") {
 		t.Errorf("TotalCoin(ugnot) = %d", got)
 	}
