@@ -534,7 +534,12 @@ func (r *run) give(e *Node, en env, what string) {
 		if k.o.id == nil || r.lost {
 			r.st.vals[k] = unk{"forgotten ." + k.f}
 		} else {
+			// Written here since the last snapshot: the VM's value now is not known.
+			v, ok := r.st.vals[k]
 			delete(r.st.vals, k)
+			if id := k.o.find().id; ok && r.stale[k] == "" && id != nil && r.eq(v, r.load(r.st.snap, k.o.find(), k.f)) != yes {
+				r.st.vals[k] = unk{"written, then given up"}
+			}
 		}
 		delete(r.stale, k)
 	}
@@ -596,9 +601,11 @@ func (r *run) set(e *Node, v RV, en env, s *state) bool {
 		s.vals[loc{x.find(), e.S}] = v
 		return true
 	case "id":
-		if _, ok := r.env[e.S]; ok {
-			r.env[e.S] = v
+		if _, ok := en[e.S]; ok { // of the callee, when this is its promise
 			en[e.S] = v
+			if r.depth == 0 {
+				r.env[e.S] = v
+			}
 			return true
 		}
 	case "call":
@@ -695,6 +702,14 @@ func (r *run) stmt(s *Stmt) (to string) {
 			panic(stop{"a branch on " + text(s.E) + " " + show(c)})
 		}
 	case "while":
+		inv := func() {
+			for i := range s.Inv {
+				if r.pure(s.Inv[i].E, r.env, r.st) == no {
+					panic(refuse{fmt.Sprintf("line %d: a loop's rule does not hold: %s", r.where, text(s.Inv[i].E))})
+				}
+			}
+		}
+		inv()
 		for to == "" {
 			r.where = s.Line
 			c, ok := r.ev(s.E, r.env, r.st).(bool)
@@ -705,6 +720,9 @@ func (r *run) stmt(s *Stmt) (to string) {
 				break
 			}
 			sub(s.Body)
+			if to == "" {
+				inv()
+			}
 		}
 	case "label":
 		r.old[s.S] = r.st.copy()
@@ -864,7 +882,7 @@ func (r *run) method(m *Func, args []RV) []RV {
 		r.confirm("call")
 	case !r.act.Done && r.kid == len(r.act.Kids) && m.HasBody:
 		panic(stop{"it panicked in " + m.Name})
-	case r.act.Done && !r.act.Cut && r.ran(m):
+	case r.act.Done && !r.act.Cut && r.ran(m) && !r.inFunc(m, r.act):
 		r.fail("call", m.Name+" is called more often, or in another order, than on the VM")
 	case m.Name != "slot_reentry":
 		r.lost = true
@@ -890,6 +908,12 @@ func (r *run) method(m *Func, args []RV) []RV {
 			}
 			vt := r.typeOfVar(vn)
 			w, ok := r.env[vn]
+			if r.typeOfVar(n+"_c") != nil { // moved into a cell of its own
+				continue
+			}
+			if v.K == KNil && v.T == nil { // not declared yet: w is of an earlier x
+				continue
+			}
 			if !ok || vt == nil || k.After.Twice[n] || isUnk(w) {
 				continue
 			}
@@ -990,6 +1014,28 @@ func (k *Kid) is(m string) bool {
 func (r *run) ran(m *Func) bool {
 	for _, k := range r.act.Kids {
 		if m.HasBody && k.is(m.Name) {
+			return true
+		}
+	}
+	return false
+}
+
+// inFunc tells whether a function literal run from a called m: the translation
+// writes a deferred literal's body out in place.
+func (r *run) inFunc(m *Func, a *Act) bool {
+	for _, k := range a.Kids {
+		if k.Fn != "func" {
+			continue
+		}
+		if k.Act == nil {
+			return true
+		}
+		for _, j := range k.Act.Kids {
+			if j.is(m.Name) {
+				return true
+			}
+		}
+		if r.inFunc(m, k.Act) {
 			return true
 		}
 	}

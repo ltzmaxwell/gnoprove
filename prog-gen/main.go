@@ -54,6 +54,7 @@ var (
 	power    = flag.Bool("power", false, "also try the true promise, result == V: how many programs the model knows exactly")
 	realm    = flag.Bool("realm", false, "write realm programs: package state, a library and another realm")
 	vmOnly   = flag.Bool("vm-only", false, "stop before the prover")
+	bare     = flag.Bool("bare", false, "translate without the false promise, for the run check; stops before the prover")
 )
 
 func main() {
@@ -125,7 +126,12 @@ func main() {
 		fmt.Println("FAIL: nothing to test")
 		os.Exit(1)
 	}
-	if *vmOnly {
+	if *bare {
+		for _, p := range ps {
+			writeFiles(filepath.Join(*outDir, "one", fmt.Sprint(p.id)), testFiles([]*prog{p}))
+		}
+	}
+	if *vmOnly || *bare {
 		return
 	}
 
@@ -214,6 +220,9 @@ func report(why map[string]int) {
 }
 
 func falsePromise(p *prog) string {
+	if *bare {
+		return ""
+	}
 	// Stopped at a statement of its own or of the library: a wrong proof needs
 	// no promise. What pgo's code does is pgo's, unless nopanic is claimed.
 	if p.panics && *realm && !strings.Contains(p.why, "): kept<") {
@@ -421,8 +430,14 @@ func runVM(ps []*prog, why map[string]int) []*prog {
 
 func vm(ps []*prog) (string, error) {
 	dir := filepath.Join(*outDir, "vm", fmt.Sprintf("%d_%d", ps[0].id, len(ps)))
+	writeFiles(dir, testFiles(ps))
+	return run(time.Minute, dir, *gnoBin, "test", "-v", ".")
+}
+
+// testFiles is a package of these programs with a test that calls each.
+func testFiles(ps []*prog) map[string]string {
 	if *realm {
-		return vmRealm(dir, ps)
+		return realmFiles(ps, realmTest(ps))
 	}
 	var t strings.Builder
 	t.WriteString("package pg\n\nimport \"testing\"\n\nfunc TestAll(t *testing.T) {\n")
@@ -430,17 +445,16 @@ func vm(ps []*prog) (string, error) {
 		fmt.Fprintf(&t, "\tfunc() {\n\t\tdefer func() {\n\t\t\tif recover() != nil {\n\t\t\t\tprintln(\"@P%d panic 0\")\n\t\t\t}\n\t\t}()\n\t\tr := P%d()\n\t\tprintln(\"@P%d ok\", r)\n\t}()\n", p.id, p.id, p.id)
 	}
 	t.WriteString("}\n")
-	writeFiles(dir, map[string]string{
+	return map[string]string{
 		"p.gno":       source(ps, func(*prog) string { return "" }),
 		"p_test.gno":  t.String(),
 		"gnomod.toml": gnomod("gno.land/p/gnoprove/pg"),
-	})
-	return run(time.Minute, dir, *gnoBin, "test", "-v", ".")
+	}
 }
 
-// vmRealm calls each P from another realm, with pgo as if just deployed. An
+// realmTest calls each P from another realm, with pgo as if just deployed. An
 // abort crosses realms, so revive catches it, not recover.
-func vmRealm(dir string, ps []*prog) (string, error) {
+func realmTest(ps []*prog) string {
 	var t strings.Builder
 	t.WriteString("package pg\n\nimport (\n\t\"testing\"\n\n\t\"" + pgoPath + "\"\n)\n\nfunc TestAll(cur realm, t *testing.T) {\n")
 	for _, p := range ps {
@@ -450,12 +464,12 @@ func vmRealm(dir string, ps []*prog) (string, error) {
 		}
 	}
 	t.WriteString("}\n")
-	return runRealm(dir, ps, t.String())
+	return t.String()
 }
 
-// runRealm runs a test of these programs beside the library and the other realm.
-func runRealm(dir string, ps []*prog, test string) (string, error) {
-	writeFiles(dir, map[string]string{
+// realmFiles puts a test of these programs beside the library and the other realm.
+func realmFiles(ps []*prog, test string) map[string]string {
+	return map[string]string{
 		"gnowork.toml":    "",
 		"pg.gno":          source(ps, func(*prog) string { return "" }),
 		"pg_test.gno":     test,
@@ -464,7 +478,12 @@ func runRealm(dir string, ps []*prog, test string) (string, error) {
 		"pgo/gnomod.toml": gnomod(pgoPath),
 		"pgl/pgl.gno":     pglSource,
 		"pgl/gnomod.toml": gnomod(pglPath),
-	})
+	}
+}
+
+// runRealm runs a test of these programs on the VM.
+func runRealm(dir string, ps []*prog, test string) (string, error) {
+	writeFiles(dir, realmFiles(ps, test))
 	return run(time.Minute, dir, *gnoBin, "test", "-v", ".")
 }
 

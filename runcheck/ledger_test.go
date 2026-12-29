@@ -252,3 +252,78 @@ func TestPackages(t *testing.T) {
 		fmt.Println("PKG", w[0], len(rec.acts), n, "beliefs", good, "blind", blind)
 	}
 }
+
+// TestPrograms runs the random programs of `prog-gen -bare -out $RUNCHECK_PROGS`.
+// Nobody wrote a promise in them, so every finding is the translation's own.
+func TestPrograms(t *testing.T) {
+	root := os.Getenv("RUNCHECK_PROGS")
+	if root == "" {
+		t.Skip("no RUNCHECK_PROGS")
+	}
+	only := regexp.MustCompile(os.Getenv("RUNCHECK_ONLY"))
+	part, parts := 0, 1
+	fmt.Sscanf(os.Getenv("RUNCHECK_PART"), "%d/%d", &part, &parts)
+	dirs, _ := filepath.Glob(filepath.Join(root, "one", "*"))
+	n, good, blind := map[string]int{}, 0, 0
+	for i, dir := range dirs {
+		id := filepath.Base(dir)
+		if i%parts != part || !only.MatchString(id) {
+			continue
+		}
+		path, file := "gno.land/p/gnoprove/pg", filepath.Join(root, "tr", id, "p.vpr")
+		var pkgs map[string]string
+		if _, err := os.Stat(file); err != nil {
+			m, _ := filepath.Glob(filepath.Join(root, "tr", id, "p.out.d", "pg.vpr"))
+			if len(m) == 0 {
+				fmt.Println("PROG", id, "NO TRANSLATION")
+				n["none"]++
+				continue
+			}
+			path, file = "gno.land/r/gnoprove/pg", m[0]
+			pkgs = map[string]string{"gno.land/r/gnoprove/pgo": filepath.Join(dir, "pgo"), "gno.land/p/gnoprove/pgl": filepath.Join(dir, "pgl")}
+		}
+		p := read(t, file)
+		if p == nil {
+			fmt.Println("PROG", id, "NOT READ")
+			n["unread"]++
+			continue
+		}
+		rec, err := Record(Root(), dir, path, pkgs, func(q string) bool { return q == path })
+		if len(rec.acts) == 0 {
+			fmt.Println("PROG", id, "NOT RUN", err)
+			n["norun"]++
+			continue
+		}
+		n["programs"]++
+		var found []string
+		refused := "" // a function whose own proof fails: what its callers believe is no finding
+		for _, a := range rec.acts {
+			r := Check(p, a, func(string, bool, *Clause) bool { return false })
+			good, blind = good+r.Checked, blind+r.Blind
+			switch {
+			case r.Found != nil:
+				found = append(found, r.Found.String()+doubt(r))
+			case r.Skipped != "":
+				n["skipped"]++
+			case r.Refused != "":
+				n["REFUSED"]++
+				refused = a.Fn + " " + r.Refused
+			case r.Unknown != "":
+				n["UNKNOWN"]++
+				fmt.Println("  UNKNOWN", id, a.Fn, r.Unknown)
+			default:
+				n["ok"]++
+			}
+		}
+		kind := "FOUND"
+		if refused != "" {
+			kind = "REFUSED"
+			fmt.Println("  REFUSED", id, refused)
+		}
+		for _, f := range found {
+			n[kind]++
+			fmt.Println("  "+kind, id, f)
+		}
+	}
+	fmt.Println("total", n, "beliefs", good, "blind", blind)
+}

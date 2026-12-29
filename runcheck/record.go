@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"maps"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -36,6 +37,7 @@ type recorder struct {
 	count map[string]int
 	acts  []*Act
 	Drop  int
+	names map[gno.BlockNode]map[string]bool
 }
 
 // hook runs at the end of a call's entry (leave false) and just before its
@@ -151,6 +153,11 @@ func (r *recorder) snap(m *gno.Machine, a *Act, from, to int) *Snap {
 	s := &Snap{Objs: map[any]*Obj{}, Locals: map[string]Val{}, Globals: map[string]Val{}, Twice: map[string]bool{},
 		At: map[string]Place{}, Static: map[string]any{}, Own: map[any]Place{}}
 	c := &copier{s: s, st: m.Store}
+	if from < len(m.Blocks) {
+		if src := m.Blocks[from].GetSource(m.Store); src != nil {
+			maps.Copy(s.Twice, r.reused(src))
+		}
+	}
 	for i := from; i < to && i < len(m.Blocks); i++ {
 		b := m.Blocks[i]
 		if b.GetSource(m.Store) == nil {
@@ -165,6 +172,29 @@ func (r *recorder) snap(m *gno.Machine, a *Act, from, to int) *Snap {
 		a.Cut = true
 	}
 	return s
+}
+
+// reused lists the names that two scopes of a function declare: a slot of one
+// may be read for the other.
+func (r *recorder) reused(fn gno.BlockNode) map[string]bool {
+	if d, ok := r.names[fn]; ok {
+		return d
+	}
+	seen, twice := map[string]bool{}, map[string]bool{}
+	gno.Transcribe(fn, func(_ []gno.Node, _ gno.TransField, _ int, n gno.Node, st gno.TransStage) (gno.Node, gno.TransCtrl) {
+		if b, ok := n.(gno.BlockNode); ok && st == gno.TRANS_ENTER {
+			for _, x := range b.GetBlockNames() {
+				twice[string(x)] = seen[string(x)]
+				seen[string(x)] = true
+			}
+		}
+		return n, gno.TRANS_CONTINUE
+	})
+	if r.names == nil {
+		r.names = map[gno.BlockNode]map[string]bool{}
+	}
+	r.names[fn] = twice
+	return twice
 }
 
 type copier struct {
