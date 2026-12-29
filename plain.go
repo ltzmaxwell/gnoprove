@@ -448,6 +448,10 @@ func (p *plain) simple(s ast.Stmt) {
 	case *ast.IncDecStmt:
 		ops := p.place(x.X)
 		p.twice(true, ops)
+		// A map's entry is translated twice, to read it and to write it.
+		if ix, ok := ast.Unparen(x.X).(*ast.IndexExpr); ok && isMapType(p.ti.goInfo.TypeOf(ix.X)) && slices.ContainsFunc(ops, p.calls) {
+			p.must = true
+		}
 		p.arrange(ops)
 	case *ast.DeclStmt:
 		if g, ok := x.Decl.(*ast.GenDecl); ok && g.Tok == token.VAR {

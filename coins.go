@@ -3,7 +3,9 @@ package main
 import (
 	"go/ast"
 	"go/types"
+	"maps"
 	"strings"
+	"unicode"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 )
@@ -34,9 +36,73 @@ func (t *translator) refuseCoinsHanded(callee string, call *gnolang.CallExpr, un
 	if !unknown {
 		return
 	}
-	if at := t.coinsOfOthers(t.curFD); at != "" {
+	at := t.coinsOfOthers(t.curFD)
+	if at == "" {
+		at = t.packageCoins()
+	}
+	if at != "" {
 		t.errorf(call.GetSpan(), "unsupported: a call that may run code of others beside the coins in %s, which that code may hold and change: AmountOf and validCoins are read off the slice, not its elements", at)
 	}
+}
+
+// packageCoins names a package variable that leads to coins and that a promise
+// may read: a rule of the package names it, or a function the rules or the
+// body name reads it.
+func (t *translator) packageCoins() string {
+	if t.ti.pkg == nil {
+		return ""
+	}
+	words, rules := map[string]bool{}, len(t.sidecarAt)+len(t.sidecarGhosts) == 0
+	for _, f := range t.ti.goFiles {
+		for _, g := range f.Comments {
+			for _, c := range g.List {
+				if ruleComment(c.Text) {
+					for _, w := range strings.FieldsFunc(c.Text, notNameRune) {
+						words[w] = true
+					}
+				}
+			}
+		}
+	}
+	bodies := map[string][]*ast.BlockStmt{}
+	for f, u := range t.ti.codeIndexOf().decls {
+		if f.Pkg() == t.ti.pkg {
+			bodies[f.Name()] = append(bodies[f.Name()], u.body)
+		}
+	}
+	var read func(names map[string]bool)
+	read = func(names map[string]bool) {
+		for name := range names {
+			for _, b := range bodies[name] {
+				more := map[string]bool{}
+				ast.Inspect(b, func(n ast.Node) bool {
+					if id, ok := n.(*ast.Ident); ok && !words[id.Name] {
+						words[id.Name], more[id.Name] = true, true
+					}
+					return true
+				})
+				read(more)
+			}
+		}
+	}
+	read(maps.Clone(words))
+	if t.curFD != nil {
+		read(map[string]bool{string(t.curFD.Name): true})
+	}
+	for _, name := range t.ti.pkg.Scope().Names() {
+		if v, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var); ok && (words[name] || !rules) && reachesCoins(v.Type()) {
+			return name
+		}
+	}
+	return ""
+}
+
+func notNameRune(r rune) bool { return r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r) }
+
+// ruleComment: text is a rule for the prover, not a remark.
+func ruleComment(text string) bool {
+	body := strings.TrimLeft(strings.TrimPrefix(strings.TrimPrefix(text, "//"), "/*"), " \t")
+	return strings.HasPrefix(body, "@")
 }
 
 // stdlibCall: call names a function or method of a standard library package,

@@ -481,7 +481,7 @@ func (t *translator) stmtText(s gnolang.Stmt, indent string, fd *gnolang.FuncDec
 			}
 			release = t.forceSnapOperands(ops, &lpre, indent)
 		}
-		body := t.writeChecks(x.Lhs, indent) + t.assign(x, indent)
+		body := t.writeChecks(x.Lhs, indent) + t.heldChecks(x, indent) + t.assign(x, indent)
 		t.noteTempCopies(body)
 		release()
 		if len(lpre) > 0 {

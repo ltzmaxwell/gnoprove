@@ -701,6 +701,9 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		if line := t.exposedLine(); line != "" {
 			fmt.Println(line)
 		}
+		if line := t.asLibraryLine(); line != "" {
+			fmt.Println(line)
+		}
 		if len(t.bindings) > 0 {
 			fmt.Printf("CALLBACKS (a callback supplied by a file in this run is checked against the contract, any other is assumed): %s\n",
 				strings.Join(markPanicFits(t.bindings, vpr), ", "))

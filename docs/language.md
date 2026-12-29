@@ -477,6 +477,13 @@ A predicate that says what a field holds (`acc(t.n) && t.n == 0`) is forgotten t
 says so keeps the ticket for the field, but not what the field held. A claim about a hidden field no checked code
 sets after the struct is built (`setonce.go`) stays, since nothing can change it.
 
+**Exported variables.** Outside code can take the address of a realm's exported variable, and a library value or
+closure that holds it writes with the authority of the realm that runs it, so every exported variable of a realm is
+forgotten at each re-entry point. A `/p/` package's variables are frozen once it is deployed. A file with no
+`// PKGPATH:` line and no gnomod.toml is read as a library, and the output names the exported variables taken as fixed
+(`READ AS A LIBRARY`), unless it can only be a realm: it declares a crossing function, imports a realm, or lies in a
+`gno.land/r/` folder.
+
 **The exposed set** (gnoprove-realms.md §3), in realm code, is a flow-insensitive points-to fixpoint per package:
 abstract objects (allocation sites, each package variable's own storage, `ext` for what came from outside) flow
 between cells (package variables, every function's parameters, receivers and results, objects' fields and contents)
@@ -2806,9 +2813,11 @@ reason about.
 | `` `%s` cannot be compared here: it is held as an object; name its fields `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` cannot be compared under %s: it is held as an object; name its fields `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` cannot be compared: == on a tree compares its root, not its entries; compare the entries (bal, has) or the size `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` `%s` does not fit a %s `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` has no field %s `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` has no pure contract (and requires the realm frame model `// PKGPATH:` or `gnomod.toml`), so a specification cannot call it `` | supply a function literal, package function or method value that fits the contract |
 | `` `%s` has no pure contract, so a specification cannot call it `` | supply a function literal, package function or method value that fits the contract |
+| `` `%s` has no value as a %s `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` is a ghost declaration that could not be translated `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` is a variable of %s, which may change it at any call `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` is declared by the specification module %q, which this file does not use `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3068,6 +3077,7 @@ reason about.
 | `the program gives %s a meaning of its own here, and a rule could not tell it from Gno's, which is unsupported` | rename the declaration of `true`, `false` or `nil` |
 | `the result of %s on the opaque %s has no Viper type` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `this function declares %s with more than one type, so which one it means is not known, which is unsupported: rename one` | give it a name nothing else in the package has |
+| `this statement is unsupported: its translation would make %d calls and the source makes %d (give the parts names on their own lines)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `this statement is unsupported: its translation would run %s %d times and the source runs it %d times (give the parts names on their own lines)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `three-index slicing is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `two different array literals hash to %s; refusing rather than give one the other's elements` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3142,6 +3152,8 @@ reason about.
 | `unsupported: /p/ method %s on a potentially foreign value receiver writes through argument %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` goes into an interface, and the VM may hold it as an int or an int32: write int(...) or int32(...) around it`` | keep the dynamic type known where the clause reads it |
 | ``unsupported: `%s` is a %s and a %s is wanted here`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: `%s` is a choice between constants, and a %s rounds each: compare inside each branch`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: `%s` may hold another realm's object, and the VM looks when it is written: give the new value a name on a line before, and assign it alone`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` on the same line is read as a note: put it on a line of its own`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` reads what an embedded pointer points to: name the embedded field`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` takes the address of `%s`, and a specification reads its value: call it on a pointer`` | rewrite the Gno so the construct is expressible; the message names the model's limit |

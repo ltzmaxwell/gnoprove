@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**281 of 293 closed, 12 open.**
+**299 of 311 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -385,6 +385,24 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`function_type_that_writes`](../fp/function_type_that_writes) | Closed | `FAILS` | A method of another realm's function value writes &X as that realm; proved, the VM always panics |
 | [`library_runs_a_foreign_method`](../fp/library_runs_a_foreign_method) | Closed | `REFUSED` | A library function calls a method of another realm's object with &X; proved, the VM always panics |
 | [`receiver_holds_a_foreign_object`](../fp/receiver_holds_a_foreign_object) | Closed | `FAILS` | A library method hands &X to a method of another realm's object its receiver holds; proved, the VM always panics |
+| [`field_named_result`](../fp/field_named_result) | Closed | `FAILS` | A field key named result in a promise was read as the result; z==P{result: 5} is asserted true, VM false |
+| [`field_named_result_2`](../fp/field_named_result_2) | Closed | `FAILS` | A field key named result2 in a promise was read as the second result; result==P{result2: 5} is asserted true, VM false |
+| [`decimal_beside_a_float32`](../fp/decimal_beside_a_float32) | Closed | `FAILS` | x == 0.1 in a promise took 0.1 as a float64 beside a float32; the result is asserted to be x == 0.1, VM not |
+| [`decimal_beside_a_float32_field`](../fp/decimal_beside_a_float32_field) | Closed | `FAILS` | t.x == 0.1 in a requires took 0.1 as a float64 beside a float32 field; result==0.1 is asserted, VM not |
+| [`decimals_added_in_a_promise`](../fp/decimals_added_in_a_promise) | Closed | `FAILS` | 0.1 + 0.2 in a promise was added as two float64s, the compiler adds exactly; the result is asserted to be x == 0.1+0.2, VM not |
+| [`decimals_multiplied_in_a_promise`](../fp/decimals_multiplied_in_a_promise) | Closed | `FAILS` | 3 * 0.1 in a promise was multiplied as two float64s; the result is asserted to be x < 3*0.1, VM not |
+| [`loop_step_runs_a_map_call_twice`](../fp/loop_step_runs_a_map_call_twice) | Closed | `REFUSED` | mk(c, o.mk())[1]++ as a loop step ran mk twice, and the method mk hid it; result==2 is asserted, VM 1 |
+| [`loop_step_runs_a_callback_twice`](../fp/loop_step_runs_a_callback_twice) | Closed | `REFUSED` | f(c).m[1]++ as a loop step ran the callback f twice; result==2 is asserted, VM 1 |
+| [`exported_variable_and_a_library_value`](../fp/exported_variable_and_a_library_value) | Closed | `FAILS` | F runs a library value of the caller that holds &X, as this realm; result==old(X) is asserted, VM 5 |
+| [`exported_variable_and_a_function_result`](../fp/exported_variable_and_a_function_result) | Closed | `FAILS` | A library object of this realm writes through the result of a function outside code hands it; result==0 is asserted, VM 5 |
+| [`exported_variable_and_a_method_result`](../fp/exported_variable_and_a_method_result) | Closed | `FAILS` | A library object of this realm writes through the result of a method of outside code; result==0 is asserted, VM 5 |
+| [`exported_variable_and_a_value_handed_on`](../fp/exported_variable_and_a_value_handed_on) | Closed | `FAILS` | A library object of this realm runs a library value that holds &X; result==0 is asserted, VM 5 |
+| [`exported_variable_and_a_panic_value`](../fp/exported_variable_and_a_panic_value) | Closed | `FAILS` | A library object of this realm recovers a panic with &X and writes it; result==0 is asserted, VM 5 |
+| [`exported_coins_read_by_a_helper`](../fp/exported_coins_read_by_a_helper) | Closed | `REFUSED` | The caller changes an exported coin that F reads through a helper; result==0 is asserted, VM 2 |
+| [`exported_coins_only_in_a_promise`](../fp/exported_coins_only_in_a_promise) | Closed | `REFUSED` | The caller changes an exported coin that only the promise of F names; it is asserted to stay 5, VM 7 |
+| [`variable_holding_a_foreign_pointer`](../fp/variable_holding_a_foreign_pointer) | Closed | `FAILS` | *pp = nil while the variable holds oth.P; result==5 is asserted, the VM always panics |
+| [`interface_holding_a_foreign_pointer`](../fp/interface_holding_a_foreign_pointer) | Closed | `FAILS` | *pp = nil while the any it points to holds oth.P; result==5 is asserted, the VM always panics |
+| [`library_clears_a_foreign_map`](../fp/library_clears_a_foreign_map) | Closed | `FAILS` | A library sets a variable that holds oth.M to nil through its address; result==5 is asserted, the VM always panics |
 <!-- fp-list:end -->
 
 ---

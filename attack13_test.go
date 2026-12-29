@@ -51,8 +51,8 @@ func TestAttack13Emits(t *testing.T) {
 	}
 }
 
-// TestSetOutside: outside code writes an exported variable only where a library
-// takes its address, and never one of a library.
+// TestSetOutside: outside code may write every exported variable of a realm,
+// and none of a library; a file with no known path is read as one.
 func TestSetOutside(t *testing.T) {
 	for _, c := range []struct {
 		path, v string
@@ -60,16 +60,11 @@ func TestSetOutside(t *testing.T) {
 	}{
 		{"gno.land/r/demo/p", "X", true},
 		{"gno.land/r/demo/p", "x", false},
-		{"gno.land/r/demo/p", "S", false},
 		{"gno.land/p/demo/p", "X", false},
+		{"", "X", false},
 	} {
-		ti := &typeIndex{realm: c.path, pkg: types.NewPackage("gno.land/p/translated/p", "p"), pointed: map[string]bool{},
-			libTakes: map[string]types.Type{"*int": types.NewPointer(types.Typ[types.Int])}}
-		typ := types.Typ[types.Int]
-		if c.v == "S" {
-			typ = types.Typ[types.String]
-		}
-		if got := ti.setOutside(types.NewVar(0, ti.pkg, c.v, typ), "p"); got != c.want {
+		ti := &typeIndex{realm: c.path, pkg: types.NewPackage("gno.land/p/translated/p", "p"), takes: []types.Type{types.Typ[types.Int]}, pointed: map[string]bool{}}
+		if got := ti.setOutside(types.NewVar(0, ti.pkg, c.v, types.Typ[types.Int]), "p"); got != c.want {
 			t.Errorf("%s.%s set from outside: %v, want %v", c.path, c.v, got, c.want)
 		}
 	}

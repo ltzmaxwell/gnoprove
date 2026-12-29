@@ -29,15 +29,27 @@ func (t *translator) refuseRunTwice(s gnolang.Node, text string) {
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
+	all, own := 0, map[string]bool{} // two names may share a source call
 	for name, n := range written {
 		source := 0
 		for callee, k := range calls {
 			if name == callee || strings.HasSuffix(name, "_"+callee) {
 				source += k
+				own[callee] = true
 			}
+		}
+		if source > 0 {
+			all += n
 		}
 		if source > 0 && n > source { // with none it is a helper of the translation's own
 			t.errorf(s.GetSpan(), "this statement is unsupported: its translation would run %s %d times and the source runs it %d times (give the parts names on their own lines)", name, n, source)
 		}
+	}
+	most := 0
+	for callee := range own {
+		most += calls[callee]
+	}
+	if all > most {
+		t.errorf(s.GetSpan(), "this statement is unsupported: its translation would make %d calls and the source makes %d (give the parts names on their own lines)", all, most)
 	}
 }

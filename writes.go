@@ -546,6 +546,13 @@ func (t *translator) launderCheckValueGuarded(argExpr, pathGuard string, typ typ
 					}
 					t.launderCheckValueGuarded(fldExpr, subGuard, gf.Type(), fobjs, nil, callee, what+"."+gf.Name(), expectedRealm, forceCheck, isClosure, true, kinds, pre, indent, depth+1)
 				}
+			} else if holdsObject(uu.Elem()) && (forceCheck || mayBeForeign(objs)) && kinds.hits(typ) { // see heldChecks
+				at := argExpr + ".ptr_Ref"
+				guard := t.readGuard(argExpr+" != null", guardHole, at)
+				if pathGuard != "" {
+					guard = strings.Replace(pathGuard, guardHole, guard, 1)
+				}
+				t.launderCheckValueGuarded(at, guard, uu.Elem(), []string{extObj}, nil, callee, "*"+what, expectedRealm, forceCheck, isClosure, true, kinds, pre, indent, depth+1)
 			}
 		case *types.Slice:
 			elemTyp := uu.Elem()

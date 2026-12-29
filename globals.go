@@ -1379,6 +1379,8 @@ func (t *translator) untranslatedWrites(tis []*typeIndex) {
 				v, ok := ti.pkg.Scope().Lookup(name).(*types.Var)
 				if ok && named[v] && ti.setOutside(v, pkgName) {
 					t.noteGlobal(v.Name(), t.viperOf(v.Type()))
+				} else if ok && named[v] && v.Exported() && ti.realm == "" {
+					t.asLibrary = append(t.asLibrary, v.Name())
 				}
 			}
 		}

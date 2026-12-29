@@ -21,6 +21,9 @@ import (
 // clauses around them.
 
 func (s *specTrans) expr(e ast.Expr) string {
+	if v, typ := s.specConst(e); v != nil && isFloaty(typ) {
+		return s.floatAt(e, typ)
+	}
 	switch x := e.(type) {
 	case *ast.Ident:
 		return s.ident(x)
@@ -187,9 +190,7 @@ func (s *specTrans) literal(x *ast.BasicLit) string {
 		s.t.nameString(x.Value)
 		return stringLiteral(x.Value)
 	case "FLOAT":
-		// Named after its text, exactly as the code translator names it, so
-		// 1.5 in a specification is 1.5 in the body.
-		return s.t.floatConst(x.Value)
+		return s.floatAt(x, nil)
 	case "CHAR":
 		if r, ok := unquoteRuneLit(x.Value); ok {
 			return strconv.Itoa(int(r))
@@ -545,6 +546,9 @@ func (s *specTrans) into(e ast.Expr, text string, want types.Type) string {
 	if want == nil || isNilWord(e) || s.err != "" {
 		return text
 	}
+	if isFloaty(want) {
+		return s.toFloat(e, text, want)
+	}
 	if !types.IsInterface(want) {
 		// Gno would not compile it, and the model would read the address as the value.
 		// A struct field named for its address, `Tree(b.posts)`, is meant.
@@ -813,38 +817,6 @@ func (s *specTrans) unary(x *ast.UnaryExpr) string {
 	return s.fail("unary %s is not in the ghost language", x.Op)
 }
 
-// coerceToFloat converts an untyped integer operand (e.g. `1`, `-1`, `const N`)
-// participating in a floating-point spec expression into a Viper Flt term,
-// matching translate.go's floatConst / fRound32 encoding.
-func (s *specTrans) coerceToFloat(e ast.Expr, rendered, sv string, typ types.Type, f32 bool) string {
-	if sv == "Flt" || isFloaty(typ) {
-		return rendered
-	}
-	if lit, ok := e.(*ast.BasicLit); ok && lit.Kind == token.INT {
-		clean := strings.ReplaceAll(lit.Value, "_", "")
-		if bi, ok := new(big.Int).SetString(clean, 0); ok {
-			fv, _ := new(big.Float).SetInt(bi).Float64()
-			name := s.t.floatConst(strconv.FormatFloat(fv, 'g', -1, 64))
-			if f32 {
-				return "fRound32(" + name + ")"
-			}
-			return name
-		}
-	}
-	if u, ok := e.(*ast.UnaryExpr); ok && u.Op == token.SUB {
-		inner := s.coerceToFloat(u.X, s.expr(u.X), s.knownSort(u.X), s.typeOfSpec(u.X), f32)
-		return fmt.Sprintf("fNeg(%s)", inner)
-	}
-	if p, ok := e.(*ast.ParenExpr); ok {
-		return s.coerceToFloat(p.X, rendered, sv, typ, f32)
-	}
-	res := fmt.Sprintf("fFromInt(%s)", rendered)
-	if f32 {
-		return "fRound32(" + res + ")"
-	}
-	return res
-}
-
 func (s *specTrans) binary(x *ast.BinaryExpr) string {
 	op := x.Op.String()
 	// Short-circuit: the right side's tests are owed only where it is read.
@@ -890,9 +862,8 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 		if !okF(ls, lt) || !okF(rs, rt) {
 			return s.fail("type mismatch in specification: float operator %s expects numeric operands, got %s and %s", op, ls, rs)
 		}
-		f32 := isFloat32Type(lt) || isFloat32Type(rt)
-		left = s.coerceToFloat(x.X, left, ls, lt, f32)
-		right = s.coerceToFloat(x.Y, right, rs, rt, f32)
+		typ := joinTypes(lt, rt)
+		left, right = s.toFloat(x.X, left, typ), s.toFloat(x.Y, right, typ)
 	}
 	switch op {
 	case "+", "-", "*", "/", "%", "<", "<=", ">", ">=":
@@ -2709,6 +2680,8 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 		}
 		if want := s.ifaceType(&ast.CallExpr{Fun: ast.NewIdent(name), Args: args}); want != nil {
 			a, b = s.into(args[1], a, want), s.into(args[2], b, want)
+		} else if typ := joinTypes(s.typeOfSpec(args[1]), s.typeOfSpec(args[2])); isFloaty(typ) {
+			a, b = s.toFloat(args[1], a, typ), s.toFloat(args[2], b, typ)
 		}
 		s.owe(dc)
 		if da != "" || db != "" {
