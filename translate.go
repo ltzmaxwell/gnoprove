@@ -872,7 +872,7 @@ func (t *translator) snapOperands(ops []gnolang.Expr, pre *[]string, indent stri
 	if pre == nil || t.pure[t.inMethod] || last <= 0 {
 		return func() {}
 	}
-	var mine []gnolang.Expr
+	giveBack := t.snapsOf(ops)
 	for i, op := range ops[:last] {
 		if op == nil {
 			continue
@@ -895,7 +895,6 @@ func (t *translator) snapOperands(ops []gnolang.Expr, pre *[]string, indent stri
 			if strings.HasPrefix(v, "tmp") && t.types[v] != "" {
 				t.noteRefTemp(v, t.ti.at(op.GetSpan()))
 			}
-			mine = append(mine, op)
 			continue
 		}
 		// A conversion, builtin, literal or address reads the heap too: copy it
@@ -929,11 +928,34 @@ func (t *translator) snapOperands(ops []gnolang.Expr, pre *[]string, indent stri
 			}
 			t.snapFrozen[v] = true
 		}
-		mine = append(mine, op)
+	}
+	return giveBack
+}
+
+// snapsOf returns what puts back the copies ops have now: a copy an outer
+// expression holds must outlive the inner one that copies the same operand.
+func (t *translator) snapsOf(ops []gnolang.Expr) func() {
+	type snap struct {
+		v      string
+		forced bool
+	}
+	held := map[gnolang.Expr]snap{}
+	for _, op := range ops {
+		if v, ok := t.snapped[op]; ok && t.holdSnap[op] {
+			held[op] = snap{v, t.forcedSnap[op]}
+		}
 	}
 	return func() {
-		for _, op := range mine {
+		for _, op := range ops {
 			delete(t.snapped, op)
+			delete(t.forcedSnap, op)
+			delete(t.holdSnap, op)
+			if h, ok := held[op]; ok {
+				t.snapped[op], t.holdSnap[op] = h.v, true
+				if h.forced {
+					t.forcedSnap[op] = true
+				}
+			}
 		}
 	}
 }
@@ -1086,7 +1108,7 @@ func (t *translator) snapLHS(ops []gnolang.Expr, rhsHasCall, rhsCalls bool, pre 
 			has, rhsCalls = true, true
 		}
 	}
-	var mine []gnolang.Expr
+	giveBack := t.snapsOf(ops)
 	for i, op := range ops {
 		if op == nil {
 			continue
@@ -1112,7 +1134,6 @@ func (t *translator) snapLHS(ops []gnolang.Expr, rhsHasCall, rhsCalls bool, pre 
 			if strings.HasPrefix(v, "tmp") && t.types[v] != "" {
 				t.noteRefTemp(v, t.ti.at(op.GetSpan()))
 			}
-			mine = append(mine, op)
 			continue
 		}
 		if !later[i] || t.operandPure(op) {
@@ -1147,15 +1168,8 @@ func (t *translator) snapLHS(ops []gnolang.Expr, rhsHasCall, rhsCalls bool, pre 
 		if v := t.snapped[op]; strings.HasPrefix(v, "tmp") && t.types[v] != "" {
 			t.noteRefTemp(v, t.ti.at(op.GetSpan()))
 		}
-		mine = append(mine, op)
 	}
-	return func() {
-		for _, op := range mine {
-			delete(t.snapped, op)
-			delete(t.forcedSnap, op)
-			delete(t.holdSnap, op)
-		}
-	}
+	return giveBack
 }
 
 // forceSnapOperands evaluates every write-target operand into a temporary, in
@@ -1165,7 +1179,7 @@ func (t *translator) forceSnapOperands(ops []gnolang.Expr, pre *[]string, indent
 	if pre == nil || t.pure[t.inMethod] {
 		return func() {}
 	}
-	var mine []gnolang.Expr
+	giveBack := t.snapsOf(ops)
 	for _, op := range ops {
 		if op == nil || t.operandPure(op) {
 			continue
@@ -1203,15 +1217,8 @@ func (t *translator) forceSnapOperands(ops []gnolang.Expr, pre *[]string, indent
 		if strings.HasPrefix(v, "tmp") && t.types[v] != "" {
 			t.noteRefTemp(v, t.ti.at(op.GetSpan()))
 		}
-		mine = append(mine, op)
 	}
-	return func() {
-		for _, op := range mine {
-			delete(t.snapped, op)
-			delete(t.forcedSnap, op)
-			delete(t.holdSnap, op)
-		}
-	}
+	return giveBack
 }
 
 var (
@@ -1429,18 +1436,22 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 		// nothing declares, and there is no contract to stand for it.
 		if m := t.ti.methodOf(x.GetSpan(), string(x.Sel)); m != nil {
 			if g := t.ownMethodValue(x, m); g != "" {
+				var base string
+				if hasCall(x.X) { // x.X runs now, though nothing here holds it
+					base = t.expr(x.X, pre, indent)
+				}
 				// Taking a value-receiver method value on a pointer
 				// dereferences it now, so a nil pointer panics here (V6).
 				if t.nopanicOn() {
 					if sig, ok := m.Type().(*types.Signature); ok && sig.Recv() != nil &&
 						!isPointer(sig.Recv().Type()) && isPointer(t.ti.at(x.X.GetSpan())) {
-						t.nopanicNilGuard(x.X, t.selectorBase(x.X, pre, indent), pre, indent)
+						if base == "" {
+							base = t.selectorBase(x.X, pre, indent)
+						}
+						t.nopanicNilGuard(x.X, base, pre, indent)
 					}
 				}
 				t.methodValueEscaped(x)
-				if hasCall(x.X) { // x.X runs now, though nothing here holds it
-					t.expr(x.X, pre, indent)
-				}
 				return t.escape(g, x, pre, indent)
 			}
 			t.errorf(x.GetSpan(), "passing the method value .%s is unsupported: it is a function value with no contract bound to it", x.Sel)

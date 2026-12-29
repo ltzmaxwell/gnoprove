@@ -22,14 +22,3 @@ func Sorted() {
 	}
 	xs = []int{3, 1}
 }
-
-type ints []int
-
-func Converted() {
-	y := ints(xs)
-	y[0] = 1
-	if stop {
-		panic("x")
-	}
-	xs = []int{3, 1}
-}

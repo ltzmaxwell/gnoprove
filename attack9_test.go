@@ -179,3 +179,74 @@ func TestLentCodeKeepsTheRules(t *testing.T) {
 		}
 	}
 }
+
+// TestEachCallRunsOnce: an operand is translated once, and read before a
+// later call can change where it leads.
+func TestEachCallRunsOnce(t *testing.T) {
+	const head = "package p\n\ntype T struct{}\n\nfunc (t T) M() {}\n\ntype B struct{ m, o map[int]int }\n\n" +
+		"// @ requires owns(*c)\n// @ ensures owns(*c) && result != nil\n// @ nopanic\nfunc mk(c *int) *T { return &T{} }\n\n" +
+		"// @ requires owns(*c)\n// @ ensures owns(*c) && result != nil && owns(result)\nfunc mp(c *int) map[int]int { return map[int]int{} }\n\n" +
+		"// @ requires owns(b.m) && owns(b.o)\n// @ ensures owns(b.m) && owns(b.o)\nfunc (b *B) sw() int { b.m = b.o; return 1 }\n\n" +
+		"// @ requires owns(*c)\n// @ ensures owns(*c)\nfunc ix(c *int) int { return 1 }\n\n"
+	for body, want := range map[string][]string{
+		"// @ nopanic\nfunc F() {\n\tc := 0\n\tf := mk(&c).M\n\t_ = f\n}":                         {"mk("},
+		"func F() {\n\tc := 0\n\tmp(&c)[ix(&c)]++\n}":                                             {"mp(", "ix("},
+		"func F() {\n\tc := 0\n\tmp(&c)[ix(&c)] += 2\n}":                                          {"mp(", "ix("},
+		"func F() {\n\tc := 0\n\tv, ok := mp(&c)[ix(&c)]\n\t_, _ = v, ok\n}":                      {"mp(", "ix("},
+		"// @ requires owns(b.m) && owns(b.o)\nfunc F(b *B) {\n\tb.m[b.sw()]++\n}":                {"B_sw("},
+		"// @ requires owns(b.m) && owns(b.o)\nfunc F(b *B) {\n\tv, _ := b.m[b.sw()]\n\t_ = v\n}": {"B_sw("},
+	} {
+		vpr, refs := translateSrc(t, head+body+"\n")
+		if len(refs) > 0 {
+			continue // refusing it is fine too
+		}
+		_, f, _ := strings.Cut(vpr, "\nmethod F(")
+		f, _, _ = strings.Cut(f, "\n}")
+		for _, call := range want {
+			if n := strings.Count(f, ":= "+call); n != 1 {
+				t.Errorf("%s\n%s runs %d times:\n%s", body, call, n, f)
+			}
+		}
+		if _, after, moved := strings.Cut(f, "B_sw("); moved && strings.Contains(after, "b.B_m") {
+			t.Errorf("%s\nreads the map after the call:\n%s", body, f)
+		}
+	}
+}
+
+// TestPartOfANamedType: x[a:b] of a named type has no name to the VM's
+// compiler; it is refused only where that shows.
+func TestPartOfANamedType(t *testing.T) {
+	const head = "package p\n\ntype Name string\n\ntype Ints []int\n\nfunc take(i []int) {}\n\n"
+	for body, bad := range map[string]bool{
+		"func F(s Name) bool { return s[1:] == \"b\" }":                             true,
+		"func F(s Name) bool { return \"b\" != (s[1:] + \"c\") }":                   true,
+		"func F(s Name) bool {\n\tu := s[1:]\n\treturn u == \"b\"\n}":               true,
+		"func F(s Name) string { return string(s[1:]) }":                            true,
+		"func F(s Name) int {\n\tswitch s[1:] {\n\tcase \"b\":\n\t}\n\treturn 0\n}": true,
+		"func F(i Ints) []int { return i[1:] }":                                     true,
+		"func F(i Ints) { take(i[1:]) }":                                            true,
+		"func F(i Ints) {\n\tu := i[1:]\n\tu = nil\n\t_ = u\n}":                     true,
+		"func F(s Name) bool { return Name(s[1:]) == \"b\" }":                       false,
+		"func F(s Name) bool { return s[1:] == s[2:] && len(s[1:]) == 1 }":          false,
+		"func F(s string) bool { return s[1:] == \"b\" }":                           false,
+		"func F(i Ints) Ints { return i[1:] }":                                      false,
+		"func F(i Ints) Ints {\n\tu := i[1:]\n\tu = u[1:]\n\treturn u\n}":           false,
+		"func F(i []int) { take(i[1:]) }":                                           false,
+	} {
+		_, refs := translateSrc(t, head+body+"\n")
+		all := strings.Join(refs, "\n")
+		if got := strings.Contains(all, "x[a:b]") || strings.Contains(all, "the VM leaves it a") || strings.Contains(all, "equal to no constant"); got != bad {
+			t.Errorf("%s\nrefused = %v, want %v: %q", body, got, bad, refs)
+		}
+	}
+}
+
+// TestOneTicketForMergedFields: two types of one shape share their fields in
+// the end, and a forget must not give the one ticket up twice.
+func TestOneTicketForMergedFields(t *testing.T) {
+	l := strings.Split("  held1 := perm(r.A_x)\n  held2 := perm(r.A_x)\n  held3 := (held2 > none ? perm(r.A_x.B_y) : none)\n  exhale acc(r.A_x, held1)\n  held4 := perm(r.A_x)", "\n")
+	oneTicket(l)
+	if l[0] != "  held1 := perm(r.A_x)" || l[1] != "  held2 := none" || strings.HasSuffix(l[2], ":= none") || l[4] != "  held4 := perm(r.A_x)" {
+		t.Errorf("got\n%s", strings.Join(l, "\n"))
+	}
+}

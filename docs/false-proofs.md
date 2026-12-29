@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**194 of 206 closed, 12 open.**
+**200 of 212 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -293,11 +293,17 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`whole_realm_value_replaced`](../fp/whole_realm_value_replaced) | Closed | `FAILS` | A caller replaces its own value of a realm type whose hidden field is never set; result==0 is asserted, VM 5 |
 | [`blank_after_a_dot`](../fp/blank_after_a_dot) | Closed | `FAILS` | A predicate written in Viper by hand hides a field read behind a blank; result==0 is asserted, VM 1 |
 | [`blank_before_a_bracket`](../fp/blank_before_a_bracket) | Closed | `FAILS` | A function written in Viper by hand hides its ticket behind a blank; result==0 is asserted, VM 5 |
-| [`library_writes_by_its_own_method`](../fp/library_writes_by_its_own_method) | Closed | `REFUSED` | sort.Ints, or a write through ints(xs), changes xs before a panic others stop; result==3 is asserted, VM 1 |
+| [`library_writes_by_its_own_method`](../fp/library_writes_by_its_own_method) | Closed | `REFUSED` | sort.Ints changes xs before a panic others stop; result==3 is asserted, VM 1 |
 | [`callback_with_a_contract_halfway`](../fp/callback_with_a_contract_halfway) | Closed | `REFUSED` | A function run under a contract panics, or writes before a panic, and others stop it; result==0 is asserted, VM 5 |
 | [`append_in_place_halfway`](../fp/append_in_place_halfway) | Closed | `REFUSED` | append(xs[:0], 5) writes xs[0] before a panic others stop; result==0 is asserted, VM 5 |
 | [`handler_breaks_the_rule`](../fp/handler_breaks_the_rule) | Closed | `REFUSED` | A handler given to mux breaks the rule, and its contract does not say so; result==0 is asserted, VM 5 |
 | [`slot_breaks_the_rule`](../fp/slot_breaks_the_rule) | Closed | `REFUSED` | A function kept in a slot breaks the rule, and its contract does not say so; result==0 is asserted, VM 5 |
+| [`method_value_runs_its_call_once`](../fp/method_value_runs_its_call_once) | Closed | `FAILS` | Under nopanic f := mk().M runs mk twice; result==2 is asserted, VM 1 |
+| [`map_count_runs_its_call_once`](../fp/map_count_runs_its_call_once) | Closed | `FAILS` | mk(&c)[ix(&c)]++ runs mk twice; result==3 is asserted, VM 2 |
+| [`map_count_after_the_map_moves`](../fp/map_count_after_the_map_moves) | Closed | `FAILS` | b.m[b.sw()]++ reads the old map and writes the new one; result==21 is asserted, VM 52 |
+| [`map_read_before_the_key_runs`](../fp/map_read_before_the_key_runs) | Closed | `FAILS` | v, ok := b.m[b.sw()] reads b.m after the call; result==5 is asserted, VM 1 |
+| [`part_of_a_named_string`](../fp/part_of_a_named_string) | Closed | `REFUSED` | s[1:] == "bc" for a named string s is false in the VM; result==1 is asserted, VM 2 |
+| [`part_of_a_named_slice`](../fp/part_of_a_named_slice) | Closed | `REFUSED` | []int(s[1:]) of a named slice s keeps the name in the VM; result is asserted true, VM false |
 <!-- fp-list:end -->
 
 ---

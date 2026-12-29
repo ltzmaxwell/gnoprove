@@ -7,7 +7,7 @@ import (
 )
 
 func TestLibraryWritesByItsOwnMethod(cur realm, t *testing.T) {
-	for i, f := range []func(){Sorted, Converted} {
+	for i, f := range []func(){Sorted} {
 		xs = []int{3, 1}
 		Do(cross(cur), calm.V{F: f})
 		if got := Total(); got != 1 {

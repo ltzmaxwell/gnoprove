@@ -511,7 +511,7 @@ func (t *translator) ruleReads(typ types.Type, binder, clause string, calls bool
 			whole(at)
 		case *ast.BinaryExpr:
 			for _, e := range [][2]ast.Expr{{x.X, x.Y}, {x.Y, x.X}} {
-				if id, ok := ast.Unparen(e[1]).(*ast.Ident); ok && id.Name == "nil" {
+				if t.ti.packageWord(e[1]) == "nil" {
 					if b, ok := ast.Unparen(e[0]).(*ast.Ident); ok && b.Name == binder {
 						done[b] = true
 					}
