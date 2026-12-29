@@ -1021,3 +1021,18 @@ func (t *translator) lendArgType(call *gnolang.CallExpr, args []string, i int) s
 	}
 	return "" // a receiver read through an env: left in place
 }
+
+// asLibraryLine says which exported variables are taken as fixed because the
+// file names no package path: a realm's could be changed from outside.
+func (t *translator) asLibraryLine() string {
+	var fixed []string
+	for _, name := range t.asLibrary {
+		if _, written := t.globals[name]; !written {
+			fixed = append(fixed, name)
+		}
+	}
+	if len(fixed) == 0 {
+		return ""
+	}
+	return "READ AS A LIBRARY (no package path is known; for a realm, whose exported variables outside code may change, add a `// PKGPATH:` line or a gnomod.toml): " + strings.Join(fixed, ", ")
+}

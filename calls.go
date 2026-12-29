@@ -1632,7 +1632,7 @@ func (t *translator) conversionCut(call *gnolang.CallExpr) {
 		return
 	}
 	src := t.ti.at(call.Args[0].GetSpan())
-	if !t.foreignObject(src) {
+	if !t.foreignObject(src) && !t.foreignValue(call.Args[0], t.ti.at(call.GetSpan())) {
 		return
 	}
 	t.cuts = append(t.cuts, fmt.Sprintf(
@@ -1699,6 +1699,17 @@ func (t *translator) foreignObject(typ types.Type) bool {
 	return p != t.ownPath() && (isRealmPath(p) || isLibPath(p))
 }
 
+// foreignValue: e is, or refers to, an object that may be another realm's, of a
+// type not this package's. string(b) only reads it, which the VM allows.
+func (t *translator) foreignValue(e gnolang.Expr, to types.Type) bool {
+	typ := t.ti.at(e.GetSpan())
+	if _, basic := typeUnder(typ).(*types.Basic); typ == nil || basic || t.typeRealm(typ) == t.ownPath() || !mayBeForeign(t.launderObjects(e)) {
+		return false
+	}
+	b, ok := typeUnder(to).(*types.Basic)
+	return !ok || b.Info()&types.IsString == 0
+}
+
 func (t *translator) conversion(call *gnolang.CallExpr, pre *[]string, indent string) (string, bool) {
 	if len(call.Args) != 1 {
 		return "", false
@@ -1708,6 +1719,7 @@ func (t *translator) conversion(call *gnolang.CallExpr, pre *[]string, indent st
 		return "", false
 	}
 	to, from := t.ti.at(call.GetSpan()), t.ti.at(call.Args[0].GetSpan())
+	t.conversionCut(call)
 	// `[]int(nil)` is Gno's way of writing a fresh empty slice to append
 	// into. A nil slice has length and capacity zero, which is the same
 	// header `var x []T` gets.

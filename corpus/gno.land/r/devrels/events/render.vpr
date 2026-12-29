@@ -288,6 +288,10 @@ function wrapI64(a: Int): Int
 // them a location, and so lets them be assigned to.
 function globals(): Ref
 
+field glob_ErrMaxWidgetSize: Ref
+
+field glob_ErrMinWidgetSize: Ref
+
 field glob_events: Ref
 
 // ---- std/bytes ----
@@ -1341,10 +1345,6 @@ domain OpqP {
 }
 
 // ---- declared outside this package ----
-// ErrMaxWidgetSize, a package-level variable: any value of its type
-function glob_ErrMaxWidgetSize(): Ref
-// ErrMinWidgetSize, a package-level variable: any value of its type
-function glob_ErrMinWidgetSize(): Ref
 // *Event, declared outside this file: its heap fields
 field Event_id: Seq[Int]
 field Event_name: Seq[Int]
@@ -1384,9 +1384,9 @@ method ufmt_Sprintf_4(a0: Seq[Int], a1: Ref, a2: Ref, a3: Ref)
   returns (r0: Seq[Int])
 
 method RenderEventWidget(eventsToRender: Int) returns (res0: Seq[Int], res1: Ref)
-  requires acc(globals().glob_events, 1/2)
+  requires acc(globals().glob_ErrMaxWidgetSize, 1/2) && acc(globals().glob_ErrMinWidgetSize, 1/2) && acc(globals().glob_events, 1/2)
   requires acc(globals().glob_events.slice_arr, 1/2) && acc(globals().glob_events.slice_off, 1/2) && acc(globals().glob_events.slice_len, 1/2) && acc(globals().glob_events.slice_cap, 1/2) && globals().glob_events.slice_off >= 0 && 0 <= globals().glob_events.slice_len && globals().glob_events.slice_len <= globals().glob_events.slice_cap
-  ensures acc(globals().glob_events, 1/2)
+  ensures acc(globals().glob_ErrMaxWidgetSize, 1/2) && acc(globals().glob_ErrMinWidgetSize, 1/2) && acc(globals().glob_events, 1/2)
   ensures (globals().glob_events.slice_len == 0 ==> res0 == Seq(78, 111, 32, 101, 118, 101, 110, 116, 115, 46) && res1 == null)
   ensures (globals().glob_events.slice_len != 0 && eventsToRender > 5 ==> res0 == Seq[Int]() && res1 != null)
   ensures (globals().glob_events.slice_len != 0 && eventsToRender < 1 ==> res0 == Seq[Int]() && res1 != null)
@@ -1417,12 +1417,12 @@ method RenderEventWidget(eventsToRender: Int) returns (res0: Seq[Int], res1: Ref
   }
   if ((eventsToRender_l > 5)) {
     res0 := Seq[Int]()
-    res1 := glob_ErrMaxWidgetSize()
+    res1 := globals().glob_ErrMaxWidgetSize
     goto ret_end
   }
   if ((eventsToRender_l < 1)) {
     res0 := Seq[Int]()
-    res1 := glob_ErrMinWidgetSize()
+    res1 := globals().glob_ErrMinWidgetSize
     goto ret_end
   }
   if ((eventsToRender_l > numOfEvents)) {
@@ -1444,7 +1444,7 @@ method RenderEventWidget(eventsToRender: Int) returns (res0: Seq[Int], res1: Ref
   tmp8 := perm(tmp4.slice_len)
   tmp9 := perm(tmp4.slice_cap)
   while (i_range < tmp5)
-    invariant acc(globals().glob_events, 1/2)
+    invariant acc(globals().glob_ErrMaxWidgetSize, 1/2) && acc(globals().glob_ErrMinWidgetSize, 1/2) && acc(globals().glob_events, 1/2)
     invariant tmp6 >= none && acc(tmp4.slice_arr, tmp6)
     invariant tmp7 >= none && acc(tmp4.slice_off, tmp7)
     invariant tmp8 >= none && acc(tmp4.slice_len, tmp8)

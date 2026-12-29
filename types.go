@@ -87,6 +87,8 @@ type typeIndex struct {
 	// pointed is every pointer and slice type this package or an import has a
 	// value of, by name.
 	pointed map[string]bool
+	// takes are the types outside code hands to this package: see setOutside.
+	takes []types.Type
 	// badLen holds lines whose array length is built from one.
 	badConst map[*types.Const]bool
 	badLen   []int
@@ -213,6 +215,7 @@ type typeIndex struct {
 	// Spans (any file) where a function-holding value becomes an interface.
 	funcIface map[[4]int]bool
 	self      string // the file's base name
+	dir       string // and its directory
 	// This package's parsed go/ast and type info, kept so the nopanic walk
 	// can inspect a body's forms before translation (it only refuses more).
 	goFiles []*ast.File
@@ -661,6 +664,7 @@ func checkTypes(path string, src []byte) *typeIndex {
 		goErrs:        errs,
 		ok:            true,
 		realm:         realmPathOf(path, src),
+		dir:           filepath.Dir(path),
 		lineDirective: directive,
 	}
 	// The synthetic names the builtins file adds are not dynamic types.

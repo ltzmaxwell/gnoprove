@@ -77,7 +77,7 @@ func SafeReadOnly(cur realm) int {
 		if len(tr.refusals()) > 0 {
 			t.Fatalf("unexpected refusals:\n%s", strings.Join(tr.refusals(), "\n"))
 		}
-		if !strings.Contains(vpr, "assert rlm(glob_Own()) == (v != null ? rlm(v) : 1)") {
+		if !strings.Contains(vpr, "assert rlm(globals().glob_Own) == (v != null ? rlm(v) : 1)") {
 			t.Fatalf("expected borrowed-receiver rlm check for Own in AttackBorrowOwn:\n%s", vpr)
 		}
 		if !strings.Contains(vpr, "== (v != null ? rlm(v) : 1)") {

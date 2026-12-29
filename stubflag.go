@@ -136,12 +136,9 @@ func (t *translator) stubObject(bare, recvType string) *types.Func {
 		if !ok {
 			return nil
 		}
-		for _, imp := range t.ti.pkg.Imports() {
-			if imp.Name() == pkgName {
-				if f, isFunc := imp.Scope().Lookup(fn).(*types.Func); isFunc {
-					return f
-				}
-			}
+		if imp, _ := t.ti.importNamed(pkgName); imp != nil {
+			f, _ := imp.Scope().Lookup(fn).(*types.Func)
+			return f
 		}
 		return nil
 	}

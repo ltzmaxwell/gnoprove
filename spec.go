@@ -2091,9 +2091,30 @@ func specTokens(src string) []specTok {
 	}
 }
 
-// bareAt reports whether token i is an identifier read as a name, not a field.
+// bareAt reports whether token i is an identifier read as a name, not a field:
+// neither x.i nor the key of T{i: v}.
 func bareAt(toks []specTok, i int) bool {
-	return toks[i].tok == token.IDENT && (i == 0 || toks[i-1].tok != token.PERIOD)
+	return toks[i].tok == token.IDENT && (i == 0 || toks[i-1].tok != token.PERIOD) && !literalKey(toks, i)
+}
+
+// literalKey: token i stands before a lone colon right inside braces.
+func literalKey(toks []specTok, i int) bool {
+	if i+1 >= len(toks) || toks[i+1].tok != token.COLON || i+2 < len(toks) && toks[i+2].tok == token.COLON {
+		return false
+	}
+	depth := 0
+	for j := i - 1; j >= 0; j-- {
+		switch toks[j].tok {
+		case token.RPAREN, token.RBRACK, token.RBRACE:
+			depth++
+		case token.LPAREN, token.LBRACK, token.LBRACE:
+			if depth == 0 {
+				return toks[j].tok == token.LBRACE
+			}
+			depth--
+		}
+	}
+	return false
 }
 
 func namesIdent(src, name string) bool {

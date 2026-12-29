@@ -503,6 +503,51 @@ func takenTypes(ti *typeIndex, pkgName string) []types.Type {
 	return slices.Collect(maps.Keys(seen))
 }
 
+// setOutside: code outside the package may write its exported variable v. Of a
+// realm, always: anyone can take &v, and a library value that holds it writes as
+// the realm that runs it, in ways too many to list. A library's are frozen. A
+// file whose path is not known is read as a library; what it takes itself counts.
+func (ti *typeIndex) setOutside(v *types.Var, pkgName string) bool {
+	if !v.Exported() || isLibPath(ti.realm) {
+		return false
+	}
+	if ti.realm != "" || ti.looksRealm() {
+		return true
+	}
+	if ti.takes == nil {
+		ti.takes = takenTypes(ti, pkgName)
+	}
+	return !isStructValue(v.Type()) && setByMethod(v.Type()) || addressTaken(v, ti.takes, ti.pointed)
+}
+
+// looksRealm: a package with no known path can only be a realm, since it lies
+// in a realm's directory, imports a realm, or declares a crossing function.
+func (ti *typeIndex) looksRealm() bool {
+	if dir, err := filepath.Abs(ti.dir); err == nil {
+		if _, under, ok := strings.Cut(filepath.ToSlash(dir)+"/", "/gno.land/"); ok && isRealmPath("gno.land/"+under) {
+			return true
+		}
+	}
+	for _, p := range ti.pkg.Imports() {
+		if isRealmPath(p.Path()) {
+			return true
+		}
+	}
+	for _, f := range ti.goFiles {
+		if filepath.Base(ti.goFset.Position(f.Pos()).Filename) == ".gnobuiltins.gno" {
+			continue
+		}
+		for _, d := range f.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok {
+				if fn, ok := ti.goInfo.Defs[fd.Name].(*types.Func); ok && isCrossingSig(fn.Type().(*types.Signature)) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // keepsNothing: call is a conversion, a builtin, or calls a function known by
 // name that is not a realm's. The package's own are read where they stand.
 func keepsNothing(call *ast.CallExpr, ti *typeIndex) bool {

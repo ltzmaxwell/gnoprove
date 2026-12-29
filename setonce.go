@@ -17,7 +17,8 @@ type onceField struct {
 }
 
 // hiddenFields lists the hidden fields of a package's structs, gofs being its
-// own files. One with a function whose body is not here has none to list.
+// own files. One with a function whose body is not here has none to list, and
+// an embedded one with a pointer method may be set through an interface.
 func hiddenFields(gofs []*ast.File, info *types.Info) (out []onceField) {
 	for _, f := range gofs {
 		for _, d := range f.Decls {
@@ -38,7 +39,7 @@ func hiddenFields(gofs []*ast.File, info *types.Info) (out []onceField) {
 					}
 					if st, ok := tn.Type().Underlying().(*types.Struct); ok {
 						for i := range st.NumFields() {
-							if f := st.Field(i); !f.Exported() {
+							if f := st.Field(i); !f.Exported() && !(f.Embedded() && setByMethod(f.Type())) {
 								out = append(out, onceField{tn, f})
 							}
 						}

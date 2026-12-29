@@ -481,7 +481,7 @@ func (t *translator) stmtText(s gnolang.Stmt, indent string, fd *gnolang.FuncDec
 			}
 			release = t.forceSnapOperands(ops, &lpre, indent)
 		}
-		body := t.writeChecks(x.Lhs, indent) + t.assign(x, indent)
+		body := t.writeChecks(x.Lhs, indent) + t.heldChecks(x, indent) + t.assign(x, indent)
 		t.noteTempCopies(body)
 		release()
 		if len(lpre) > 0 {
@@ -1777,11 +1777,22 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 			fmt.Fprintf(&b, "%s  %s := %s\n", indent, ident(mutatedKey), index)
 		}
 	}
-	for _, w := range [][2]interface{}{{assignKey, index}, {assignVal, element}} {
-		if w[0] == nil || w[0].(gnolang.Expr) == nil {
+	valType := types.Type(types.Typ[types.Rune])
+	switch u := nonNil(typ).(type) {
+	case *types.Array:
+		valType = u.Elem()
+	case *types.Slice:
+		valType = u.Elem()
+	}
+	for _, w := range []struct {
+		target gnolang.Expr
+		typ    types.Type
+		value  string
+	}{{assignKey, types.Typ[types.Int], index}, {assignVal, valType, element}} {
+		if w.target == nil {
 			continue
 		}
-		targetExpr := w[0].(gnolang.Expr)
+		targetExpr := w.target
 		if t.refuseNonLocationTarget(targetExpr, "a range assignment") {
 			t.loopQuant--
 			return ""
@@ -1794,7 +1805,7 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 			return ""
 		}
 		writeAll(&b, wpre)
-		fmt.Fprintf(&b, "%s  %s := %s\n", indent, lhs, w[1].(string))
+		fmt.Fprintf(&b, "%s  %s := %s\n", indent, lhs, t.boxAs(targetExpr, w.typ, w.value))
 	}
 	// the loop variable is a copy, as it is in Go
 	if x.Value != nil && !assignForm {

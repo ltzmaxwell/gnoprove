@@ -462,14 +462,8 @@ func (t *translator) resolveObjectModel(arg string) (*objModel, string) {
 	base, pkg := arg, t.ti.pkg
 	if i := strings.LastIndex(arg, "."); i >= 0 {
 		name, bare := arg[:i], arg[i+1:]
-		var found *types.Package
-		for _, imp := range t.ti.pkg.Imports() {
-			if imp.Name() == name {
-				found = imp
-				break
-			}
-		}
-		if found == nil {
+		found, other := t.ti.importNamed(name)
+		if found == nil || other != nil {
 			return nil, arg + " is not a type this package imports"
 		}
 		base, pkg = bare, found

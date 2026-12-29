@@ -474,6 +474,7 @@ type translator struct {
 	escEnv     map[string]string // closure objects of this frame that left it
 	escCells   []escCell         // slots of this frame whose address left it
 	exposed    []string          // the EXPOSED entries, package-wide
+	asLibrary  []string          // exported variables taken as fixed: no package path is known
 	reentReach map[string]bool   // own functions reaching a re-entry point
 	opaqueSet  map[string]string // own functions reaching an opaque call, with why (opaque.go)
 	ownBodies  map[string]bool   // Viper names of the functions this translation walks

@@ -2237,6 +2237,40 @@ func (t *translator) writeChecks(lhs []gnolang.Expr, indent string) string {
 	return b.String()
 }
 
+// heldChecks: `*p = v` is a write to the variable p points to, and the VM also
+// rejects it while that variable holds another realm's object.
+func (t *translator) heldChecks(as *gnolang.AssignStmt, indent string) string {
+	var out []string
+	for _, l := range as.Lhs {
+		x, ok := l.(*gnolang.StarExpr)
+		if !ok || t.stampMode() != "r" || t.pt == nil || !holdsObject(t.ti.at(l.GetSpan())) {
+			continue
+		}
+		if objs := t.launderObjects(x.X); len(objs) > 0 && !mayBeForeign(objs) {
+			continue
+		}
+		if len(as.Lhs) > 1 || hasCall(l) || slices.ContainsFunc(as.Rhs, t.hasUserCall) {
+			t.errorf(l.GetSpan(), "unsupported: `%s` may hold another realm's object, and the VM looks when it is written: give the new value a name on a line before, and assign it alone", exprSrc(l))
+			return ""
+		}
+		held := t.expr(l, &out, indent)
+		out = append(out, fmt.Sprintf("%sassert %s != null ==> rlm(%s) == %s // write check: it may hold another realm's object: %s", indent, held, held, t.ctxExpr(), writeCheckMsg))
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return strings.Join(out, "\n") + "\n"
+}
+
+// holdsObject: a variable of type typ holds a reference, not the thing itself.
+func holdsObject(typ types.Type) bool {
+	switch typeUnder(typ).(type) {
+	case *types.Pointer, *types.Slice, *types.Map, *types.Signature, *types.Interface:
+		return true
+	}
+	return false
+}
+
 // checkTarget is the write check on w, under cond when not empty.
 func (t *translator) checkTarget(w writeTarget, cond, indent string) []string {
 	own := t.ownPath()

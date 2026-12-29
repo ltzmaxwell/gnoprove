@@ -77,19 +77,7 @@ func (t *translator) resolveTypeName(name string) types.Type {
 	// One import further is allowed too: unsafe.OriginSend returns a
 	// chain.Coins though the file imports only chain/runtime/unsafe.
 	if pkgName, bare, ok := strings.Cut(name, "."); ok {
-		imps := t.ti.pkg.Imports()
-		for _, imp := range t.ti.pkg.Imports() {
-			imps = append(imps, imp.Imports()...)
-		}
-		for _, imp := range imps {
-			if imp.Name() != pkgName {
-				continue
-			}
-			if obj, ok := imp.Scope().Lookup(bare).(*types.TypeName); ok {
-				return obj.Type()
-			}
-		}
-		return nil
+		return t.ti.typeNamed(pkgName, bare)
 	}
 	if obj, ok := t.ti.pkg.Scope().Lookup(name).(*types.TypeName); ok {
 		return obj.Type()
@@ -1006,12 +994,9 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		name = ident(pkgName + "_" + fn)
 		wantPaths = t.moduleExpectedPkgPaths(pkgName)
 		if t.ti != nil && t.ti.pkg != nil {
+			named, _ := t.ti.importNamed(pkgName)
 			for _, imp := range t.ti.pkg.Imports() {
-				if len(wantPaths) > 0 {
-					if !slices.Contains(wantPaths, imp.Path()) {
-						continue
-					}
-				} else if imp.Name() != pkgName {
+				if len(wantPaths) > 0 && !slices.Contains(wantPaths, imp.Path()) || len(wantPaths) == 0 && imp != named {
 					continue
 				}
 				if f, isFunc := imp.Scope().Lookup(fn).(*types.Func); isFunc {

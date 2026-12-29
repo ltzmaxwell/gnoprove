@@ -278,6 +278,15 @@ domain Arr {
 // Sized integers: the VM wraps on overflow, and so does this model.
 function inU8(a: Int): Bool { 0 <= a && a <= 255 }
 
+// The package's own state. Gno has package-level variables and
+// Viper has none, so they are fields of one object -- which gives
+// them a location, and so lets them be assigned to.
+function globals(): Ref
+
+field glob_ErrInvalidAddress: Ref
+
+field glob_ErrNegativeCoinAmount: Ref
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -839,29 +848,25 @@ method appendInt(s: Ref, x: Int) returns (r: Ref)
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l43(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l43(sk, i) } opqP_opq_l43(sk, i) >= none }
-  function opqP_opq_l49(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l49(sk, i) } opqP_opq_l49(sk, i) >= none }
-  function opqP_opq_l55(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l55(sk, i) } opqP_opq_l55(sk, i) >= none }
-  function opqP_opq_l61(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l61(sk, i) } opqP_opq_l61(sk, i) >= none }
-  function opqP_opq_l67(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l67(sk, i) } opqP_opq_l67(sk, i) >= none }
+  function opqP_opq_l45(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l45(sk, i) } opqP_opq_l45(sk, i) >= none }
+  function opqP_opq_l51(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l51(sk, i) } opqP_opq_l51(sk, i) >= none }
+  function opqP_opq_l57(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l57(sk, i) } opqP_opq_l57(sk, i) >= none }
+  function opqP_opq_l63(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l63(sk, i) } opqP_opq_l63(sk, i) >= none }
+  function opqP_opq_l69(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l69(sk, i) } opqP_opq_l69(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
-// ErrInvalidAddress, a package-level variable: any value of its type
-function glob_ErrInvalidAddress(): Ref
 // ErrArgLenAndSentLenMismatch, a package-level variable: any value of its type
 function glob_ErrArgLenAndSentLenMismatch(): Ref
 // ErrInvalidAmount, a package-level variable: any value of its type
 function glob_ErrInvalidAmount(): Ref
 // ErrMismatchBetweenSentAndParams, a package-level variable: any value of its type
 function glob_ErrMismatchBetweenSentAndParams(): Ref
-// ErrNegativeCoinAmount, a package-level variable: any value of its type
-function glob_ErrNegativeCoinAmount(): Ref
 // ErrNotEnoughCoin, a package-level variable: any value of its type
 function glob_ErrNotEnoughCoin(): Ref
 // ErrNumAddrValMismatch, a package-level variable: any value of its type
@@ -871,6 +876,8 @@ function glob_ErrNumAddrValMismatch(): Ref
 method slot_reentry()
 
 method parseAddresses(addresses: Seq[Int]) returns (res0: Ref, res1: Ref)
+  requires acc(globals().glob_ErrInvalidAddress, 1/2)
+  ensures acc(globals().glob_ErrInvalidAddress, 1/2)
 {
   var opq_via: Bool
   var ret: Ref
@@ -908,6 +915,7 @@ method parseAddresses(addresses: Seq[Int]) returns (res0: Ref, res1: Ref)
   tmp13 := perm(ret.slice_len)
   tmp14 := perm(ret.slice_cap)
   while (i_range < tmp5)
+    invariant acc(globals().glob_ErrInvalidAddress, 1/2)
     invariant tmp6 >= none && acc(tmp4.slice_arr, tmp6)
     invariant tmp7 >= none && acc(tmp4.slice_off, tmp7)
     invariant tmp8 >= none && acc(tmp4.slice_len, tmp8)
@@ -929,7 +937,7 @@ method parseAddresses(addresses: Seq[Int]) returns (res0: Ref, res1: Ref)
     if ((!gno0p9_address_IsValid(addr))) {
       opq_via := true
       res0 := null
-      res1 := glob_ErrInvalidAddress()
+      res1 := globals().glob_ErrInvalidAddress
       goto ret_end
     }
     tmp16 := appendStr(ret, addr)
@@ -942,70 +950,73 @@ method parseAddresses(addresses: Seq[Int]) returns (res0: Ref, res1: Ref)
 }
 
 method parseAmounts(amounts: Seq[Int]) returns (res0: Ref, res1: Ref)
+  requires acc(globals().glob_ErrNegativeCoinAmount, 1/2)
+  ensures acc(globals().glob_ErrNegativeCoinAmount, 1/2)
 {
   var opq_via: Bool
   var ret: Ref
-  var tmp68: Ref
-  var tmp69: Ref
-  var tmp70: Int
+  var tmp72: Ref
+  var tmp73: Ref
+  var tmp74: Int
   var i_range: Int
-  var tmp71: Perm
-  var tmp72: Perm
-  var tmp73: Perm
-  var tmp74: Perm
+  var tmp75: Perm
   var tmp76: Perm
   var tmp77: Perm
   var tmp78: Perm
-  var tmp79: Perm
+  var tmp80: Perm
+  var tmp81: Perm
+  var tmp82: Perm
+  var tmp83: Perm
   var amt: Seq[Int]
   var amount: Int
-  var tmp81: Ref
-  var tmp82: Ref
+  var tmp85: Ref
+  var tmp86: Ref
   opq_via := false
   ret := new(slice_arr, slice_off, slice_len, slice_cap)
   ret.slice_off := 0
   ret.slice_len := 0
   ret.slice_cap := 0
-  tmp68 := strings_Split(amounts, Seq(44))
-  tmp69 := tmp68
-  tmp70 := tmp69.slice_len
-  inhale 0 <= tmp70 && tmp70 <= 9223372036854775807
+  tmp72 := strings_Split(amounts, Seq(44))
+  tmp73 := tmp72
+  tmp74 := tmp73.slice_len
+  inhale 0 <= tmp74 && tmp74 <= 9223372036854775807
   i_range := 0
-  tmp71 := perm(tmp69.slice_arr)
-  tmp72 := perm(tmp69.slice_off)
-  tmp73 := perm(tmp69.slice_len)
-  tmp74 := perm(tmp69.slice_cap)
-  tmp76 := perm(ret.slice_arr)
-  tmp77 := perm(ret.slice_off)
-  tmp78 := perm(ret.slice_len)
-  tmp79 := perm(ret.slice_cap)
-  while (i_range < tmp70)
-    invariant tmp71 >= none && acc(tmp69.slice_arr, tmp71)
-    invariant tmp72 >= none && acc(tmp69.slice_off, tmp72)
-    invariant tmp73 >= none && acc(tmp69.slice_len, tmp73)
-    invariant tmp74 >= none && acc(tmp69.slice_cap, tmp74)
-    invariant tmp69.slice_off >= 0 && 0 <= tmp69.slice_len && tmp69.slice_len <= tmp69.slice_cap
-    invariant forall q75: Int :: { aloc(tmp69.slice_arr, q75) } tmp69.slice_off <= q75 && q75 < tmp69.slice_off + tmp69.slice_cap ==> acc(aloc(tmp69.slice_arr, q75).elem_Str, tmp71)
-    invariant tmp70 == tmp69.slice_len
-    invariant tmp76 >= none && acc(ret.slice_arr, tmp76)
-    invariant tmp77 >= none && acc(ret.slice_off, tmp77)
-    invariant tmp78 >= none && acc(ret.slice_len, tmp78)
-    invariant tmp79 >= none && acc(ret.slice_cap, tmp79)
+  tmp75 := perm(tmp73.slice_arr)
+  tmp76 := perm(tmp73.slice_off)
+  tmp77 := perm(tmp73.slice_len)
+  tmp78 := perm(tmp73.slice_cap)
+  tmp80 := perm(ret.slice_arr)
+  tmp81 := perm(ret.slice_off)
+  tmp82 := perm(ret.slice_len)
+  tmp83 := perm(ret.slice_cap)
+  while (i_range < tmp74)
+    invariant acc(globals().glob_ErrNegativeCoinAmount, 1/2)
+    invariant tmp75 >= none && acc(tmp73.slice_arr, tmp75)
+    invariant tmp76 >= none && acc(tmp73.slice_off, tmp76)
+    invariant tmp77 >= none && acc(tmp73.slice_len, tmp77)
+    invariant tmp78 >= none && acc(tmp73.slice_cap, tmp78)
+    invariant tmp73.slice_off >= 0 && 0 <= tmp73.slice_len && tmp73.slice_len <= tmp73.slice_cap
+    invariant forall q79: Int :: { aloc(tmp73.slice_arr, q79) } tmp73.slice_off <= q79 && q79 < tmp73.slice_off + tmp73.slice_cap ==> acc(aloc(tmp73.slice_arr, q79).elem_Str, tmp75)
+    invariant tmp74 == tmp73.slice_len
+    invariant tmp80 >= none && acc(ret.slice_arr, tmp80)
+    invariant tmp81 >= none && acc(ret.slice_off, tmp81)
+    invariant tmp82 >= none && acc(ret.slice_len, tmp82)
+    invariant tmp83 >= none && acc(ret.slice_cap, tmp83)
     invariant ret.slice_off >= 0 && 0 <= ret.slice_len && ret.slice_len <= ret.slice_cap
-    invariant forall q80: Int :: { aloc(ret.slice_arr, q80) } ret.slice_off <= q80 && q80 < ret.slice_off + ret.slice_cap ==> acc(aloc(ret.slice_arr, q80).elem_Int, tmp76)
+    invariant forall q84: Int :: { aloc(ret.slice_arr, q84) } ret.slice_off <= q84 && q84 < ret.slice_off + ret.slice_cap ==> acc(aloc(ret.slice_arr, q84).elem_Int, tmp80)
     invariant 0 <= i_range
   {
-    amt := aloc(tmp69.slice_arr, tmp69.slice_off + i_range).elem_Str
-    inhale 0 <= tmp70 && tmp70 <= 9223372036854775807
-    amount, tmp81 := strconv_Atoi(amt)
+    amt := aloc(tmp73.slice_arr, tmp73.slice_off + i_range).elem_Str
+    inhale 0 <= tmp74 && tmp74 <= 9223372036854775807
+    amount, tmp85 := strconv_Atoi(amt)
     if ((amount < 0)) {
       opq_via := true
       res0 := null
-      res1 := glob_ErrNegativeCoinAmount()
+      res1 := globals().glob_ErrNegativeCoinAmount
       goto ret_end
     }
-    tmp82 := appendInt(ret, amount)
-    ret := tmp82
+    tmp86 := appendInt(ret, amount)
+    ret := tmp86
     i_range := i_range + 1
   }
   res0 := ret

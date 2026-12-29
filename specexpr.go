@@ -21,6 +21,9 @@ import (
 // clauses around them.
 
 func (s *specTrans) expr(e ast.Expr) string {
+	if v, typ := s.specConst(e); v != nil && isFloaty(typ) {
+		return s.floatAt(e, typ)
+	}
 	switch x := e.(type) {
 	case *ast.Ident:
 		return s.ident(x)
@@ -187,9 +190,7 @@ func (s *specTrans) literal(x *ast.BasicLit) string {
 		s.t.nameString(x.Value)
 		return stringLiteral(x.Value)
 	case "FLOAT":
-		// Named after its text, exactly as the code translator names it, so
-		// 1.5 in a specification is 1.5 in the body.
-		return s.t.floatConst(x.Value)
+		return s.floatAt(x, nil)
 	case "CHAR":
 		if r, ok := unquoteRuneLit(x.Value); ok {
 			return strconv.Itoa(int(r))
@@ -545,6 +546,9 @@ func (s *specTrans) into(e ast.Expr, text string, want types.Type) string {
 	if want == nil || isNilWord(e) || s.err != "" {
 		return text
 	}
+	if isFloaty(want) {
+		return s.toFloat(e, text, want)
+	}
 	if !types.IsInterface(want) {
 		// Gno would not compile it, and the model would read the address as the value.
 		// A struct field named for its address, `Tree(b.posts)`, is meant.
@@ -813,38 +817,6 @@ func (s *specTrans) unary(x *ast.UnaryExpr) string {
 	return s.fail("unary %s is not in the ghost language", x.Op)
 }
 
-// coerceToFloat converts an untyped integer operand (e.g. `1`, `-1`, `const N`)
-// participating in a floating-point spec expression into a Viper Flt term,
-// matching translate.go's floatConst / fRound32 encoding.
-func (s *specTrans) coerceToFloat(e ast.Expr, rendered, sv string, typ types.Type, f32 bool) string {
-	if sv == "Flt" || isFloaty(typ) {
-		return rendered
-	}
-	if lit, ok := e.(*ast.BasicLit); ok && lit.Kind == token.INT {
-		clean := strings.ReplaceAll(lit.Value, "_", "")
-		if bi, ok := new(big.Int).SetString(clean, 0); ok {
-			fv, _ := new(big.Float).SetInt(bi).Float64()
-			name := s.t.floatConst(strconv.FormatFloat(fv, 'g', -1, 64))
-			if f32 {
-				return "fRound32(" + name + ")"
-			}
-			return name
-		}
-	}
-	if u, ok := e.(*ast.UnaryExpr); ok && u.Op == token.SUB {
-		inner := s.coerceToFloat(u.X, s.expr(u.X), s.knownSort(u.X), s.typeOfSpec(u.X), f32)
-		return fmt.Sprintf("fNeg(%s)", inner)
-	}
-	if p, ok := e.(*ast.ParenExpr); ok {
-		return s.coerceToFloat(p.X, rendered, sv, typ, f32)
-	}
-	res := fmt.Sprintf("fFromInt(%s)", rendered)
-	if f32 {
-		return "fRound32(" + res + ")"
-	}
-	return res
-}
-
 func (s *specTrans) binary(x *ast.BinaryExpr) string {
 	op := x.Op.String()
 	// Short-circuit: the right side's tests are owed only where it is read.
@@ -890,9 +862,8 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 		if !okF(ls, lt) || !okF(rs, rt) {
 			return s.fail("type mismatch in specification: float operator %s expects numeric operands, got %s and %s", op, ls, rs)
 		}
-		f32 := isFloat32Type(lt) || isFloat32Type(rt)
-		left = s.coerceToFloat(x.X, left, ls, lt, f32)
-		right = s.coerceToFloat(x.Y, right, rs, rt, f32)
+		typ := joinTypes(lt, rt)
+		left, right = s.toFloat(x.X, left, typ), s.toFloat(x.Y, right, typ)
 	}
 	switch op {
 	case "+", "-", "*", "/", "%", "<", "<=", ">", ">=":
@@ -1331,20 +1302,11 @@ func (s *specTrans) importedPkg(x ast.Expr) (p *types.Package, why string) {
 	if !ok || s.sc.names[id.Name] != nil || s.t.ti == nil || s.t.ti.pkg == nil {
 		return nil, ""
 	}
-	for _, imp := range s.t.ti.pkg.Imports() {
-		if imp.Name() != id.Name {
-			continue
-		}
-		if p != nil && p != imp {
-			p = s.t.ti.fileImports[id.Name]
-			break
-		}
-		p = imp
-	}
+	p, here := s.t.ti.importNamed(id.Name)
 	if _, own := s.t.bodyNames[id.Name]; own && p != nil && s.inBody {
 		return nil, fmt.Sprintf("`%s` is an import and also a variable of this function, which is unsupported: rename the variable", id.Name)
 	}
-	if here := s.t.ti.fileImports[id.Name]; p != nil && here != nil && here != p {
+	if here != nil {
 		return nil, fmt.Sprintf("`%s` is this file's name for %s, and also the name of %s: rename the import", id.Name, here.Path(), p.Path())
 	}
 	return p, ""
@@ -1579,6 +1541,20 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 	// it, while a non-func object does not (T179). A ghost whose Viper name is
 	// the field's own name cannot be declared beside it: refuse, never read
 	// the field in its place (T179 fix5).
+	if s.sc.pkg != nil && s.sc.names[fn.Name] == nil && !s.t.realmContext[fn.Name] {
+		obj := s.sc.pkg.Scope().Lookup(fn.Name)
+		if v, isVar := obj.(*types.Var); isVar {
+			if _, isFn := v.Type().Underlying().(*types.Signature); isFn {
+				return s.fail("unsupported: %s is a variable of this package, and a specification cannot call what it holds: rename the variable if a word of the contract language or a ghost is meant", fn.Name)
+			}
+		}
+		if tn, isType := obj.(*types.TypeName); isType && len(x.Args) == 1 && (fn.Name == "old" || s.t.ghostNames[fn.Name] || s.t.pkgGhostNames[fn.Name]) {
+			// With an argument it cannot convert, only the ghost is meant.
+			if from := s.goType(x.Args[0]); from == nil || types.ConvertibleTo(from, tn.Type()) {
+				return s.fail("unsupported: %s is a type of this package, and also a word of the contract language or a ghost: rename the type", fn.Name)
+			}
+		}
+	}
 	if len(x.Args) == 0 {
 		var obj types.Object
 		if s.sc.pkg != nil {
@@ -2697,8 +2673,15 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 		if ls, rs := s.knownSort(args[1]), s.knownSort(args[2]); ls != "" && rs != "" && ls != rs {
 			return s.fail("type mismatch in specification: ite branches have incompatible types %s and %s", ls, rs)
 		}
+		// It is of one type, which an interface it goes into remembers.
+		if lt, rt := s.goType(args[1]), s.goType(args[2]); lt != nil && rt != nil && !isUntyped(lt) && !isUntyped(rt) &&
+			!types.IsInterface(lt) && !types.IsInterface(rt) && !types.Identical(lt, rt) && !isNilWord(args[1]) && !isNilWord(args[2]) {
+			return s.fail("unsupported: the two results of ite are a %s and a %s: convert one to the type of the other", lt, rt)
+		}
 		if want := s.ifaceType(&ast.CallExpr{Fun: ast.NewIdent(name), Args: args}); want != nil {
 			a, b = s.into(args[1], a, want), s.into(args[2], b, want)
+		} else if typ := joinTypes(s.typeOfSpec(args[1]), s.typeOfSpec(args[2])); isFloaty(typ) {
+			a, b = s.toFloat(args[1], a, typ), s.toFloat(args[2], b, typ)
 		}
 		s.owe(dc)
 		if da != "" || db != "" {
