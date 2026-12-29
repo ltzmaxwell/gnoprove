@@ -786,9 +786,9 @@ method runtime_ChainHeight()
 method susers_AddControllerAtGenesis(a0: Ref, a1: Seq[Int])
 
 method Register(cur: Ref, username: Seq[Int])
-  requires acc(globals().glob_paused, 1/2) && acc(globals().glob_registerPrice, 1/2) && acc(globals().glob_reservedSet, 1/2) && acc(globals().glob_reservedSet.map_Str_Ref, 1/2)
+  requires acc(globals().glob_paused, 1/2) && acc(globals().glob_registerPrice, 1/2) && acc(globals().glob_reservedSet, 1/2) && (globals().glob_reservedSet != null ==> acc(globals().glob_reservedSet.map_Str_Ref, 1/2))
   requires acc(glob_reservedPrefixes().slice_arr) && acc(glob_reservedPrefixes().slice_off) && acc(glob_reservedPrefixes().slice_len) && acc(glob_reservedPrefixes().slice_cap) && glob_reservedPrefixes().slice_off >= 0 && 0 <= glob_reservedPrefixes().slice_len && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap && (let q4 == (glob_reservedPrefixes()) in (forall q3: Int :: { aloc(q4.slice_arr, q3) } q4.slice_off <= q3 && q3 < q4.slice_off + q4.slice_cap ==> acc(aloc(q4.slice_arr, q3).elem_Str))) && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap
-  ensures acc(globals().glob_paused, 1/2) && acc(globals().glob_registerPrice, 1/2) && acc(globals().glob_reservedSet, 1/2) && acc(globals().glob_reservedSet.map_Str_Ref, 1/2)
+  ensures acc(globals().glob_paused, 1/2) && acc(globals().glob_registerPrice, 1/2) && acc(globals().glob_reservedSet, 1/2) && (globals().glob_reservedSet != null ==> acc(globals().glob_reservedSet.map_Str_Ref, 1/2))
   ensures acc(glob_reservedPrefixes().slice_arr) && acc(glob_reservedPrefixes().slice_off) && acc(glob_reservedPrefixes().slice_len) && acc(glob_reservedPrefixes().slice_cap) && glob_reservedPrefixes().slice_off >= 0 && 0 <= glob_reservedPrefixes().slice_len && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap && (let q6 == (glob_reservedPrefixes()) in (forall q5: Int :: { aloc(q6.slice_arr, q5) } q6.slice_off <= q5 && q5 < q6.slice_off + q6.slice_cap ==> acc(aloc(q6.slice_arr, q5).elem_Str))) && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap
   ensures gno0p9_realm_IsUserCall(gno0p9_realm_Previous(cur)) && !(old(globals().glob_paused))
 {
@@ -1582,8 +1582,8 @@ method setRegisterPrice(cur: Ref, newPrice: Int)
 }
 
 method IsReserved(stem: Seq[Int]) returns (res0: Bool)
-  requires acc(globals().glob_reservedSet, 1/2) && acc(globals().glob_reservedSet.map_Str_Ref, 1/2)
-  ensures acc(globals().glob_reservedSet, 1/2) && acc(globals().glob_reservedSet.map_Str_Ref, 1/2)
+  requires acc(globals().glob_reservedSet, 1/2) && (globals().glob_reservedSet != null ==> acc(globals().glob_reservedSet.map_Str_Ref, 1/2))
+  ensures acc(globals().glob_reservedSet, 1/2) && (globals().glob_reservedSet != null ==> acc(globals().glob_reservedSet.map_Str_Ref, 1/2))
 {
   var tmp147: Ref
   var tmp148: Seq[Int]
@@ -1619,9 +1619,9 @@ method IsReserved(stem: Seq[Int]) returns (res0: Bool)
 }
 
 method ValidateNymFormat(username: Seq[Int]) returns (res0: Ref)
-  requires acc(globals().glob_reservedSet, 1/2) && acc(globals().glob_reservedSet.map_Str_Ref, 1/2)
+  requires acc(globals().glob_reservedSet, 1/2) && (globals().glob_reservedSet != null ==> acc(globals().glob_reservedSet.map_Str_Ref, 1/2))
   requires acc(glob_reservedPrefixes().slice_arr) && acc(glob_reservedPrefixes().slice_off) && acc(glob_reservedPrefixes().slice_len) && acc(glob_reservedPrefixes().slice_cap) && glob_reservedPrefixes().slice_off >= 0 && 0 <= glob_reservedPrefixes().slice_len && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap && (let q155 == (glob_reservedPrefixes()) in (forall q154: Int :: { aloc(q155.slice_arr, q154) } q155.slice_off <= q154 && q154 < q155.slice_off + q155.slice_cap ==> acc(aloc(q155.slice_arr, q154).elem_Str))) && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap
-  ensures acc(globals().glob_reservedSet, 1/2) && acc(globals().glob_reservedSet.map_Str_Ref, 1/2)
+  ensures acc(globals().glob_reservedSet, 1/2) && (globals().glob_reservedSet != null ==> acc(globals().glob_reservedSet.map_Str_Ref, 1/2))
   ensures acc(glob_reservedPrefixes().slice_arr) && acc(glob_reservedPrefixes().slice_off) && acc(glob_reservedPrefixes().slice_len) && acc(glob_reservedPrefixes().slice_cap) && glob_reservedPrefixes().slice_off >= 0 && 0 <= glob_reservedPrefixes().slice_len && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap && (let q157 == (glob_reservedPrefixes()) in (forall q156: Int :: { aloc(q157.slice_arr, q156) } q157.slice_off <= q156 && q156 < q157.slice_off + q157.slice_cap ==> acc(aloc(q157.slice_arr, q156).elem_Str))) && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap
 {
   var opq_via: Bool
@@ -1730,7 +1730,7 @@ method ValidateNymFormat(username: Seq[Int]) returns (res0: Ref)
   inhale 0 <= tmp175 && tmp175 <= 9223372036854775807
   i_range := 0
   while (i_range < tmp175)
-    invariant acc(globals().glob_reservedSet, 1/2) && acc(globals().glob_reservedSet.map_Str_Ref, 1/2)
+    invariant acc(globals().glob_reservedSet, 1/2) && (globals().glob_reservedSet != null ==> acc(globals().glob_reservedSet.map_Str_Ref, 1/2))
     invariant acc(glob_reservedPrefixes().slice_arr) && acc(glob_reservedPrefixes().slice_off) && acc(glob_reservedPrefixes().slice_len) && acc(glob_reservedPrefixes().slice_cap) && glob_reservedPrefixes().slice_off >= 0 && 0 <= glob_reservedPrefixes().slice_len && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap && (let q173 == (glob_reservedPrefixes()) in (forall q172: Int :: { aloc(q173.slice_arr, q172) } q173.slice_off <= q172 && q172 < q173.slice_off + q173.slice_cap ==> acc(aloc(q173.slice_arr, q172).elem_Str))) && glob_reservedPrefixes().slice_len <= glob_reservedPrefixes().slice_cap
     invariant 0 <= i_range
     invariant tmp174 == glob_reservedPrefixes()

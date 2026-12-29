@@ -351,9 +351,9 @@ method init(top: Int)
 }
 
 method main(cur: Ref)
-  requires acc(globals().glob_b) && |globals().glob_b| == 2 && acc(globals().glob_b[0].B_A) && acc(globals().glob_b[0].B_B, 1/2)
+  requires acc(globals().glob_b) && |globals().glob_b| == 2 && (globals().glob_b[0] != null ==> acc(globals().glob_b[0].B_A)) && (globals().glob_b[0] != null ==> acc(globals().glob_b[0].B_B, 1/2))
   requires frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 116, 101, 115, 116)
-  ensures acc(globals().glob_b) && |globals().glob_b| == 2 && acc(globals().glob_b[0].B_A) && acc(globals().glob_b[0].B_B, 1/2)
+  ensures acc(globals().glob_b) && |globals().glob_b| == 2 && (globals().glob_b[0] != null ==> acc(globals().glob_b[0].B_A)) && (globals().glob_b[0] != null ==> acc(globals().glob_b[0].B_B, 1/2))
   ensures globals().glob_b[0].B_A == glob_a2() && globals().glob_b[0].B_B == old(globals().glob_b[0].B_B) && globals().glob_b[1] == old(globals().glob_b[1])
 {
   var top1: Int

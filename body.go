@@ -448,18 +448,35 @@ type accToken struct {
 	share string
 }
 
+// unguarded is the ticket inside `(base != null ==> acc(base.f))`, or term.
+func unguarded(term string) string {
+	in, ok := strings.CutPrefix(term, "(")
+	if !ok || matchClose(term, 1) != len(term) {
+		return term
+	}
+	base, acc, ok := strings.Cut(in[:len(in)-1], " != null ==> ")
+	if !ok || !strings.HasPrefix(acc, "acc("+base+".") {
+		return term
+	}
+	return acc
+}
+
 // pureAccTerms reports whether a clause line is only a conjunction of acc
-// terms, and returns them.
+// terms, each perhaps guarded by its own object, and returns them.
 func pureAccTerms(l string) ([]accToken, bool) {
 	_, body, ok := splitClauseLine(l)
 	if !ok {
 		return nil, false
 	}
-	accs, segs := splitAccBody(body)
-	for _, s := range segs {
-		if strings.Trim(s, " &") != "" {
+	var accs []accToken
+	for _, c := range topConjuncts(body) {
+		c = strings.TrimSpace(c)
+		text := unguarded(c)
+		if !strings.HasPrefix(text, "acc(") || matchClose(text, 4) != len(text) {
 			return nil, false
 		}
+		loc, share := splitAcc(text)
+		accs = append(accs, accToken{text: c, loc: loc, share: share})
 	}
 	if len(accs) == 0 {
 		return nil, false
