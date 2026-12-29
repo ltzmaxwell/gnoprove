@@ -64,7 +64,7 @@ func Keep() { p2 := p; _ = p2; m2 := m; _ = m2; b2 := b; _ = b2; s2 := s; _ = s2
 	caught := func(sibling string) bool {
 		src := strings.NewReplacer("; func", "\nfunc", "; type", "\ntype").Replace(sibling)
 		_, tr := translateIn(t, map[string]string{"w.gno": main, "sib.gno": "package wit\n\n" + src + "\n"}, "w.gno")
-		return strings.Count(strings.Join(tr.refusals(), "\n"), "not checked in this run") == 5
+		return strings.Count(strings.Join(tr.refusals(), "\n"), "unsupported: the invariant ") == 5
 	}
 	for _, s := range bad {
 		if !caught(s) {

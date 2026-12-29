@@ -1404,6 +1404,9 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		}
 		if fn != nil && !projectedToADT {
 			if sig, ok := fn.Type().(*types.Signature); ok && sig.Recv() != nil {
+				if on := heldAt(recv, idx); isPointer(sig.Recv().Type()) && !isPointer(on) && !types.IsInterface(on) && !isStructValue(on) {
+					return s.fail("unsupported: `%s` takes the address of `%s`, and a specification reads its value: call it on a pointer", exprText(x.Fun), exprText(sel.X))
+				}
 				base = s.coerceValueStruct(sel.X, base, sig.Recv().Type(), exprText(x.Fun))
 			}
 		}
@@ -1771,6 +1774,19 @@ func (s *specTrans) coerceValueStruct(e ast.Expr, rendered string, paramTyp type
 		return adt + "_mk()"
 	}
 	return s.fail("passing heap-held struct `%s` by value to `%s` in a specification is unsupported", exprText(e), callee)
+}
+
+// heldAt is the type a selected method is called on: typ, or the embedded
+// field the selection path idx goes through last.
+func heldAt(typ types.Type, idx []int) types.Type {
+	for len(idx) > 1 {
+		st, ok := deref(typ).Underlying().(*types.Struct)
+		if !ok {
+			break
+		}
+		typ, idx = st.Field(idx[0]).Type(), idx[1:]
+	}
+	return typ
 }
 
 // realmWordBound reports whether the program binds name in this scope: a

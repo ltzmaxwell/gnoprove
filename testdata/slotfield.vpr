@@ -453,6 +453,10 @@ method Run(a: Int) returns (res0: Int)
   held9 := perm(globals().glob_hook)
   exhale acc(globals().glob_hook, held9) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_hook, held9)
+  exhale (forall opq_q0: Ref :: { Walk(opq_q0) } acc(Walk(opq_q0), perm(Walk(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   if (perm(globals().glob_hook) > none && globals().glob_hook != null) { inhale ClosureEnv(globals().glob_hook) }
   res0 := tmp7
   label ret_end

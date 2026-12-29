@@ -955,6 +955,12 @@ method NotifyValoperChanged(cur: Ref, op: Seq[Int], signingPubKey: Seq[Int], sig
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
   inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f19](perm(hr0.ptr_Str)))
   if (held8 > none) { inhale acc(BTree(glob_valoperCache()), held8) }
+  label opq_w3
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w3](perm(BTree(opq_q0))))
+  label opq_w4
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
 }
 
 method RotateValoperSigningKey(cur: Ref, op: Seq[Int], oldPubKey: Seq[Int], newPubKey: Seq[Int])
@@ -1040,24 +1046,13 @@ method RotateValoperSigningKey(cur: Ref, op: Seq[Int], oldPubKey: Seq[Int], newP
   var held89: Perm
   assertValopersCaller(0, cur)
   slot_reentry()
-  label opq_w3
-  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w3](perm(BTree(opq_q0))))
-  label opq_w4
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  oldAddr, err := chain_PubKeyAddress(oldPubKey)
-  slot_reentry()
   label opq_w5
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w5](perm(BTree(opq_q0))))
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  if ((err != null)) {
-    assume false // panic
-  }
-  newAddr, err := chain_PubKeyAddress(newPubKey)
+  oldAddr, err := chain_PubKeyAddress(oldPubKey)
   slot_reentry()
   label opq_w7
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
@@ -1068,7 +1063,7 @@ method RotateValoperSigningKey(cur: Ref, op: Seq[Int], oldPubKey: Seq[Int], newP
   if ((err != null)) {
     assume false // panic
   }
-  tmp20 := sysparams_GetValsetEffective()
+  newAddr, err := chain_PubKeyAddress(newPubKey)
   slot_reentry()
   label opq_w9
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
@@ -1076,6 +1071,17 @@ method RotateValoperSigningKey(cur: Ref, op: Seq[Int], oldPubKey: Seq[Int], newP
   label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
+  if ((err != null)) {
+    assume false // panic
+  }
+  tmp20 := sysparams_GetValsetEffective()
+  slot_reentry()
+  label opq_w11
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w11](perm(BTree(opq_q0))))
+  label opq_w12
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
   baseline := tmp20
   inhale 0 <= baseline.slice_len && baseline.slice_len <= 9223372036854775807
   tmp21 := new(map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
@@ -1146,12 +1152,12 @@ method RotateValoperSigningKey(cur: Ref, op: Seq[Int], oldPubKey: Seq[Int], newP
     held39 := perm(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
     exhale acc(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held39) // opaque call: only private locals keep their facts
     inhale acc(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held39)
-    label opq_w11
+    label opq_w13
     exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w11](perm(BTree(opq_q0))))
-    label opq_w12
+    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w13](perm(BTree(opq_q0))))
+    label opq_w14
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
     chain_Emit_11(strLit_344a130009a887f9(), Seq(111, 112), tmp29, strLit_ad817f045efa6115(), tmp30, strLit_71a18067c887aeee(), tmp31, strLit_17720bf67d347222(), strconv_FormatInt(tmp32, 10), strLit_8bf75481a1d237ca(), strLit_b5fae2c14238b978())
     goto ret_end
   }
@@ -1250,12 +1256,12 @@ method RotateValoperSigningKey(cur: Ref, op: Seq[Int], oldPubKey: Seq[Int], newP
   held58 := perm(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
   exhale acc(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held58) // opaque call: only private locals keep their facts
   inhale acc(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held58)
-  label opq_w13
+  label opq_w15
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w13](perm(BTree(opq_q0))))
-  label opq_w14
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w15](perm(BTree(opq_q0))))
+  label opq_w16
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
   tmp59 := cross(cur)
   sysparams_SetValsetProposal(tmp59, entries)
   slot_reentry()
@@ -1324,12 +1330,12 @@ method RotateValoperSigningKey(cur: Ref, op: Seq[Int], oldPubKey: Seq[Int], newP
   held72 := perm(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
   exhale acc(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held72) // opaque call: only private locals keep their facts
   inhale acc(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held72)
-  label opq_w15
+  label opq_w17
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w15](perm(BTree(opq_q0))))
-  label opq_w16
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w17](perm(BTree(opq_q0))))
+  label opq_w18
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
   tmp73 := gno0p9_address_String(op)
   tmp74 := gno0p9_address_String(oldAddr)
   tmp75 := gno0p9_address_String(newAddr)
@@ -1400,12 +1406,12 @@ method RotateValoperSigningKey(cur: Ref, op: Seq[Int], oldPubKey: Seq[Int], newP
   held89 := perm(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
   exhale acc(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held89) // opaque call: only private locals keep their facts
   inhale acc(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, held89)
-  label opq_w17
+  label opq_w19
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w17](perm(BTree(opq_q0))))
-  label opq_w18
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w19](perm(BTree(opq_q0))))
+  label opq_w20
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w20](perm(ClosureEnv(opq_q0))))
   chain_Emit_11(strLit_344a130009a887f9(), Seq(111, 112), tmp73, strLit_ad817f045efa6115(), tmp74, strLit_71a18067c887aeee(), tmp75, strLit_17720bf67d347222(), strconv_FormatInt(tmp76, 10), strLit_8bf75481a1d237ca(), Seq(116, 114, 117, 101))
   label ret_end
 }
@@ -1451,12 +1457,12 @@ method AssertGenesisValopersConsistent(cur: Ref)
   held92 := perm(BTree(glob_valoperCache()))
   exhale acc(BTree(glob_valoperCache()), held92) // opaque call: only private locals keep their facts
   if (held92 > none) { inhale acc(BTree(glob_valoperCache()), held92) }
-  label opq_w19
+  label opq_w21
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w19](perm(BTree(opq_q0))))
-  label opq_w20
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w21](perm(BTree(opq_q0))))
+  label opq_w22
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w20](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w22](perm(ClosureEnv(opq_q0))))
   if ((tmp90 != 0)) {
     assume false // panic
   }
@@ -1493,12 +1499,12 @@ method AssertGenesisValopersConsistent(cur: Ref)
   held105 := perm(BTree(glob_valoperCache()))
   exhale acc(BTree(glob_valoperCache()), held105) // opaque call: only private locals keep their facts
   if (held105 > none) { inhale acc(BTree(glob_valoperCache()), held105) }
-  label opq_w21
+  label opq_w23
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w21](perm(BTree(opq_q0))))
-  label opq_w22
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w23](perm(BTree(opq_q0))))
+  label opq_w24
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w22](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
   unfold ClosureEnv(tmp97)
   tmp106 := sysparams_GetValsetEntries()
   slot_reentry()
@@ -1511,12 +1517,12 @@ method AssertGenesisValopersConsistent(cur: Ref)
   held109 := perm(BTree(glob_valoperCache()))
   exhale acc(BTree(glob_valoperCache()), held109) // opaque call: only private locals keep their facts
   if (held109 > none) { inhale acc(BTree(glob_valoperCache()), held109) }
-  label opq_w23
+  label opq_w25
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w23](perm(BTree(opq_q0))))
-  label opq_w24
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w25](perm(BTree(opq_q0))))
+  label opq_w26
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w26](perm(ClosureEnv(opq_q0))))
   tmp110 := tmp106
   tmp111 := tmp110.slice_len
   inhale 0 <= tmp111 && tmp111 <= 9223372036854775807

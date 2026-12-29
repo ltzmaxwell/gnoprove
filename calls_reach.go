@@ -1656,6 +1656,8 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 			why = "an assumed same-package call may write any global"
 		}
 		t.emitOpaqueForget(opqOthers, opqFlat, pre, indent, why, call.GetSpan())
+	} else {
+		t.emitPredForget(pre, indent, call.GetSpan())
 	}
 	// A sibling's function is proved in its own file, which owes nothing
 	// here: the invariant is not given back after it, nor after a value.

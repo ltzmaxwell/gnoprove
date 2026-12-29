@@ -2179,6 +2179,12 @@ func (t *translator) emitOpaqueForget(others, flat [][]string, pre *[]string, in
 		}
 		*pre = append(*pre, t.globalLenFacts(flat[i], nil, indent)...)
 	}
+	t.emitPredForget(pre, indent, span)
+}
+
+// emitPredForget: what a held predicate says is forgotten too. A location in it
+// has no ticket outside, so no other forget reaches it.
+func (t *translator) emitPredForget(pre *[]string, indent string, span gnolang.Span) {
 	if t.opqPredErr != "" {
 		why := "its parameters cannot be quantified"
 		if t.opqPredBad {

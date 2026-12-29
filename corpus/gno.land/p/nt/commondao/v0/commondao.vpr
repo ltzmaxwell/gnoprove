@@ -501,7 +501,7 @@ predicate ClosureEnv(fval: Ref) {
   (closureTag(fval) == 3 ==> acc(fval.lit3_env_names, 1/2) && acc(fval.lit3_env_names.ptr_Ref) && fval.lit3_env_names.ptr_Ref != null && acc(fval.lit3_env_names.ptr_Ref.slice_arr) && acc(fval.lit3_env_names.ptr_Ref.slice_off) && acc(fval.lit3_env_names.ptr_Ref.slice_len) && acc(fval.lit3_env_names.ptr_Ref.slice_cap) && fval.lit3_env_names.ptr_Ref.slice_off >= 0 && 0 <= fval.lit3_env_names.ptr_Ref.slice_len && fval.lit3_env_names.ptr_Ref.slice_len <= fval.lit3_env_names.ptr_Ref.slice_cap && (forall q1022: Int :: { aloc(fval.lit3_env_names.ptr_Ref.slice_arr, q1022) } fval.lit3_env_names.ptr_Ref.slice_off <= q1022 && q1022 < fval.lit3_env_names.ptr_Ref.slice_off + fval.lit3_env_names.ptr_Ref.slice_cap ==> acc(aloc(fval.lit3_env_names.ptr_Ref.slice_arr, q1022).elem_Str))) &&
   (closureTag(fval) == 4 ==> acc(fval.lit4_env_creator, 1/2) && acc(fval.lit4_env_found, 1/2) && acc(fval.lit4_env_found.ptr_Bool)) &&
   (closureTag(fval) == 5 ==> true) &&
-  (closureTag(fval) == 6 ==> acc(fval.lit6_env_pending, 1/2) && acc(fval.lit6_env_pending.ptr_Ref) && fval.lit6_env_pending.ptr_Ref != null && acc(fval.lit6_env_pending.ptr_Ref.slice_arr) && acc(fval.lit6_env_pending.ptr_Ref.slice_off) && acc(fval.lit6_env_pending.ptr_Ref.slice_len) && acc(fval.lit6_env_pending.ptr_Ref.slice_cap) && fval.lit6_env_pending.ptr_Ref.slice_off >= 0 && 0 <= fval.lit6_env_pending.ptr_Ref.slice_len && fval.lit6_env_pending.ptr_Ref.slice_len <= fval.lit6_env_pending.ptr_Ref.slice_cap && (forall q4102: Int :: { aloc(fval.lit6_env_pending.ptr_Ref.slice_arr, q4102) } fval.lit6_env_pending.ptr_Ref.slice_off <= q4102 && q4102 < fval.lit6_env_pending.ptr_Ref.slice_off + fval.lit6_env_pending.ptr_Ref.slice_cap ==> acc(aloc(fval.lit6_env_pending.ptr_Ref.slice_arr, q4102).elem_Ref)))
+  (closureTag(fval) == 6 ==> acc(fval.lit6_env_pending, 1/2) && acc(fval.lit6_env_pending.ptr_Ref) && fval.lit6_env_pending.ptr_Ref != null && acc(fval.lit6_env_pending.ptr_Ref.slice_arr) && acc(fval.lit6_env_pending.ptr_Ref.slice_off) && acc(fval.lit6_env_pending.ptr_Ref.slice_len) && acc(fval.lit6_env_pending.ptr_Ref.slice_cap) && fval.lit6_env_pending.ptr_Ref.slice_off >= 0 && 0 <= fval.lit6_env_pending.ptr_Ref.slice_len && fval.lit6_env_pending.ptr_Ref.slice_len <= fval.lit6_env_pending.ptr_Ref.slice_cap && (forall q4114: Int :: { aloc(fval.lit6_env_pending.ptr_Ref.slice_arr, q4114) } fval.lit6_env_pending.ptr_Ref.slice_off <= q4114 && q4114 < fval.lit6_env_pending.ptr_Ref.slice_off + fval.lit6_env_pending.ptr_Ref.slice_cap ==> acc(aloc(fval.lit6_env_pending.ptr_Ref.slice_arr, q4114).elem_Ref)))
 }
 
 // ---- Gno builtins, modelled ----
@@ -2651,6 +2651,15 @@ method CommonDAO_RegisterKind(dao: Ref, k: Ref) returns (res0: Ref)
   inhale acc(dao.CommonDAO_proposing, held953)
   inhale acc(dao.CommonDAO_executing, held954)
   if (held893 > none) { inhale acc(BTree(dao.CommonDAO_kinds), held893) }
+  label opq_w22
+  exhale forall opq_q0: Ref :: { ASet(opq_q0) } acc(ASet(opq_q0), perm(ASet(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ASet(opq_q0) } acc(ASet(opq_q0), old[opq_w22](perm(ASet(opq_q0))))
+  label opq_w23
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w23](perm(BTree(opq_q0))))
+  label opq_w24
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
   res0 := null
   label ret_end
 }
@@ -2914,6 +2923,15 @@ method CommonDAO_DeregisterKind(dao: Ref, name: Seq[Int]) returns (res0: Ref)
   inhale acc(dao.CommonDAO_proposing, held1016)
   inhale acc(dao.CommonDAO_executing, held1017)
   if (held956 > none) { inhale acc(BTree(dao.CommonDAO_kinds), held956) }
+  label opq_w25
+  exhale forall opq_q0: Ref :: { ASet(opq_q0) } acc(ASet(opq_q0), perm(ASet(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ASet(opq_q0) } acc(ASet(opq_q0), old[opq_w25](perm(ASet(opq_q0))))
+  label opq_w26
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w26](perm(BTree(opq_q0))))
+  label opq_w27
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w27](perm(ClosureEnv(opq_q0))))
   if ((!removed)) {
     res0 := glob_ErrProposalKindNotFound()
     goto ret_end
@@ -3210,15 +3228,15 @@ method CommonDAO_KindNames(dao: CommonDAO_v) returns (res0: Ref)
   held1080 := perm(tmp1029.bptree_BPTree_fanout)
   exhale acc(tmp1029.bptree_BPTree_fanout, held1080) // opaque call: only private locals keep their facts
   inhale acc(tmp1029.bptree_BPTree_fanout, held1080)
-  label opq_w22
+  label opq_w28
   exhale forall opq_q0: Ref :: { ASet(opq_q0) } acc(ASet(opq_q0), perm(ASet(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ASet(opq_q0) } acc(ASet(opq_q0), old[opq_w22](perm(ASet(opq_q0))))
-  label opq_w23
+  inhale forall opq_q0: Ref :: { ASet(opq_q0) } acc(ASet(opq_q0), old[opq_w28](perm(ASet(opq_q0))))
+  label opq_w29
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w23](perm(BTree(opq_q0))))
-  label opq_w24
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w29](perm(BTree(opq_q0))))
+  label opq_w30
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w30](perm(ClosureEnv(opq_q0))))
   unfold ClosureEnv(tmp1024)
   res0 := names_c.ptr_Ref
 }
@@ -3532,15 +3550,15 @@ method CommonDAO_GetProposal(dao: CommonDAO_v, proposalID: Int) returns (res0: R
   held1970 := perm(res0.Proposal_createdAt)
   exhale acc(res0.Proposal_createdAt, held1970) // opaque call: only private locals keep their facts
   inhale acc(res0.Proposal_createdAt, held1970)
-  label opq_w25
+  label opq_w31
   exhale forall opq_q0: Ref :: { ASet(opq_q0) } acc(ASet(opq_q0), perm(ASet(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ASet(opq_q0) } acc(ASet(opq_q0), old[opq_w25](perm(ASet(opq_q0))))
-  label opq_w26
+  inhale forall opq_q0: Ref :: { ASet(opq_q0) } acc(ASet(opq_q0), old[opq_w31](perm(ASet(opq_q0))))
+  label opq_w32
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w26](perm(BTree(opq_q0))))
-  label opq_w27
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w32](perm(BTree(opq_q0))))
+  label opq_w33
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w27](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w33](perm(ClosureEnv(opq_q0))))
   p := tmp1913
   if ((p != null)) {
     res0 := p
@@ -3817,15 +3835,15 @@ method CommonDAO_GetProposal(dao: CommonDAO_v, proposalID: Int) returns (res0: R
   held2043 := perm(res0.Proposal_createdAt)
   exhale acc(res0.Proposal_createdAt, held2043) // opaque call: only private locals keep their facts
   inhale acc(res0.Proposal_createdAt, held2043)
-  label opq_w28
+  label opq_w34
   exhale forall opq_q0: Ref :: { ASet(opq_q0) } acc(ASet(opq_q0), perm(ASet(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ASet(opq_q0) } acc(ASet(opq_q0), old[opq_w28](perm(ASet(opq_q0))))
-  label opq_w29
+  inhale forall opq_q0: Ref :: { ASet(opq_q0) } acc(ASet(opq_q0), old[opq_w34](perm(ASet(opq_q0))))
+  label opq_w35
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w29](perm(BTree(opq_q0))))
-  label opq_w30
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w35](perm(BTree(opq_q0))))
+  label opq_w36
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w30](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w36](perm(ClosureEnv(opq_q0))))
   res0 := tmp1971
   label ret_end
 }
@@ -3847,9 +3865,9 @@ method CommonDAO_IterateChildren(dao: CommonDAO_v, fn: Ref)
 method CommonDAO_UpdateCouncil(dao: Ref, add: Ref, remove: Ref)
   returns (res0: Ref)
   requires acc(dao.CommonDAO_council, wildcard) && acc(ASet(dao.CommonDAO_council))
-  requires acc(add.slice_arr, 1/2) && acc(add.slice_off, 1/2) && acc(add.slice_len, 1/2) && acc(add.slice_cap, 1/2) && (forall q4407: Int :: { aloc(add.slice_arr, q4407) } add.slice_off <= q4407 && q4407 < add.slice_off + add.slice_cap ==> acc(aloc(add.slice_arr, q4407).elem_Str, 1/2)) && acc(remove.slice_arr, 1/2) && acc(remove.slice_off, 1/2) && acc(remove.slice_len, 1/2) && acc(remove.slice_cap, 1/2) && (forall q4408: Int :: { aloc(remove.slice_arr, q4408) } remove.slice_off <= q4408 && q4408 < remove.slice_off + remove.slice_cap ==> acc(aloc(remove.slice_arr, q4408).elem_Str, 1/2))
+  requires acc(add.slice_arr, 1/2) && acc(add.slice_off, 1/2) && acc(add.slice_len, 1/2) && acc(add.slice_cap, 1/2) && (forall q4419: Int :: { aloc(add.slice_arr, q4419) } add.slice_off <= q4419 && q4419 < add.slice_off + add.slice_cap ==> acc(aloc(add.slice_arr, q4419).elem_Str, 1/2)) && acc(remove.slice_arr, 1/2) && acc(remove.slice_off, 1/2) && acc(remove.slice_len, 1/2) && acc(remove.slice_cap, 1/2) && (forall q4420: Int :: { aloc(remove.slice_arr, q4420) } remove.slice_off <= q4420 && q4420 < remove.slice_off + remove.slice_cap ==> acc(aloc(remove.slice_arr, q4420).elem_Str, 1/2))
   ensures acc(dao.CommonDAO_council, wildcard) && acc(ASet(dao.CommonDAO_council))
-  ensures acc(add.slice_arr, 1/2) && acc(add.slice_off, 1/2) && acc(add.slice_len, 1/2) && acc(add.slice_cap, 1/2) && (forall q4409: Int :: { aloc(add.slice_arr, q4409) } add.slice_off <= q4409 && q4409 < add.slice_off + add.slice_cap ==> acc(aloc(add.slice_arr, q4409).elem_Str, 1/2)) && acc(remove.slice_arr, 1/2) && acc(remove.slice_off, 1/2) && acc(remove.slice_len, 1/2) && acc(remove.slice_cap, 1/2) && (forall q4410: Int :: { aloc(remove.slice_arr, q4410) } remove.slice_off <= q4410 && q4410 < remove.slice_off + remove.slice_cap ==> acc(aloc(remove.slice_arr, q4410).elem_Str, 1/2))
+  ensures acc(add.slice_arr, 1/2) && acc(add.slice_off, 1/2) && acc(add.slice_len, 1/2) && acc(add.slice_cap, 1/2) && (forall q4421: Int :: { aloc(add.slice_arr, q4421) } add.slice_off <= q4421 && q4421 < add.slice_off + add.slice_cap ==> acc(aloc(add.slice_arr, q4421).elem_Str, 1/2)) && acc(remove.slice_arr, 1/2) && acc(remove.slice_off, 1/2) && acc(remove.slice_len, 1/2) && acc(remove.slice_cap, 1/2) && (forall q4422: Int :: { aloc(remove.slice_arr, q4422) } remove.slice_off <= q4422 && q4422 < remove.slice_off + remove.slice_cap ==> acc(aloc(remove.slice_arr, q4422).elem_Str, 1/2))
   ensures remove.slice_len >= 0 && remove.slice_off >= 0 && remove.slice_len <= remove.slice_cap
   ensures add.slice_len >= 0 && add.slice_off >= 0 && add.slice_len <= add.slice_cap
   ensures (forall k: Int :: {viewStr(add)[k]} (0 <= k && k < |viewStr(add)| && res0 == null ==> amember(dao.CommonDAO_council, viewStr(add)[k])))

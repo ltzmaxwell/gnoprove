@@ -1439,6 +1439,10 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 		// nothing declares, and there is no contract to stand for it.
 		if m := t.ti.methodOf(x.GetSpan(), string(x.Sel)); m != nil {
 			if g := t.ownMethodValue(x, m); g != "" {
+				if v := t.noAddress(x.X); v != "" && t.pointerReceiver(x) && !isPointer(t.ti.at(x.X.GetSpan())) {
+					t.errorf(x.GetSpan(), "unsupported: the method value .%s keeps the address of %s, a value here that has none", x.Sel, v)
+					return "null"
+				}
 				var base string
 				if hasCall(x.X) { // x.X runs now, though nothing here holds it
 					base = t.expr(x.X, pre, indent)
@@ -3483,6 +3487,12 @@ func (t *translator) projectEmbedded(base string, typ types.Type, enc string, pa
 // `svg_Canvas_v_mk`. Reading them under one name writes a proof about
 // fields nothing else touches.
 func (t *translator) derefToValue(ref string, typ types.Type) (string, bool) {
+	t.noteWholeRead(typ)
+	return t.copiedOut(ref, typ)
+}
+
+// copiedOut is derefToValue for a callee that promises nothing about the copy.
+func (t *translator) copiedOut(ref string, typ types.Type) (string, bool) {
 	key := strings.TrimSuffix(t.adtFor(typ), "_v")
 	if key == "" {
 		return ref, false
@@ -3504,6 +3514,22 @@ func (t *translator) derefToValue(ref string, typ types.Type) (string, bool) {
 		}
 	}
 	return fmt.Sprintf("%s(%s)", ctorName(key), strings.Join(args, ", ")), true
+}
+
+// noteWholeRead: the package reads every field of typ at once, `*p == T{}`, so
+// the next pass forgets them where a call may write them (FP-206).
+func (t *translator) noteWholeRead(typ types.Type) {
+	st, ok := nonNil(typ).(*types.Struct)
+	if !ok || t.ti == nil {
+		return
+	}
+	if t.ti.fieldReceiver == nil {
+		t.ti.fieldReceiver = map[string]bool{}
+	}
+	t.ti.fieldReceiver[identityTypeString(types.Unalias(typ))] = true
+	for i := 0; i < st.NumFields(); i++ {
+		t.noteWholeRead(st.Field(i).Type())
+	}
 }
 
 // unitValue names the one value of struct{}. It is not nil, because Gno's

@@ -312,6 +312,9 @@ method useP1(cb: Ref) returns (res0: Int)
   var r: Ref
   tmp0 := P1_call(cb)
   slot_reentry()
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
   r := tmp0
   inhale inI64(r.lib_T_X)
   res0 := r.lib_T_X

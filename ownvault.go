@@ -2,11 +2,11 @@ package main
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 )
 
 // Any transaction may move the bank, so an invariant may say only what others
@@ -17,18 +17,27 @@ import (
 // the bank, for a v that is this realm's own address. why says what else is
 // missing when that is its shape.
 func (t *translator) vaultFloor(conj string, readsBank func(string) bool) (ok bool, why string) {
-	lhs, op, rhs, cmp := splitTopComparison(conj)
-	if !cmp {
+	e, err := goTree(conj) // as one comparison: `ugnot(v) >= 1 ==> p` is none (FP-198)
+	if err != nil {
 		return false, ""
 	}
-	if op == ">=" || op == ">" {
-		lhs, rhs = rhs, lhs
-	} else if op != "<=" && op != "<" {
+	cmp, _ := ast.Unparen(e).(*ast.BinaryExpr)
+	if cmp == nil {
 		return false, ""
 	}
-	v, isVault := strings.CutPrefix(stripOuterViperParens(rhs), "ugnot(")
-	v, closed := strings.CutSuffix(v, ")")
-	if !isVault || !closed || readsBank(lhs) || !t.ownAddress(strings.TrimSpace(v)) {
+	low, high := cmp.X, cmp.Y
+	if cmp.Op == token.GEQ || cmp.Op == token.GTR {
+		low, high = high, low
+	} else if cmp.Op != token.LEQ && cmp.Op != token.LSS {
+		return false, ""
+	}
+	call, _ := ast.Unparen(high).(*ast.CallExpr)
+	if call == nil || len(call.Args) != 1 || readsBank(types.ExprString(low)) {
+		return false, ""
+	}
+	fn, _ := call.Fun.(*ast.Ident)
+	v, _ := ast.Unparen(call.Args[0]).(*ast.Ident)
+	if fn == nil || fn.Name != "ugnot" || v == nil || !t.ownAddress(v.Name) {
 		return false, ""
 	}
 	why = t.vaultHandedOut()
