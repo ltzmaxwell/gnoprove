@@ -352,6 +352,9 @@ func (r *run) load(s *Snap, x *ref, f string) RV {
 	if i < 0 || i >= len(e.obj.F) {
 		return unk{"no field ." + f}
 	}
+	if vt.Name == "Ref" && r.p.Celled[f] && !pointsToPlain(ft) {
+		return r.refOf(Place{x.id, i})
+	}
 	return r.conv(s, e.obj.F[i], vt, ft, Place{x.id, i})
 }
 
@@ -416,4 +419,18 @@ func show(v RV) string {
 		return fmt.Sprintf("box %v", x.v.T)
 	}
 	return fmt.Sprint(v)
+}
+
+// pointsToPlain: a field of this type is read as x.f.ptr_T without a cell too.
+func pointsToPlain(t any) bool {
+	g, ok := t.(gno.Type)
+	if !ok {
+		return true
+	}
+	p, ok := gno.BaseOf(g).(*gno.PointerType)
+	if !ok {
+		return false
+	}
+	_, st := gno.BaseOf(p.Elt).(*gno.StructType)
+	return !st
 }

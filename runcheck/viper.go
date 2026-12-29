@@ -5,6 +5,7 @@ package runcheck
 import (
 	"fmt"
 	"math/big"
+	"regexp"
 	"strings"
 )
 
@@ -86,6 +87,7 @@ type Prog struct {
 	Ctors   map[string]*Func  // constructors of an adt
 	Axioms  map[string]Clause // by name
 	Order   []string          // methods in file order
+	Celled  map[string]bool   // fields whose value sits in a cell of its own: x.f.ptr_T
 }
 
 type tok struct {
@@ -685,13 +687,18 @@ func (p *parser) top() {
 }
 
 // Parse reads one emitted file.
+var celled = regexp.MustCompile(`\.(\w+)\.ptr_`)
+
 func Parse(src string) (o *Prog, err error) {
 	t, err := lex(src)
 	if err != nil {
 		return nil, err
 	}
 	o = &Prog{Fields: map[string]*Type{}, Funcs: map[string]*Func{}, Preds: map[string]*Func{},
-		Methods: map[string]*Func{}, Domain: map[string]*Func{}, Ctors: map[string]*Func{}, Axioms: map[string]Clause{}}
+		Methods: map[string]*Func{}, Domain: map[string]*Func{}, Ctors: map[string]*Func{}, Axioms: map[string]Clause{}, Celled: map[string]bool{}}
+	for _, m := range celled.FindAllStringSubmatch(src, -1) {
+		o.Celled[m[1]] = true
+	}
 	p := &parser{t: t, o: o}
 	defer func() {
 		if e, ok := recover().(syntaxError); ok {

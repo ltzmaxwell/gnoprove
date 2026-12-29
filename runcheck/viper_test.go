@@ -32,3 +32,14 @@ func TestReadsEveryStoredFile(t *testing.T) {
 	}
 	t.Logf("%d files", n)
 }
+
+// A field whose address is taken holds a cell, and the cell holds the value.
+func TestCelledFields(t *testing.T) {
+	p, err := Parse("field B_V: Ref\nfield B_W: Ref\nfield ptr_Ref: Ref\nmethod m(b: Ref)\n{\n  b.B_V.ptr_Ref := null\n  b.B_W := null\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Celled["B_V"] || p.Celled["B_W"] {
+		t.Errorf("celled fields = %v, want B_V alone", p.Celled)
+	}
+}
