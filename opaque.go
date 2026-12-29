@@ -2232,6 +2232,7 @@ const opqPredMark = "\x00opq-pred-forget"
 type predForget struct {
 	name   string
 	params []predParam
+	claims bool // it says what a field holds, which the callee may change
 }
 
 type predParam struct{ typ string }
@@ -2293,6 +2294,10 @@ func (t *translator) noteOpaquePreds(declarations string) {
 	matches := predDeclLine.FindAllStringSubmatch(text, -1)
 	for _, m := range matches {
 		add(m[1], m[2])
+	}
+	t.predClaims = predClaims(text, t.onceNames())
+	for i, p := range t.opqPreds {
+		t.opqPreds[i].claims = t.predClaims[p.name]
 	}
 	// An independent scan counts a token `predicate` followed by an
 	// identifier; unequal counts mean a declaration could go unforgotten (C1).
@@ -2461,6 +2466,7 @@ func (t *translator) fillPredForgers(all string) string {
 	for strings.Contains(all, qprefix) {
 		qprefix += "_"
 	}
+	envClaims := t.envClaims()
 	n := 0
 	for _, line := range lines {
 		if strings.TrimSpace(line) != opqPredMark {
@@ -2471,7 +2477,9 @@ func (t *translator) fillPredForgers(all string) string {
 		for _, p := range t.opqPreds {
 			n++
 			label := fmt.Sprintf("%s%d", prefix, n)
-			out = append(out, indent+"label "+label)
+			if !p.claims {
+				out = append(out, indent+"label "+label)
+			}
 			vars := predQuantVars(qprefix, len(p.params))
 			var bind, args []string
 			for i, v := range vars {
@@ -2479,6 +2487,16 @@ func (t *translator) fillPredForgers(all string) string {
 				args = append(args, v)
 			}
 			inst := p.name + "(" + strings.Join(args, ", ") + ")"
+			const lost = " // opaque call: may break what the predicate says, so it is not given back"
+			if p.claims {
+				q, end := "", ")"
+				if len(vars) > 0 {
+					q = "(forall " + strings.Join(bind, ", ") + " :: { " + inst + " } "
+					end = "))"
+				}
+				out = append(out, indent+"exhale "+q+"acc("+inst+", perm("+inst+")"+end+lost)
+				continue
+			}
 			if len(vars) == 0 {
 				out = append(out,
 					indent+"exhale acc("+inst+", perm("+inst+")) // opaque call: only private locals keep their facts",
@@ -2486,9 +2504,24 @@ func (t *translator) fillPredForgers(all string) string {
 				continue
 			}
 			q := "forall " + strings.Join(bind, ", ") + " :: "
+			keeps := ""
+			if p.name == "ClosureEnv" {
+				for _, tag := range envClaims {
+					keeps += fmt.Sprintf("closureTag(%s) != %d && ", args[0], tag)
+				}
+				if keeps != "" {
+					keeps = strings.TrimSuffix(keeps, " && ") + " ==> "
+				}
+			}
 			out = append(out,
 				indent+"exhale "+q+"{ "+inst+" } acc("+inst+", perm("+inst+")) // opaque call: only private locals keep their facts",
-				indent+"inhale "+q+"{ "+inst+" } acc("+inst+", old["+label+"](perm("+inst+")))")
+				indent+"inhale "+q+"{ "+inst+" } "+keeps+"acc("+inst+", old["+label+"](perm("+inst+")))")
+			if keeps != "" {
+				own := "ClosureOwn(" + args[0] + ")"
+				out = append(out,
+					indent+"exhale "+q+"{ "+own+" } acc("+own+", perm("+own+"))",
+					indent+"inhale "+q+"{ "+own+" } acc("+own+", old["+label+"](perm("+own+") + ("+strings.TrimSuffix(keeps, " ==> ")+" ? none : perm("+inst+")))) // the fields come back, what they held does not")
+			}
 		}
 	}
 	return strings.Join(out, "\n")

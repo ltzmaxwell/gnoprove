@@ -212,6 +212,58 @@ func (t *translator) valueRange(v string, typ types.Type, depth int) ([]string, 
 	return nil, true
 }
 
+// narrowRange lists the ranges of the integers in typ that are narrower than
+// 64 bits: P{300} is no P whose field is a uint8. False when one is out of
+// reach here, in an array or behind a reference.
+func (t *translator) narrowRange(v string, typ types.Type, depth int) ([]string, bool) {
+	if w := intWidth(typ); w != "" {
+		if w == "I64" {
+			return nil, true
+		}
+		return []string{fmt.Sprintf("in%s(%s)", w, v)}, true
+	}
+	st, ok := nonNil(typ).(*types.Struct)
+	if !ok || depth > 6 {
+		return nil, !holdsNarrow(typ, 0)
+	}
+	owner := t.ownerOfType(typ, adtName(""))
+	var out []string
+	for i := 0; i < st.NumFields(); i++ {
+		f := st.Field(i)
+		if !holdsNarrow(f.Type(), 0) {
+			continue
+		}
+		at := slices.IndexFunc(t.fields[owner], func(g structField) bool { return g.name == f.Name() })
+		if owner == "" || at < 0 || t.fields[owner][at].viper == "Ref" {
+			return nil, false
+		}
+		in, ok := t.narrowRange(v+"."+destructor(owner, f.Name()), f.Type(), depth+1)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, in...)
+	}
+	return out, true
+}
+
+// holdsNarrow: a value of typ holds, in itself, an integer below 64 bits.
+func holdsNarrow(typ types.Type, depth int) bool {
+	if w := intWidth(typ); w != "" {
+		return w != "I64"
+	}
+	switch u := nonNil(typ).(type) {
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if depth > 6 || holdsNarrow(u.Field(i).Type(), depth+1) {
+				return true
+			}
+		}
+	case *types.Array:
+		return depth > 6 || holdsNarrow(u.Elem(), depth+1)
+	}
+	return false
+}
+
 // lookalikeSpec reports a comment that reads as a contract line and is not one:
 // a third slash, a wide or a hidden character where `// @ ` belongs.
 func lookalikeSpec(comment string) (clause string, ok bool) {

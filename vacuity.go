@@ -1930,7 +1930,7 @@ func bodiedPredicateDecls(vpr string) []bodiedPred {
 			continue
 		}
 		name := strings.TrimSpace(head[:open])
-		if name == "" || name == "ClosureEnv" {
+		if name == "" || name == "ClosureEnv" || name == "ClosureOwn" {
 			continue
 		}
 		var paramNames []string
@@ -2629,6 +2629,7 @@ func bodyProbe(vpr string) (string, []probe) {
 					blt := strings.TrimSpace(stripViperComment(bl))
 					if ((strings.HasPrefix(blt, "unfold ") &&
 						!strings.HasPrefix(blt, "unfold ClosureEnv(") &&
+						!strings.HasPrefix(blt, "unfold ClosureOwn(") &&
 						!strings.HasPrefix(blt, "unfold acc(ClosureEnv(")) ||
 						(strings.HasPrefix(blt, "assert ") && strings.Contains(blt, "unfolding "))) && !addedIdx[idx] {
 						addedIdx[idx] = true

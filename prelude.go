@@ -272,6 +272,7 @@ func (t *translator) closureEnv() string {
 		parts = append(parts, fmt.Sprintf("(closureTag(%s) == %d ==> %s)", envParam, tag, strings.Join(own, " && ")))
 	}
 	fmt.Fprintf(&b, "  %s\n}\n", strings.Join(parts, " &&\n  "))
+	b.WriteString(t.closureOwn())
 	return b.String()
 }
 

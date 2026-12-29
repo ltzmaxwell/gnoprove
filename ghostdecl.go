@@ -1172,6 +1172,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 			t.assumeObj = map[string][]*types.Func{}
 		}
 		t.assumeObj[name] = append(t.assumeObj[name], fnObj)
+		t.noteAssumedFn(fnObj, strings.Join(lines[1:], "\n"))
 	}
 	if t.assumedLib == nil {
 		t.assumedLib = map[string]bool{}

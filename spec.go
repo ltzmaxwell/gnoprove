@@ -774,8 +774,12 @@ func (s *specTrans) quantifier(q quantified) string {
 				return s.fail("%s over %s is unsupported here: the values of that type cannot be told from others", kind, q.typ)
 			}
 			ranges = append(ranges, in...)
-		} else if w := intWidth(goType); w != "" && w != "I64" {
-			ranges = append(ranges, fmt.Sprintf("in%s(%s)", w, ident(q.name)))
+		} else {
+			in, ok := s.t.narrowRange(ident(q.name), goType, 0)
+			if !ok {
+				return s.fail("%s over %s is unsupported here: the values of that type cannot be told from others", kind, q.typ)
+			}
+			ranges = append(ranges, in...)
 		}
 		next, ok := splitQuantifier(q.body)
 		if !ok || next.kind != q.kind {
@@ -2448,6 +2452,11 @@ func (e *sugarEnv) resultWord(word string) (string, string) {
 		if _, taken := e.sc.names["result"]; taken || len(results) < 2 {
 			return "", ""
 		}
+		if e.inBody {
+			if err := e.collides(word); err != "" {
+				return "", err
+			}
+		}
 	case resultNRe.MatchString(word):
 		if err := e.collides(word); err != "" {
 			return "", err
@@ -2477,6 +2486,11 @@ func (e *sugarEnv) resultWord(word string) (string, string) {
 // collides refuses a sugar word the contract's scope or the package
 // already declares: there the word means the declaration.
 func (e *sugarEnv) collides(word string) string {
+	if e.inBody && e.t != nil {
+		if _, own := e.t.bodyNames[word]; own {
+			return fmt.Sprintf("unsupported: %s is a word of the contract language and also a local of this function, so which one it means is not known: rename the local", word)
+		}
+	}
 	in := ""
 	if e.fd != nil {
 		in = " in " + gnoDisplayName(e.fd)

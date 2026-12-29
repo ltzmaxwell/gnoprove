@@ -55,6 +55,35 @@ func unreadClause(clause string) string {
 	return ""
 }
 
+// firstWords open a contract line besides opensClause's and fileKeyword's: the
+// file's, and those of Viper statements that stand on their own.
+var firstWords = []string{"use", "if", "var"}
+
+// unknownFirst: the contract that begins at lines[i] opens with no word of the
+// language, and would be read as a note. `// @alice` is one, unless it is a
+// clause's word in another case.
+func unknownFirst(lines []string, i int) string {
+	text := strings.TrimSpace(lines[i])
+	clause := specClauseText(text)
+	word := reFirstWord.FindString(clause)
+	known := func(s string) bool {
+		return opensClause(s) || fileKeyword(s) || slices.Contains(firstWords, reFirstWord.FindString(s))
+	}
+	if known(clause) || reGhostSet.MatchString(clause) || len(annotationLines(lines, i+1)) > 0 {
+		return ""
+	}
+	low := strings.ToLower(word)
+	if !strings.HasPrefix(text, "// @ ") && !strings.HasPrefix(text, "// @\t") && !known(low+clause[len(word):]) && !known(low+"s"+clause[len(word):]) {
+		return ""
+	}
+	return fmt.Sprintf("unsupported: the contract line `%s` is not read: no contract line begins with `%s`", clause, strings.Fields(clause + " ")[0])
+}
+
+// reGhostSet is `g := g + 1`, a statement printed on PREMISES.
+var reGhostSet = regexp.MustCompile(`^\w+\s*:=`)
+
+var reFirstWord = regexp.MustCompile(`^\w*`)
+
 // detachedSpecs names every contract line of a file that nothing reads: one
 // attached to no function, statement or slot, one after code on its line, or
 // one in a /* */ comment. Dropped, it would leave a proof of less than is read.
@@ -105,6 +134,14 @@ func detachedSpecs(src string) []string {
 			}
 		}
 	}
+	var out []string
+	last := 0
+	for _, d := range f.Decls { // contracts belong to a line, so to both
+		if fd, ok := d.(*ast.FuncDecl); ok && at(fd.Pos()) == last {
+			out = append(out, fmt.Sprintf("%d: unsupported: the function %s begins on the line where another declaration ends: put it on a line of its own", last, fd.Name.Name))
+		}
+		last = at(d.End())
+	}
 	inFunc := false
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch x := n.(type) {
@@ -130,7 +167,6 @@ func detachedSpecs(src string) []string {
 	for _, n := range slotPlaces(f) {
 		claim(at(n.Pos()), "slot ")
 	}
-	var out []string
 	for _, g := range f.Comments {
 		for _, c := range g.List {
 			line := at(c.Pos())
@@ -147,6 +183,10 @@ func detachedSpecs(src string) []string {
 			}
 			clause, text := specClauseText(c.Text), lines[line-1]
 			if msg := unreadClause(clause); msg != "" {
+				out = append(out, fmt.Sprintf("%d: %s", line, msg))
+				continue
+			}
+			if msg := unknownFirst(lines, line-1); msg != "" && strings.HasPrefix(strings.TrimSpace(text), "// @") {
 				out = append(out, fmt.Sprintf("%d: %s", line, msg))
 				continue
 			}

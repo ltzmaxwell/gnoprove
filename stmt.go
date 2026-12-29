@@ -2700,6 +2700,7 @@ func (t *translator) deferStmt(x *gnolang.DeferStmt, b *strings.Builder, indent 
 		return
 	}
 	t.bankerCallAssert(name, args, &x.Call, &lend, "")
+	t.entryOwes(&x.Call, name, args, &lend, "")
 	t.lendEnv(&x.Call, name, args, &lend, "")
 	t.invBefore(name, &x.Call, args, &lend, "")
 	t.foreignWriteCall(&x.Call, args, &lend, "")

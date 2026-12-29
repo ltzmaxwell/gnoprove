@@ -466,6 +466,9 @@ interface: the contract is the call's whole effect, and a library keeps no value
 a third realm that imports this one may have left code in the callee that calls back,
 so after it the model forgets what an exported function can reach, as after an interface call.
 In init the rule applies once a function value of ours has gone into a realm (or an interface): another realm may run it.
+A predicate that says what a field holds (`acc(t.n) && t.n == 0`) is forgotten too. A method value whose contract
+says so keeps the ticket for the field, but not what the field held. A claim about a hidden field no checked code
+sets after the struct is built (`setonce.go`) stays, since nothing can change it.
 
 **The exposed set** (gnoprove-realms.md §3), in realm code, is a flow-insensitive points-to fixpoint per package:
 abstract objects (allocation sites, each package variable's own storage, `ext` for what came from outside) flow
@@ -2704,6 +2707,41 @@ func Recover() any {
 A recovered panic returns through a path the model cuts, so there is no honest
 translation of `recover()`. Leave the panic path out of the proved function.
 
+Code of others may recover too. Three places are refused, because what was
+written before the panic would stay: `defer f()` where nobody knows `f`, a
+function handed to a library that recovers, and, in a package with a rule, a
+call into code of others while a function they can reach panics halfway through
+a change of what the rule reads.
+
+<!-- gnoprove: refuses "it is a function value, which may call recover" -->
+```go
+package clauses
+
+func Deferred(f func()) int {
+	defer f()
+	return 1
+}
+```
+
+The VM gives some expressions another type than Go does. Where that shows, the
+line is refused and the message says what to write instead.
+
+<!-- gnoprove: refuses "the VM leaves it a bool" -->
+```go
+package clauses
+
+type Flag bool
+
+func Big(x int) Flag { return x > 2 }
+```
+
+<!-- gnoprove: refuses "the VM shifts the constant as a number of any size" -->
+```go
+package clauses
+
+func Fits(n int) bool { return 1<<n > 0 }
+```
+
 <!-- gnoprove: refuses "operator << is not in the ghost language" -->
 ```go
 package clauses
@@ -3085,6 +3123,7 @@ reason about.
 | `unsupported%s: for each over %s, a map: there is no map form; write forall k K :: {...} has(%s, k) ==> ...` | write the forall over has(m, k) the message gives |
 | `unsupported%s: for each over %s, which is not an avl tree, a bptree, a slice or an array` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s is a word of the contract language and also a local of this function, so which one it means is not known: rename the local` | give the variable a name nothing else in the package has |
 | `unsupported: %s may run a method of %s that writes through %s as the owner of its receiver, which may be another realm: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s writes the frozen state of %s (a /p/ package variable after init; §3.3, §6 row 3)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3120,6 +3159,7 @@ reason about.
 | `unsupported: storing the realm value %s in the closure capture: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: the %s operand may hold a %s that reaches a %s, whose reach cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: the argument of type %s reaches a %s, whose reach through a container or a field cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` unsupported: the contract line `%s` is not read: no contract line begins with `%s` `` | begin the line with a clause word, or drop the `@` from a plain comment |
 | `` unsupported: the contract line `%s` is not read: write a space after `%s` `` | supply a function literal, package function or method value that fits the contract |
 | `unsupported: the exported %s receiving a *%s, because it reaches more than one tree of *%s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: the invariant `%s %s`, because %s`` | state the invariant in a form that translates, or drop what owes it |

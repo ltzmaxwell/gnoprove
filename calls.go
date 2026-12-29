@@ -1032,6 +1032,7 @@ func holdsAccShare(lines []string, kind, loc, share string) bool {
 // can skip a step: the multi-value form once skipped the forget. A deferred
 // call is the one exception (deferStmt): it runs at the exit, not here.
 func (t *translator) beforeCall(call *gnolang.CallExpr, name string, args []string, pre *[]string, indent string) {
+	t.entryOwes(call, name, args, pre, indent)
 	t.lendEnv(call, name, args, pre, indent)
 	t.invBefore(name, call, args, pre, indent)
 	t.foreignWriteCall(call, args, pre, indent)
@@ -1451,9 +1452,23 @@ func (t *translator) expandLends(body string) string {
 // promise to return it.
 func (t *translator) reopenClosures(pre *[]string, indent string) {
 	for _, obj := range t.closeAfter {
+		if t.claimEnvs[obj] {
+			*pre = append(*pre, strings.TrimSuffix(t.reopenEnv(obj, indent), "\n"))
+			continue
+		}
 		*pre = append(*pre, fmt.Sprintf("%sunfold ClosureEnv(%s)", indent, obj))
 	}
 	t.closeAfter = nil
+}
+
+// reopenEnv opens obj where it is still folded. After an opaque call one whose
+// contract said what a field holds comes back as ClosureOwn, without that.
+func (t *translator) reopenEnv(obj, indent string) string {
+	s := fmt.Sprintf("%sif (perm(ClosureEnv(%s)) > none) {\n%s  unfold ClosureEnv(%s)\n%s}\n", indent, obj, indent, obj, indent)
+	if t.claimEnvs[obj] {
+		s += strings.ReplaceAll(s, "ClosureEnv(", "ClosureOwn(")
+	}
+	return s
 }
 
 // reopenOnEveryPath reopens, after a branching statement, each closure that
@@ -1465,7 +1480,7 @@ func (t *translator) reopenOnEveryPath(pending []string, indent string) string {
 		if contains(t.closeAfter, obj) {
 			continue
 		}
-		fmt.Fprintf(&b, "%sif (perm(ClosureEnv(%s)) > none) {\n%s  unfold ClosureEnv(%s)\n%s}\n", indent, obj, indent, obj, indent)
+		b.WriteString(t.reopenEnv(obj, indent))
 	}
 	return b.String()
 }
@@ -1511,7 +1526,7 @@ func (t *translator) openPendingFor(s gnolang.Stmt, ghosts []string, indent stri
 			keep = append(keep, obj)
 			continue
 		}
-		fmt.Fprintf(&b, "%sif (perm(ClosureEnv(%s)) > none) {\n%s  unfold ClosureEnv(%s)\n%s}\n", indent, obj, indent, obj, indent)
+		b.WriteString(t.reopenEnv(obj, indent))
 	}
 	t.closeAfter = keep
 	return b.String()

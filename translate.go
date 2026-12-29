@@ -133,6 +133,8 @@ type translator struct {
 	elemOrder       []string
 	envFields       []string              // a closure's captured variables, as fields
 	envOf           map[int][]string      // literal tag -> the footprint its captures need
+	selfOf          map[int][]string      // method value tag -> what its contract says of the receiver
+	claimEnvs       map[string]bool       // method values whose contract says what a field holds (envClaims)
 	envTags         []int                 // in declaration order
 	structType      map[string]types.Type // struct key -> its Go type, to declare its fields on demand
 	mapFields       map[string]string     // map_K_V -> its declaration, emitted where used
@@ -239,6 +241,7 @@ type translator struct {
 	// call inside it could reach by re-entering through an exported
 	// function. They are havoced at the call site.
 	reentrantHavoc    map[string][]string
+	entryBank         map[string]bool            // crossing functions that assume originCredited
 	mutatesArgs       map[string]bool            // assume func taking non-sealed interface -> havoc arg reach via foreignArgLocs
 	initMethodSet     map[string]bool            // exact Viper method names generated from Go `func init()` declarations
 	globalMut         map[string]map[string]bool // method -> package vars mutated via field/index/method writes
@@ -340,6 +343,9 @@ type translator struct {
 	// relational postconditions automatically enforced on every exported entry
 	// point (and escaping callback), inspired by Certora CVL parametric rules.
 	entryRules []entryRule
+	rulesRead  []ruleReads // see halfDoneRule
+	// assumedFn: functions with an assumed contract; typedModel: see noteAssumedFn
+	assumedFn, typedModel map[string]bool
 	// Type invariants and what placing them needs; see globals.go.
 	tinv treeInvState
 	// The `// @ noreentry` latches: a realm's own claim that nothing
@@ -359,6 +365,7 @@ type translator struct {
 	// The predicates an opaque call forgets wholesale (T237), known before
 	// the bodies are translated; opqPredErr names one that cannot be quantified.
 	opqPreds   []predForget
+	predClaims map[string]bool // predicates that say what a field holds
 	opqPredErr string
 	// opqPredBad: the declaration list could not be read completely, so every
 	// opaque call refuses (T235r2 C1).
@@ -538,6 +545,8 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		writtenFields:   map[string]bool{},
 		elemFields:      map[string]string{},
 		envOf:           map[int][]string{},
+		selfOf:          map[int][]string{},
+		claimEnvs:       map[string]bool{},
 		structType:      map[string]types.Type{},
 		mapFields:       map[string]string{},
 		cellFields:      map[string]string{},
@@ -561,6 +570,7 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		dynamic:         map[string]bool{},
 		localIface:      map[string]bool{},
 		reentrantHavoc:  map[string][]string{},
+		entryBank:       map[string]bool{},
 		escapes:         map[string]bool{},
 		dynCallers:      map[string]bool{},
 		invReq:          map[string]bool{},

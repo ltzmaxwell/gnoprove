@@ -92,7 +92,12 @@ type typeIndex struct {
 	badLen   []int
 	// runeInts holds lines where a constant has another type on the VM.
 	runeInts []int
-	heldRuns map[string]bool // see noteHeldRuns
+	// vmTypes holds the places otherOnVM finds.
+	vmTypes     []lineMsg
+	swallowed   *swallowed      // see findSwallowed
+	modelWrites []modelWrite    // see findModelWrites
+	heldRuns    map[string]bool // see noteHeldRuns
+	once        []onceField     // of this package and those it imports
 	// Package names by their whole span, for the same reason.
 	pkgSpan map[[4]int]bool
 
@@ -922,8 +927,17 @@ func checkTypes(path string, src []byte) *typeIndex {
 	mr := &mixedRune{info: info, mixed: imp.mixedRunes, badPkg: imp.runeIntPkg}
 	mr.mark(gofs)
 	idx.runeInts = mr.lines(gofs, gofset, mpkg.Path, self, imp)
+	idx.vmTypes = otherOnVM(gofs, gofset, info, checked, self)
 	notePointed(info, imp.pointed)
 	idx.pointed, idx.heldRuns = imp.pointed, imp.heldRuns
+	noteSet(gofs, info, imp.set)
+	for _, f := range append(hiddenFields(ownFiles(gofs, gofset), info), imp.hidden...) {
+		if !imp.set[f.fld] {
+			idx.once = append(idx.once, f)
+		}
+	}
+	idx.swallowed = findSwallowed(gofs, gofset, info, checked, self, imp.swallows, imp.heldRuns)
+	idx.modelWrites = findModelWrites(gofs, gofset, info, checked, self, imp.swallows)
 	idx.localRename = buildLocalRenames(gofs, gofset, info, self)
 	return idx
 }
@@ -1423,6 +1437,9 @@ type gnoImporter struct {
 	mixedRunes map[*types.Const]bool
 	runeIntPkg map[string]bool
 	heldRuns   map[string]bool // see noteHeldRuns
+	hidden     []onceField
+	set        map[types.Object]bool // see noteSet
+	swallows   *swallows
 	// Packages declaring an array whose length is built from a rounded value.
 	badLenPkg map[string]bool
 	// Every pointer and slice type an import's code has a value of.
@@ -1471,7 +1488,7 @@ func newGnoImporter(from string) *gnoImporter {
 		astFiles: map[string][]*ast.File{}, objects: map[*ast.Ident]types.Object{},
 		types: map[ast.Expr]types.TypeAndValue{}, implicits: map[ast.Node]types.Object{},
 		shimFiles: map[*ast.File]bool{}, stdlib: map[string]bool{},
-		badConst: map[*types.Const]bool{}, mixedRunes: map[*types.Const]bool{}, runeIntPkg: map[string]bool{}, heldRuns: map[string]bool{}, badLenPkg: map[string]bool{}, pointed: map[string]bool{},
+		badConst: map[*types.Const]bool{}, mixedRunes: map[*types.Const]bool{}, runeIntPkg: map[string]bool{}, heldRuns: map[string]bool{}, set: map[types.Object]bool{}, swallows: newSwallows(), badLenPkg: map[string]bool{}, pointed: map[string]bool{},
 		retypes: map[*ast.CallExpr]string{}}
 	if root != "" {
 		imp.stdlibRoot = filepath.Join(root, "gnovm", "stdlibs")
@@ -1534,6 +1551,7 @@ func (imp *gnoImporter) Import(path string) (*types.Package, error) {
 		return imp.cache[path], nil
 	}
 	imp.stdlib[path] = isStdlibDir(imp.stdlibRoot, path, dir)
+	imp.swallows.std[path] = imp.stdlib[path]
 
 	mpkg := &std.MemPackage{Name: filepath.Base(path), Path: path, Type: gnolang.MPUserProd}
 	entries, err := os.ReadDir(dir)
@@ -1573,7 +1591,8 @@ func (imp *gnoImporter) checkSource(path, name string, files []*std.MemFile) (*t
 		DisableUnusedImportCheck: true,
 	}
 	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{},
-		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Implicits: map[ast.Node]types.Object{}}
+		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Implicits: map[ast.Node]types.Object{},
+		Selections: map[*ast.SelectorExpr]*types.Selection{}}
 	pkg, _ := conf.Check(path, gofset, gofs, info)
 	maps.Copy(imp.types, info.Types)
 	maps.Copy(imp.implicits, info.Implicits)
@@ -1593,6 +1612,9 @@ func (imp *gnoImporter) checkSource(path, name string, files []*std.MemFile) (*t
 	mr.mark(gofs)
 	imp.runeIntPkg[path] = len(mr.lines(gofs, gofset, path, "", imp)) > 0
 	noteHeldRuns(gofs, info, imp.heldRuns)
+	imp.swallows.note(gofs, info, pkg)
+	noteSet(gofs, info, imp.set)
+	imp.hidden = append(imp.hidden, hiddenFields(ownFiles(gofs, gofset), info)...)
 	notePointed(info, imp.pointed)
 	if len(badLenLines(gofs, gofset, info, "", imp)) > 0 {
 		imp.badLenPkg[path] = true
@@ -2529,6 +2551,16 @@ func (t *translator) refuseBadLen(fd *gnolang.FuncDecl, tis []*typeIndex) {
 		for _, ln := range ti.runeInts {
 			if d := declAtLine(t.pkgFiles[i], ln); d == fd || d == nil {
 				t.errorf(fd.GetSpan(), "an untyped rune with an untyped int is unsupported: the VM makes it an int and go/types a rune, so write int(...) or rune(...) around one of them (%s:%d)", filepath.Base(ti.self), ln)
+			}
+		}
+	}
+	for i, ti := range tis {
+		if ti == nil {
+			continue
+		}
+		for _, at := range ti.vmTypes {
+			if d := declAtLine(t.pkgFiles[i], at.line); d == fd || d == nil {
+				t.errs = append(t.errs, fmt.Sprintf("%d: %s", at.line, at.msg))
 			}
 		}
 	}

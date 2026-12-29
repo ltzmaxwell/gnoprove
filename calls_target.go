@@ -942,6 +942,7 @@ func (t *translator) methodValue(v *gnolang.SelectorExpr, m *types.Func, contrac
 		own = append(own, reSelf.ReplaceAllString(c, envParam+"."+field))
 	}
 	t.envOf[tag] = own
+	t.selfOf[tag] = own[1:]
 	t.envTags = append(t.envTags, tag)
 	obj := t.fresh("Ref")
 	*pre = append(*pre,
@@ -951,6 +952,9 @@ func (t *translator) methodValue(v *gnolang.SelectorExpr, m *types.Func, contrac
 		fmt.Sprintf("%s%s.%s := %s", indent, obj, field, recv),
 		fmt.Sprintf("%sfold ClosureEnv(%s)", indent, obj))
 	t.closeAfter = append(t.closeAfter, obj)
+	if slices.Contains(t.envClaims(), tag) {
+		t.claimEnvs[obj] = true
+	}
 	return obj
 }
 
