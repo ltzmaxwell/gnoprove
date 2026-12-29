@@ -3238,7 +3238,7 @@ func (t *translator) callsIntoFor(name string, call *gnolang.CallExpr) string {
 		return f.Pkg().Path()
 	}
 	if _, ok := t.escInto[everyPkg]; ok {
-		if name != "" && (t.assumedLib[name] || t.assumedVariadic[strings.TrimRight(strings.TrimRight(name, "0123456789"), "_")]) && !strings.Contains(f.Pkg().Path(), "/r/") && t.inertArgs(call) {
+		if name != "" && (t.assumedLib[name] || t.assumedVariadic[strings.TrimRight(strings.TrimRight(name, "0123456789"), "_")]) && !isRealmPath(f.Pkg().Path()) && t.inertArgs(call) {
 			return ""
 		}
 		return f.Pkg().Path()

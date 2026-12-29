@@ -718,15 +718,7 @@ func (t *translator) mapTreeRefill(l, r gnolang.Expr) bool {
 	if !t.ptrTreeField(l, t.ti, t.tinv.mapStruct, t.tinv.mapPtrField) {
 		return false
 	}
-	names := map[string]bool{}
-	if t.ti != nil && t.ti.pkg != nil {
-		for _, imp := range t.ti.pkg.Imports() {
-			if avlPathRe.MatchString(imp.Path()) {
-				names[imp.Name()] = true
-			}
-		}
-	}
-	return isNewTreeRhs(r, names)
+	return isNewTreeRhs(r, avlNames(t.ti))
 }
 
 // compoundValue is the value `l op= rhs` stores, where lhs reads l: `a += b`

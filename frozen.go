@@ -27,7 +27,7 @@ func (t *translator) checkFrozen(call *gnolang.CallExpr) {
 		return
 	}
 	path := fn.Pkg().Path()
-	if isRealmPath(path) || !strings.Contains(path, "/p/") {
+	if !isLibPath(path) {
 		return
 	}
 	if t.specContracted(fn) {
@@ -246,7 +246,7 @@ func (t *translator) exprFromPState(e gnolang.Expr) bool {
 	case *gnolang.CallExpr:
 		if fn := t.calleeFunc(x); fn != nil && fn.Pkg() != nil {
 			p := fn.Pkg().Path()
-			if !isRealmPath(p) && strings.Contains(p, "/p/") && t.ti.funcReturnsPStateSlotAST(fn, 0, map[string]bool{}) {
+			if isLibPath(p) && t.ti.funcReturnsPStateSlotAST(fn, 0, map[string]bool{}) {
 				return true
 			}
 		}
@@ -319,7 +319,7 @@ func (ti *typeIndex) funcReturnsPStateSlotAST(fn *types.Func, slot int, seen map
 				}
 			} else if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
 				if id, ok := sel.X.(*ast.Ident); ok {
-					if imp := impMap[id.Name]; imp != nil && strings.Contains(imp.Path(), "/p/") {
+					if imp := impMap[id.Name]; imp != nil && isLibPath(imp.Path()) {
 						if sf, ok := imp.Scope().Lookup(sel.Sel.Name).(*types.Func); ok {
 							if ti.funcReturnsPStateSlotAST(sf, callSlot, seen) {
 								return true
@@ -361,7 +361,7 @@ func (ti *typeIndex) funcReturnsPStateSlotAST(fn *types.Func, slot int, seen map
 					}
 				} else if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
 					if id, ok := sel.X.(*ast.Ident); ok {
-						if imp := impMap[id.Name]; imp != nil && strings.Contains(imp.Path(), "/p/") {
+						if imp := impMap[id.Name]; imp != nil && isLibPath(imp.Path()) {
 							if sf, ok := imp.Scope().Lookup(sel.Sel.Name).(*types.Func); ok {
 								if ti.funcReturnsPStateSlotAST(sf, 0, seen) {
 									hit = true
@@ -376,7 +376,7 @@ func (ti *typeIndex) funcReturnsPStateSlotAST(fn *types.Func, slot int, seen map
 				}
 			case *ast.SelectorExpr:
 				if id, ok := x.X.(*ast.Ident); ok {
-					if imp := impMap[id.Name]; imp != nil && strings.Contains(imp.Path(), "/p/") {
+					if imp := impMap[id.Name]; imp != nil && isLibPath(imp.Path()) {
 						if _, isVar := imp.Scope().Lookup(x.Sel.Name).(*types.Var); isVar {
 							hit = true
 							return false

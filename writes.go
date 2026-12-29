@@ -946,7 +946,7 @@ func isValueRecv(typ types.Type) bool {
 // the receiver. A stdlib method never borrows (row 6), nor does a struct or
 // array receiver: the call copies it, and a copy has no owner.
 func (t *translator) launderBorrows(f *types.Func, recvObjs []string) bool {
-	if f.Pkg() == nil || !strings.Contains(f.Pkg().Path(), "/p/") || isValueRecv(f.Type().(*types.Signature).Recv().Type()) {
+	if f.Pkg() == nil || !isLibPath(f.Pkg().Path()) || isValueRecv(f.Type().(*types.Signature).Recv().Type()) {
 		return false
 	}
 	for _, o := range recvObjs {

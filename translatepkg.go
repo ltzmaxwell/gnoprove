@@ -145,7 +145,7 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 	if home == "" {
 		_, home = excerptOf(paths)
 	}
-	library := strings.Contains(home, "/p/")
+	library := isLibPath(home)
 	mk := func() *translator {
 		n := newTranslator(string(first), tis[0])
 		n.pkg, n.safety, n.pkgImplied = packageName(first), safety, implied

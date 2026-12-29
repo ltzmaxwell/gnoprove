@@ -1692,6 +1692,9 @@ func (t *translator) heapStructLoc(x gnolang.Expr) (string, bool) {
 // cellOf names the cell field a selector's value sits in, or "" when the
 // field holds its value directly.
 func (t *translator) cellOf(sel *gnolang.SelectorExpr) string {
+	if path := t.ti.embedPath(sel.GetSpan(), string(sel.Sel)); len(path) > 0 {
+		return t.promotedCell(t.ti.at(sel.X.GetSpan()), t.encodedType(sel.X), path, string(sel.Sel))
+	}
 	base := t.ti.at(sel.X.GetSpan())
 	owner := structNameOfGo(base)
 	// go/types still calls a boxed local a value; in this encoding it is an
@@ -1700,6 +1703,25 @@ func (t *translator) cellOf(sel *gnolang.SelectorExpr) string {
 		return ""
 	}
 	return t.cellField[owner+"_"+string(sel.Sel)]
+}
+
+// promotedCell is cellOf for a field reached through embedded ones: the
+// struct that declares it says whether it has a cell, not the one written.
+func (t *translator) promotedCell(typ types.Type, enc string, path []*types.Var, field string) string {
+	_, typ, enc, ok := t.projectEmbedded("", typ, enc, path)
+	if !ok || enc != "Ref" && isStructValue(typ) {
+		return ""
+	}
+	return t.cellField[t.ownerOfType(typ, enc)+"_"+field]
+}
+
+// promotedStruct is refStructOf for a field reached through embedded ones.
+func (t *translator) promotedStruct(typ types.Type, enc string, path []*types.Var, field string) string {
+	_, typ, enc, ok := t.projectEmbedded("", typ, enc, path)
+	if !ok {
+		return ""
+	}
+	return t.refStruct[t.ownerOfType(typ, enc)+"_"+field]
 }
 
 // boxedBase reports whether the selector reads from a struct held in a heap
@@ -2123,6 +2145,9 @@ func (t *translator) locationOf(x gnolang.Expr, pre *[]string, indent string) (s
 	case *gnolang.SelectorExpr:
 		// &x.f: the slot holds the cell, so the slot is the pointer. A
 		// struct field held as a heap object is already one.
+		if len(t.ti.embedPath(x.GetSpan(), string(x.Sel))) > 0 {
+			return "", false // whose realm it is in is not asked here
+		}
 		if t.cellOf(x) != "" || t.refStructOf(x) != "" {
 			if isStructValue(t.ti.at(x.X.GetSpan())) && !t.boxedBase(x) {
 				return "", false
@@ -3161,7 +3186,7 @@ func (t *translator) projectEmbedded(base string, typ types.Type, enc string, pa
 				return base, typ, "", false
 			}
 			t.heapFieldsFor(owner, typ, noSpan)
-			base = fmt.Sprintf("%s.%s_%s", base, owner, f.Name())
+			base = fmt.Sprintf("%s.%s_%s%s", base, owner, f.Name(), dot(t.cellField[owner+"_"+f.Name()]))
 			enc = t.types[owner+"_"+f.Name()]
 		}
 		typ = f.Type()

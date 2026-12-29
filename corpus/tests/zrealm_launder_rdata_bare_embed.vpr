@@ -275,14 +275,14 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
-// launderrvictim_WithBareEmbed, declared in another package
-adt launderrvictim_WithBareEmbed_v {
-  launderrvictim_WithBareEmbed_v_mk(launderrvictim_WithBareEmbed_v_Bare: launderpkg_Bare_v)
-}
-
 // launderpkg_Bare, declared in another package
 adt launderpkg_Bare_v {
   launderpkg_Bare_v_mk(launderpkg_Bare_v_Field: Seq[Int])
+}
+
+// launderrvictim_WithBareEmbed, declared in another package
+adt launderrvictim_WithBareEmbed_v {
+  launderrvictim_WithBareEmbed_v_mk(launderrvictim_WithBareEmbed_v_Bare: launderpkg_Bare_v)
 }
 
 // What a function value captured, and who may open it.
@@ -316,6 +316,8 @@ function rlm(o: Ref): Int
 // realm tags: 2 = gno.land/r/tests/vm/launderrvictim
 
 // ---- declared outside this package ----
+// *launderrvictim_WithBareEmbed, declared outside this file: its heap fields
+field launderrvictim_WithBareEmbed_Bare: launderpkg_Bare_v
 // launderrvictim_ReadBareEmbed, declared in package launderrvictim: no contract, so it promises nothing
 method launderrvictim_ReadBareEmbed()
   returns (r0: Seq[Int])
@@ -325,8 +327,6 @@ method slot_reentry()
 // launderrvictim_GetWithBareEmbed, declared in package launderrvictim: no contract, so it promises nothing
 method launderrvictim_GetWithBareEmbed()
   returns (r0: Ref)
-// *launderrvictim_WithBareEmbed, declared outside this file: its heap fields
-field launderrvictim_WithBareEmbed_Bare: launderpkg_Bare_v
 
 // main: not translated, so it promises nothing
 method main(cur: Ref)

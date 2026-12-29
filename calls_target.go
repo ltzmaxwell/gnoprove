@@ -1297,7 +1297,7 @@ domain Box_%s {
 // variables as they were; any other package may assign its own at any call.
 func frozenPkg(pkg *types.Package) bool {
 	first, _, _ := strings.Cut(pkg.Path(), "/")
-	return strings.Contains(pkg.Path(), "/p/") || !strings.Contains(first, ".")
+	return isLibPath(pkg.Path()) || !strings.Contains(first, ".")
 }
 
 // importedVarName is the one Viper name of another package's variable, by

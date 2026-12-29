@@ -359,18 +359,18 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 		// operand wins over an untyped constant (Go's rule), on either side.
 		switch x.Op.String() {
 		case "+", "-", "*", "/", "%":
+			return joinTypes(s.typeOfSpec(x.X), s.typeOfSpec(x.Y))
+		case "&&", "||":
+			// A named bool stays one; beside a plain one the VM and Go differ.
 			lt, rt := s.typeOfSpec(x.X), s.typeOfSpec(x.Y)
-			if lt == nil || (isUntyped(lt) && rt != nil && !isUntyped(rt)) {
-				return rt
+			if lt == nil || rt == nil || !types.Identical(lt, rt) {
+				return nil
 			}
 			return lt
-		case "==", "!=", "<", "<=", ">", ">=", "&&", "||":
+		case "==", "!=", "<", "<=", ">", ">=":
 			return types.Typ[types.Bool]
 		}
 	case *ast.UnaryExpr:
-		if x.Op == token.NOT {
-			return types.Typ[types.Bool]
-		}
 		return s.typeOfSpec(x.X)
 	case *ast.StarExpr:
 		if ptr, ok := nonNilType(s.typeOfSpec(x.X)).(*types.Pointer); ok {
@@ -378,7 +378,11 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 		}
 	case *ast.IndexExpr:
 		// s[i], a[i], and m[k]: the element, so that a field or inner slice can be named.
-		switch base := nonNilType(s.typeOfSpec(x.X)).(type) {
+		typ := s.typeOfSpec(x.X)
+		if typ != nil && isStringy(typ) {
+			return types.Typ[types.Uint8]
+		}
+		switch base := nonNilType(typ).(type) {
 		case *types.Slice:
 			return base.Elem()
 		case *types.Array:
@@ -432,10 +436,13 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 			case "ite":
 				if len(x.Args) == 3 {
 					lt, rt := s.typeOfSpec(x.Args[1]), s.typeOfSpec(x.Args[2])
-					if lt == nil || rt != nil && types.IsInterface(rt) {
+					switch {
+					case isNilWord(x.Args[1]) || rt != nil && types.IsInterface(rt):
 						return rt
+					case isNilWord(x.Args[2]) || lt != nil && types.IsInterface(lt):
+						return lt
 					}
-					return lt
+					return joinTypes(lt, rt)
 				}
 			}
 		}
@@ -484,6 +491,32 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 		}
 	}
 	return nil
+}
+
+// joinTypes is the type of an operator's two sides, as Go has it: the typed
+// one, or the wider constant. Nil when a side's type is not known.
+func joinTypes(lt, rt types.Type) types.Type {
+	if lt != nil && !isUntyped(lt) {
+		return lt
+	}
+	if rt != nil && !isUntyped(rt) {
+		return rt
+	}
+	if lt == nil || rt == nil {
+		return nil
+	}
+	if lt.(*types.Basic).Kind() < rt.(*types.Basic).Kind() {
+		return rt
+	}
+	return lt
+}
+
+// runeSum: e is a constant built on a rune, which the VM can hold as an int
+// where Go has an int32.
+func (s *specTrans) runeSum(e ast.Expr) bool {
+	typ, ok := s.goType(e).(*types.Basic)
+	_, lit := ast.Unparen(e).(*ast.BasicLit)
+	return ok && typ.Kind() == types.UntypedRune && !lit
 }
 
 // lookupField finds a field of typ, promoted or its own.
@@ -535,6 +568,9 @@ func (s *specTrans) boxed(e ast.Expr, text string, want types.Type) string {
 	}
 	if types.IsInterface(typ) {
 		return text
+	}
+	if s.runeSum(e) {
+		return s.fail("unsupported: `%s` goes into an interface, and the VM may hold it as an int or an int32: write int(...) or int32(...) around it", types.ExprString(e))
 	}
 	if s.nilBranch(e) {
 		return s.fail("unsupported: the nil in `%s` goes into an interface, as nil or as a typed nil: write any(...) around the other branch", types.ExprString(e))
@@ -620,7 +656,7 @@ func (s *specTrans) selector(x *ast.SelectorExpr) string {
 	// the contract has to walk down to it exactly as the code does.
 	if obj, idx, _ := types.LookupFieldOrMethod(base, true, s.sc.pkg, x.Sel.Name); obj != nil {
 		if path := embedFields(base, idx); len(path) > 0 {
-			projected, ptyp, penc, ok := s.t.projectEmbedded(s.expr(x.X), base, s.t.viperOf(base), path)
+			projected, ptyp, penc, ok := s.t.projectEmbedded(s.expr(x.X), base, s.encOf(x.X, base), path)
 			inner := ""
 			if ok {
 				inner = s.t.ownerOfType(ptyp, penc)
@@ -632,7 +668,7 @@ func (s *specTrans) selector(x *ast.SelectorExpr) string {
 				return fmt.Sprintf("%s.%s", projected, destructor(inner, x.Sel.Name))
 			}
 			s.t.heapFieldsFor(inner, ptyp, span)
-			return fmt.Sprintf("%s.%s_%s", projected, inner, x.Sel.Name)
+			return fmt.Sprintf("%s.%s_%s%s", projected, inner, x.Sel.Name, dot(s.cellOf(x)))
 		}
 	}
 	if m := s.t.objModelAt(base); m != nil && m.opaque && s.hasField(base, x.Sel.Name) {
@@ -1348,9 +1384,31 @@ func (t *translator) pureOwnedBy(name string, f *types.Func) string {
 	return "shares its Viper name " + name + " with another declaration"
 }
 
+// funcCalled is the Gno function or method x calls, or nil.
+func (s *specTrans) funcCalled(x *ast.CallExpr) *types.Func {
+	switch fn := ast.Unparen(x.Fun).(type) {
+	case *ast.SelectorExpr:
+		if _, f := s.importedFunc(fn); f != nil {
+			return f
+		}
+		if recv := s.typeOfSpec(fn.X); recv != nil {
+			return lookupMethod(recv, s.sc.pkg, fn.Sel.Name)
+		}
+	case *ast.Ident:
+		if s.sc.pkg != nil {
+			f, _ := s.sc.pkg.Scope().Lookup(fn.Name).(*types.Func)
+			return f
+		}
+	}
+	return nil
+}
+
 func (s *specTrans) call(x *ast.CallExpr) string {
 	if id, ok := x.Fun.(*ast.Ident); ok && s.hiddenFunc(id.Name) {
 		return s.fail("%s is also a variable of this function, so which one the call means is not known, which is unsupported: rename the variable", id.Name)
+	}
+	if f := s.funcCalled(x); f != nil && f.Type().(*types.Signature).Variadic() && !x.Ellipsis.IsValid() {
+		return s.fail("unsupported: %s takes any number of arguments (...), which a specification cannot gather into a slice: pass it one, as %s(xs...)", exprText(x.Fun), exprText(x.Fun))
 	}
 	// pkg.F(a): an imported function, named as the body names a call to it.
 	// Only a pure one (an `assume pure func`) is a Viper function.
@@ -1431,7 +1489,7 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		// that embeds it states the contract about the wrong object.
 		projectedToADT := false
 		if path := embedFields(recv, idx); len(path) > 0 {
-			projected, _, penc, ok := s.t.projectEmbedded(base, recv, s.t.viperOf(recv), path)
+			projected, _, penc, ok := s.t.projectEmbedded(base, recv, s.encOf(sel.X, recv), path)
 			if !ok {
 				return s.fail("`%s` is promoted through an embedded field this cannot read out", sel.Sel.Name)
 			}
@@ -2771,6 +2829,9 @@ func (s *specTrans) refStructOf(sel *ast.SelectorExpr) string {
 	if base == nil {
 		return ""
 	}
+	if path := s.pathTo(base, sel.Sel.Name); len(path) > 0 {
+		return s.t.promotedStruct(base, s.encOf(sel.X, base), path, sel.Sel.Name)
+	}
 	owner := structNameOfGo(base)
 	if owner == "" {
 		return ""
@@ -2846,22 +2907,37 @@ func (s *specTrans) cellOf(sel *ast.SelectorExpr) string {
 	if base == nil {
 		return ""
 	}
-	if isStructValue(base) {
-		// A package variable of a struct type lives in an object, so its
-		// fields keep the cells the code opens; a value's do not.
-		id, ok := sel.X.(*ast.Ident)
-		if !ok || s.t.globals[id.Name] != "Ref" {
-			return ""
-		}
-		if _, local := s.sc.names[id.Name]; local {
-			return ""
-		}
+	// Only a struct held as an object keeps the cells the code opens.
+	enc := s.encOf(sel.X, base)
+	if path := s.pathTo(base, sel.Sel.Name); len(path) > 0 {
+		return s.t.promotedCell(base, enc, path, sel.Sel.Name)
+	}
+	if isStructValue(base) && enc != "Ref" {
+		return ""
 	}
 	owner := structNameOfGo(base)
 	if owner == "" {
 		return ""
 	}
 	return s.t.cellField[owner+"_"+sel.Sel.Name]
+}
+
+// pathTo is the embedded fields a promoted field of typ is reached through.
+func (s *specTrans) pathTo(typ types.Type, name string) []*types.Var {
+	if s.sc.pkg == nil {
+		return nil
+	}
+	_, idx, _ := types.LookupFieldOrMethod(typ, true, s.sc.pkg, name)
+	return embedFields(typ, idx)
+}
+
+// encOf is the Viper type e is held in: a struct value kept as an object (a
+// package variable, an addressed local or field) is a Ref.
+func (s *specTrans) encOf(e ast.Expr, typ types.Type) string {
+	if isStructValue(typ) && s.viperSortOfSpec(e, typ) == "Ref" {
+		return "Ref"
+	}
+	return s.t.viperOf(typ)
 }
 
 // adtDestructor reports whether a rendered location ends in an ADT
@@ -3052,16 +3128,22 @@ var ghostWords = map[string]bool{"any": true, "implies": true, "old": true, "acc
 	"strLtIrreflF": true, "strLtTransF": true, "strLtTotalF": true}
 
 // plainSame: for e of type typ, Gno's == is sameness, so Viper's == is right.
-// A string's byte and any(e) of a plain e are, though typeOfSpec leaves them.
+// any(e) of a plain e is, though typeOfSpec leaves it.
 func (s *specTrans) plainSame(e ast.Expr, typ types.Type) bool {
 	if typ != nil {
 		return !types.IsInterface(typ) && !s.t.eqValue(typ)
 	}
 	switch x := ast.Unparen(e).(type) {
-	case *ast.IndexExpr:
-		return s.isStringOperand(x.X)
+	case *ast.BinaryExpr, *ast.UnaryExpr:
+		return true // a bool, or a number of a function written in Viper: no float
 	case *ast.CallExpr:
 		if fn, ok := x.Fun.(*ast.Ident); ok && len(x.Args) > 0 {
+			switch {
+			case fn.Name == "ite" && len(x.Args) == 3:
+				return s.plainSame(x.Args[1], s.typeOfSpec(x.Args[1])) || s.plainSame(x.Args[2], s.typeOfSpec(x.Args[2]))
+			case fn.Name == "old" && len(x.Args) == 1:
+				return s.plainSame(x.Args[0], s.typeOfSpec(x.Args[0]))
+			}
 			return fn.Name == "strLt" || fn.Name == "any" && s.plainSame(x.Args[0], s.typeOfSpec(x.Args[0]))
 		}
 	}

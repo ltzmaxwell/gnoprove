@@ -259,3 +259,20 @@ value_method_of_a_pointer FP-212 closed FAILS fp/value_method_of_a_pointer/vm_te
 value_method_of_a_pointer_argument FP-212 closed FAILS fp/value_method_of_a_pointer_argument/vm_test.gno plain The same with p.Empty() for an argument; F(p) == p.Empty() is asserted, VM false
 panic_hands_out_a_box FP-209 closed REFUSED fp/panic_hands_out_a_box/vm_test.gno realms:realms panic(box) hands box to whoever recovers it; Read is asserted 0, VM 5
 panic_hands_out_a_map FP-209 closed REFUSED fp/panic_hands_out_a_map/vm_test.gno realms:realms The same for a map; Read is asserted 0, VM 1
+promoted_field_with_an_address FP-213 closed FAILS fp/promoted_field_with_an_address/vm_test.gno plain a.p, p a field of the embedded *B whose address Cell gives out, was read from the holder of the field, never nil; F is asserted 1, VM 0
+promoted_field_in_a_promise FP-213 closed FAILS fp/promoted_field_in_a_promise/vm_test.gno plain The same in a promise: a.p != nil is asserted, VM false
+field_in_place_in_a_promise FP-213 closed FAILS fp/field_in_place_in_a_promise/vm_test.gno plain The same for a struct held in place: result.in.p != nil is asserted, VM false
+local_field_in_an_assert FP-213 closed FAILS fp/local_field_in_an_assert/vm_test.gno plain The same for a local variable in an assert; b.p != nil is asserted, VM false
+variadic_call_in_a_promise FP-214 closed REFUSED fp/variadic_call_in_a_promise/vm_test.gno plain Cnt(a), Cnt taking any number of arguments, was read as Cnt(a...); F(a) == Cnt(a) is asserted, VM 3 and 1
+variadic_nil_in_a_promise FP-214 closed REFUSED fp/variadic_nil_in_a_promise/vm_test.gno plain None(p) with a nil p was read as None of no slice at all; it is asserted true, VM false
+string_byte_in_nopanic_if FP-215 closed FAILS fp/string_byte_in_nopanic_if/vm_test.gno plain s[0]+1 < 5 did not wrap round at 256 in a condition; F is asserted not to panic, VM panics
+string_byte_into_any FP-215 closed FAILS fp/string_byte_into_any/vm_test.gno plain s[0]+1 went into an interface as an int; result == s[0]+1 is asserted, VM false
+not_of_a_named_bool FP-216 closed FAILS fp/not_of_a_named_bool/vm_test.gno plain !f of a named bool went into an interface as a plain bool; result == !f is asserted, VM false
+and_of_named_bools FP-216 closed FAILS fp/and_of_named_bools/vm_test.gno plain The same for f && g; result == (f && g) is asserted, VM false
+rune_sum_into_any FP-216 closed REFUSED fp/rune_sum_into_any/vm_test.gno plain 'a'+1 went into an interface as an int32, and the VM makes it an int; result == 'a'+1 is asserted, VM false
+rune_constant_into_any FP-216 closed REFUSED fp/rune_constant_into_any/vm_test.gno plain The same for a constant declared so; result == C is asserted, VM false
+ite_into_any FP-216 closed FAILS fp/ite_into_any/vm_test.gno plain ite(c, 1, x), x an int64, went into an interface as an int; result == it is asserted, VM false
+library_named_like_unsafe FP-217 closed FAILS fp/library_named_like_unsafe/vm_test.gno realms:realms gno.land/p/demo/runtime/unsafe was taken for the VM's own chain/runtime/unsafe, whose OriginCaller writes nothing; F is asserted 0, VM 5
+library_named_like_avl FP-218 closed FAILS fp/library_named_like_avl/vm_test.gno realms:realms Any package ending in avl with a type Tree got the contracts of gno.land/p/nt/avl; F is asserted true, VM false
+realm_with_p_in_its_path FP-219 closed FAILS fp/realm_with_p_in_its_path/vm_test.gno realms:realms gno.land/r/demo/p/cfg was taken for a library, whose variables never change; F is asserted 0, VM 5
+library_method_sets_a_variable FP-220 closed FAILS fp/library_method_sets_a_variable/vm_test.gno realms:realms An exported variable that only a library's pointer method can write was a constant; F is asserted 0, VM 5

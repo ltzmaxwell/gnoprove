@@ -95,7 +95,7 @@ func inPlainGno(path string, src []byte) ([]byte, *typeIndex) {
 		return out, now
 	}
 	for _, e := range p.edits {
-		ti.notPlain[1+bytes.Count(src[:e.from], []byte("\n"))] = "a goto passes it"
+		ti.notPlain[1+bytes.Count(src[:e.from], []byte("\n"))] = "a goto passes it, or the split line does not type-check"
 	}
 	return src, ti
 }
@@ -178,10 +178,11 @@ func shareLine(clauses []string, stmts []gnolang.Stmt) map[gnolang.Stmt][]string
 
 // setOnce finds the variables that no call can change: nothing writes them
 // after their declaration, or only a line of an init, which nobody calls.
+// Another package can call a pointer method on an exported one: wit.X.Set(5).
 func (p *plain) setOnce() {
 	p.fixed = map[types.Object]bool{}
 	for id, o := range p.info.Defs {
-		if v, ok := o.(*types.Var); ok && id != nil && !v.IsField() {
+		if v, ok := o.(*types.Var); ok && id != nil && !v.IsField() && !(packageVar(v) && v.Exported() && setByMethod(v.Type())) {
 			p.fixed[o] = true
 		}
 	}
@@ -213,6 +214,29 @@ func (p *plain) setOnce() {
 		}
 		ast.Inspect(f, walk)
 	}
+}
+
+// setByMethod says whether a method called on a variable of type typ, or on a
+// part of it, may write it: it has a pointer receiver.
+func setByMethod(typ types.Type) bool {
+	if n, ok := types.Unalias(typ).(*types.Named); ok {
+		for i := range n.NumMethods() {
+			if isPointer(n.Method(i).Signature().Recv().Type()) {
+				return true
+			}
+		}
+	}
+	switch u := typ.Underlying().(type) {
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if setByMethod(u.Field(i).Type()) {
+				return true
+			}
+		}
+	case *types.Array:
+		return setByMethod(u.Elem())
+	}
+	return false
 }
 
 // writes is the variable that a write to the place e changes, nil when it
@@ -863,7 +887,7 @@ func (p *plain) quiet(c *ast.CallExpr) bool {
 			if slices.Contains([]string{"strings", "strconv", "math", "math/bits", "unicode", "unicode/utf8"}, pkg.Imported().Path()) {
 				return !slices.ContainsFunc(c.Args, p.shared) // of numbers and texts alone
 			}
-			return strings.HasSuffix(pkg.Imported().Path(), "runtime/unsafe") &&
+			return pkg.Imported().Path() == unsafePath &&
 				slices.Contains([]string{"CurrentRealm", "PreviousRealm", "OriginCaller"}, sel.Sel.Name)
 		}
 	}

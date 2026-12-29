@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**246 of 258 closed, 12 open.**
+**263 of 275 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -350,6 +350,23 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`value_method_of_a_pointer_argument`](../fp/value_method_of_a_pointer_argument) | Closed | `FAILS` | The same with p.Empty() for an argument; F(p) == p.Empty() is asserted, VM false |
 | [`panic_hands_out_a_box`](../fp/panic_hands_out_a_box) | Closed | `REFUSED` | panic(box) hands box to whoever recovers it; Read is asserted 0, VM 5 |
 | [`panic_hands_out_a_map`](../fp/panic_hands_out_a_map) | Closed | `REFUSED` | The same for a map; Read is asserted 0, VM 1 |
+| [`promoted_field_with_an_address`](../fp/promoted_field_with_an_address) | Closed | `FAILS` | a.p, p a field of the embedded *B whose address Cell gives out, was read from the holder of the field, never nil; F is asserted 1, VM 0 |
+| [`promoted_field_in_a_promise`](../fp/promoted_field_in_a_promise) | Closed | `FAILS` | The same in a promise: a.p != nil is asserted, VM false |
+| [`field_in_place_in_a_promise`](../fp/field_in_place_in_a_promise) | Closed | `FAILS` | The same for a struct held in place: result.in.p != nil is asserted, VM false |
+| [`local_field_in_an_assert`](../fp/local_field_in_an_assert) | Closed | `FAILS` | The same for a local variable in an assert; b.p != nil is asserted, VM false |
+| [`variadic_call_in_a_promise`](../fp/variadic_call_in_a_promise) | Closed | `REFUSED` | Cnt(a), Cnt taking any number of arguments, was read as Cnt(a...); F(a) == Cnt(a) is asserted, VM 3 and 1 |
+| [`variadic_nil_in_a_promise`](../fp/variadic_nil_in_a_promise) | Closed | `REFUSED` | None(p) with a nil p was read as None of no slice at all; it is asserted true, VM false |
+| [`string_byte_in_nopanic_if`](../fp/string_byte_in_nopanic_if) | Closed | `FAILS` | s[0]+1 < 5 did not wrap round at 256 in a condition; F is asserted not to panic, VM panics |
+| [`string_byte_into_any`](../fp/string_byte_into_any) | Closed | `FAILS` | s[0]+1 went into an interface as an int; result == s[0]+1 is asserted, VM false |
+| [`not_of_a_named_bool`](../fp/not_of_a_named_bool) | Closed | `FAILS` | !f of a named bool went into an interface as a plain bool; result == !f is asserted, VM false |
+| [`and_of_named_bools`](../fp/and_of_named_bools) | Closed | `FAILS` | The same for f && g; result == (f && g) is asserted, VM false |
+| [`rune_sum_into_any`](../fp/rune_sum_into_any) | Closed | `REFUSED` | 'a'+1 went into an interface as an int32, and the VM makes it an int; result == 'a'+1 is asserted, VM false |
+| [`rune_constant_into_any`](../fp/rune_constant_into_any) | Closed | `REFUSED` | The same for a constant declared so; result == C is asserted, VM false |
+| [`ite_into_any`](../fp/ite_into_any) | Closed | `FAILS` | ite(c, 1, x), x an int64, went into an interface as an int; result == it is asserted, VM false |
+| [`library_named_like_unsafe`](../fp/library_named_like_unsafe) | Closed | `FAILS` | gno.land/p/demo/runtime/unsafe was taken for the VM's own chain/runtime/unsafe, whose OriginCaller writes nothing; F is asserted 0, VM 5 |
+| [`library_named_like_avl`](../fp/library_named_like_avl) | Closed | `FAILS` | Any package ending in avl with a type Tree got the contracts of gno.land/p/nt/avl; F is asserted true, VM false |
+| [`realm_with_p_in_its_path`](../fp/realm_with_p_in_its_path) | Closed | `FAILS` | gno.land/r/demo/p/cfg was taken for a library, whose variables never change; F is asserted 0, VM 5 |
+| [`library_method_sets_a_variable`](../fp/library_method_sets_a_variable) | Closed | `FAILS` | An exported variable that only a library's pointer method can write was a constant; F is asserted 0, VM 5 |
 <!-- fp-list:end -->
 
 ---

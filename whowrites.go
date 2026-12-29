@@ -10,7 +10,6 @@ import (
 	"go/token"
 	"go/types"
 	"slices"
-	"strings"
 )
 
 // codeUnit is one body the scan may run: a function, a method or a literal.
@@ -426,8 +425,6 @@ func holdsRef(typ types.Type) bool {
 	}
 	return true
 }
-
-func isLibPath(path string) bool { return !isRealmPath(path) && strings.Contains(path, "/p/") }
 
 // watchedVar: obj is a /p/ package variable, fixed once its package is loaded.
 func (s *writeScan) watchedVar(obj types.Object) bool {

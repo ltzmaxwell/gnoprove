@@ -1322,7 +1322,7 @@ func isVMSealedInterface(typ types.Type) bool {
 		return true
 	}
 	if named, ok := types.Unalias(typ).(*types.Named); ok {
-		if named.Obj().Pkg() != nil && strings.HasSuffix(named.Obj().Pkg().Path(), "chain/banker") && named.Obj().Name() == "Banker" {
+		if named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "chain/banker" && named.Obj().Name() == "Banker" {
 			return true
 		}
 	}

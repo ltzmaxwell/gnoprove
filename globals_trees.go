@@ -175,14 +175,8 @@ func (t *translator) ptrTreeGuard(structName, field string, files []*gnolang.Fil
 		return fmt.Sprintf("avl/map models %s.%s as a *avl.Tree map only if it is the package's only *avl.Tree, and the package also has %s", structName, field, bad)
 	}
 	st := structIn(pkg, structName)
-	avlNames := map[string]bool{}
-	for _, imp := range pkg.Imports() {
-		if avlPathRe.MatchString(imp.Path()) {
-			avlNames[imp.Name()] = true
-		}
-	}
 	for i, fn := range files {
-		if bad := t.ptrTreeWrites(fn, tis[i], structName, field, st, avlNames); bad != "" {
+		if bad := t.ptrTreeWrites(fn, tis[i], structName, field, st, avlNames(tis[i])); bad != "" {
 			return fmt.Sprintf("avl/map models %s.%s as a *avl.Tree map only if every write gives it nil or a fresh avl.NewTree(), and %s", structName, field, bad)
 		}
 	}
@@ -356,6 +350,17 @@ func freshTreeRhs(r gnolang.Expr, avlNames map[string]bool, ti *typeIndex) bool 
 		return ti.isUniverse(n, "nil")
 	}
 	return isNewTreeRhs(r, avlNames)
+}
+
+// avlNames is what the file of ti calls the avl package.
+func avlNames(ti *typeIndex) map[string]bool {
+	names := map[string]bool{}
+	if ti != nil {
+		for name, imp := range ti.fileImports {
+			names[name] = avlPathRe.MatchString(imp.Path())
+		}
+	}
+	return names
 }
 
 // isNewTreeRhs is a bare avl.NewTree() with no args, not nil.

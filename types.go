@@ -1100,7 +1100,7 @@ func (ti *typeIndex) pStateMarks(gofs []*ast.File, fset *token.FileSet, info *ty
 	pPkgAt := map[[2]int]bool{}
 	for id, obj := range info.Uses {
 		pn, ok := obj.(*types.PkgName)
-		if !ok || !strings.Contains(pn.Imported().Path(), "/p/") {
+		if !ok || !isLibPath(pn.Imported().Path()) {
 			continue
 		}
 		if p := fset.Position(id.Pos()); filepath.Base(p.Filename) == self {
@@ -1143,7 +1143,7 @@ func (ti *typeIndex) pStateMarks(gofs []*ast.File, fset *token.FileSet, info *ty
 			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
 				if fn, ok := info.Uses[sel.Sel].(*types.Func); ok && fn.Pkg() != nil {
 					p := fn.Pkg().Path()
-					if !isRealmPath(p) && strings.Contains(p, "/p/") && ti.funcReturnsPStateSlotAST(fn, slot, map[string]bool{}) {
+					if isLibPath(p) && ti.funcReturnsPStateSlotAST(fn, slot, map[string]bool{}) {
 						return true
 					}
 				}

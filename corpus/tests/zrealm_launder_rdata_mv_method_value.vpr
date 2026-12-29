@@ -275,14 +275,14 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
-// launderrvictim_WithEmbed, declared in another package
-adt launderrvictim_WithEmbed_v {
-  launderrvictim_WithEmbed_v_mk(launderrvictim_WithEmbed_v_Immutable: launderpkg_Immutable_v)
-}
-
 // launderpkg_Immutable, declared in another package
 adt launderpkg_Immutable_v {
   launderpkg_Immutable_v_mk(launderpkg_Immutable_v_Field: Seq[Int])
+}
+
+// launderrvictim_WithEmbed, declared in another package
+adt launderrvictim_WithEmbed_v {
+  launderrvictim_WithEmbed_v_mk(launderrvictim_WithEmbed_v_Immutable: launderpkg_Immutable_v)
 }
 
 // What a function value captured, and who may open it.
@@ -312,6 +312,8 @@ domain RealmClass {
 }
 
 // ---- declared outside this package ----
+// *launderrvictim_WithEmbed, declared outside this file: its heap fields
+field launderrvictim_WithEmbed_Immutable: launderpkg_Immutable_v
 // launderrvictim_ReadEmbed, declared in package launderrvictim: no contract, so it promises nothing
 method launderrvictim_ReadEmbed()
   returns (r0: Seq[Int])
@@ -324,8 +326,6 @@ method launderrvictim_GetWithEmbed()
 // a function value with no contract bound to it: it may be
 // anything, so it promises nothing and may call back in
 method fnvalue_Ref_r(fval: Ref, a0: Ref, top: Int)
-// *launderrvictim_WithEmbed, declared outside this file: its heap fields
-field launderrvictim_WithEmbed_Immutable: launderpkg_Immutable_v
 
 // main: not translated, so it promises nothing
 method main(cur: Ref)
