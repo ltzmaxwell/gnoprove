@@ -586,6 +586,16 @@ func TestEmits(t *testing.T) {
 			"  requires d > 0\n",
 		},
 		{
+			"nil enters the case of an interface without methods",
+			"type E interface{ any }\nfunc f(a any) int {\n\tswitch a.(type) {\n\tcase E:\n\t\treturn 1\n\t}\n\treturn 0\n}",
+			"if ((a == null || (a != null && implIface(",
+		},
+		{
+			"nil does not enter the case of one with methods",
+			"type I interface{ M() }\nfunc f(a any) int {\n\tswitch a.(type) {\n\tcase I:\n\t\treturn 1\n\t}\n\treturn 0\n}",
+			"if ((a != null && implIface(",
+		},
+		{
 			"case nil tests the reference, not a tag",
 			"func f(a any) int {\n\tswitch a.(type) {\n\tcase nil:\n\t\treturn 1\n\t}\n\treturn 0\n}",
 			"a == null",

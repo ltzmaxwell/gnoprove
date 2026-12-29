@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**208 of 220 closed, 12 open.**
+**209 of 221 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -312,6 +312,7 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`rule_names_object_in_predicate`](../fp/rule_names_object_in_predicate) | Closed | `REFUSED` | The same rule inside a predicate it names; Read is asserted 0, VM 5 |
 | [`part_of_a_promoted_field`](../fp/part_of_a_promoted_field) | Closed | `REFUSED` | a.Day[0] = 7, Day promoted from an embedded *Limits, left everything as it was; result is asserted 1, VM 7 |
 | [`promoted_write_asks_the_holder`](../fp/promoted_write_asks_the_holder) | Closed | `REFUSED` | The same write through a pointer asked who owns a, not the embedded *Limits it writes; proved, the VM always panics |
+| [`nil_in_the_case_of_any`](../fp/nil_in_the_case_of_any) | Closed | `FAILS` | switch x.(type) { case any: } of a nil x: the VM enters the case, Go does not; result is asserted 0, VM 1 |
 <!-- fp-list:end -->
 
 ---

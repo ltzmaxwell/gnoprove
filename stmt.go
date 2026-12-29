@@ -2385,6 +2385,11 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 					t.errorf(c.GetSpan(), "type switch case on an unknown type: %T", c)
 					continue
 				}
+				// The VM lets nil into the case of an interface without
+				// methods, as Go does not; x.(any) of nil fails in both.
+				if iface, ok := typeUnder(t.ti.at(c.GetSpan())).(*types.Interface); ok && iface.NumMethods() == 0 {
+					test = fmt.Sprintf("(%s == null || %s)", subject, test)
+				}
 				tests = append(tests, test)
 				continue
 			}
