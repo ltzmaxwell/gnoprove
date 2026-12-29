@@ -385,7 +385,7 @@ type spot struct {
 }
 
 // findSwallowed fills swallowed for file self; half is of the whole package.
-func findSwallowed(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, self string, s *swallows, heldRuns, bound map[string]bool) *swallowed {
+func findSwallowed(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, self, realm string, s *swallows, heldRuns, bound map[string]bool) *swallowed {
 	out := &swallowed{}
 	for _, f := range gofs {
 		if filepath.Base(fset.Position(f.Pos()).Filename) != self {
@@ -424,7 +424,8 @@ func findSwallowed(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg 
 			})
 		}
 	}
-	h := &halves{info: info, fset: fset, pkg: pkg, s: s, wrote: map[*types.Func]map[spot]bool{}, half: map[*types.Func]halfDone{}, lits: map[*types.Var]bool{}, fresh: freshLocals(gofs, info, pkg), grown: grownLocals(gofs, info), bound: bound}
+	h := &halves{info: info, fset: fset, pkg: pkg, s: s, wrote: map[*types.Func]map[spot]bool{}, half: map[*types.Func]halfDone{}, lits: map[*types.Var]bool{}, fresh: freshLocals(gofs, info, pkg), grown: grownLocals(gofs, info), bound: bound, realm: isRealmPath(realm)}
+	h.made, h.setElsewhere = madeLocals(gofs, info)
 	out.half = h.find(gofs)
 	for _, f := range gofs {
 		if filepath.Base(fset.Position(f.Pos()).Filename) == self {
@@ -595,18 +596,21 @@ func runsForeign(x *ast.CallExpr, fn *types.Func, info *types.Info, pkg *types.P
 
 // halves finds the functions that may panic between two writes.
 type halves struct {
-	info  *types.Info
-	fset  *token.FileSet
-	pkg   *types.Package
-	s     *swallows
-	wrote map[*types.Func]map[spot]bool
-	half  map[*types.Func]halfDone
-	fresh map[*types.Var]bool // see freshLocals
-	lits  map[*types.Var]bool // locals that only hold literals: their calls are ours
-	bound map[string]bool     // see boundNames
-	grown map[*types.Var]bool // see grownLocals
-	units []*unit
-	uses  map[*types.Func][]types.Type // the types a function has where it is used as a value
+	info         *types.Info
+	fset         *token.FileSet
+	pkg          *types.Package
+	s            *swallows
+	wrote        map[*types.Func]map[spot]bool
+	half         map[*types.Func]halfDone
+	fresh        map[*types.Var]bool // see freshLocals
+	lits         map[*types.Var]bool // locals that only hold literals: their calls are ours
+	bound        map[string]bool     // see boundNames
+	grown        map[*types.Var]bool // see grownLocals
+	made         map[*types.Var]bool // see madeLocals
+	realm        bool                // the package is a realm, whose writes the proof checks
+	setElsewhere map[*types.Var]bool // locals that other code than their function's own lines may set
+	units        []*unit
+	uses         map[*types.Func][]types.Type // the types a function has where it is used as a value
 }
 
 // unit is a function or a function literal of the package.
@@ -815,6 +819,98 @@ func grownLocals(gofs []*ast.File, info *types.Info) map[*types.Var]bool {
 	return out
 }
 
+// madeLocals is the locals set once, to a new object, and lent the ones a call
+// may set: their address is taken, or a function literal assigns them.
+func madeLocals(gofs []*ast.File, info *types.Info) (made, lent map[*types.Var]bool) {
+	made, lent = map[*types.Var]bool{}, map[*types.Var]bool{}
+	sets := map[*types.Var]int{}
+	local := func(e ast.Expr) *types.Var {
+		id, _ := ast.Unparen(e).(*ast.Ident)
+		if id == nil {
+			return nil
+		}
+		v, _ := info.ObjectOf(id).(*types.Var)
+		if v == nil || packageVar(v) || fromOutside(v) {
+			return nil
+		}
+		return v
+	}
+	fresh := func(e ast.Expr) bool {
+		switch x := ast.Unparen(e).(type) {
+		case *ast.CompositeLit:
+			return true
+		case *ast.UnaryExpr:
+			_, lit := ast.Unparen(x.X).(*ast.CompositeLit)
+			return x.Op == token.AND && lit
+		case *ast.CallExpr:
+			b := callsBuiltin(info, x)
+			return b == "make" || b == "new"
+		}
+		return false
+	}
+	for _, f := range gofs {
+		var lits []*ast.FuncLit
+		set := func(l, r ast.Expr) {
+			v := local(l)
+			if id, ok := ast.Unparen(l).(*ast.Ident); ok && len(lits) > 0 {
+				if o, ok := info.ObjectOf(id).(*types.Var); ok && o.Pos() < lits[len(lits)-1].Pos() {
+					lent[o] = true
+				}
+			}
+			if v != nil {
+				sets[v]++
+				made[v] = r != nil && fresh(r)
+			}
+		}
+		var up []ast.Node
+		ast.Inspect(f, func(n ast.Node) bool {
+			if n == nil {
+				if l, ok := up[len(up)-1].(*ast.FuncLit); ok && len(lits) > 0 && lits[len(lits)-1] == l {
+					lits = lits[:len(lits)-1]
+				}
+				up = up[:len(up)-1]
+				return true
+			}
+			up = append(up, n)
+			switch x := n.(type) {
+			case *ast.FuncLit:
+				lits = append(lits, x)
+			case *ast.ValueSpec:
+				for i, l := range x.Names {
+					if len(x.Values) == len(x.Names) {
+						set(l, x.Values[i])
+					} else {
+						set(l, nil)
+					}
+				}
+			case *ast.AssignStmt:
+				for i, l := range x.Lhs {
+					if len(x.Rhs) == len(x.Lhs) {
+						set(l, x.Rhs[i])
+					} else {
+						set(l, nil)
+					}
+				}
+			case *ast.RangeStmt:
+				for _, l := range []ast.Expr{x.Key, x.Value} {
+					if l != nil {
+						set(l, nil)
+					}
+				}
+			case *ast.UnaryExpr:
+				if id, ok := ast.Unparen(x.X).(*ast.Ident); ok && x.Op == token.AND {
+					if o, ok := info.Uses[id].(*types.Var); ok {
+						lent[o] = true
+					}
+				}
+			}
+			return true
+		})
+	}
+	maps.DeleteFunc(made, func(v *types.Var, ok bool) bool { return !ok || sets[v] != 1 || lent[v] })
+	return made, lent
+}
+
 // crossing: a function of type t takes a realm first. Only its own realm or a
 // call with cross runs it, so a panic of it is never recovered.
 func crossing(t types.Type) bool {
@@ -867,7 +963,11 @@ func (h *halves) namedVars(gofs []*ast.File) map[*types.Func]map[string]bool {
 // written when something may panic. A loop is walked twice.
 func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 	wrote, half := map[spot]bool{}, halfDone{wrote: map[spot]bool{}, into: map[libFunc]map[spot]bool{}}
-	solid := map[types.Object]bool{} // pointers already followed
+	solid := map[followed]bool{} // what a statement before this one was let do
+	jumpy := jumps(body)
+	forget := func(gone func(types.Object) bool) {
+		maps.DeleteFunc(solid, func(f followed, _ bool) bool { return gone(f.o) })
+	}
 	panics := func(n ast.Node, more halfDone, lib libFunc) {
 		if half.line == 0 && len(wrote)+len(more.wrote)+len(more.into) > 0 {
 			half.line = h.fset.Position(n.Pos()).Line
@@ -887,6 +987,17 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 	}
 	stop := func(n ast.Node) { panics(n, halfDone{}, libFunc{}) }
 	write := func(l ast.Expr) {
+		if id, ok := ast.Unparen(l).(*ast.Ident); ok {
+			o := h.info.ObjectOf(id)
+			forget(func(p types.Object) bool { return p == o })
+		} else if p := h.owner(l); p == nil || !solid[followed{p, true}] {
+			if !h.ours(l) {
+				stop(l) // the VM stops a write to what another realm made
+			}
+			if p != nil && !jumpy {
+				solid[followed{p, true}] = true
+			}
+		}
 		if ix, ok := ast.Unparen(l).(*ast.IndexExpr); ok && isMapType(h.info.TypeOf(ix.X)) {
 			stop(l) // a nil map
 		}
@@ -899,6 +1010,14 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 		for _, n := range ns {
 			ast.Inspect(n, walk)
 		}
+	}
+	// inside runs do for code that may not run: only what was solid before and
+	// after it still is.
+	inside := func(do func()) {
+		outer := maps.Clone(solid)
+		do()
+		maps.DeleteFunc(outer, func(f followed, _ bool) bool { return !solid[f] })
+		solid = outer
 	}
 	walk = func(n ast.Node) bool {
 		switch x := n.(type) {
@@ -946,9 +1065,6 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 				}
 			}
 			for _, l := range x.Lhs {
-				if id, ok := ast.Unparen(l).(*ast.Ident); ok {
-					delete(solid, h.info.ObjectOf(id))
-				}
 				write(l)
 			}
 			if slices.ContainsFunc(x.Lhs[1:], notName) || len(x.Lhs) > 1 && notName(x.Lhs[0]) {
@@ -962,9 +1078,7 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 		case *ast.BinaryExpr:
 			if x.Op == token.LAND || x.Op == token.LOR {
 				each(x.X)
-				outer := maps.Clone(solid)
-				each(x.Y)
-				solid = outer
+				inside(func() { each(x.Y) })
 				return false
 			}
 			if (x.Op == token.QUO || x.Op == token.REM || x.Op == token.SHL || x.Op == token.SHR) && h.info.Types[x.Y].Value == nil {
@@ -993,7 +1107,6 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 			}
 		case *ast.BlockStmt, *ast.CaseClause:
 			if n != body {
-				outer := maps.Clone(solid)
 				stmts := []ast.Stmt(nil)
 				if b, ok := n.(*ast.BlockStmt); ok {
 					stmts = b.List
@@ -1006,41 +1119,93 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 						}
 					}
 				}
-				for _, s := range stmts {
-					each(s)
-				}
-				solid = outer
+				inside(func() {
+					for _, s := range stmts {
+						each(s)
+					}
+				})
 				return false
 			}
 		case *ast.StarExpr:
-			if id, ok := ast.Unparen(x.X).(*ast.Ident); !ok || !solid[h.info.Uses[id]] {
+			if id, ok := ast.Unparen(x.X).(*ast.Ident); !ok || !solid[followed{h.info.Uses[id], false}] {
 				panics(x, halfDone{}, libFunc{})
 			}
 		case *ast.SliceExpr, *ast.TypeAssertExpr:
 			panics(n, halfDone{}, libFunc{})
 		case *ast.SelectorExpr:
 			if id, ok := ast.Unparen(x.X).(*ast.Ident); ok {
-				if o := h.info.Uses[id]; throughPointer(h.info, x) && !solid[o] {
+				if o := h.info.Uses[id]; throughPointer(h.info, x) && !solid[followed{o, false}] {
 					panics(x, halfDone{}, libFunc{})
-					solid[o] = true
+					if !jumpy {
+						solid[followed{o, false}] = true
+					}
 				}
 			} else if throughPointer(h.info, x) {
 				panics(x, halfDone{}, libFunc{})
 			}
 		case *ast.CallExpr:
 			h.call(x, each, wrote, panics)
+			forget(func(o types.Object) bool { v, ok := o.(*types.Var); return !ok || packageVar(v) || h.setElsewhere[v] })
 			return false
+		case nil, *ast.Ident, *ast.BasicLit, *ast.FuncLit, *ast.ParenExpr, *ast.UnaryExpr, *ast.KeyValueExpr,
+			*ast.ArrayType, *ast.StructType, *ast.FuncType, *ast.InterfaceType, *ast.MapType, *ast.Ellipsis,
+			*ast.Field, *ast.FieldList, *ast.DeclStmt, *ast.GenDecl, *ast.ValueSpec, *ast.TypeSpec,
+			*ast.ExprStmt, *ast.IfStmt, *ast.TypeSwitchStmt, *ast.ReturnStmt, *ast.BranchStmt,
+			*ast.LabeledStmt, *ast.EmptyStmt, *ast.Comment, *ast.CommentGroup:
+			// these do nothing themselves that can stop
+		default:
+			stop(n)
 		}
 		return true
 	}
 	ast.Inspect(body, walk)
-	if jumps(body) {
+	if jumpy {
 		ast.Inspect(body, walk)
 	}
 	for range 2 {
 		each(later...) // they run last, in the other order
 	}
 	return wrote, half
+}
+
+// followed is a pointer in o that was read through, or written through.
+type followed struct {
+	o     types.Object
+	write bool
+}
+
+// owner is the local or package variable whose value names the object l is a
+// part of: p in p.a.b = x and *p = x, or nil.
+func (h *halves) owner(l ast.Expr) types.Object {
+	for {
+		switch x := ast.Unparen(l).(type) {
+		case *ast.SelectorExpr:
+			if throughPointer(h.info, x) {
+				if s := h.info.Selections[x]; len(s.Index()) > 1 {
+					return nil // through an embedded pointer
+				}
+				l = &ast.StarExpr{X: x.X}
+			} else {
+				l = x.X
+			}
+		case *ast.StarExpr:
+			id, _ := ast.Unparen(x.X).(*ast.Ident)
+			if id == nil {
+				return nil
+			}
+			return h.info.Uses[id]
+		default:
+			return nil
+		}
+	}
+}
+
+// ours: a write to l cannot stop for who made what l is in. In a realm the
+// proof has to show that before each write (writeChecks). Elsewhere it is so
+// for what lies in a variable by value and for an object made here.
+func (h *halves) ours(l ast.Expr) bool {
+	v, far := writeRoot(h.info, l)
+	return !far || h.made[v] || h.realm
 }
 
 func notName(e ast.Expr) bool { _, ok := ast.Unparen(e).(*ast.Ident); return !ok }
@@ -1094,11 +1259,17 @@ func (h *halves) call(x *ast.CallExpr, each func(...ast.Node), wrote map[spot]bo
 	case "":
 	case "append":
 		if !h.appendsToOwn(x) {
+			if !h.ours(&ast.StarExpr{X: x.Args[0]}) {
+				panics(x, halfDone{}, libFunc{})
+			}
 			reach(x.Args[0]) // room after its end may be another slice's items
 		}
 		return
 	case "delete", "copy":
 		if m, ok := typeUnder(h.info.TypeOf(x.Args[0])).(*types.Map); ok && holdsAny(m.Key()) {
+			panics(x, halfDone{}, libFunc{})
+		}
+		if !h.ours(&ast.StarExpr{X: x.Args[0]}) {
 			panics(x, halfDone{}, libFunc{})
 		}
 		reach(x.Args[0])
@@ -1111,7 +1282,12 @@ func (h *halves) call(x *ast.CallExpr, each func(...ast.Node), wrote map[spot]bo
 	case "panic", "make", "revive":
 		panics(x, halfDone{}, libFunc{})
 		return
+	case "len", "cap", "new", "recover", "min", "max":
+		return
+	case "cross": // a stale realm ends the whole run: no recover stops that
+		return
 	default:
+		panics(x, halfDone{}, libFunc{})
 		return
 	}
 	ran := func(units []*unit) {

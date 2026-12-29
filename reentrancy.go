@@ -502,7 +502,6 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 	methods := reentrancyScan(vpr)
 	outside := t.reachableFromOutside(methods)
 	preds := predicateBodies(vpr)
-	keys := reachableKeys(outside, preds)
 
 	// A latch the realm declares and upholds rules re-entry out, so a
 	// function that sets it keeps what it knows across a dynamic
@@ -560,22 +559,10 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 			// nothing stops the callee calling the function it is
 			// already inside -- on this object or on any alias of it.
 			loc := accLocation(h)
-			if kept[name][loc] || t.immutableSliceHeader(loc) || t.immutableStructField(loc) {
+			if kept[name][loc] || t.immutableSliceHeader(loc) || t.immutableStructField(loc) || t.initOnlyObject(loc) {
 				continue
 			}
-			hit := false
-			for _, k := range locKeys(loc, preds, map[string]bool{}) {
-				if keys[k] {
-					hit = true
-					break
-				}
-			}
-			if !hit && t.externallyWritableStructLoc(loc) {
-				hit = true
-			}
-			if hit {
-				reach = append(reach, emitHeld(h, loc))
-			}
+			reach = append(reach, emitHeld(h, loc))
 		}
 		// what left the realm with a /p/ or unnamed type: any holder writes it
 		for _, loc := range t.ewHeld(f.held) {
@@ -603,14 +590,6 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 			}
 		}
 	}
-	if len(keys) > 0 {
-		ks := make([]string, 0, len(keys))
-		for k := range keys {
-			ks = append(ks, k)
-		}
-		sort.Strings(ks)
-		out[reentryKeysKey] = ks
-	}
 	for name, gs := range latchedGuards {
 		out[latchKey(name)] = gs
 	}
@@ -621,7 +600,6 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 	return out, guardErrs
 }
 
-const reentryKeysKey = "\x00rkeys"
 const latchPremiseKey = "\x00lprem"
 
 func isPreludePtrField(f string) bool {
@@ -967,81 +945,6 @@ func (t *translator) sameShapeStructNames(st *types.Struct) []string {
 	return out
 }
 
-// externallyWritableStructField reports whether external code can mutate
-// fieldName on a heap object of struct type elemTyp without calling an
-// exported method of this package (either because the field is exported, the
-// struct is anonymous/imported, or the struct — or any same-shape sibling —
-// can be whole-overwritten externally).
-func (t *translator) externallyWritableStructField(elemTyp types.Type, fieldName string) bool {
-	if token.IsExported(fieldName) || elemTyp == nil {
-		return true
-	}
-	u := types.Unalias(elemTyp)
-	n, ok := u.(*types.Named)
-	if !ok {
-		return true // anonymous struct: constructible externally
-	}
-	if n.Obj() == nil || !t.isLocalPkg(n.Obj().Pkg()) {
-		return true // imported struct: external package can write its fields
-	}
-	if t.externallyAddressableStruct(n.Obj().Name()) {
-		return true
-	}
-	if st, ok := n.Underlying().(*types.Struct); ok {
-		for _, sib := range t.sameShapeStructNames(st) {
-			if t.externallyAddressableStruct(sib) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// externallyWritableStructLoc reports whether a Viper field location `x.Owner_f`
-// names a field of a struct that external code can overwrite directly.
-func (t *translator) externallyWritableStructLoc(loc string) bool {
-	if strings.Contains(loc, "(") && !strings.HasPrefix(loc, "globals()") {
-		return false
-	}
-	dot := strings.LastIndex(loc, ".")
-	if dot < 0 {
-		return false
-	}
-	seg := loc[dot+1:]
-	if strings.HasPrefix(seg, "glob_") || strings.HasPrefix(seg, "ptr_") ||
-		strings.HasPrefix(seg, "elem_") || strings.HasPrefix(seg, "map_") ||
-		strings.HasPrefix(seg, "slice_") {
-		return false
-	}
-	for k, fs := range t.fields {
-		for _, f := range fs {
-			if k+"_"+f.name != seg {
-				continue
-			}
-			if token.IsExported(f.name) {
-				return true
-			}
-			if t.ti != nil && t.ti.pkg != nil {
-				if obj, ok := t.ti.pkg.Scope().Lookup(k).(*types.TypeName); ok {
-					if t.externallyAddressableStruct(obj.Name()) {
-						return true
-					}
-					if st, ok := obj.Type().Underlying().(*types.Struct); ok {
-						for _, sib := range t.sameShapeStructNames(st) {
-							if t.externallyAddressableStruct(sib) {
-								return true
-							}
-						}
-					}
-					return false
-				}
-			}
-			return true
-		}
-	}
-	return false
-}
-
 // immutableStructField reports whether loc is an unexported, never-written,
 // never-addressed scalar/pointer field of an unexported, externally
 // unaddressable struct declared in this package. No other package can access an
@@ -1220,10 +1123,6 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 		sort.Strings(locs)
 	}
 	if !opaque {
-		rkSet := map[string]bool{}
-		for _, k := range t.reentrantHavoc[reentryKeysKey] {
-			rkSet[k] = true
-		}
 		// Non-private locals (e.g. `a := &A{x: 1}; held = a; sort.Sort(d)` or
 		// `b := &Box{secret: 42}; Exported = b; cb()`) hold freshly allocated
 		// permissions absent from the method's requires, so reentrantState's
@@ -1232,19 +1131,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 		// through struct pointers, primitive pointers, slices, and maps to
 		// havoc any reachable non-immutable heap location -- including direct
 		// external writes (`*b = pkg.Box{}`, `b.Val = ...`, `*p = ...`,
-		// `s[i] = ...`, `m[k] = ...`) even when rkSet has no entry for them.
-		shapeKeyReachable := func(st *types.Struct, fieldName string) bool {
-			if st == nil {
-				return false
-			}
-			sh := identityTypeString(st)
-			for owner, sf := range t.fieldShapes {
-				if sf.shape == sh && rkSet["field "+owner+"_"+fieldName] {
-					return true
-				}
-			}
-			return false
-		}
+		// `s[i] = ...`, `m[k] = ...`).
 		addLoc := func(loc string) {
 			if loc != "" && !t.immutableStructField(loc) && !slices.Contains(locs, loc) {
 				locs = append(locs, loc)
@@ -1275,8 +1162,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					wseen[owner] = true
 					for idx, f := range t.fields[owner] {
 						fk := owner + "_" + f.name
-						if !t.immutableStructField("x."+fk) &&
-							(rkSet["field "+fk] || shapeKeyReachable(st, f.name) || t.externallyWritableStructField(uu.Elem(), f.name)) {
+						if !t.immutableStructField("x." + fk) {
 							t.heapFieldsFor(owner, st, noSpan)
 							addWide(fk)
 						}
@@ -1331,8 +1217,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					}
 					for _, f := range t.fields[owner] {
 						fk := owner + "_" + f.name
-						if !t.immutableStructField("x."+fk) &&
-							(rkSet["field "+fk] || shapeKeyReachable(st, f.name) || (stTyp != nil && t.externallyWritableStructField(stTyp, f.name))) {
+						if !t.immutableStructField("x." + fk) {
 							if st != nil {
 								t.heapFieldsFor(owner, st, noSpan)
 							}
@@ -1409,10 +1294,8 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 							}
 							continue
 						}
-						if rkSet["field "+fk] || shapeKeyReachable(st, f.name) || t.externallyWritableStructField(uu.Elem(), f.name) {
-							t.heapFieldsFor(owner, st, noSpan)
-							addLoc(loc)
-						}
+						t.heapFieldsFor(owner, st, noSpan)
+						addLoc(loc)
 						if ftyp != nil {
 							walkLocalHeap(loc, ftyp, depth+1, seen)
 						}

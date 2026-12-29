@@ -916,42 +916,46 @@ method newBoard(id: Int, url: Seq[Int], name: Seq[Int], creator: Seq[Int]) retur
   var held10: Perm
   var held11: Perm
   var held12: Perm
-  var tmp13: Bool
+  var held13: Perm
+  var tmp14: Bool
   var exists_g: Bool
-  var tmp14: avl_Tree_v
-  var tmp15: Ref
-  var tmp16: time_Time_v
-  var tmp17: Ref
+  var tmp15: avl_Tree_v
+  var tmp16: Ref
+  var tmp17: time_Time_v
+  var tmp18: Ref
   inhale inU64(id)
   tmp3 := regexp_Regexp_MatchString(glob_reName(), name)
   slot_reentry()
-  held4 := perm(res0.Board_id)
-  exhale acc(res0.Board_id, held4) // opaque call: only private locals keep their facts
-  inhale acc(res0.Board_id, held4)
-  held5 := perm(res0.Board_url)
-  exhale acc(res0.Board_url, held5) // opaque call: only private locals keep their facts
-  inhale acc(res0.Board_url, held5)
-  held6 := perm(res0.Board_name)
-  exhale acc(res0.Board_name, held6) // opaque call: only private locals keep their facts
-  inhale acc(res0.Board_name, held6)
-  held7 := perm(res0.Board_creator)
-  exhale acc(res0.Board_creator, held7) // opaque call: only private locals keep their facts
-  inhale acc(res0.Board_creator, held7)
-  held8 := perm(res0.Board_threads)
-  exhale acc(res0.Board_threads, held8) // opaque call: only private locals keep their facts
-  inhale acc(res0.Board_threads, held8)
-  held9 := perm(res0.Board_postsCtr)
-  exhale acc(res0.Board_postsCtr, held9) // opaque call: only private locals keep their facts
-  inhale acc(res0.Board_postsCtr, held9)
-  held10 := perm(res0.Board_createdAt)
-  exhale acc(res0.Board_createdAt, held10) // opaque call: only private locals keep their facts
-  inhale acc(res0.Board_createdAt, held10)
-  held11 := perm(res0.Board_deleted)
-  exhale acc(res0.Board_deleted, held11) // opaque call: only private locals keep their facts
-  inhale acc(res0.Board_deleted, held11)
-  held12 := perm(globals().glob_gBoardsByName)
-  exhale acc(globals().glob_gBoardsByName, held12) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBoardsByName, held12)
+  held4 := perm(globals().glob_gBoardsByName)
+  exhale acc(globals().glob_gBoardsByName, held4) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_gBoardsByName, held4)
+  held5 := perm(res0.Board_id)
+  exhale acc(res0.Board_id, held5) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_id, held5)
+  held6 := perm(res0.Board_url)
+  exhale acc(res0.Board_url, held6) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_url, held6)
+  held7 := perm(res0.Board_name)
+  exhale acc(res0.Board_name, held7) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_name, held7)
+  held8 := perm(res0.Board_creator)
+  exhale acc(res0.Board_creator, held8) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_creator, held8)
+  held9 := perm(res0.Board_threads)
+  exhale acc(res0.Board_threads, held9) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_threads, held9)
+  held10 := perm(res0.Board_postsCtr)
+  exhale acc(res0.Board_postsCtr, held10) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_postsCtr, held10)
+  held11 := perm(res0.Board_createdAt)
+  exhale acc(res0.Board_createdAt, held11) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_createdAt, held11)
+  held12 := perm(res0.Board_deleted)
+  exhale acc(res0.Board_deleted, held12) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_deleted, held12)
+  held13 := perm(globals().glob_gBoardsByName)
+  exhale acc(globals().glob_gBoardsByName, held13) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBoardsByName, held13)
   label opq_w1
   exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w1](perm(MapTree(opq_q0))))
@@ -964,27 +968,27 @@ method newBoard(id: Int, url: Seq[Int], name: Seq[Int], creator: Seq[Int]) retur
   if ((!tmp3)) {
     assume false // panic
   }
-  tmp13 := avl_Tree_Has(globals().glob_gBoardsByName, name)
-  exists_g := tmp13
+  tmp14 := avl_Tree_Has(globals().glob_gBoardsByName, name)
+  exists_g := tmp14
   if (exists_g) {
     assume false // panic
   }
-  tmp14 := avl_Tree_v_mk(null)
-  tmp15 := new(avl_Tree_node)
-  inhale typeOf(tmp15) == 1
-  tmp15.avl_Tree_node := tmp14.avl_Tree_v_node
-  tmp16 := time_Now()
-  tmp17 := new(Board_id, Board_url, Board_name, Board_creator, Board_threads, Board_postsCtr, Board_createdAt, Board_deleted)
-  inhale typeOf(tmp17) == 2
-  tmp17.Board_id := id
-  tmp17.Board_url := url
-  tmp17.Board_name := name
-  tmp17.Board_creator := creator
-  tmp17.Board_threads := tmp15
-  tmp17.Board_postsCtr := 0
-  tmp17.Board_createdAt := tmp16
-  tmp17.Board_deleted := avl_Tree_v_mk(null)
-  res0 := tmp17
+  tmp15 := avl_Tree_v_mk(null)
+  tmp16 := new(avl_Tree_node)
+  inhale typeOf(tmp16) == 1
+  tmp16.avl_Tree_node := tmp15.avl_Tree_v_node
+  tmp17 := time_Now()
+  tmp18 := new(Board_id, Board_url, Board_name, Board_creator, Board_threads, Board_postsCtr, Board_createdAt, Board_deleted)
+  inhale typeOf(tmp18) == 2
+  tmp18.Board_id := id
+  tmp18.Board_url := url
+  tmp18.Board_name := name
+  tmp18.Board_creator := creator
+  tmp18.Board_threads := tmp16
+  tmp18.Board_postsCtr := 0
+  tmp18.Board_createdAt := tmp17
+  tmp18.Board_deleted := avl_Tree_v_mk(null)
+  res0 := tmp18
 }
 
 method Board_IsPrivate(board: Ref) returns (res0: Bool)
@@ -1004,9 +1008,8 @@ method Board_GetThread(board: Ref, pid: Int) returns (res0: Ref)
   ensures acc(board.Board_threads, 1/4) && acc(MapTree(board.Board_threads), 1/2)
   ensures res0 == null || res0.Post_id == pid
 {
-  var tmp18: Seq[Int]
-  var tmp19: Ref
-  var held20: Perm
+  var tmp19: Seq[Int]
+  var tmp20: Ref
   var held21: Perm
   var held22: Perm
   var held23: Perm
@@ -1040,123 +1043,124 @@ method Board_GetThread(board: Ref, pid: Int) returns (res0: Ref)
   var held51: Perm
   var held52: Perm
   var held53: Perm
+  var held54: Perm
   var pidkey: Seq[Int]
-  var tmp54: Ref
+  var tmp55: Ref
   var postI: Ref
   inhale perm(board.Board_id) > none ==> inU64(board.Board_id)
   inhale perm(board.Board_postsCtr) > none ==> inU64(board.Board_postsCtr)
   inhale perm(board.Board_createdAt) > none ==> inI64(board.Board_createdAt.time_Time_v_sec)
   inhale perm(board.Board_createdAt) > none ==> inI32(board.Board_createdAt.time_Time_v_nsec)
   inhale inU64(pid)
-  tmp18 := postIDKey(pid)
+  tmp19 := postIDKey(pid)
   if (perm(res0.Post_board) > none) {
-    tmp19 := res0.Post_board
+    tmp20 := res0.Post_board
   } else {
-    tmp19 := null
+    tmp20 := null
   }
   slot_reentry()
-  held20 := perm(MapTree(board.Board_threads))
-  exhale acc(MapTree(board.Board_threads), held20) // a call through an interface can re-enter and change this
-  held21 := perm(board.Board_threads)
-  exhale acc(board.Board_threads, held21) // a call through an interface can re-enter and change this
-  inhale acc(board.Board_threads, held21)
-  if (held20 > none) { inhale acc(MapTree(board.Board_threads), held20) }
-  held22 := perm(MapTree(board.Board_threads))
-  exhale acc(MapTree(board.Board_threads), held22) // opaque call: only private locals keep their facts
-  if (held22 > none) { inhale acc(MapTree(board.Board_threads), held22) }
-  held23 := perm(board.Board_id)
-  exhale acc(board.Board_id, held23) // opaque call: only private locals keep their facts
-  inhale acc(board.Board_id, held23)
-  held24 := perm(board.Board_url)
-  exhale acc(board.Board_url, held24) // opaque call: only private locals keep their facts
-  inhale acc(board.Board_url, held24)
-  held25 := perm(board.Board_name)
-  exhale acc(board.Board_name, held25) // opaque call: only private locals keep their facts
-  inhale acc(board.Board_name, held25)
-  held26 := perm(board.Board_creator)
-  exhale acc(board.Board_creator, held26) // opaque call: only private locals keep their facts
-  inhale acc(board.Board_creator, held26)
-  held27 := perm(board.Board_threads)
-  exhale acc(board.Board_threads, held27) // opaque call: only private locals keep their facts
-  inhale acc(board.Board_threads, held27)
-  held28 := perm(board.Board_postsCtr)
-  exhale acc(board.Board_postsCtr, held28) // opaque call: only private locals keep their facts
-  inhale acc(board.Board_postsCtr, held28)
-  held29 := perm(board.Board_createdAt)
-  exhale acc(board.Board_createdAt, held29) // opaque call: only private locals keep their facts
-  inhale acc(board.Board_createdAt, held29)
-  held30 := perm(board.Board_deleted)
-  exhale acc(board.Board_deleted, held30) // opaque call: only private locals keep their facts
-  inhale acc(board.Board_deleted, held30)
-  held31 := perm(globals().glob_gBoards)
-  exhale acc(globals().glob_gBoards, held31) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBoards, held31)
-  held32 := perm(globals().glob_gBoardsByName)
-  exhale acc(globals().glob_gBoardsByName, held32) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBoardsByName, held32)
-  held33 := perm(res0.Post_board)
-  exhale acc(res0.Post_board, held33) // opaque call: only private locals keep their facts
-  inhale acc(res0.Post_board, held33)
-  held34 := perm(tmp19.Board_id)
-  exhale acc(tmp19.Board_id, held34) // opaque call: only private locals keep their facts
-  inhale acc(tmp19.Board_id, held34)
-  held35 := perm(tmp19.Board_url)
-  exhale acc(tmp19.Board_url, held35) // opaque call: only private locals keep their facts
-  inhale acc(tmp19.Board_url, held35)
-  held36 := perm(tmp19.Board_name)
-  exhale acc(tmp19.Board_name, held36) // opaque call: only private locals keep their facts
-  inhale acc(tmp19.Board_name, held36)
-  held37 := perm(tmp19.Board_creator)
-  exhale acc(tmp19.Board_creator, held37) // opaque call: only private locals keep their facts
-  inhale acc(tmp19.Board_creator, held37)
-  held38 := perm(tmp19.Board_threads)
-  exhale acc(tmp19.Board_threads, held38) // opaque call: only private locals keep their facts
-  inhale acc(tmp19.Board_threads, held38)
-  held39 := perm(tmp19.Board_postsCtr)
-  exhale acc(tmp19.Board_postsCtr, held39) // opaque call: only private locals keep their facts
-  inhale acc(tmp19.Board_postsCtr, held39)
-  held40 := perm(tmp19.Board_createdAt)
-  exhale acc(tmp19.Board_createdAt, held40) // opaque call: only private locals keep their facts
-  inhale acc(tmp19.Board_createdAt, held40)
-  held41 := perm(tmp19.Board_deleted)
-  exhale acc(tmp19.Board_deleted, held41) // opaque call: only private locals keep their facts
-  inhale acc(tmp19.Board_deleted, held41)
-  held42 := perm(res0.Post_id)
-  exhale acc(res0.Post_id, held42) // opaque call: only private locals keep their facts
-  inhale acc(res0.Post_id, held42)
-  held43 := perm(res0.Post_creator)
-  exhale acc(res0.Post_creator, held43) // opaque call: only private locals keep their facts
-  inhale acc(res0.Post_creator, held43)
-  held44 := perm(res0.Post_title)
-  exhale acc(res0.Post_title, held44) // opaque call: only private locals keep their facts
-  inhale acc(res0.Post_title, held44)
-  held45 := perm(res0.Post_body)
-  exhale acc(res0.Post_body, held45) // opaque call: only private locals keep their facts
-  inhale acc(res0.Post_body, held45)
-  held46 := perm(res0.Post_replies)
-  exhale acc(res0.Post_replies, held46) // opaque call: only private locals keep their facts
-  inhale acc(res0.Post_replies, held46)
-  held47 := perm(res0.Post_repliesAll)
-  exhale acc(res0.Post_repliesAll, held47) // opaque call: only private locals keep their facts
-  inhale acc(res0.Post_repliesAll, held47)
-  held48 := perm(res0.Post_reposts)
-  exhale acc(res0.Post_reposts, held48) // opaque call: only private locals keep their facts
-  inhale acc(res0.Post_reposts, held48)
-  held49 := perm(res0.Post_threadID)
-  exhale acc(res0.Post_threadID, held49) // opaque call: only private locals keep their facts
-  inhale acc(res0.Post_threadID, held49)
-  held50 := perm(res0.Post_parentID)
-  exhale acc(res0.Post_parentID, held50) // opaque call: only private locals keep their facts
-  inhale acc(res0.Post_parentID, held50)
-  held51 := perm(res0.Post_repostBoard)
-  exhale acc(res0.Post_repostBoard, held51) // opaque call: only private locals keep their facts
-  inhale acc(res0.Post_repostBoard, held51)
-  held52 := perm(res0.Post_createdAt)
-  exhale acc(res0.Post_createdAt, held52) // opaque call: only private locals keep their facts
-  inhale acc(res0.Post_createdAt, held52)
-  held53 := perm(res0.Post_updatedAt)
-  exhale acc(res0.Post_updatedAt, held53) // opaque call: only private locals keep their facts
-  inhale acc(res0.Post_updatedAt, held53)
+  held21 := perm(MapTree(board.Board_threads))
+  exhale acc(MapTree(board.Board_threads), held21) // a call through an interface can re-enter and change this
+  held22 := perm(board.Board_threads)
+  exhale acc(board.Board_threads, held22) // a call through an interface can re-enter and change this
+  inhale acc(board.Board_threads, held22)
+  if (held21 > none) { inhale acc(MapTree(board.Board_threads), held21) }
+  held23 := perm(MapTree(board.Board_threads))
+  exhale acc(MapTree(board.Board_threads), held23) // opaque call: only private locals keep their facts
+  if (held23 > none) { inhale acc(MapTree(board.Board_threads), held23) }
+  held24 := perm(board.Board_id)
+  exhale acc(board.Board_id, held24) // opaque call: only private locals keep their facts
+  inhale acc(board.Board_id, held24)
+  held25 := perm(board.Board_url)
+  exhale acc(board.Board_url, held25) // opaque call: only private locals keep their facts
+  inhale acc(board.Board_url, held25)
+  held26 := perm(board.Board_name)
+  exhale acc(board.Board_name, held26) // opaque call: only private locals keep their facts
+  inhale acc(board.Board_name, held26)
+  held27 := perm(board.Board_creator)
+  exhale acc(board.Board_creator, held27) // opaque call: only private locals keep their facts
+  inhale acc(board.Board_creator, held27)
+  held28 := perm(board.Board_threads)
+  exhale acc(board.Board_threads, held28) // opaque call: only private locals keep their facts
+  inhale acc(board.Board_threads, held28)
+  held29 := perm(board.Board_postsCtr)
+  exhale acc(board.Board_postsCtr, held29) // opaque call: only private locals keep their facts
+  inhale acc(board.Board_postsCtr, held29)
+  held30 := perm(board.Board_createdAt)
+  exhale acc(board.Board_createdAt, held30) // opaque call: only private locals keep their facts
+  inhale acc(board.Board_createdAt, held30)
+  held31 := perm(board.Board_deleted)
+  exhale acc(board.Board_deleted, held31) // opaque call: only private locals keep their facts
+  inhale acc(board.Board_deleted, held31)
+  held32 := perm(globals().glob_gBoards)
+  exhale acc(globals().glob_gBoards, held32) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBoards, held32)
+  held33 := perm(globals().glob_gBoardsByName)
+  exhale acc(globals().glob_gBoardsByName, held33) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBoardsByName, held33)
+  held34 := perm(res0.Post_board)
+  exhale acc(res0.Post_board, held34) // opaque call: only private locals keep their facts
+  inhale acc(res0.Post_board, held34)
+  held35 := perm(tmp20.Board_id)
+  exhale acc(tmp20.Board_id, held35) // opaque call: only private locals keep their facts
+  inhale acc(tmp20.Board_id, held35)
+  held36 := perm(tmp20.Board_url)
+  exhale acc(tmp20.Board_url, held36) // opaque call: only private locals keep their facts
+  inhale acc(tmp20.Board_url, held36)
+  held37 := perm(tmp20.Board_name)
+  exhale acc(tmp20.Board_name, held37) // opaque call: only private locals keep their facts
+  inhale acc(tmp20.Board_name, held37)
+  held38 := perm(tmp20.Board_creator)
+  exhale acc(tmp20.Board_creator, held38) // opaque call: only private locals keep their facts
+  inhale acc(tmp20.Board_creator, held38)
+  held39 := perm(tmp20.Board_threads)
+  exhale acc(tmp20.Board_threads, held39) // opaque call: only private locals keep their facts
+  inhale acc(tmp20.Board_threads, held39)
+  held40 := perm(tmp20.Board_postsCtr)
+  exhale acc(tmp20.Board_postsCtr, held40) // opaque call: only private locals keep their facts
+  inhale acc(tmp20.Board_postsCtr, held40)
+  held41 := perm(tmp20.Board_createdAt)
+  exhale acc(tmp20.Board_createdAt, held41) // opaque call: only private locals keep their facts
+  inhale acc(tmp20.Board_createdAt, held41)
+  held42 := perm(tmp20.Board_deleted)
+  exhale acc(tmp20.Board_deleted, held42) // opaque call: only private locals keep their facts
+  inhale acc(tmp20.Board_deleted, held42)
+  held43 := perm(res0.Post_id)
+  exhale acc(res0.Post_id, held43) // opaque call: only private locals keep their facts
+  inhale acc(res0.Post_id, held43)
+  held44 := perm(res0.Post_creator)
+  exhale acc(res0.Post_creator, held44) // opaque call: only private locals keep their facts
+  inhale acc(res0.Post_creator, held44)
+  held45 := perm(res0.Post_title)
+  exhale acc(res0.Post_title, held45) // opaque call: only private locals keep their facts
+  inhale acc(res0.Post_title, held45)
+  held46 := perm(res0.Post_body)
+  exhale acc(res0.Post_body, held46) // opaque call: only private locals keep their facts
+  inhale acc(res0.Post_body, held46)
+  held47 := perm(res0.Post_replies)
+  exhale acc(res0.Post_replies, held47) // opaque call: only private locals keep their facts
+  inhale acc(res0.Post_replies, held47)
+  held48 := perm(res0.Post_repliesAll)
+  exhale acc(res0.Post_repliesAll, held48) // opaque call: only private locals keep their facts
+  inhale acc(res0.Post_repliesAll, held48)
+  held49 := perm(res0.Post_reposts)
+  exhale acc(res0.Post_reposts, held49) // opaque call: only private locals keep their facts
+  inhale acc(res0.Post_reposts, held49)
+  held50 := perm(res0.Post_threadID)
+  exhale acc(res0.Post_threadID, held50) // opaque call: only private locals keep their facts
+  inhale acc(res0.Post_threadID, held50)
+  held51 := perm(res0.Post_parentID)
+  exhale acc(res0.Post_parentID, held51) // opaque call: only private locals keep their facts
+  inhale acc(res0.Post_parentID, held51)
+  held52 := perm(res0.Post_repostBoard)
+  exhale acc(res0.Post_repostBoard, held52) // opaque call: only private locals keep their facts
+  inhale acc(res0.Post_repostBoard, held52)
+  held53 := perm(res0.Post_createdAt)
+  exhale acc(res0.Post_createdAt, held53) // opaque call: only private locals keep their facts
+  inhale acc(res0.Post_createdAt, held53)
+  held54 := perm(res0.Post_updatedAt)
+  exhale acc(res0.Post_updatedAt, held54) // opaque call: only private locals keep their facts
+  inhale acc(res0.Post_updatedAt, held54)
   label opq_w4
   exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w4](perm(MapTree(opq_q0))))
@@ -1166,9 +1170,9 @@ method Board_GetThread(board: Ref, pid: Int) returns (res0: Ref)
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  pidkey := tmp18
-  tmp54 := avl_Tree_Get_Board(board.Board_threads, pidkey)
-  postI := tmp54
+  pidkey := tmp19
+  tmp55 := avl_Tree_Get_Board(board.Board_threads, pidkey)
+  postI := tmp55
   if ((postI == null)) {
     res0 := null
     goto ret_end
@@ -1183,18 +1187,18 @@ method Board_HasPermission(board: Ref, addr: Seq[Int], perm_g: Seq[Int]) returns
   ensures acc(board.Board_creator, 1/2)
   ensures res0 == (addr == board.Board_creator && (perm_g == strLit_70771ab3be5905fd() || perm_g == strLit_0505a8e4bdb879be()))
 {
-  var tmp102: Seq[Int]
+  var tmp103: Seq[Int]
   inhale perm(board.Board_id) > none ==> inU64(board.Board_id)
   inhale perm(board.Board_postsCtr) > none ==> inU64(board.Board_postsCtr)
   inhale perm(board.Board_createdAt) > none ==> inI64(board.Board_createdAt.time_Time_v_sec)
   inhale perm(board.Board_createdAt) > none ==> inI32(board.Board_createdAt.time_Time_v_nsec)
   if ((board.Board_creator == addr)) {
-    tmp102 := perm_g
-    if (tmp102 == strLit_70771ab3be5905fd()) {
+    tmp103 := perm_g
+    if (tmp103 == strLit_70771ab3be5905fd()) {
       res0 := true
       goto ret_end
     } else {
-    if (tmp102 == strLit_0505a8e4bdb879be()) {
+    if (tmp103 == strLit_0505a8e4bdb879be()) {
       res0 := true
       goto ret_end
     } else {
@@ -1225,10 +1229,9 @@ method Board_GetPostFormURL(board: Ref) returns (res0: Seq[Int])
   requires acc(board.Board_id, 1/2)
   ensures acc(board.Board_id, 1/2) && res0 != Seq[Int]()
 {
-  var tmp160: Seq[Int]
   var tmp161: Seq[Int]
   var tmp162: Seq[Int]
-  var held163: Perm
+  var tmp163: Seq[Int]
   var held164: Perm
   var held165: Perm
   var held166: Perm
@@ -1239,48 +1242,49 @@ method Board_GetPostFormURL(board: Ref) returns (res0: Seq[Int])
   var held171: Perm
   var held172: Perm
   var held173: Perm
+  var held174: Perm
   inhale perm(board.Board_id) > none ==> inU64(board.Board_id)
   inhale perm(board.Board_postsCtr) > none ==> inU64(board.Board_postsCtr)
   inhale perm(board.Board_createdAt) > none ==> inI64(board.Board_createdAt.time_Time_v_sec)
   inhale perm(board.Board_createdAt) > none ==> inI32(board.Board_createdAt.time_Time_v_nsec)
-  tmp160 := glob_gRealmLink()
+  tmp161 := glob_gRealmLink()
   inhale inU64(board.Board_id)
-  tmp161 := BoardID_String(board.Board_id)
-  tmp162 := txlink_Realm_Call_4(tmp160, strLit_ac14ee106ff0f8b9(), Seq(98, 105, 100), tmp161)
+  tmp162 := BoardID_String(board.Board_id)
+  tmp163 := txlink_Realm_Call_4(tmp161, strLit_ac14ee106ff0f8b9(), Seq(98, 105, 100), tmp162)
   slot_reentry()
-  held163 := perm(board.Board_id)
-  exhale acc(board.Board_id, held163) // a call through an interface can re-enter and change this
-  inhale acc(board.Board_id, held163)
   held164 := perm(board.Board_id)
-  exhale acc(board.Board_id, held164) // opaque call: only private locals keep their facts
+  exhale acc(board.Board_id, held164) // a call through an interface can re-enter and change this
   inhale acc(board.Board_id, held164)
-  held165 := perm(board.Board_url)
-  exhale acc(board.Board_url, held165) // opaque call: only private locals keep their facts
-  inhale acc(board.Board_url, held165)
-  held166 := perm(board.Board_name)
-  exhale acc(board.Board_name, held166) // opaque call: only private locals keep their facts
-  inhale acc(board.Board_name, held166)
-  held167 := perm(board.Board_creator)
-  exhale acc(board.Board_creator, held167) // opaque call: only private locals keep their facts
-  inhale acc(board.Board_creator, held167)
-  held168 := perm(board.Board_threads)
-  exhale acc(board.Board_threads, held168) // opaque call: only private locals keep their facts
-  inhale acc(board.Board_threads, held168)
-  held169 := perm(board.Board_postsCtr)
-  exhale acc(board.Board_postsCtr, held169) // opaque call: only private locals keep their facts
-  inhale acc(board.Board_postsCtr, held169)
-  held170 := perm(board.Board_createdAt)
-  exhale acc(board.Board_createdAt, held170) // opaque call: only private locals keep their facts
-  inhale acc(board.Board_createdAt, held170)
-  held171 := perm(board.Board_deleted)
-  exhale acc(board.Board_deleted, held171) // opaque call: only private locals keep their facts
-  inhale acc(board.Board_deleted, held171)
-  held172 := perm(globals().glob_gBoards)
-  exhale acc(globals().glob_gBoards, held172) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBoards, held172)
-  held173 := perm(globals().glob_gBoardsByName)
-  exhale acc(globals().glob_gBoardsByName, held173) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBoardsByName, held173)
+  held165 := perm(board.Board_id)
+  exhale acc(board.Board_id, held165) // opaque call: only private locals keep their facts
+  inhale acc(board.Board_id, held165)
+  held166 := perm(board.Board_url)
+  exhale acc(board.Board_url, held166) // opaque call: only private locals keep their facts
+  inhale acc(board.Board_url, held166)
+  held167 := perm(board.Board_name)
+  exhale acc(board.Board_name, held167) // opaque call: only private locals keep their facts
+  inhale acc(board.Board_name, held167)
+  held168 := perm(board.Board_creator)
+  exhale acc(board.Board_creator, held168) // opaque call: only private locals keep their facts
+  inhale acc(board.Board_creator, held168)
+  held169 := perm(board.Board_threads)
+  exhale acc(board.Board_threads, held169) // opaque call: only private locals keep their facts
+  inhale acc(board.Board_threads, held169)
+  held170 := perm(board.Board_postsCtr)
+  exhale acc(board.Board_postsCtr, held170) // opaque call: only private locals keep their facts
+  inhale acc(board.Board_postsCtr, held170)
+  held171 := perm(board.Board_createdAt)
+  exhale acc(board.Board_createdAt, held171) // opaque call: only private locals keep their facts
+  inhale acc(board.Board_createdAt, held171)
+  held172 := perm(board.Board_deleted)
+  exhale acc(board.Board_deleted, held172) // opaque call: only private locals keep their facts
+  inhale acc(board.Board_deleted, held172)
+  held173 := perm(globals().glob_gBoards)
+  exhale acc(globals().glob_gBoards, held173) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBoards, held173)
+  held174 := perm(globals().glob_gBoardsByName)
+  exhale acc(globals().glob_gBoardsByName, held174) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBoardsByName, held174)
   label opq_w7
   exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w7](perm(MapTree(opq_q0))))
@@ -1290,7 +1294,7 @@ method Board_GetPostFormURL(board: Ref) returns (res0: Seq[Int])
   label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
-  res0 := tmp162
+  res0 := tmp163
 }
 
 // Board_AddThread: not translated, so it promises nothing
