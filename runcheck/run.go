@@ -20,6 +20,9 @@ type Finding struct {
 
 func (f Finding) String() string { return fmt.Sprintf("%s:%d %s: %s", f.Fn, f.Line, f.Point, f.What) }
 
+// ended: the VM panicked, where the translation says nothing goes on.
+type ended struct{}
+
 // Result of one recorded run of one function.
 type Result struct {
 	Found   *Finding
@@ -28,6 +31,7 @@ type Result struct {
 	Skipped string // the caller broke a promise the author wrote
 	Checked int    // beliefs compared with the VM
 	Blind   int    // beliefs it could not compare
+	Doubt   string // a condition only the prover can settle: if it says no, a finding means nothing
 }
 
 type (
@@ -81,6 +85,7 @@ func Check(p *Prog, a *Act, mine func(string, bool, *Clause) bool) (res Result) 
 			r.Refused = e.why
 		case found:
 			r.Found = &e.Finding
+		case ended:
 		case jump:
 			r.Unknown = "goto " + e.label
 		default:
@@ -464,8 +469,12 @@ func (r *run) give(e *Node, en env, what string) {
 		}
 		gone[k] = p
 	}, func(p pred) { bundles = append(bundles, p) }, func(e *Node, en env) {
-		if r.ev(e, en, r.st) == no {
+		v := r.ev(e, en, r.st)
+		if v == no {
 			panic(refuse{fmt.Sprintf("line %d: %s fails: %s", r.where, what, text(e))})
+		}
+		if isUnk(v) && r.Doubt == "" {
+			r.Doubt = text(e)
 		}
 	})
 	lost := map[loc]bool{}
@@ -709,7 +718,10 @@ func (r *run) stmt(s *Stmt) (to string) {
 		r.take(s.E, r.env, r.st, one, func(e *Node, v RV) {
 			if v == no {
 				if e.Op == "id" { // "assume false": this way is never taken
-					panic(stop{"the translation says this is never reached"})
+					if r.act.Done && !r.lost {
+						r.fail("end", "the translation says this is never reached, and the VM returned")
+					}
+					panic(ended{})
 				}
 				r.fail("assume", text(e))
 			}

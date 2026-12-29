@@ -83,6 +83,12 @@ func (r *recorder) hook(m *gno.Machine, leave bool) {
 	if n > 1 {
 		parent = r.stack[n-2].act
 	}
+	if m.Exception != nil && m.Exception != fr.LastException { // it leaves by a panic
+		if top.act != nil {
+			top.act.Panicked = true
+		}
+		return
+	}
 	var rt []any
 	for _, t := range fr.Func.GetType(m.Store).Results {
 		rt = append(rt, t.Type)

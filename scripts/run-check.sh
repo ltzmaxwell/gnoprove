@@ -15,8 +15,8 @@ if [ ! -f "$vm/runhook.go" ]; then
 	chmod -R u+w "$o/gno"
 	awk '{print} /^func \(m \*Machine\) PopFrameAndReturn\(\) \{$/{print "\tif RunHook != nil {\n\t\tRunHook(m, true)\n\t}"; n++}
 		END{if (n != 1) exit 1}' "$mod/gnovm/pkg/gnolang/machine.go" >"$vm/machine.go" || { echo "run-check: PopFrameAndReturn moved" >&2; exit 1; }
-	awk '/^func \(m \*Machine\) doOpCall\(\) \{$/{print; print "\tdefer func() {\n\t\tif RunHook != nil {\n\t\t\tRunHook(m, false)\n\t\t}\n\t}()"; n++; next} {print}
-		END{if (n != 1) exit 1}' "$mod/gnovm/pkg/gnolang/op_call.go" >"$vm/op_call.go" || { echo "run-check: doOpCall moved" >&2; exit 1; }
+	awk '{print} /^func \(m \*Machine\) doOpCall\(\) \{$/ || /^\tm\.PushFrameCall\(&dfr\.Source\.Call, fv, recv, true\)$/{print "\tdefer func() {\n\t\tif RunHook != nil {\n\t\t\tRunHook(m, false)\n\t\t}\n\t}()"; n++}
+		END{if (n != 2) exit 1}' "$mod/gnovm/pkg/gnolang/op_call.go" >"$vm/op_call.go" || { echo "run-check: doOpCall or its twin for defer moved" >&2; exit 1; }
 	printf '%s\n' 'package gnolang' '' '// RunHook is told of each function entry (false) and return (true).' 'var RunHook func(m *Machine, leave bool)' >"$vm/runhook.go"
 fi
 cp go.mod "$o/go.mod"; cp go.sum "$o/go.sum"

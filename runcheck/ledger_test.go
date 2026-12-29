@@ -149,7 +149,7 @@ func TestOldBuilds(t *testing.T) {
 			s := fmt.Sprintf("%s ok %d/%d", a.Fn, r.Checked, r.Checked+r.Blind)
 			switch {
 			case r.Found != nil:
-				s = r.Found.String()
+				s = r.Found.String() + doubt(r)
 				if r.Found.Point == "written ensures" {
 					if best != "FOUND" {
 						best = "written"
@@ -161,6 +161,9 @@ func TestOldBuilds(t *testing.T) {
 				s = a.Fn + " skipped"
 			case r.Refused != "":
 				s = a.Fn + " REFUSED " + r.Refused
+				if len(w[2]) == 1 { // an old build's file, which the prover took
+					best = "FOUND"
+				}
 			case r.Unknown != "":
 				s = a.Fn + " ? " + r.Unknown
 			}
@@ -182,6 +185,13 @@ func TestOldBuilds(t *testing.T) {
 		}
 	}
 	fmt.Println("total", total, "causes found:", len(seen))
+}
+
+func doubt(r Result) string {
+	if r.Doubt == "" {
+		return ""
+	}
+	return " (if " + r.Doubt + ")"
 }
 
 // TestPackages runs the packages listed in $RUNCHECK_PKGS as "name import-path
@@ -226,7 +236,7 @@ func TestPackages(t *testing.T) {
 			good, blind = good+r.Checked, blind+r.Blind
 			switch {
 			case r.Found != nil:
-				say("FOUND", r.Found.String())
+				say("FOUND", r.Found.String()+doubt(r))
 			case r.Skipped != "":
 				n["skipped"]++
 			case r.Refused != "":
