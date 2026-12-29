@@ -197,6 +197,8 @@ type typeIndex struct {
 	// Types and type-switch variables of those files, and the index of every body (whowrites.go).
 	impTypes     map[ast.Expr]types.TypeAndValue
 	impImplicits map[ast.Node]types.Object
+	putAs        map[ast.Node][]retype // the imports' (noteRetypes)
+	ownPutAs     map[ast.Node][]retype // see retypesOf
 	code         *codeIndex
 	// Uses of locals holding a /p/ package variable's pointer, and names of
 	// /p/ packages: a method call that writes through one writes frozen
@@ -658,6 +660,7 @@ func checkTypes(path string, src []byte) *typeIndex {
 		shimFiles:     imp.shimFiles,
 		impTypes:      imp.types,
 		impImplicits:  imp.implicits,
+		putAs:         imp.putAs,
 		goFiles:       gofs,
 		goFset:        gofset,
 		goInfo:        info,
@@ -1453,6 +1456,7 @@ type gnoImporter struct {
 	shimFiles map[*ast.File]bool
 	types     map[ast.Expr]types.TypeAndValue
 	implicits map[ast.Node]types.Object
+	putAs     map[ast.Node][]retype // see noteRetypes
 	// Constants, of any package checked so far, built from a rounded value.
 	badConst map[*types.Const]bool
 	// Constants, of any package, and packages with a variable whose type
@@ -1509,7 +1513,7 @@ func newGnoImporter(from string) *gnoImporter {
 	root := gnoRoot(from)
 	imp := &gnoImporter{cache: map[string]*types.Package{}, missing: map[string]bool{},
 		astFiles: map[string][]*ast.File{}, objects: map[*ast.Ident]types.Object{},
-		types: map[ast.Expr]types.TypeAndValue{}, implicits: map[ast.Node]types.Object{},
+		types: map[ast.Expr]types.TypeAndValue{}, implicits: map[ast.Node]types.Object{}, putAs: map[ast.Node][]retype{},
 		shimFiles: map[*ast.File]bool{}, stdlib: map[string]bool{},
 		badConst: map[*types.Const]bool{}, mixedRunes: map[*types.Const]bool{}, runeIntPkg: map[string]bool{}, heldRuns: map[string]bool{}, set: map[types.Object]bool{}, swallows: newSwallows(), badLenPkg: map[string]bool{}, pointed: map[string]bool{},
 		retypes: map[*ast.CallExpr]string{}}
@@ -1625,6 +1629,7 @@ func (imp *gnoImporter) checkSource(path, name string, files []*std.MemFile) (*t
 		if filepath.Base(gofset.Position(f.Pos()).Filename) == ".gnobuiltins.gno" {
 			imp.shimFiles[f] = true
 		}
+		noteRetypes(f, info, imp.putAs)
 		eachRetype(f, info, func(call *ast.CallExpr, _, _ types.Type) {
 			at := gofset.Position(call.Pos())
 			imp.retypes[call] = fmt.Sprintf("the conversion to %s at %s/%s:%d", types.ExprString(call.Fun), path, filepath.Base(at.Filename), at.Line)

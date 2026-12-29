@@ -2251,6 +2251,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		t.checkValueRecv(fd)
 	}
 	t.refuseHeldArrayCopies(fd)
+	t.implicitCuts(fd)
 	t.refuseWholeArrayAssign(fd)
 	// Viper's parameters are immutable. A parameter the body assigns to gets a
 	// local copy; the contract keeps naming the parameter, so it means the

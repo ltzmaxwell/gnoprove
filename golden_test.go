@@ -226,7 +226,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_defer_method1.gno":                                 1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_defer_method_outer_recover.gno":                    1,    // recover() and println opaque arg (P0-2)
 		"corpus/tests/zrealm_example.gno":                                       2,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_launder_j_otherniltypes.gno":                       4,    // a contract-less call may write through an interface/any argument; its method runs on what may be foreign
+		"corpus/tests/zrealm_launder_j_otherniltypes.gno":                       2,    // a function value has no type tag and no known target
 		"corpus/tests/zrealm_launder_m_pstamp_recv.gno":                         1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_pdata_ptr_deref.gno":                       1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_bare_embed.gno":                      1,    // a contract-less call may write through an interface/any argument

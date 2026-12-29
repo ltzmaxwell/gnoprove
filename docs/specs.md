@@ -525,7 +525,7 @@ as written, and it is what the generated Viper and the shipped modules spell.
 | `owns(*p)`, `reads(*p, q)` (`p *Struct`) | `acc(p.f1) && acc(p.f2) && ...` over every declared field of `*p` |
 | (nothing, for a lone pointer in a function with a contract) | `acc(p.f)` for a field written, `acc(p.f, 1/2)` for one read |
 | `result`, `result2`, … | `res0`, `res1`, … |
-| `unchanged(a, b)` | `(a) == old(a) && (b) == old(b)`; for a slice, or what may hold one, it is refused: write `unchanged(view(s))`, since `s == old(s)` only says it is the same slice |
+| `unchanged(a, b)` | `(a) == old(a) && (b) == old(b)`; for a slice, or what may hold one, it is refused: write `unchanged(view(s))`, since `s == old(s)` only says it is the same slice; a float is compared with `same`, so an unchanged NaN counts as unchanged |
 | `MaxInt64`, `MinInt64` | `9223372036854775807`, `-9223372036854775808` |
 | `held(t, k)`, `object(t, k)`, `balance(t, k)`, `total(t)` | `has(t, k)`, `obj(t, k)`, `bal(t, k)`, `sum(t)` |
 | `for each s in t: P` (objects) | `forall k string :: {obj(t, k)} has(t, k) ==> P[obj(t, k)/s]` |

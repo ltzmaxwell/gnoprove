@@ -966,6 +966,7 @@ func (t *translator) stmtText(s gnolang.Stmt, indent string, fd *gnolang.FuncDec
 		case gnolang.BREAK:
 			if f := t.frameFor(false); f != nil {
 				f.brkUsed = true
+				f.atBrk = append(f.atBrk, t.aliases())
 				fmt.Fprintf(&b, "%sgoto %s\n", indent, f.brk)
 			} else {
 				t.errorf(x.GetSpan(), "break outside a loop or switch")
@@ -973,6 +974,7 @@ func (t *translator) stmtText(s gnolang.Stmt, indent string, fd *gnolang.FuncDec
 		case gnolang.CONTINUE:
 			if f := t.frameFor(true); f != nil {
 				f.contUsed = true
+				f.atCont = append(f.atCont, t.aliases())
 				fmt.Fprintf(&b, "%sgoto %s\n", indent, f.cont)
 			} else {
 				t.errorf(x.GetSpan(), "continue outside a loop")
@@ -1092,6 +1094,7 @@ func (t *translator) forStmt(x *gnolang.ForStmt, indent string, fd *gnolang.Func
 	// continue still runs the post statement, so its label sits before one.
 	if f.contUsed {
 		fmt.Fprintf(&b, "%s  label %s\n", indent, f.cont)
+		t.mergeJumps(f.atCont)
 	}
 	t.forLoopFreshCells(&b, x, indent+"  ")
 	if x.Post != nil {
@@ -1104,6 +1107,7 @@ func (t *translator) forStmt(x *gnolang.ForStmt, indent string, fd *gnolang.Func
 	fmt.Fprintf(&b, "%s}\n", indent)
 	if f.brkUsed {
 		fmt.Fprintf(&b, "%slabel %s\n", indent, f.brk)
+		t.mergeJumps(f.atBrk)
 	}
 	t.popLoop(&b, indent)
 	t.popFrame()
@@ -1850,6 +1854,7 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 	b.WriteString(t.block(x.Body, indent+"  ", fd, x.GetSpan().End.Line))
 	if f.contUsed {
 		fmt.Fprintf(&b, "%s  label %s\n", indent, f.cont)
+		t.mergeJumps(f.atCont)
 	}
 	fmt.Fprintf(&b, "%s  %s := %s + 1\n", indent, index, index)
 	fmt.Fprintf(&b, "%s}\n", indent)
@@ -1859,6 +1864,7 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 	t.boxAlias = unionStrMap(beforeBox, t.boxAlias)
 	if f.brkUsed {
 		fmt.Fprintf(&b, "%slabel %s\n", indent, f.brk)
+		t.mergeJumps(f.atBrk)
 	}
 	t.popLoop(&b, indent)
 	t.popFrame()
@@ -2151,6 +2157,7 @@ func (t *translator) rangeMap(x *gnolang.RangeStmt, indent string, fd *gnolang.F
 	b.WriteString(t.block(x.Body, indent+"  ", fd, x.GetSpan().End.Line))
 	if f.contUsed {
 		fmt.Fprintf(&b, "%s  label %s\n", indent, f.cont)
+		t.mergeJumps(f.atCont)
 	}
 	fmt.Fprintf(&b, "%s  %s := %s + 1\n", indent, i, i)
 	fmt.Fprintf(&b, "%s}\n", indent)
@@ -2160,6 +2167,7 @@ func (t *translator) rangeMap(x *gnolang.RangeStmt, indent string, fd *gnolang.F
 	t.boxAlias = unionStrMap(beforeBox, t.boxAlias)
 	if f.brkUsed {
 		fmt.Fprintf(&b, "%slabel %s\n", indent, f.brk)
+		t.mergeJumps(f.atBrk)
 	}
 	t.popLoop(&b, indent)
 	t.popFrame()
@@ -2473,9 +2481,7 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 		b.WriteString(t.block(eff[i], indent+"  ", fd, x.GetSpan().End.Line))
 		if f.brkUsed {
 			fmt.Fprintf(&b, "%s  label %s\n", indent, f.brk)
-			// A break may exit before later reassignments in this clause, so
-			// no must-alias established inside the clause holds at the merge.
-			t.refAlias = map[string]string{}
+			t.mergeJumps(f.atBrk)
 		}
 		t.popFrame()
 		if swVar != "" {
@@ -2502,8 +2508,7 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 		b.WriteString(t.block(defaultBody, inner, fd, x.GetSpan().End.Line))
 		if f.brkUsed {
 			fmt.Fprintf(&b, "%slabel %s\n", inner, f.brk)
-			// A break may exit before later reassignments in this clause.
-			t.refAlias = map[string]string{}
+			t.mergeJumps(f.atBrk)
 		}
 		t.popFrame()
 		if swVar != "" {

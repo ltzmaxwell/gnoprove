@@ -3,9 +3,11 @@ package main
 import (
 	"fmt"
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
+	"go/ast"
 	"go/constant"
 	"go/types"
 	"maps"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -1635,9 +1637,74 @@ func (t *translator) conversionCut(call *gnolang.CallExpr) {
 	if !t.foreignObject(src) && !t.foreignValue(call.Args[0], t.ti.at(call.GetSpan())) {
 		return
 	}
-	t.cuts = append(t.cuts, fmt.Sprintf(
+	t.cutAt(call.GetSpan().Pos.Line)
+}
+
+// cutAt notes once that the conversion on line cuts the path.
+func (t *translator) cutAt(line int) {
+	cut := fmt.Sprintf(
 		"conversion at %s:%d from a value that may be another realm's object cuts the path: the VM rejects it (illegal conversion of readonly or externally stored value)",
-		t.ti.self, call.GetSpan().Pos.Line))
+		t.ti.self, line)
+	if !slices.Contains(t.cuts, cut) {
+		t.cuts = append(t.cuts, cut)
+	}
+}
+
+// implicitCuts is conversionCut for the values of fd that become ones of
+// another type with no conversion written: `var l L = oth.S`.
+func (t *translator) implicitCuts(fd *gnolang.FuncDecl) {
+	if t.ownPath() == "" || t.ti.goFset == nil {
+		return
+	}
+	var exprs map[[4]int]gnolang.Expr
+	var lines []int
+	for at, rs := range t.ti.retypesOf() {
+		file := t.ti.goFset.File(at.Pos())
+		if file == nil || filepath.Base(file.Name()) != t.ti.self {
+			continue
+		}
+		p, end := t.ti.goFset.Position(at.Pos()), t.ti.goFset.Position(at.End())
+		if p.Line < fd.GetSpan().Pos.Line || p.Line > fd.GetSpan().End.Line {
+			continue
+		}
+		if exprs == nil {
+			exprs = exprsOf(fd)
+		}
+		objs := []string{extObj}
+		if rng, ok := at.(*ast.RangeStmt); ok {
+			p, end = t.ti.goFset.Position(rng.X.Pos()), t.ti.goFset.Position(rng.X.End())
+		}
+		if e := exprs[[4]int{p.Line, p.Column, end.Line, end.Column}]; e != nil {
+			objs = t.launderObjects(e)
+			if _, ok := at.(*ast.RangeStmt); ok {
+				objs = t.launderFieldObjects(objs, "[*]")
+			}
+		}
+		for _, r := range rs {
+			if t.foreignObject(r.from) || t.foreignPart(r.from, r.to, objs) {
+				lines = append(lines, p.Line)
+			}
+		}
+	}
+	slices.Sort(lines)
+	for _, line := range lines {
+		t.cutAt(line)
+	}
+}
+
+// exprsOf is every expression of fd by where it stands.
+func exprsOf(fd *gnolang.FuncDecl) map[[4]int]gnolang.Expr {
+	out := map[[4]int]gnolang.Expr{}
+	gnolang.Transcribe(fd, func(_ []gnolang.Node, _ gnolang.TransField, _ int,
+		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if e, ok := n.(gnolang.Expr); ok && stage == gnolang.TRANS_ENTER {
+			if k := spanKey(e.GetSpan()); out[k] == nil {
+				out[k] = e
+			}
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	return out
 }
 
 // checkPunCut reports the path a /p/ type-pun converter drops: a library
@@ -1667,9 +1734,7 @@ func (t *translator) checkPunCut(call *gnolang.CallExpr) {
 	if !t.foreignObject(t.ti.at(call.Args[0].GetSpan())) {
 		return
 	}
-	t.cuts = append(t.cuts, fmt.Sprintf(
-		"conversion at %s:%d from a value that may be another realm's object cuts the path: the VM rejects it (illegal conversion of readonly or externally stored value)",
-		t.ti.self, call.GetSpan().Pos.Line))
+	t.cutAt(call.GetSpan().Pos.Line)
 }
 
 // pointerNamed is *N for a pointer to a named type, else nil.
@@ -1702,8 +1767,12 @@ func (t *translator) foreignObject(typ types.Type) bool {
 // foreignValue: e is, or refers to, an object that may be another realm's, of a
 // type not this package's. string(b) only reads it, which the VM allows.
 func (t *translator) foreignValue(e gnolang.Expr, to types.Type) bool {
-	typ := t.ti.at(e.GetSpan())
-	if _, basic := typeUnder(typ).(*types.Basic); typ == nil || basic || t.typeRealm(typ) == t.ownPath() || !mayBeForeign(t.launderObjects(e)) {
+	return t.foreignPart(t.ti.at(e.GetSpan()), to, t.launderObjects(e))
+}
+
+// foreignPart is foreignValue for a value of type typ that is one of objs.
+func (t *translator) foreignPart(typ, to types.Type, objs []string) bool {
+	if _, basic := typeUnder(typ).(*types.Basic); typ == nil || basic || t.typeRealm(typ) == t.ownPath() || !mayBeForeign(objs) {
 		return false
 	}
 	b, ok := typeUnder(to).(*types.Basic)

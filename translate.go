@@ -736,6 +736,14 @@ func isHelperName(name string) bool {
 type branchFrame struct {
 	brk, cont         string
 	brkUsed, contUsed bool
+	atBrk, atCont     []aliasState // what the pointers named where a jump left
+}
+
+// aliasState is where the pointers of a function lead at one point of it.
+type aliasState struct {
+	ref    map[string]string
+	global map[string]map[string]bool
+	box    map[string]string
 }
 
 // reHavocName is the spelling havocBound gives a forget binder (hq0, hk1).

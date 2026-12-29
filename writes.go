@@ -235,6 +235,9 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 			}
 			continue
 		}
+		if t.refuseGiven(call, callee, it.label, it.objs, it.typ, t.writeKindsVia(f, pidx, isMethodExpr, true), borrowedRecv != nil) {
+			continue
+		}
 		kinds := t.writeKindsOf(f, pidx, isMethodExpr)
 		if !t.mayWrite(f, []int{pidx}, false, true) && kinds.none() {
 			continue
@@ -306,6 +309,158 @@ func (t *translator) refuseForeignOwner(call *gnolang.CallExpr, callee string, o
 	}
 }
 
+// refuseGiven refuses a call that may write what code inside an argument
+// returns to the library, when that may have another owner: a result has no
+// name here to check. kinds is what the call may write that way.
+func (t *translator) refuseGiven(call *gnolang.CallExpr, callee, what string, objs []string, typ types.Type, kinds *writeKinds, borrows bool) bool {
+	if kinds.none() || !typeReaches(typ, nil, func(h types.Type) bool {
+		n, _ := types.Unalias(h).(*types.Named)
+		_, fn := typeUnder(h).(*types.Signature)
+		return fn || types.IsInterface(h) || n != nil && n.NumMethods() > 0
+	}) {
+		return false
+	}
+	bad := mayBeForeign(objs) && codeReturnsRef(typ, map[types.Type]bool{}) // its code is another realm's, and so may its result be
+	for _, g := range t.pt.gives(t, objs, typ) {
+		if kinds == nil || kinds.reachedBy(g.typ) {
+			bad = bad || borrows && refType(g.typ) || t.launderMayReachForeign(g.objs, g.typ, 0)
+		}
+	}
+	if bad {
+		t.errorf(call.GetSpan(), "unsupported: %s may write what %s returns to it, which may be another realm's object: the VM rejects that write", callee, what)
+	}
+	return bad
+}
+
+// codeReturnsRef: a function or method inside a value of typ, or inside what one
+// of those returns, may return a reference.
+func codeReturnsRef(typ types.Type, seen map[types.Type]bool) bool {
+	gives := func(f types.Type) bool {
+		sig, ok := typeUnder(f).(*types.Signature)
+		return ok && (holdsRef(sig.Results()) || codeReturnsRef(sig.Results(), seen))
+	}
+	return typeReaches(typ, nil, func(h types.Type) bool {
+		if seen[h] {
+			return false
+		}
+		seen[h] = true
+		if types.IsInterface(h) || gives(h) {
+			return true
+		}
+		if n, ok := types.Unalias(h).(*types.Named); ok {
+			set := types.NewMethodSet(types.NewPointer(n))
+			for i := 0; i < set.Len(); i++ {
+				if gives(set.At(i).Type()) {
+					return true
+				}
+			}
+		}
+		return false
+	})
+}
+
+// given is one result of a function of this package: its objects and type.
+type given struct {
+	objs []string
+	typ  types.Type
+}
+
+// namedRecv is the named type sig's receiver has, or points to.
+func namedRecv(sig *types.Signature) *types.Named {
+	if sig.Recv() == nil {
+		return nil
+	}
+	typ := types.Unalias(sig.Recv().Type())
+	if ptr, ok := typ.(*types.Pointer); ok {
+		typ = types.Unalias(ptr.Elem())
+	}
+	n, _ := typ.(*types.Named)
+	return n
+}
+
+// gives are the results of every function of this package that a holder of
+// objs, of type typ, can call at any depth: function values and methods.
+func (p *pointsTo) gives(t *translator, objs []string, typ types.Type) (out []given) {
+	seen, seenType := map[string]bool{}, map[types.Type]bool{}
+	var look func(types.Type)
+	results := func(cell string, sig *types.Signature) {
+		if seen[cell] {
+			return
+		}
+		seen[cell] = true
+		for j := 0; sig != nil && j < sig.Results().Len(); j++ {
+			got := sortedKeys(p.pts[fmt.Sprintf("%s:%d", cell, j)])
+			out = append(out, given{got, sig.Results().At(j).Type()})
+			objs = append(objs, got...)
+			look(sig.Results().At(j).Type())
+		}
+	}
+	methods := func(typ types.Type) {
+		set := types.NewMethodSet(typ)
+		for i := 0; i < set.Len(); i++ {
+			fn := set.At(i).Obj().(*types.Func)
+			sig := fn.Type().(*types.Signature)
+			if n := namedRecv(sig); n != nil && p.own != nil && p.own(fn.Pkg()) {
+				if name := methodName(n.Obj().Name(), fn.Name()); p.funcs[name] != nil {
+					results("fn:"+name+":result", sig)
+				}
+			}
+		}
+	}
+	// A value with no reference in it is no object: its methods are found by type.
+	look = func(typ types.Type) {
+		typeReaches(typ, nil, func(h types.Type) bool {
+			if seenType[h] {
+				return false
+			}
+			seenType[h] = true
+			iface, isIface := h.Underlying().(*types.Interface)
+			if !isIface {
+				methods(h)
+				return false
+			}
+			for _, name := range t.ti.pkg.Scope().Names() {
+				tn, ok := t.ti.pkg.Scope().Lookup(name).(*types.TypeName)
+				if ok && !types.IsInterface(tn.Type()) && !refType(tn.Type()) && types.Implements(tn.Type(), iface) {
+					methods(tn.Type())
+				}
+			}
+			return false
+		})
+	}
+	look(typ)
+	for len(objs) > 0 {
+		o := objs[0]
+		objs = objs[1:]
+		if seen[o] || o == extObj || o == extFresh {
+			continue
+		}
+		seen[o] = true
+		if p.lits[o] {
+			sig, _ := typeUnder(p.objs[o].typ).(*types.Signature)
+			results("lit:"+o, sig)
+			continue
+		}
+		if strings.HasPrefix(o, "fnval:") {
+			if fd := p.funcs[fnvalName(o)]; fd != nil {
+				results("fn:"+fnvalName(o)+":result", t.signatureOf(fd))
+			}
+			objs = append(objs, sortedKeys(p.pts[p.mvRecv[o]])...)
+			continue
+		}
+		if n := p.namedOf(o); n != nil {
+			methods(types.NewPointer(n))
+		}
+		look(p.objs[o].typ)
+		for c, held := range p.pts {
+			if strings.HasPrefix(c, o+".") {
+				objs = append(objs, sortedKeys(held)...)
+			}
+		}
+	}
+	return out
+}
+
 // libMethods are the /p/ methods a call of the interface method m may run.
 func (t *translator) libMethods(m *types.Func) (out []method) {
 	for _, c := range t.ti.codeIndexOf().methodsFor(m) {
@@ -359,6 +514,9 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 			if t.refuseKeptWrite(call, lm.fn, pidx, false, t.ti.at(a.GetSpan()), callee, launderArgName(a, i)) {
 				return
 			}
+			if t.refuseGiven(call, callee, launderArgName(a, i), t.launderObjects(a), t.ti.at(a.GetSpan()), t.writeKindsVia(lm.fn, pidx, false, true), borrows) {
+				return
+			}
 			kinds := t.writeKindsOf(lm.fn, pidx, false)
 			if argBase+i >= len(args) || !t.mayWrite(lm.fn, []int{pidx}, false, true) && kinds.none() {
 				continue
@@ -387,8 +545,8 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 // launderMayReachForeign reports whether objs (or any nested field/element
 // reachable from objs within typ) may point to a foreign object.
 func (t *translator) launderMayReachForeign(objs []string, typ types.Type, depth int) bool {
-	if typ == nil || depth > 5 {
-		return false
+	if typ == nil || depth > 5 || depth > 0 && !refType(typ) {
+		return false // a number or string in it is no object
 	}
 	if mayBeForeign(objs) {
 		return true
@@ -445,6 +603,9 @@ func isIfaceType(typ types.Type) bool {
 // foreign-reachable writable fields/elements inside pointers-to-structs,
 // slices, maps, struct values, or array values.
 func (t *translator) launderCheckValue(argExpr string, typ types.Type, objs []string, expr gnolang.Expr, callee, what, expectedRealm string, forceCheck, isClosure, guardNull bool, kinds *writeKinds, pre *[]string, indent string, depth int) {
+	if isRealmValueType(typ) || isRuntimeRealmType(typ) {
+		return // no library can write a realm value
+	}
 	t.launderCheckValueGuarded(argExpr, "", typ, objs, expr, callee, what, expectedRealm, forceCheck, isClosure, guardNull, kinds, pre, indent, depth)
 }
 
@@ -1076,53 +1237,21 @@ func (t *translator) foreignObj(o string) bool {
 	return false
 }
 
-// launderObjects is the points-to result for an expression: the objects its
-// cell may hold. Positions the walker gave a fresh cell cannot be named
-// again, so the answer is deliberately partial.
+// launderObjects is what e may point at, as the points-to walk saw it; an
+// expression it did not see may point at another realm's object.
 func (t *translator) launderObjects(e gnolang.Expr) []string {
 	if t.pt == nil || e == nil {
 		return nil
 	}
-	switch x := e.(type) {
-	case *gnolang.NameExpr:
-		return sortedKeys(t.pt.pts[t.launderCell(x)])
-	case *gnolang.SelectorExpr:
-		if t.ti.isPackage(x.X.GetSpan()) {
-			return []string{extObj} // another package's variable
-		}
-		var out []string
-		for _, o := range t.launderObjects(x.X) {
-			out = append(out, sortedKeys(t.pt.pts[o+"."+string(x.Sel)])...)
-		}
-		return out
-	case *gnolang.IndexExpr:
-		var out []string
-		for _, o := range t.launderObjects(x.X) {
-			out = append(out, sortedKeys(t.pt.pts[o+".[*]"])...)
-		}
-		return out
-	case *gnolang.SliceExpr:
-		return t.launderObjects(x.X)
-	case *gnolang.StarExpr:
-		return t.launderObjects(x.X)
-	case *gnolang.RefExpr:
-		return t.launderObjects(x.X)
-	case *gnolang.TypeAssertExpr:
-		return t.launderObjects(x.X)
-	case *gnolang.CompositeLitExpr:
-		site := fmt.Sprintf("%s:%d:%d", strings.ReplaceAll(t.ti.self, ".", "_"), x.GetSpan().Pos.Line, x.GetSpan().Pos.Column)
-		out := []string{site}
-		if _, ok := t.pt.objs[site+"@x"]; ok {
-			out = append(out, site+"@x")
-		}
-		return out
-	case *gnolang.CallExpr:
-		if t.ti != nil && t.ti.denotesType(x.Func.GetSpan()) && len(x.Args) == 1 {
-			return t.launderObjects(x.Args[0])
-		}
-		return t.launderCallResultObjects(x, 0)
+	cells, seen := t.pt.at[e]
+	if !seen {
+		return []string{extObj}
 	}
-	return nil
+	objs := map[string]bool{}
+	for _, c := range cells {
+		maps.Copy(objs, t.pt.pts[c])
+	}
+	return sortedKeys(objs)
 }
 
 // launderCallResultObjects returns the points-to objects of call's idx-th
@@ -1146,22 +1275,4 @@ func (t *translator) launderCallResultObjects(call *gnolang.CallExpr, idx int) [
 		}
 	}
 	return out
-}
-
-// launderCell is the local or package cell of a name, named as pointsto.go
-// names it.
-func (t *translator) launderCell(n *gnolang.NameExpr) string {
-	name := string(n.Name)
-	if t.ti.isGlobal(n.GetSpan()) {
-		return "var:" + name
-	}
-	if o := t.ti.pkg.Scope().Lookup(name); o != nil && !t.locals[name] && !t.ti.isLocalVar(n.GetSpan()) {
-		if _, isVar := o.(*types.Var); isVar {
-			return "var:" + name
-		}
-	}
-	if t.inMethod == "" {
-		return ""
-	}
-	return "fn:" + t.inMethod + ":" + name
 }

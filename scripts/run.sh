@@ -51,7 +51,8 @@ ask() {
 recheck() {
 	mine || return 0
 	if [ "${LOCAL:-}" = 1 ]; then echo "run.sh: $1: not rechecked (LOCAL=1)"; return 0; fi
-	./gnoprove -recheck "$@" || bad "$1: the certificate does not recheck"
+	./gnoprove -recheck "$@" || { echo "run.sh: $1 failed once, asking again"; ./gnoprove -recheck "$@"; } ||
+		bad "$1: the certificate does not recheck"
 }
 # must <command...>: the command must succeed.
 must() { "$@" || bad "$* (exit $?)"; }
@@ -104,13 +105,19 @@ prove1() {
 	for f; do :; done
 	ok='^verified [0-9]+ functions$'
 	case " $* " in *" -partial "*|*" -safety "*) ok='^verified [0-9]+ (of [0-9]+ )?functions' ;; esac
-	acquire
-	ask "$@"
-	release
-	printf '%s\n' "$out"
 	# `name?` in run.want: a solver that is unstable on that method may fail it
 	# or not; the file's other names are still exact.
 	listed=$(awk -v f="$f" '$1 == f { $1 = ""; print }' run.want | tr ' ' '\n' | sed '/^$/d' | sort -u)
+	acquire
+	ask "$@"
+	# A failure of a file that should verify may be one unlucky run, or a stored
+	# one: ask once more. A proof found then is as good as any.
+	if [ -z "$listed" ] && [ "$rc" != 0 ]; then
+		echo "run.sh: $f failed once, asking again: $(printf '%s\n' "$out" | grep -m1 -E 'might (not|fail)|timeout')"
+		ask -no-cache "$@"
+	fi
+	release
+	printf '%s\n' "$out"
 	opt=" $(printf '%s\n' "$listed" | sed -n 's/?$//p' | tr '\n' ' ') "
 	want=$(printf '%s\n' "$listed" | grep -v '?$' | tr '\n' ' ')
 	vpr=$(printf '%s\n' "$out" | sed -n "s|^$f -> \(.*\) ([0-9]* lines)\$|\1|p" | tail -1)

@@ -216,11 +216,17 @@ func (s *writeScan) ownersRun() {
 // writeKindsOf is what fn may write through its i-th parameter, -1 being the
 // receiver. byExpr says the call is a method expression, which runs as its caller.
 func (t *translator) writeKindsOf(fn *types.Func, i int, byExpr bool) *writeKinds {
+	return t.writeKindsVia(fn, i, byExpr, false)
+}
+
+// writeKindsVia is writeKindsOf; with given, also through what a function or
+// method of the i-th parameter returns to fn, and nothing if none returns a reference.
+func (t *translator) writeKindsVia(fn *types.Func, i int, byExpr, given bool) *writeKinds {
 	if fn == nil || t.ti == nil {
 		return nil
 	}
 	ix := t.ti.codeIndexOf()
-	key := fmt.Sprintf("%p %d %v", fn, i, byExpr)
+	key := fmt.Sprintf("%p %d %v %v", fn, i, byExpr, given)
 	if k, ok := ix.kinds[key]; ok {
 		return k
 	}
@@ -228,7 +234,7 @@ func (t *translator) writeKindsOf(fn *types.Func, i int, byExpr bool) *writeKind
 	u := ix.decls[fn]
 	if u != nil {
 		s := newWriteScan(t.ti, ix, false, true)
-		s.kinds = &writeKinds{}
+		s.kinds, s.given = &writeKinds{}, given
 		s.reach(u, false)
 		s.asCaller[u.node] = byExpr || u.recv == nil
 		ps := paramObjs(t.ti, u.typ.Params)
@@ -240,7 +246,9 @@ func (t *translator) writeKindsOf(fn *types.Func, i int, byExpr bool) *writeKind
 		}
 		s.run(false)
 		s.ownersRun()
-		k = s.kinds
+		if k = s.kinds; given && !s.gave {
+			k = &writeKinds{}
+		}
 	}
 	ix.kinds[key] = k
 	return k
