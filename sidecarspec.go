@@ -723,11 +723,12 @@ func hiddenName(spec, src *ast.FuncDecl, clauses []string) string {
 	if spec == nil || src == nil {
 		return ""
 	}
+	read := readAll(clauses)
 	for _, l := range [][2]*ast.FieldList{{spec.Recv, src.Recv}, {spec.Type.Params, src.Type.Params}, {spec.Type.Results, src.Type.Results}} {
 		got, _ := flatFields(l[0])
 		want, _ := flatFields(l[1])
 		for i := 0; i < min(len(got), len(want)); i++ {
-			if (got[i] == "" || got[i] == "_") && want[i] != "" && want[i] != "_" && reWord(want[i]).MatchString(strings.Join(clauses, "\n")) {
+			if (got[i] == "" || got[i] == "_") && want[i] != "" && want[i] != "_" && namesAny(read, want[i]) {
 				return want[i]
 			}
 		}

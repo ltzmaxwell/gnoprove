@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 	"go/types"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -554,8 +553,6 @@ type calleeFieldTerm struct {
 	write bool
 }
 
-var calleeAccRe = regexp.MustCompile(`\bacc\(\s*\*?([A-Za-z_]\w*)((?:\.\s*[A-Za-z_]\w*)+)\s*(?:,\s*([^()]*))?\s*\)`)
-
 // noteCalleeGlobalFields adds, to the caller's inferred entry permissions,
 // the fields a declared callee's contract requires of a package-variable
 // actual: &g of a struct-valued variable (an auto-addressed receiver
@@ -676,16 +673,11 @@ func (t *translator) globalActualName(a gnolang.Expr, recv bool) string {
 func (t *translator) calleeClauseFields(clauses []string, sc *specScope, fd *gnolang.FuncDecl, param, global string) []calleeFieldTerm {
 	var out []calleeFieldTerm
 	for _, c := range clauses {
-		for _, m := range calleeAccRe.FindAllStringSubmatch(c, -1) {
-			if m[1] != param {
+		for _, k := range tickets(readClause(c).src) {
+			path, write := k.path, k.full
+			if k.pred != "" || k.root != param || path == "" || strings.Contains(path, "[") {
 				continue
 			}
-			path := strings.ReplaceAll(m[2], " ", "")
-			if path == "" {
-				continue
-			}
-			share := strings.TrimSpace(m[3])
-			write := share == "" || share == "write" || share == "1"
 			if !write && t.invariantFieldFull(global, path) {
 				write = true
 			}
@@ -714,18 +706,11 @@ func (t *translator) calleeClauseFields(clauses []string, sc *specScope, fd *gno
 // generated requires whenever the callee owes the invariant, and the caller
 // must match that share.
 func (t *translator) invariantFieldFull(global, path string) bool {
-	loc := regexp.QuoteMeta(global + path)
-	owns := regexp.MustCompile(`\bowns\(\s*` + loc + `\s*\)`)
-	full := regexp.MustCompile(`\bacc\(\s*` + loc + `\s*(?:,\s*([^()]*?))?\s*\)`)
 	for _, inv := range t.invariants {
-		if owns.MatchString(inv) {
+		if slices.ContainsFunc(tickets(inv), func(k ticket) bool {
+			return k.full && k.pred == "" && k.root == global && k.path == path
+		}) {
 			return true
-		}
-		for _, m := range full.FindAllStringSubmatch(inv, -1) {
-			switch strings.TrimSpace(m[1]) {
-			case "", "write", "1":
-				return true
-			}
 		}
 	}
 	return false

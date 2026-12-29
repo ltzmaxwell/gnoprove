@@ -227,7 +227,7 @@ func (s *specTrans) inferTopType(src string) types.Type {
 			return s.inferTopType(rest[at+4:])
 		}
 	}
-	expr, err := parser.ParseExpr(implications(nestedUnfolding(nestedQuantifier(labelledOld(src)))))
+	expr, err := goTree(src)
 	if err != nil {
 		return nil
 	}

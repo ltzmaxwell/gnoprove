@@ -887,11 +887,12 @@ func (t *translator) objectsHavoc(call *gnolang.CallExpr, pre *[]string, indent 
 // namesOnlyGlobal reports whether the only package variable a clause
 // names is name.
 func (t *translator) namesOnlyGlobal(clause, name string) bool {
-	if t.ti == nil || t.ti.pkg == nil || !reWord(name).MatchString(clause) {
+	p := readPromise(clause)
+	if t.ti == nil || t.ti.pkg == nil || !p.names[name] {
 		return false
 	}
-	for _, g := range t.ti.pkg.Scope().Names() {
-		if _, ok := t.ti.pkg.Scope().Lookup(g).(*types.Var); ok && g != name && reWord(g).MatchString(clause) {
+	for g := range p.names {
+		if _, ok := t.ti.pkg.Scope().Lookup(g).(*types.Var); ok && g != name {
 			return false
 		}
 	}
@@ -935,12 +936,10 @@ func (t *translator) ownObjectLoc(method, loc string) bool {
 	return false
 }
 
-var bindsKRe = regexp.MustCompile(`\b(forall|exists)\s+k\b`)
-
 // renameBoundK renames an invariant's bound k where the entry has a
 // parameter, receiver or result k: Viper refuses the two side by side.
 func renameBoundK(clause string, fd *gnolang.FuncDecl) string {
-	if !bindsKRe.MatchString(clause) {
+	if !readPromise(clause).bound["k"] {
 		return clause
 	}
 	taken := fd.IsMethod && fd.Recv.Name == "k"
@@ -950,7 +949,7 @@ func renameBoundK(clause string, fd *gnolang.FuncDecl) string {
 	if !taken {
 		return clause
 	}
-	return regexp.MustCompile(`\bk\b`).ReplaceAllString(clause, "k_obj")
+	return renameBare(clause, "k", "k_obj")
 }
 
 // ---------- the base case ----------

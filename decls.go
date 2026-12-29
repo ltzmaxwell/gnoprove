@@ -781,7 +781,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	t.planOwned(files, srcs, tis)
 	for i := range files {
 		t.lines, t.ti = srcs[i], tis[i]
-		t.refuseEwInvariants()
+		t.refuseEwInvariants(files[i])
 	}
 	t.findCallbackParams(files, srcs, tis)
 	t.checkSlots(files, srcs, tis)
@@ -2674,7 +2674,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		}
 		sort.Strings(pkgVars)
 		for _, r := range t.entryRules {
-			if reWord("cur").MatchString(r.expr) && !hasCur {
+			if readPromise(r.expr).names["cur"] && !hasCur {
 				if t.escapes[mname] && !exported(gnoDisplayName(fd)) && !t.ti.codeIndexOf().valued[mname] { // run by this package alone, through an interface: its callers owe the rule
 					continue
 				}
@@ -3956,63 +3956,65 @@ func b2i(b bool) int {
 	return 0
 }
 
-var (
-	accNameRe  = regexp.MustCompile(`\bacc(?:All)?\(\s*(?:[A-Za-z_]\w*\(\s*)?\*?\s*([A-Za-z_]\w*)\b`)
-	predNameRe = regexp.MustCompile(`\b[A-Z]\w*\(\s*([A-Za-z_]\w*)\s*[,)]`)
-)
+// accNameRe finds the name of a ticket in a clause this tool wrote.
+var accNameRe = regexp.MustCompile(`\bacc(?:All)?\(\s*(?:[A-Za-z_]\w*\(\s*)?\*?\s*([A-Za-z_]\w*)\b`)
 
 // authorNames reports whether the author's contract states a permission on
 // name, or names it in raw Viper: either turns inference off for it.
 func authorNames(author []string, name string) bool {
 	for _, c := range author {
-		if strings.HasPrefix(c, "raw ") && reWord(name).MatchString(c) {
+		p := readClause(c)
+		if !p.read && p.names[name] {
 			return true
 		}
-		for _, m := range append(accNameRe.FindAllStringSubmatch(c, -1), predNameRe.FindAllStringSubmatch(c, -1)...) {
-			if m[1] == name {
-				return true
-			}
+		if slices.ContainsFunc(tickets(p.src), func(k ticket) bool { return k.root == name }) {
+			return true
 		}
 	}
 	return false
 }
 
-var accTermRe = regexp.MustCompile(`\bacc\(\s*(Tree\(\s*)?\*?([A-Za-z_]\w*)(?:\.([A-Za-z_]\w*))?\s*\)?\s*(?:,\s*([^()]*?))?\s*\)`)
-
 // authorNeed is what an author's requires asks of a parameter, as a footprint.
 func authorNeed(author []string, name string, elem types.Type) *inferPtr {
 	q := &inferPtr{fields: map[string]bool{}, trees: map[string]bool{}}
 	for _, c := range author {
-		if _, isReq := cutSpecKW(c, "requires"); !isReq {
-			if _, isPres := cutSpecKW(c, "preserves"); !isPres {
+		rest, ok := cutSpecKW(c, "requires")
+		if !ok {
+			if rest, ok = cutSpecKW(c, "preserves"); !ok {
 				continue
 			}
 		}
-		for _, m := range accTermRe.FindAllStringSubmatch(c, -1) {
-			if m[2] != name {
+		for _, k := range tickets(rest) {
+			field, one := oneField(k.path)
+			if k.root != name || !one {
 				continue
 			}
-			full := m[4] == "" || m[4] == "write" || m[4] == "1"
 			switch {
-			case m[1] != "" && m[3] != "":
-				q.trees[m[3]] = q.trees[m[3]] || full
-			case m[3] != "":
-				q.fields[m[3]] = q.fields[m[3]] || full
+			case k.pred != "" && field != "":
+				q.trees[field] = q.trees[field] || k.full
+			case field != "":
+				q.fields[field] = q.fields[field] || k.full
 			default:
 				if elem != nil {
 					if st, ok := elem.Underlying().(*types.Struct); ok {
 						for i := 0; i < st.NumFields(); i++ {
 							fn := st.Field(i).Name()
-							q.fields[fn] = q.fields[fn] || full
+							q.fields[fn] = q.fields[fn] || k.full
 						}
 						continue
 					}
 				}
-				q.cell = max(q.cell, 1+b2i(full))
+				q.cell = max(q.cell, 1+b2i(k.full))
 			}
 		}
 	}
 	return q
+}
+
+// oneField splits a ticket's path that is no field ("") or one.
+func oneField(path string) (string, bool) {
+	f := strings.TrimPrefix(path, ".")
+	return f, !strings.ContainsAny(f, ".[")
 }
 
 // inferDecide gives f's inferred clauses, or the refusal of the first
@@ -4183,14 +4185,15 @@ func (t *translator) permissionPremises(fd *gnolang.FuncDecl, contract []string,
 			continue
 		}
 		for _, conj := range splitClauseAt(rest, "&&") {
-			for _, m := range accTermRe.FindAllStringSubmatch(conj, -1) {
-				if m[1] == "" && elem[m[2]] != nil {
-					full := m[4] == "" || m[4] == "write" || m[4] == "1"
-					if m[3] != "" {
-						terms = append(terms, term{m[2], m[3], m[0], full, conj})
-					} else if st, ok := elem[m[2]].Underlying().(*types.Struct); ok && st.NumFields() > 0 {
-						terms = append(terms, term{m[2], st.Field(0).Name(), m[0], full, conj})
-					}
+			for _, k := range tickets(conj) {
+				field, one := oneField(k.path)
+				if k.pred != "" || !one || elem[k.root] == nil {
+					continue
+				}
+				if field != "" {
+					terms = append(terms, term{k.root, field, k.text, k.full, conj})
+				} else if st, ok := elem[k.root].Underlying().(*types.Struct); ok && st.NumFields() > 0 {
+					terms = append(terms, term{k.root, st.Field(0).Name(), k.text, k.full, conj})
 				}
 			}
 		}

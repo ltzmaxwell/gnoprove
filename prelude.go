@@ -282,7 +282,7 @@ func (t *translator) closureEnv() string {
 func contextClause(clause string, ctx []string, ctxRen map[string]string) string {
 	for _, cn := range ctx {
 		if fresh, ok := ctxRen[cn]; ok {
-			clause = reWord(cn).ReplaceAllString(clause, fresh)
+			clause = renameBare(clause, cn, fresh)
 		}
 	}
 	return clause
@@ -935,7 +935,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 		}
 		for _, r := range t.entryRules {
 			mentioned := t.ruleMentionedGlobals(r.expr)
-			if reWord("cur").MatchString(r.expr) && !hasCur {
+			if readPromise(r.expr).names["cur"] && !hasCur {
 				var written []string
 				for _, g := range pkgVars {
 					if mentioned[g] &&
@@ -1593,14 +1593,8 @@ func initGenesis(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex, d
 	if inits > 1 {
 		return
 	}
-	named := func(n gnolang.Name) bool {
-		for _, inv := range invs {
-			if reWord(string(n)).MatchString(inv) {
-				return true
-			}
-		}
-		return false
-	}
+	read := readAll(invs)
+	named := func(n gnolang.Name) bool { return namesAny(read, string(n)) }
 	if init == nil {
 		// If a single file declares the invariant-named package var(s), place
 		// the synthetic init in that file so genesisAssigns translates their

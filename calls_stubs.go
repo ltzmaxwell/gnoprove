@@ -690,11 +690,15 @@ func (t *translator) fnvalueRequires(decl string, reqs map[int][]string) string 
 		if !strings.HasPrefix(strings.TrimSpace(line), "method ") {
 			continue
 		}
-		out := append([]string{}, lines[:i+1]...)
+		at := i + 1
+		if at < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[at]), "returns ") {
+			at++ // Viper reads requires only after returns
+		}
+		out := slices.Clone(lines[:at])
 		for _, c := range clauses {
 			out = append(out, "  "+c)
 		}
-		out = append(out, lines[i+1:]...)
+		out = append(out, lines[at:]...)
 		return strings.Join(out, "\n")
 	}
 	return decl

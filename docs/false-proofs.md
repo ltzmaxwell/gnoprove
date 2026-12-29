@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**202 of 214 closed, 12 open.**
+**206 of 218 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -306,6 +306,10 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`part_of_a_named_slice`](../fp/part_of_a_named_slice) | Closed | `REFUSED` | []int(s[1:]) of a named slice s keeps the name in the VM; result is asserted true, VM false |
 | [`nil_map_variable`](../fp/nil_map_variable) | Closed | `FAILS` | A map variable nothing has set is nil; m == nil is asserted false, VM true |
 | [`nil_pointer_variable`](../fp/nil_pointer_variable) | Closed | `FAILS` | A pointer variable nothing has set is nil; g == nil is asserted false, VM true |
+| [`rule_names_object_by_star`](../fp/rule_names_object_by_star) | Closed | `REFUSED` | A rule about (*box).N, box handed out before, is another realm's to break; Read is asserted 0, VM 5 |
+| [`rule_names_object_with_spaces`](../fp/rule_names_object_with_spaces) | Closed | `REFUSED` | The same rule spelled box . N; Read is asserted 0, VM 5 |
+| [`rule_names_object_by_view`](../fp/rule_names_object_by_view) | Closed | `REFUSED` | The same rule through view(boxes)[k].N; Read is asserted 0, VM 5 |
+| [`rule_names_object_in_predicate`](../fp/rule_names_object_in_predicate) | Closed | `REFUSED` | The same rule inside a predicate it names; Read is asserted 0, VM 5 |
 <!-- fp-list:end -->
 
 ---

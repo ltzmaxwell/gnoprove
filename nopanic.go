@@ -2023,16 +2023,40 @@ type nopanicIfInfo struct {
 // npcVar is the method-local entry snapshot of C.
 const npcVar = "npc_entry"
 
-var (
-	npifOldRe    = regexp.MustCompile(`\bold\s*\(`)
-	npifResRe    = regexp.MustCompile(`\b(result|res[0-9]+)\b`)
-	npifTicketRe = regexp.MustCompile(`\b(acc|reads|owns|Tree)\s*\(`)
-	npifRawRe    = regexp.MustCompile(`(^|\s)raw\b`)
-	npifUnfRe    = regexp.MustCompile(`\bunfolding\b`)
-	npifQuantRe  = regexp.MustCompile(`\b(forall|exists)\b`)
-	npifRealmRe  = regexp.MustCompile(`\b(CurrentRealm|PreviousRealm)\b`)
-	npifCallRe   = regexp.MustCompile(`(\.?)\b([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
-)
+// npifForbids says what C uses that an entry condition may not, or "".
+func npifForbids(c string) string {
+	p := readPromise(c)
+	switch {
+	case !p.read:
+		return "a condition that is not one expression"
+	case len(p.bound) > 0:
+		return "a quantifier"
+	case p.names["CurrentRealm"] || p.names["PreviousRealm"] || p.fields["CurrentRealm"] || p.fields["PreviousRealm"]:
+		return "a realm value"
+	}
+	for n := range p.names {
+		if base := strings.TrimRight(n, "0123456789"); base == "result" || base == "res" && n != base {
+			return "a result"
+		}
+	}
+	what := ""
+	_ = visitPromise(c, func(n ast.Node, _ map[string]bool) bool { // read above
+		if call, ok := n.(*ast.CallExpr); ok {
+			if id, ok := ast.Unparen(call.Fun).(*ast.Ident); ok {
+				switch id.Name {
+				case "old", "oldAt":
+					what = "old(...)"
+				case "acc", "accAll", "reads", "readsAll", "owns", "ownsAll", "Tree":
+					what = "a permission (" + id.Name + ")"
+				case "unfolding":
+					what = "unfolding"
+				}
+			}
+		}
+		return what == ""
+	})
+	return what
+}
 
 // nopanicIfDecl checks a `nopanic if C` line against what C may say and
 // records C; a refused one drops F from the nopanic set, so it is never
@@ -2048,20 +2072,12 @@ func (t *translator) nopanicIfDecl(fd *gnolang.FuncDecl, info nopanicIfInfo) {
 		what = "a pure function"
 	case c == "":
 		what = "an empty condition"
-	case npifOldRe.MatchString(c):
-		what = "old(...)"
-	case npifResRe.MatchString(c):
-		what = "a result"
-	case npifTicketRe.MatchString(c):
-		what = "a permission (" + npifTicketRe.FindStringSubmatch(c)[1] + ")"
-	case npifRawRe.MatchString(c):
+	case strings.HasPrefix(c, "raw "):
 		what = "raw"
-	case npifUnfRe.MatchString(c):
-		what = "unfolding"
-	case npifQuantRe.MatchString(c):
-		what = "a quantifier"
-	case npifRealmRe.MatchString(c) || t.npifNamesRealm(fd, c):
+	case t.npifNamesRealm(fd, c):
 		what = "a realm value"
+	default:
+		what = npifForbids(c)
 	}
 	if what != "" {
 		t.errorf(fd.GetSpan(), "nopanic if: %s in %s is unsupported", what, gnoDisplayName(fd))
@@ -2084,7 +2100,7 @@ func (t *translator) npifNamesRealm(fd *gnolang.FuncDecl, c string) bool {
 		if f.Name == "" || f.Name == "_" || strings.TrimPrefix(gnoTypeString(f.Type), "*") != "realm" {
 			continue
 		}
-		if regexp.MustCompile(`\b` + regexp.QuoteMeta(string(f.Name)) + `\b`).MatchString(c) {
+		if readPromise(c).names[string(f.Name)] {
 			return true
 		}
 	}
@@ -2095,12 +2111,19 @@ func (t *translator) npifNamesRealm(fd *gnolang.FuncDecl, c string) bool {
 // under F's requires, and sets the snapshot the body's rows read. A failure
 // inside npif_F or a function C calls drops F (T293 C1).
 func (t *translator) nopanicIfEmit(fd *gnolang.FuncDecl, cond string, sc *specScope, params, contract []string) (decl, snap string) {
-	for _, m := range npifCallRe.FindAllStringSubmatch(cond, -1) {
-		fn := m[2]
-		if m[1] == "." || !(fn == "len" || fn == "cap" || fn == "min" || fn == "max" || t.pure[ident(fn)] || t.pure[fn]) {
-			t.errorf(fd.GetSpan(), "nopanic if: a call to %s in %s is unsupported", fn, gnoDisplayName(fd))
-			return "", ""
+	bad := ""
+	_ = visitPromise(cond, func(n ast.Node, _ map[string]bool) bool { // read by nopanicIfDecl
+		if call, ok := n.(*ast.CallExpr); ok && bad == "" {
+			id, ok := ast.Unparen(call.Fun).(*ast.Ident)
+			if !ok || !slices.Contains([]string{"len", "cap", "min", "max", "implies"}, id.Name) && !t.pure[ident(id.Name)] && !t.pure[id.Name] {
+				bad = types.ExprString(call.Fun)
+			}
 		}
+		return true
+	})
+	if bad != "" {
+		t.errorf(fd.GetSpan(), "nopanic if: a call to %s in %s is unsupported", bad, gnoDisplayName(fd))
+		return "", ""
 	}
 	t.specWrap = true // C is Gno, evaluated at entry: its arithmetic wraps
 	out, ok := strings.CutPrefix(strings.TrimSpace(t.specClause("requires "+cond, sc, fd)), "requires ")

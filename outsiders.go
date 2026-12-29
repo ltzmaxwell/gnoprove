@@ -10,7 +10,6 @@ import (
 	"go/types"
 	"maps"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 )
@@ -208,8 +207,9 @@ func retypes(to, from types.Type) bool {
 // retypedField names a field a clause reads that a conversion gave a second
 // type, and that conversion.
 func (t *translator) retypedField(clause string) (field, who string) {
+	p := t.readRule(clause)
 	for _, f := range slices.Sorted(maps.Keys(t.retyped)) {
-		if regexp.MustCompile(`\.` + regexp.QuoteMeta(f) + `\b`).MatchString(clause) {
+		if p.fields[f] {
 			return f, t.retyped[f]
 		}
 	}
@@ -702,15 +702,15 @@ func (t *translator) siblingFiles() string {
 // clause reads: that code owes the invariant nothing here. typ and binder are
 // a type invariant's, "" for the package's own.
 func (t *translator) outsideBreaker(clause, typ, binder string) (read, who string) {
-	names, _ := bareNames(clause)
-	for _, n := range slices.Sorted(maps.Keys(names)) {
+	p := t.readRule(clause)
+	for _, n := range slices.Sorted(maps.Keys(p.names)) {
 		if n != binder && t.outside.globals[n] != "" {
 			return n, t.outside.globals[n]
 		}
 	}
 	for _, f := range slices.Sorted(maps.Keys(t.outside.fields)) {
 		of, field, _ := strings.Cut(f, ".")
-		if (typ == "" || of == typ) && regexp.MustCompile(`\.`+regexp.QuoteMeta(field)+`\b`).MatchString(clause) {
+		if (typ == "" || of == typ) && p.fields[field] {
 			return f, t.outside.fields[f]
 		}
 	}
