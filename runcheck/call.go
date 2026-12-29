@@ -1,0 +1,284 @@
+//go:build runcheck
+
+package runcheck
+
+import (
+	"math/big"
+	"strings"
+	"unicode/utf8"
+)
+
+// call evaluates a function application.
+func (r *run) call(e *Node, en env, s *state) RV {
+	n := e.S
+	if n == "perm" {
+		return r.share(e.A[0], en, s)
+	}
+	if n == "acc" || r.p.Preds[n] != nil {
+		return true
+	}
+	a := r.evs(e.A, en, s)
+	if r.p.Ctors[n] != nil {
+		return adtv{n, a}
+	}
+	if f := r.p.Funcs[n]; f != nil && f.HasBody {
+		if r.depth > 200 {
+			return unk{"deep recursion"}
+		}
+		r.depth++
+		defer func() { r.depth-- }()
+		in := env{}
+		for i, p := range f.Params {
+			in[p.Name] = a[i]
+		}
+		return r.ev(f.Body, in, s)
+	}
+	if k, ok := r.key(n, a, s); ok {
+		if v, ok := r.terms[k]; ok {
+			return v
+		}
+	}
+	if v := r.known(n, a, s); v != nil {
+		return v
+	}
+	for _, x := range a {
+		if isUnk(x) {
+			return x
+		}
+	}
+	return unk{"function " + n}
+}
+
+func (r *run) share(p *Node, en env, s *state) RV {
+	if p.Op == "." {
+		x, ok := r.ev(p.A[0], en, s).(*ref)
+		if !ok {
+			return unk{"perm"}
+		}
+		if v := s.perm[loc{x.find(), p.S}]; v != nil {
+			return v
+		}
+		return zip
+	}
+	a := r.evs(p.A, en, s)
+	for _, q := range s.preds {
+		if q.n == p.S && r.same(q.a, a) {
+			return q.p
+		}
+	}
+	return zip
+}
+
+func (r *run) known(n string, a []RV, s *state) RV {
+	if n == "globals" {
+		return r.refOf(globalsId{})
+	}
+	if strings.HasPrefix(n, "glob_") && len(a) == 0 {
+		return r.global(r.act.In, strings.TrimPrefix(n, "glob_"), r.p.Funcs[n].T)
+	}
+	if n == "closure" || strings.HasPrefix(n, "box") && len(a) == 1 {
+		return app{n, a}
+	}
+	if strings.HasPrefix(n, "view") && len(a) == 1 {
+		return r.view(n, a[0], s)
+	}
+	if strings.HasPrefix(n, "unbox") && len(a) == 1 {
+		if x, ok := a[0].(app); ok && "un"+x.f == n {
+			return x.a[0]
+		}
+	}
+	switch n {
+	case "aloc":
+		x, ok1 := a[0].(*ref)
+		i, ok2 := intOf(a[1])
+		if ok1 && ok2 && x.find() != nil {
+			return r.aloc(x, i)
+		}
+	case "domain", "enum":
+		if m, ok := a[0].(mapv); ok {
+			if n == "enum" {
+				return seqv(m.k)
+			}
+			return setv(m.k)
+		}
+	case "range":
+		if m, ok := a[0].(mapv); ok {
+			return setv(m.v)
+		}
+	case "typeOf":
+		switch x := a[0].(type) {
+		case *ref:
+			if x == nil {
+				return big64(0)
+			}
+		case *vbox:
+			if x.v.K == KNil && x.v.T == nil {
+				return big64(0)
+			}
+		case app:
+			if t, ok := r.tags()[x.f]; ok {
+				return t
+			}
+		}
+	case "closureTag":
+		if x, ok := a[0].(app); ok && x.f == "closure" {
+			return x.a[0]
+		}
+	case "unboxInt", "unboxBool", "unboxStr":
+		switch x := a[0].(type) {
+		case *vbox:
+			like := map[string]RV{"unboxInt": big64(0), "unboxBool": true, "unboxStr": seqv{}}[n]
+			return r.unbox(x, like)
+		}
+	case "isNilSlice":
+		if x, ok := a[0].(*ref); ok {
+			if x == nil {
+				return true
+			}
+			if h, ok := x.id.(hdr); ok {
+				return h.arr == nil
+			}
+		}
+	case "strLt":
+		x, ok1 := a[0].(seqv)
+		y, ok2 := a[1].(seqv)
+		if ok1 && ok2 {
+			for i := 0; i < len(x) && i < len(y); i++ {
+				p, ok1 := x[i].(*big.Int)
+				q, ok2 := y[i].(*big.Int)
+				if !ok1 || !ok2 {
+					return unk{"strLt"}
+				}
+				if c := p.Cmp(q); c != 0 {
+					return c < 0
+				}
+			}
+			return len(x) < len(y)
+		}
+	case "strLtIrreflF", "strLtTransF", "strLtTotalF":
+		return true
+	case "strEmpty":
+		return seqv{}
+	case "bAnd", "bOr", "bXor", "bAndNot", "bShl", "bShr", "bNot":
+		x, ok := a[0].(*big.Int)
+		if !ok {
+			break
+		}
+		if n == "bNot" {
+			return new(big.Int).Not(x)
+		}
+		y, ok := a[1].(*big.Int)
+		if !ok {
+			break
+		}
+		z := new(big.Int)
+		switch n {
+		case "bAnd":
+			return z.And(x, y)
+		case "bOr":
+			return z.Or(x, y)
+		case "bXor":
+			return z.Xor(x, y)
+		case "bAndNot":
+			return z.AndNot(x, y)
+		}
+		if k, ok := intOf(y); ok && k >= 0 && k < 4096 {
+			if n == "bShl" {
+				return z.Lsh(x, uint(k))
+			}
+			return z.Rsh(x, uint(k))
+		}
+	case "runesOf":
+		if b, ok := text8(a[0]); ok {
+			q := seqv{}
+			for _, c := range b {
+				q = append(q, big64(int64(c)))
+			}
+			return q
+		}
+	case "stringOf":
+		if c, ok := intOf(a[0]); ok {
+			return bytesOf(string(rune(c)))
+		}
+		if _, ok := a[0].(*big.Int); ok {
+			return bytesOf(string(utf8.RuneError))
+		}
+	case "encodeRunes":
+		if q, ok := a[0].(seqv); ok {
+			t := ""
+			for _, c := range q {
+				k, ok := intOf(c)
+				if !ok {
+					return unk{n}
+				}
+				t += string(rune(k))
+			}
+			return bytesOf(t)
+		}
+	}
+	return nil
+}
+
+// tags reads which type tag each box function gives from the file's axioms.
+func (r *run) tags() map[string]*big.Int {
+	if r.boxes != nil {
+		return r.boxes
+	}
+	r.boxes = map[string]*big.Int{}
+	var walk func(*Node)
+	walk = func(e *Node) {
+		if e == nil {
+			return
+		}
+		if e.Op == "==" && e.A[0].Op == "call" && e.A[0].S == "typeOf" && e.A[0].A[0].Op == "call" {
+			if v, ok := r.ev(e.A[1], env{}, r.st).(*big.Int); ok {
+				r.boxes[e.A[0].A[0].S] = v
+			}
+		}
+		for _, a := range e.A {
+			walk(a)
+		}
+	}
+	for _, c := range r.p.Axioms {
+		walk(c.E)
+	}
+	return r.boxes
+}
+
+func text8(v RV) (string, bool) {
+	q, ok := v.(seqv)
+	if !ok {
+		return "", false
+	}
+	b := make([]byte, len(q))
+	for i, x := range q {
+		n, ok := intOf(x)
+		if !ok {
+			return "", false
+		}
+		b[i] = byte(n)
+	}
+	return string(b), true
+}
+
+func (r *run) view(n string, v RV, s *state) RV {
+	x, ok := v.(*ref)
+	if !ok {
+		return v
+	}
+	f := "elem_" + strings.TrimPrefix(n, "view")
+	if x.find() == nil {
+		return unk{"view of null"}
+	}
+	l, ok1 := intOf(r.read(s, x, "slice_len"))
+	o, ok2 := intOf(r.read(s, x, "slice_off"))
+	arr, ok3 := r.read(s, x, "slice_arr").(*ref)
+	if !ok1 || !ok2 || !ok3 || l > maxRange {
+		return unk{"view"}
+	}
+	q := make(seqv, 0, max(l, 0))
+	for i := 0; i < l; i++ {
+		q = append(q, r.read(s, r.aloc(arr, o+i), f))
+	}
+	return q
+}

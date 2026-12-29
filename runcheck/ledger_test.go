@@ -1,0 +1,244 @@
+//go:build runcheck
+
+package runcheck
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+var numbered = regexp.MustCompile(`\b(top|tmp|q|hq|r)\d*\b`)
+
+// author says which clauses are the author's own: those the same file loses
+// when its requires and ensures are taken out.
+func author(p *Prog, bare *Prog) func(string, bool, *Clause) bool {
+	set := func(f *Func, pre bool) map[string]bool {
+		m := map[string]bool{}
+		if f != nil {
+			cs := f.Pos
+			if pre {
+				cs = f.Pre
+			}
+			for _, c := range cs {
+				m[numbered.ReplaceAllString(text(c.E), "$1")] = true
+			}
+		}
+		return m
+	}
+	return func(m string, pre bool, c *Clause) bool {
+		if bare == nil {
+			return true
+		}
+		return !set(bare.Methods[m], pre)[numbered.ReplaceAllString(text(c.E), "$1")]
+	}
+}
+
+func read(t *testing.T, path string) *Prog {
+	if path == "-" {
+		return nil
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := Parse(string(b))
+	if err != nil {
+		t.Logf("%s: %v", path, err)
+		return nil
+	}
+	return p
+}
+
+// lay builds the package of a ledger example as scripts/fp-count.sh does.
+func lay(t *testing.T, name string) (dir, path string, pkgs map[string]string) {
+	dir = t.TempDir()
+	src := filepath.Join("..", "fp", name)
+	if d := os.Getenv("RUNCHECK_FP"); d != "" {
+		src = filepath.Join(d, name)
+	}
+	sh := `cp "$1"/*.gno "$2"/; rm -f "$2/witness.spec.gno"; if [ -d "$1/realms" ]; then cp -R "$1/realms/." "$2"/; fi; chmod -R u+w "$2"`
+	if out, err := exec.Command("sh", "-c", sh, "sh", src, dir).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	pkgs = map[string]string{}
+	b, err := os.ReadFile(filepath.Join(dir, "vm_test.gno"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg := regexp.MustCompile(`(?m)^package (\w+)`).FindStringSubmatch(string(b))[1]
+	files, _ := filepath.Glob(filepath.Join(dir, "*.gno"))
+	_, lib := os.Stat(filepath.Join(dir, "p"))
+	for _, f := range files {
+		b, _ := os.ReadFile(f)
+		if len(pkg) < 2 {
+			b = []byte(strings.Replace(string(b), "package "+pkg+"\n", "package zz\n", 1))
+			os.WriteFile(f, b, 0o644)
+		}
+		if m := regexp.MustCompile(`(?m)^// PKGPATH: (\S+)`).FindStringSubmatch(string(b)); m != nil &&
+			filepath.Base(f) != "witness.gno" && lib == nil {
+			d := strings.TrimSuffix(f, ".gno")
+			os.Mkdir(d, 0o755)
+			os.Rename(f, filepath.Join(d, filepath.Base(f)))
+			pkgs[m[1]] = d
+			os.WriteFile(filepath.Join(d, "gnomod.toml"), []byte("module = \""+m[1]+"\"\n"), 0o644)
+		}
+	}
+	if len(pkg) < 2 {
+		pkg = "zz"
+	}
+	path = "gno.land/r/" + pkg
+	os.WriteFile(filepath.Join(dir, "gnomod.toml"), []byte("module = \""+path+"\"\n"), 0o644)
+	filepath.Walk(filepath.Join(dir, "p"), func(p string, i os.FileInfo, err error) error {
+		if err == nil && filepath.Base(p) == "gnomod.toml" {
+			b, _ := os.ReadFile(p)
+			if m := regexp.MustCompile(`module = "(.*)"`).FindStringSubmatch(string(b)); m != nil {
+				pkgs[m[1]] = filepath.Dir(p)
+			}
+		}
+		return nil
+	})
+	return dir, path, pkgs
+}
+
+// TestOldBuilds runs old translations of the ledger's examples, listed in
+// $RUNCHECK_ROWS as "name number group file.vpr bare.vpr", beside the VM.
+func TestOldBuilds(t *testing.T) {
+	f, err := os.Open(os.Getenv("RUNCHECK_ROWS"))
+	if err != nil {
+		t.Skip("no RUNCHECK_ROWS")
+	}
+	only := os.Getenv("RUNCHECK_ONLY")
+	total := map[string]int{}
+	seen := map[string]bool{}
+	part, parts := 0, 1
+	fmt.Sscanf(os.Getenv("RUNCHECK_PART"), "%d/%d", &part, &parts)
+	line := 0
+	for sc := bufio.NewScanner(f); sc.Scan(); {
+		w := strings.Fields(sc.Text())
+		if line++; line%parts != part {
+			continue
+		}
+		if only != "" && !regexp.MustCompile(only).MatchString(w[0]) {
+			continue
+		}
+		p, bare := read(t, w[3]), read(t, w[4])
+		if p == nil {
+			fmt.Println(w[2], w[1], w[0], "NOT READ")
+			continue
+		}
+		dir, path, pkgs := lay(t, w[0])
+		rec, err := Record(Root(), dir, path, pkgs, func(q string) bool { return q == path })
+		if err != nil && len(rec.acts) == 0 {
+			fmt.Println(w[2], w[1], w[0], "NOT RUN", strings.ReplaceAll(err.Error(), "\n", " "))
+			continue
+		}
+		best, note := "missed", []string{}
+		n := 0
+		for _, a := range rec.acts {
+			if a.Fn == "func" {
+				continue
+			}
+			n++
+			r := Check(p, a, author(p, bare))
+			s := fmt.Sprintf("%s ok %d/%d", a.Fn, r.Checked, r.Checked+r.Blind)
+			switch {
+			case r.Found != nil:
+				s = r.Found.String()
+				if r.Found.Point == "written ensures" {
+					if best != "FOUND" {
+						best = "written"
+					}
+				} else {
+					best = "FOUND"
+				}
+			case r.Skipped != "":
+				s = a.Fn + " skipped"
+			case r.Refused != "":
+				s = a.Fn + " REFUSED " + r.Refused
+			case r.Unknown != "":
+				s = a.Fn + " ? " + r.Unknown
+			}
+			if len(s) > 230 {
+				s = s[:230]
+			}
+			note = append(note, s)
+		}
+		total[w[2]+" "+best]++
+		if best == "FOUND" {
+			seen[w[1]] = true
+		}
+		fmt.Println(w[2], w[1], w[0], best, n, "runs")
+		if len(note) > 6 && only == "" {
+			note = note[:6]
+		}
+		for _, s := range note {
+			fmt.Println("     ", s)
+		}
+	}
+	fmt.Println("total", total, "causes found:", len(seen))
+}
+
+// TestPackages runs the packages listed in $RUNCHECK_PKGS as "name import-path
+// folder file.vpr bare.vpr" with their own tests: every finding is either a
+// wrong translation or a bug of the runner.
+func TestPackages(t *testing.T) {
+	f, err := os.Open(os.Getenv("RUNCHECK_PKGS"))
+	if err != nil {
+		t.Skip("no RUNCHECK_PKGS")
+	}
+	only := regexp.MustCompile(os.Getenv("RUNCHECK_ONLY"))
+	part, parts := 0, 1
+	fmt.Sscanf(os.Getenv("RUNCHECK_PART"), "%d/%d", &part, &parts)
+	line := 0
+	for sc := bufio.NewScanner(f); sc.Scan(); {
+		w := strings.Fields(sc.Text())
+		if line++; line%parts != part || !only.MatchString(w[0]) {
+			continue
+		}
+		p, bare := read(t, w[3]), read(t, w[4])
+		if p == nil {
+			fmt.Println("PKG", w[0], "NOT READ")
+			continue
+		}
+		rec, err := Record(Root(), w[2], w[1], nil, func(q string) bool { return q == w[1] })
+		if err != nil && len(rec.acts) == 0 {
+			e := strings.ReplaceAll(err.Error(), "\n", " ")
+			fmt.Println("PKG", w[0], "NOT RUN", e[:min(len(e), 200)])
+			continue
+		}
+		n := map[string]int{}
+		said := map[string]bool{}
+		say := func(kind, s string) {
+			if n[kind]++; !said[s] {
+				said[s] = true
+				fmt.Println("  ", kind, w[0], s[:min(len(s), 260)])
+			}
+		}
+		good, blind := 0, 0
+		for _, a := range rec.acts {
+			r := Check(p, a, author(p, bare))
+			good, blind = good+r.Checked, blind+r.Blind
+			switch {
+			case r.Found != nil:
+				say("FOUND", r.Found.String())
+			case r.Skipped != "":
+				n["skipped"]++
+			case r.Refused != "":
+				say("REFUSED", a.Fn+" "+r.Refused)
+			case strings.HasPrefix(r.Unknown, "no body"):
+				n["nobody"]++
+			case r.Unknown != "":
+				say("UNKNOWN", a.Fn+" "+r.Unknown)
+			default:
+				n["ok"]++
+			}
+		}
+		fmt.Println("PKG", w[0], len(rec.acts), n, "beliefs", good, "blind", blind)
+	}
+}

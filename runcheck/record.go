@@ -1,0 +1,409 @@
+//go:build runcheck
+
+package runcheck
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"math/big"
+	"os"
+	"path/filepath"
+	"strings"
+
+	gno "github.com/gnolang/gno/gnovm/pkg/gnolang"
+	"github.com/gnolang/gno/gnovm/pkg/packages"
+	"github.com/gnolang/gno/gnovm/pkg/test"
+)
+
+// Limits: past them an activation is dropped and counted, never guessed.
+const (
+	maxActs  = 12    // recorded runs of one function
+	maxKids  = 80    // calls inside one run
+	maxCells = 20000 // values in one snapshot
+)
+
+type frame struct {
+	idx   int // its place in m.Frames
+	block int // its first block
+	act   *Act
+}
+
+type recorder struct {
+	want  func(pkg string) bool
+	m     *gno.Machine
+	stack []frame
+	count map[string]int
+	acts  []*Act
+	Drop  int
+}
+
+// hook runs at the end of a call's entry (leave false) and just before its
+// frame is popped by a return (leave true). A frame that vanished between two
+// events was left by a panic.
+func (r *recorder) hook(m *gno.Machine, leave bool) {
+	if m != r.m {
+		r.m, r.stack = m, nil
+	}
+	i := len(m.Frames) - 1
+	fr := &m.Frames[i]
+	for n := len(r.stack); n > 0 && (r.stack[n-1].idx > i || !leave && r.stack[n-1].idx == i); n = len(r.stack) {
+		if a := r.stack[n-1].act; a != nil {
+			a.Panicked = true
+		}
+		r.stack = r.stack[:n-1]
+	}
+	var parent *Act
+	if !leave {
+		if n := len(r.stack); n > 0 {
+			parent = r.stack[n-1].act
+		}
+		f := frame{idx: i, block: fr.NumBlocks}
+		name := funcName(fr.Func)
+		if r.want(fr.Func.PkgPath) && fr.Func.NativePkg == "" && !strings.HasSuffix(string(fr.Func.FileName), "_test.gno") {
+			key := fr.Func.PkgPath + "." + name
+			if r.count[key]++; r.count[key] <= maxActs {
+				f.act = &Act{Pkg: fr.Func.PkgPath, Fn: name, Line: funcLine(m, fr.Func), Parent: parent}
+				for _, p := range fr.Func.GetType(m.Store).Params {
+					f.act.Params = append(f.act.Params, string(p.Name))
+				}
+				f.act.In = r.snap(m, f.act, f.block, len(m.Blocks))
+				r.acts = append(r.acts, f.act)
+			}
+		}
+		r.stack = append(r.stack, f)
+		return
+	}
+	n := len(r.stack)
+	if n == 0 || r.stack[n-1].idx != i {
+		return
+	}
+	top := r.stack[n-1]
+	r.stack = r.stack[:n-1]
+	if n > 1 {
+		parent = r.stack[n-2].act
+	}
+	var rt []any
+	for _, t := range fr.Func.GetType(m.Store).Results {
+		rt = append(rt, t.Type)
+	}
+	nres := len(rt)
+	if a := top.act; a != nil {
+		a.Out = r.snap(m, a, top.block, len(m.Blocks))
+		a.Res, a.ResT = r.results(m, a.Out, nres), rt
+		a.Done = true
+	}
+	if parent != nil && !parent.Cut {
+		if len(parent.Kids) == maxKids {
+			parent.Cut = true
+			return
+		}
+		k := &Kid{Pkg: fr.Func.PkgPath, Fn: funcName(fr.Func), Act: top.act, Defer: fr.IsDefer, Native: fr.Func.PkgPath == ".uverse"}
+		k.After = r.snap(m, parent, r.stack[n-2].block, fr.NumBlocks)
+		k.Res, k.ResT = r.results(m, k.After, nres), rt
+		parent.Kids = append(parent.Kids, k)
+	}
+}
+
+func funcName(fv *gno.FuncValue) string {
+	n := string(fv.Name)
+	if fv.IsClosure || n == "" {
+		return "func"
+	}
+	if fv.IsMethod {
+		if ft, ok := fv.Type.(*gno.FuncType); ok && len(ft.Params) > 0 {
+			t := ft.Params[0].Type
+			if p, ok := t.(*gno.PointerType); ok {
+				t = p.Elt
+			}
+			if d, ok := t.(*gno.DeclaredType); ok {
+				return string(d.Name) + "." + n
+			}
+		}
+	}
+	return n
+}
+
+func funcLine(m *gno.Machine, fv *gno.FuncValue) int {
+	if s := fv.GetSource(m.Store); s != nil {
+		return s.GetLine()
+	}
+	return 0
+}
+
+func (r *recorder) results(m *gno.Machine, s *Snap, n int) []Val {
+	c := &copier{s: s, st: m.Store}
+	var out []Val
+	for _, tv := range m.Values[len(m.Values)-n:] {
+		out = append(out, c.val(tv))
+	}
+	return out
+}
+
+// snap copies what the blocks of one frame and the package variables reach.
+func (r *recorder) snap(m *gno.Machine, a *Act, from, to int) *Snap {
+	s := &Snap{Objs: map[any]*Obj{}, Locals: map[string]Val{}, Globals: map[string]Val{}, Twice: map[string]bool{},
+		At: map[string]Place{}, Static: map[string]any{}, Own: map[any]Place{}}
+	c := &copier{s: s, st: m.Store}
+	for i := from; i < to && i < len(m.Blocks); i++ {
+		b := m.Blocks[i]
+		if b.GetSource(m.Store) == nil {
+			continue
+		}
+		c.block(b, s.Locals, s.Twice)
+	}
+	if pv := m.Store.GetPackage(a.Pkg, false); pv != nil {
+		c.block(pv.GetBlock(m.Store), s.Globals, nil)
+	}
+	if c.n > maxCells {
+		a.Cut = true
+	}
+	return s
+}
+
+type copier struct {
+	s  *Snap
+	st gno.Store
+	n  int
+}
+
+func (c *copier) block(b *gno.Block, to map[string]Val, twice map[string]bool) {
+	src := b.GetSource(c.st)
+	names, types := src.GetBlockNames(), src.GetStaticBlock().Types
+	for i, n := range names {
+		if i >= len(b.Values) || n == "_" {
+			continue
+		}
+		at := Place{b, i}
+		v := c.at(b.Values[i], at)
+		if h, ok := v.Cell.(*gno.HeapItemValue); ok {
+			at = Place{h, 0}
+		}
+		if v.K == KFunc && twice == nil {
+			if _, ok := v.Id.(*gno.FuncValue); ok && !v.Id.(*gno.FuncValue).IsClosure && string(v.Id.(*gno.FuncValue).Name) == string(n) {
+				continue // a declared function, not a variable
+			}
+		}
+		if _, ok := to[string(n)]; ok && twice != nil {
+			twice[string(n)] = true
+		}
+		to[string(n)] = v
+		key := string(n)
+		if twice == nil {
+			key = "." + key // a package variable
+		}
+		c.s.At[key] = at
+		if i < len(types) {
+			c.s.Static[key] = types[i]
+		}
+	}
+}
+
+func big64(i int64) *big.Int { return big.NewInt(i) }
+
+// at reads a value and notes where it sits.
+func (c *copier) at(tv gno.TypedValue, p Place) Val {
+	v := c.val(tv)
+	if v.Cell == nil && (v.K == KStruct || v.K == KArray) {
+		c.s.Own[v.Id] = p
+	}
+	return v
+}
+
+func (c *copier) val(tv gno.TypedValue) Val {
+	c.n++
+	if tv.T == nil {
+		return Val{K: KNil}
+	}
+	if h, ok := tv.V.(*gno.HeapItemValue); ok {
+		if tv.T.Kind() == gno.HeapItemKind { // a captured or address-taken variable
+			v := c.at(h.Value, Place{h, 0})
+			v.Cell = h
+			c.cell(Place{h, 0}, v)
+			return v
+		}
+	}
+	if ref, ok := tv.V.(gno.RefValue); ok {
+		tv.V = c.st.GetObject(ref.ObjectID).(gno.Value)
+	}
+	v := Val{T: tv.T}
+	switch b := gno.BaseOf(tv.T).(type) {
+	case gno.PrimitiveType:
+		switch tv.T.Kind() {
+		case gno.BoolKind:
+			v.K, v.B = KBool, tv.GetBool()
+		case gno.StringKind:
+			v.K, v.S = KStr, tv.GetString()
+		case gno.IntKind:
+			v.K, v.I = KInt, big64(tv.GetInt())
+		case gno.Int8Kind:
+			v.K, v.I = KInt, big64(int64(tv.GetInt8()))
+		case gno.Int16Kind:
+			v.K, v.I = KInt, big64(int64(tv.GetInt16()))
+		case gno.Int32Kind:
+			v.K, v.I = KInt, big64(int64(tv.GetInt32()))
+		case gno.Int64Kind:
+			v.K, v.I = KInt, big64(tv.GetInt64())
+		case gno.UintKind:
+			v.K, v.I = KInt, new(big.Int).SetUint64(tv.GetUint())
+		case gno.Uint8Kind:
+			if d, ok := tv.V.(gno.DataByteValue); ok {
+				v.K, v.I = KInt, big64(int64(d.GetByte()))
+			} else {
+				v.K, v.I = KInt, big64(int64(tv.GetUint8()))
+			}
+		case gno.Uint16Kind:
+			v.K, v.I = KInt, big64(int64(tv.GetUint16()))
+		case gno.Uint32Kind:
+			v.K, v.I = KInt, big64(int64(tv.GetUint32()))
+		case gno.Uint64Kind:
+			v.K, v.I = KInt, new(big.Int).SetUint64(tv.GetUint64())
+		}
+	case *gno.PointerType:
+		p, ok := tv.V.(gno.PointerValue)
+		if !ok {
+			v.K = KNil
+			return v
+		}
+		p.GetBase(c.st)
+		return c.pointer(v, p)
+	case *gno.SliceType:
+		s, ok := tv.V.(*gno.SliceValue)
+		if !ok || s.GetBase(c.st) == nil {
+			v.K = KNil
+			return v
+		}
+		a := s.GetBase(c.st)
+		c.array(a, b.Elt)
+		v.K, v.Id, v.Off, v.Len, v.Cap = KSlice, a, s.Offset, s.Length, s.Maxcap
+	case *gno.ArrayType:
+		a, ok := tv.V.(*gno.ArrayValue)
+		if ok {
+			c.array(a, b.Elt)
+			v.K, v.Id, v.Len = KArray, a, b.Len
+		}
+	case *gno.StructType:
+		if s, ok := tv.V.(*gno.StructValue); ok {
+			c.strct(s, tv.T)
+			v.K, v.Id = KStruct, s
+		}
+	case *gno.MapType:
+		m, ok := tv.V.(*gno.MapValue)
+		if !ok {
+			v.K = KNil
+			return v
+		}
+		c.mapv(m, tv.T)
+		v.K, v.Id = KMap, m
+	case *gno.FuncType:
+		v.K, v.Id = KFunc, tv.V
+		if tv.V == nil {
+			v.K = KNil
+		}
+	}
+	return v
+}
+
+func (c *copier) pointer(v Val, p gno.PointerValue) Val {
+	v.K = KPtr
+	if p.TV == nil {
+		return v
+	}
+	t := *p.TV
+	if ref, ok := t.V.(gno.RefValue); ok {
+		t.V = c.st.GetObject(ref.ObjectID).(gno.Value)
+	}
+	at := Place{p.Base, p.Index}
+	if p.Base == nil {
+		at = Place{p.TV, 0}
+	}
+	v.Id = at
+	if _, ok := c.s.Objs[at]; !ok {
+		c.cell(at, Val{})
+		c.s.Objs[at].F[0] = c.at(t, at)
+	}
+	return v
+}
+
+func (c *copier) cell(id any, v Val) {
+	c.s.Objs[id] = &Obj{F: []Val{v}}
+}
+
+func (c *copier) strct(s *gno.StructValue, t gno.Type) {
+	if _, ok := c.s.Objs[s]; ok || c.n > maxCells {
+		return
+	}
+	o := &Obj{T: t}
+	c.s.Objs[s] = o
+	o.Rlm = s.GetObjectInfo().ID.PkgID.String()
+	for i := range s.Fields {
+		o.F = append(o.F, c.at(s.Fields[i], Place{s, i}))
+	}
+}
+
+func (c *copier) array(a *gno.ArrayValue, elt gno.Type) {
+	if _, ok := c.s.Objs[a]; ok || c.n > maxCells {
+		return
+	}
+	o := &Obj{T: elt}
+	c.s.Objs[a] = o
+	if a.Data != nil {
+		for _, b := range a.Data {
+			c.n++
+			o.F = append(o.F, Val{K: KInt, T: elt, I: big64(int64(b))})
+		}
+		return
+	}
+	for i := range a.List {
+		o.F = append(o.F, c.at(a.List[i], Place{a, i}))
+	}
+}
+
+func (c *copier) mapv(m *gno.MapValue, t gno.Type) {
+	if _, ok := c.s.Objs[m]; ok || c.n > maxCells {
+		return
+	}
+	o := &Obj{T: t}
+	c.s.Objs[m] = o
+	if m.List == nil {
+		return
+	}
+	for e := m.List.Head; e != nil; e = e.Next {
+		o.F = append(o.F, c.val(e.Key), c.val(e.Value))
+	}
+}
+
+// Record runs the tests of the package in dir and records the runs of the
+// functions declared in the packages want accepts. pkgs maps import paths to
+// folders for packages that are not in the gno repository.
+func Record(root, dir, path string, pkgs map[string]string, want func(string) bool) (r *recorder, err error) {
+	r = &recorder{want: want, count: map[string]int{}}
+	var list packages.PkgList
+	for p, d := range pkgs {
+		list = append(list, &packages.Package{ImportPath: p, Dir: d})
+	}
+	var out bytes.Buffer
+	base, ts := test.StoreWithOptions(root, io.Discard, test.StoreOptions{WithExamples: true, Testing: true, Packages: list})
+	opts := test.NewTestOptions(root, io.Discard, &out, list)
+	opts.BaseStore, opts.TestStore = base, ts
+	gno.RunHook = r.hook
+	defer func() {
+		gno.RunHook = nil
+		if e := recover(); e != nil {
+			err = fmt.Errorf("%v %s", e, out.String())
+		}
+	}()
+	mpkg := gno.MustReadMemPackage(dir, path, gno.MPAnyAll)
+	if e := test.Test(mpkg, dir, opts); e != nil {
+		return r, fmt.Errorf("%v: %s", e, out.String())
+	}
+	return r, nil
+}
+
+// Root is the gno repository the tests load their packages from.
+func Root() string {
+	if g := os.Getenv("GNOROOT"); g != "" {
+		return g
+	}
+	return filepath.Join("..", "..", "gno")
+}
