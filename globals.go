@@ -615,10 +615,28 @@ func (t *translator) globalElemTerms(name, share string) []string {
 	}
 	if t.globalMap[name] {
 		if f := t.mapField(v.Type()); f != "" {
-			return []string{"acc(" + globalLoc(name) + "." + f + share + ")"}
+			return []string{t.globalGrant(name, globalLoc(name)+"."+f, share)}
 		}
 	}
 	return nil
+}
+
+// pathGrant is globalGrant for a path of fields: no ticket below a nil.
+func (t *translator) pathGrant(name, loc, share string) string {
+	if t.nopanicOn() {
+		return t.nopanicGrant(name, loc, share)
+	}
+	base, ok := nopanicGrantBase(loc)
+	if !ok || base == globalLoc(name) && (t.globalNonNil[name] || !t.nilable(name)) {
+		return "acc(" + loc + share + ")"
+	}
+	return "(" + base + " != null ==> acc(" + loc + share + "))"
+}
+
+// nilable says package variable name can hold null; a nil slice is an object.
+func (t *translator) nilable(name string) bool {
+	v, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var)
+	return !ok || !isStructValue(v.Type()) && !isSliceType(v.Type())
 }
 
 // globalPathTermsFor is the inferred element-field permissions for one
@@ -632,7 +650,7 @@ func (t *translator) globalPathTermsFor(method, name string) []string {
 		if p.write {
 			share = ""
 		}
-		if term := t.nopanicGrant(name, p.loc, share); term != "" {
+		if term := t.pathGrant(name, p.loc, share); term != "" {
 			out = append(out, term)
 		}
 	}
@@ -657,7 +675,7 @@ func (t *translator) calleePathTermsFor(method, name string) []string {
 		if p.write {
 			share = ""
 		}
-		if term := t.nopanicGrant(name, p.loc, share); term != "" {
+		if term := t.pathGrant(name, p.loc, share); term != "" {
 			out = append(out, term)
 		}
 	}
@@ -714,7 +732,9 @@ func (t *translator) calleePathLitClauses(name string) []string {
 			if p.write {
 				share = ""
 			}
-			out = append(out, "requires acc("+p.loc+share+")", "ensures  acc("+p.loc+share+")")
+			if term := t.pathGrant(g, p.loc, share); term != "" {
+				out = append(out, "requires "+term, "ensures  "+term)
+			}
 		}
 	}
 	return out
@@ -886,7 +906,7 @@ func (t *translator) trampolineCalleeTerms(calleePaths map[string]map[string][]p
 // accTermLoc extracts the location of one generated `acc(loc, share)` term,
 // skipping the parentheses inside a `globals()` location.
 func accTermLoc(term string) (string, bool) {
-	rest, ok := strings.CutPrefix(term, "acc(")
+	rest, ok := strings.CutPrefix(unguarded(term), "acc(")
 	if !ok {
 		return "", false
 	}
@@ -1094,6 +1114,7 @@ func (t *translator) findWrittenGlobals(files []*gnolang.FileNode, srcs [][]stri
 		t.opaqueGlobals(files, srcs, tis, addressed)
 	}()
 	t.untranslatedWrites(tis)
+	t.findNonNil(files, tis)
 	for i, fn := range files {
 		t.lines, t.ti = srcs[i], tis[i]
 		for _, ln := range t.ti.badLenLines() {
@@ -1322,6 +1343,7 @@ func (t *translator) untranslatedWrites(tis []*typeIndex) {
 			}
 			t.noteGlobal(v.Name(), t.viperOf(v.Type()))
 			t.globalShare[v.Name()] = true
+			t.globalNonNil[v.Name()] = false
 			if isMapType(v.Type()) {
 				t.globalMap[v.Name()] = false // its object may be replaced there
 			}
@@ -1478,6 +1500,79 @@ func (t *translator) specNamesType(file *gnolang.FileNode, typ *types.Named) boo
 	decls, _ := expandSpec(t, mods, map[string]bool{}, t.pkgHasValueMap)
 	re := regexp.MustCompile(`\*` + regexp.QuoteMeta(typ.Obj().Pkg().Name()+"."+typ.Obj().Name()) + `\b`)
 	return re.MatchString(strings.Join(decls, "\n"))
+}
+
+// findNonNil fills globalNonNil: a new object at the declaration and at every
+// store. Any other map or pointer variable is nil until something sets it, and
+// so it may be at an entry.
+func (t *translator) findNonNil(files []*gnolang.FileNode, tis []*typeIndex) {
+	set := func(n *gnolang.NameExpr, r gnolang.Expr) {
+		was, seen := t.globalNonNil[string(n.Name)]
+		t.globalNonNil[string(n.Name)] = (was || !seen) && r != nil && t.neverNil(r)
+	}
+	for i, fn := range files {
+		t.ti = tis[i]
+		for _, d := range fn.Decls {
+			if vd, ok := d.(*gnolang.ValueDecl); ok && !vd.Const {
+				for i := range vd.NameExprs {
+					var r gnolang.Expr
+					if len(vd.Values) == len(vd.NameExprs) {
+						r = vd.Values[i]
+					}
+					set(&vd.NameExprs[i], r)
+				}
+			}
+		}
+	}
+	for i, fn := range files {
+		t.ti = tis[i]
+		store := func(l, r gnolang.Expr) {
+			if n, ok := l.(*gnolang.NameExpr); ok && t.ti.isGlobal(n.GetSpan()) {
+				set(n, r)
+			}
+		}
+		gnolang.Transcribe(fn, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			switch x := n.(type) {
+			case *gnolang.AssignStmt:
+				for i, l := range x.Lhs {
+					var r gnolang.Expr
+					if len(x.Rhs) == len(x.Lhs) {
+						r = x.Rhs[i]
+					}
+					store(l, r)
+				}
+			case *gnolang.RangeStmt:
+				if x.Op == gnolang.ASSIGN {
+					store(x.Key, nil)
+					store(x.Value, nil)
+				}
+			case *gnolang.RefExpr:
+				store(x.X, nil)
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
+}
+
+// neverNil says r is a new map or object, and so not nil.
+func (t *translator) neverNil(r gnolang.Expr) bool {
+	if n, ok := r.(*gnolang.NameExpr); ok && t.ti.isUniverse(n, "nil") {
+		return false
+	}
+	return t.freshMap(r) || t.freshPtr(r)
+}
+
+// globalGrant is the inferred ticket for a field of the object that map or
+// pointer global name holds: none while it is nil.
+func (t *translator) globalGrant(name, loc, share string) string {
+	term := "acc(" + loc + share + ")"
+	if t.globalNonNil[name] {
+		return term
+	}
+	return "(" + globalLoc(name) + " != null ==> " + term + ")"
 }
 
 // freshPtr says r stores a pointer no other name holds: &T{...}, new(T), nil,

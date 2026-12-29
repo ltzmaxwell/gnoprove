@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**200 of 212 closed, 12 open.**
+**202 of 214 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -304,6 +304,8 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`map_read_before_the_key_runs`](../fp/map_read_before_the_key_runs) | Closed | `FAILS` | v, ok := b.m[b.sw()] reads b.m after the call; result==5 is asserted, VM 1 |
 | [`part_of_a_named_string`](../fp/part_of_a_named_string) | Closed | `REFUSED` | s[1:] == "bc" for a named string s is false in the VM; result==1 is asserted, VM 2 |
 | [`part_of_a_named_slice`](../fp/part_of_a_named_slice) | Closed | `REFUSED` | []int(s[1:]) of a named slice s keeps the name in the VM; result is asserted true, VM false |
+| [`nil_map_variable`](../fp/nil_map_variable) | Closed | `FAILS` | A map variable nothing has set is nil; m == nil is asserted false, VM true |
+| [`nil_pointer_variable`](../fp/nil_pointer_variable) | Closed | `FAILS` | A pointer variable nothing has set is nil; g == nil is asserted false, VM true |
 <!-- fp-list:end -->
 
 ---

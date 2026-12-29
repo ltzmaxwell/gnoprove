@@ -321,6 +321,7 @@ type translator struct {
 	grantParams map[string]bool            // an entry's formals, while refuseAliasedGlobalGrants runs
 	grantPreds  []string                   // predicates being expanded by predFootprint, outermost first
 	grantRecHit map[string]bool            // a predicate predFootprint re-entered: it is recursive
+	globalNonNil    map[string]bool        // a map or pointer global that holds a new object from the start, at every store
 	globalShare     map[string]bool        // a reference global some store may alias with another (not fresh-only)
 	globalAddressed map[string]bool        // a package global whose address (&g) is taken somewhere in the package
 	writtenFields map[string]bool          // struct Viper field key (`S_f`) written or addressed after allocation
@@ -545,6 +546,7 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		globalCell:      map[string]string{},
 		globalMap:       map[string]bool{},
 		globalShare:     map[string]bool{},
+		globalNonNil:    map[string]bool{},
 		writtenFields:   map[string]bool{},
 		elemFields:      map[string]string{},
 		envOf:           map[int][]string{},
