@@ -71,3 +71,19 @@ func TestRandomScriptSeedsAndTotal(t *testing.T) {
 		}
 	}
 }
+
+// Three workers share a machine: each seed once, and one that dies is red.
+func TestRandomScriptWorkers(t *testing.T) {
+	t.Setenv("WORKERS", "3")
+	out, _, ok := runRandom(t, "good\n")
+	if !ok || !strings.Contains(out, "| plain | 2 | 60 | 34 |") || !strings.Contains(out, "| realm | 1 | 30 | 17 |") {
+		t.Errorf("ok %v:\n%s", ok, out)
+	}
+	if out, _, ok = runRandom(t, "[ $kind = plain ] && { good; exit 0; }\ngood; rm \"$(dirname \"$w\")/log\"\n"); ok || !strings.Contains(out, "a worker stopped early") {
+		t.Errorf("a worker that died is green:\n%s", out)
+	}
+	t.Setenv("WORKERS", "2")
+	if out, _, ok = runRandom(t, "good\n"); ok {
+		t.Errorf("2 workers would give each one kind only:\n%s", out)
+	}
+}
