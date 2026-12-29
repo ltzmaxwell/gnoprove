@@ -58,6 +58,15 @@ func (r *run) read(s *state, x *ref, f string) RV {
 		return unk{"null." + f}
 	}
 	k := loc{x, f}
+	if s != r.st { // an earlier state still files x under the name it had then
+		for q, v := range s.vals {
+			if q.f == f && q.o != x && q.o.find() == x {
+				s.vals[k] = v
+				delete(s.vals, q)
+				break
+			}
+		}
+	}
 	if v, ok := s.vals[k]; ok {
 		if y, ok := v.(*ref); ok {
 			return y.find()

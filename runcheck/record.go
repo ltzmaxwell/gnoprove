@@ -31,6 +31,7 @@ type frame struct {
 }
 
 type recorder struct {
+	own   map[any]Place // where each struct or array value was last seen
 	want  func(pkg string) bool
 	m     *gno.Machine
 	stack []frame
@@ -171,6 +172,17 @@ func (r *recorder) snap(m *gno.Machine, a *Act, from, to int) *Snap {
 	if c.n > maxCells {
 		a.Cut = true
 	}
+	// A struct reached only through a pointer to its field sits where it was,
+	// unless another value is there now.
+	if r.own == nil {
+		r.own = map[any]Place{}
+	}
+	for v, p := range r.own {
+		if _, ok := s.Own[v]; !ok && s.Objs[p] == nil && s.Objs[p.Base] == nil {
+			s.Own[v] = p
+		}
+	}
+	maps.Copy(r.own, s.Own)
 	return s
 }
 
