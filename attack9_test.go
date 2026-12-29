@@ -129,3 +129,53 @@ func TestFixedFieldOfAHeldType(t *testing.T) {
 		}
 	}
 }
+
+// TestHalfwayThroughOthers: writes and stops inside what the package hands on:
+// a library's own methods, functions run under a contract, append in place.
+func TestHalfwayThroughOthers(t *testing.T) {
+	const head = "import \"sort\"\n\n// @ invariant total == 0\nvar total int\n\n// @ invariant ownsAll(xs)\nvar xs []int\n\n// @ invariant len(xs) == 1 ==> xs[0] == 0\n\nvar stop = true\n\n" +
+		"/*@\ncontract Quiet()\n  requires true\n  ensures  true\n@*/\n\n// @ requires f is Quiet\nfunc run(f func()) { f() }\n\nfunc five() { total = 5 }\n\nfunc none() {}\n\n" +
+		"func each(g func()) { g() }\n\ntype ints []int\n\ntype R interface{ Run() }\n\nfunc Do(r R) { r.Run() }\n\n"
+	set := func(lines ...string) string {
+		return head + "func Set() {\n\t" + strings.Join(lines, "\n\t") + "\n\tif stop {\n\t\tpanic(\"x\")\n\t}\n}"
+	}
+	const says = "it may run Set, stop its panic at line"
+	for src, want := range map[string]string{
+		set("sort.Ints(xs)"):                                says,
+		set("sort.Sort(sort.IntSlice(xs))"):                 says,
+		set("_ = sort.IntsAreSorted(xs)"):                   "",
+		set("ys := ints(xs)", "ys[0] = 5"):                  says,
+		set("_ = append(xs[:0], 5)"):                        says,
+		set("ys := xs", "_ = append(ys, 5)"):                says,
+		set("var ys []int", "ys = append(ys, 5)"):           "",
+		set("ys := []int{1}", "ys = append(ys, xs[0:]...)"): "",
+		set("run(five)"):                                    says,
+		set("g := five", "run(g)"):                          says,
+		set("run(none)"):                                    "",
+		set("each(none)"):                                   "",
+	} {
+		refusedHalfway(t, want, src)
+	}
+}
+
+// TestLentCodeKeepsTheRules: what the package hands to a library under a
+// contract, or keeps in a slot, may not write what a rule reads.
+func TestLentCodeKeepsTheRules(t *testing.T) {
+	const head = "package p\n\nimport \"gno.land/p/nt/mux/v0\"\n\n// @ use \"mux/router\"\n\n// @ invariant total == 0\nvar total, other int\n\n" +
+		"func five(res *mux.ResponseWriter, req *mux.Request) { total = 5 }\n\nfunc deep(res *mux.ResponseWriter, req *mux.Request) { five(res, req) }\n\n" +
+		"func fine(res *mux.ResponseWriter, req *mux.Request) { other = 5 }\n\n"
+	give := func(what string) string {
+		return head + "func Show() {\n\trouter := mux.NewRouter()\n\t" + what + "\n\trouter.Render(\"\")\n}\n"
+	}
+	for src, bad := range map[string]bool{
+		give(`router.HandleFunc("", five)`): true,
+		give(`router.HandleFunc("", deep)`): true,
+		give(`router.HandleFunc("", fine)`): false,
+		strings.Replace(give(`router.HandleFunc("", five)`), "// @ use \"mux/router\"\n", "", 1): false, // five owes the rule itself
+	} {
+		_, refs := translateSrc(t, src)
+		if got := strings.Contains(strings.Join(refs, "\n"), "the contract it runs under does not say the rule holds after it"); got != bad {
+			t.Errorf("%s\nrefused = %v, want %v: %q", src, got, bad, refs)
+		}
+	}
+}

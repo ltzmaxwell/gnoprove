@@ -66,7 +66,7 @@ func findModelWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pk
 				for i := range ms.Len() {
 					m, _, _ := types.LookupFieldOrMethod(from, true, pkg, ms.At(i).Obj().Name())
 					fn, ok := m.(*types.Func)
-					if !ok || fn.Pkg() == nil || fn.Pkg() == pkg || fn.Signature().Recv() == nil || len(s.writes[fn.FullName()]) == 0 {
+					if !ok || fn.Pkg() == nil || fn.Pkg() == pkg || fn.Signature().Recv() == nil || len(s.mayWrite(fn.FullName())) == 0 {
 						continue
 					}
 					out = append(out, modelWrite{line: fset.Position(at.Pos()).Line, owner: ownerOf(fn.Signature().Recv().Type()),
@@ -94,7 +94,7 @@ func findModelWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pk
 				if g == nil {
 					continue
 				}
-				for typ := range s.writes[fn.FullName()] {
+				for typ := range s.mayWrite(fn.FullName()) {
 					if s.mayReach(g, typ, pkg) {
 						out = append(out, modelWrite{line: fset.Position(x.Pos()).Line, owner: typ, fn: fn.FullName(),
 							msg: fmt.Sprintf("a call of %s is unsupported: it has no contract and may write a %s", types.ExprString(x.Fun), typ)})

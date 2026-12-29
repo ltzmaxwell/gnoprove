@@ -944,7 +944,11 @@ func checkTypes(path string, src []byte) *typeIndex {
 			idx.once = append(idx.once, f)
 		}
 	}
-	idx.swallowed = findSwallowed(gofs, gofset, info, checked, self, imp.swallows, imp.heldRuns)
+	texts := sidecarTexts()
+	for _, f := range files {
+		texts = append(texts, f.Body)
+	}
+	idx.swallowed = findSwallowed(gofs, gofset, info, checked, self, imp.swallows, imp.heldRuns, boundNames(texts))
 	idx.modelWrites = findModelWrites(gofs, gofset, info, checked, self, imp.swallows)
 	idx.localRename = buildLocalRenames(gofs, gofset, info, self)
 	return idx

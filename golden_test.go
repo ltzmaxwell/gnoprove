@@ -67,7 +67,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"testdata/boxpkgname.gno":                                               2,    // A173: Item{Value any} in any compares recursively through any
 		"testdata/fault-funcvalue.gno":                                          1,    // unicode.IsSpace passed as a value
 		"testdata/fault-iterwrite.gno":                                          1,    // a callback that writes the tree it walks
-		"testdata/directiterwrite.gno":                                          1,    // a callback that removes the tree it walks, directly
+		"testdata/directiterwrite.gno":                                          2,    // a callback that removes the tree it walks, directly, which a rule reads
 		"testdata/fault-invholder.gno":                                          1,    // Box.u holds the U the invariant is on
 		"testdata/fault-linedir/a.gno":                                          2,    // a line directive: both functions refused
 		"testdata/fault-invunplaced.gno":                                        1,    // an invariant on Pot, which no exported method receives

@@ -1173,6 +1173,14 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		}
 		t.assumeObj[name] = append(t.assumeObj[name], fnObj)
 		t.noteAssumedFn(fnObj, strings.Join(lines[1:], "\n"))
+		if t.boundArg == nil {
+			t.boundArg = map[string]map[int]bool{}
+		}
+		bound := map[int]bool{}
+		for at := range t.paramContract[name] {
+			bound[at] = true
+		}
+		t.boundArg[fnObj.FullName()] = bound
 	}
 	if t.assumedLib == nil {
 		t.assumedLib = map[string]bool{}

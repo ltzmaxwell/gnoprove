@@ -46,6 +46,16 @@ func sidecarInvariants() []string {
 	return out
 }
 
+// sidecarTexts is the -spec files as they are written.
+func sidecarTexts() (out []string) {
+	for _, path := range strings.Split(sidecarSpecFlag, ",") {
+		if b, err := os.ReadFile(strings.TrimSpace(path)); err == nil {
+			out = append(out, string(b))
+		}
+	}
+	return out
+}
+
 type sidecarSig struct {
 	recv   string   // receiver name in sidecar stub, or "" if unnamed / not a method
 	params []string // positional parameter names in sidecar stub ("" for unnamed)

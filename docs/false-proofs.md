@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**189 of 201 closed, 12 open.**
+**194 of 206 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -293,6 +293,11 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`whole_realm_value_replaced`](../fp/whole_realm_value_replaced) | Closed | `FAILS` | A caller replaces its own value of a realm type whose hidden field is never set; result==0 is asserted, VM 5 |
 | [`blank_after_a_dot`](../fp/blank_after_a_dot) | Closed | `FAILS` | A predicate written in Viper by hand hides a field read behind a blank; result==0 is asserted, VM 1 |
 | [`blank_before_a_bracket`](../fp/blank_before_a_bracket) | Closed | `FAILS` | A function written in Viper by hand hides its ticket behind a blank; result==0 is asserted, VM 5 |
+| [`library_writes_by_its_own_method`](../fp/library_writes_by_its_own_method) | Closed | `REFUSED` | sort.Ints, or a write through ints(xs), changes xs before a panic others stop; result==3 is asserted, VM 1 |
+| [`callback_with_a_contract_halfway`](../fp/callback_with_a_contract_halfway) | Closed | `REFUSED` | A function run under a contract panics, or writes before a panic, and others stop it; result==0 is asserted, VM 5 |
+| [`append_in_place_halfway`](../fp/append_in_place_halfway) | Closed | `REFUSED` | append(xs[:0], 5) writes xs[0] before a panic others stop; result==0 is asserted, VM 5 |
+| [`handler_breaks_the_rule`](../fp/handler_breaks_the_rule) | Closed | `REFUSED` | A handler given to mux breaks the rule, and its contract does not say so; result==0 is asserted, VM 5 |
+| [`slot_breaks_the_rule`](../fp/slot_breaks_the_rule) | Closed | `REFUSED` | A function kept in a slot breaks the rule, and its contract does not say so; result==0 is asserted, VM 5 |
 <!-- fp-list:end -->
 
 ---

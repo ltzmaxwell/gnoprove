@@ -31,36 +31,58 @@ type swallows struct {
 	// writes is the types of what it, or what it calls, changes behind a
 	// pointer, slice or map.
 	writes map[string]map[string]bool
-	tested []types.Type // interfaces some package asserts a value to be
+	// dyn is what a function calls through an interface or a function value,
+	// impl what such a call may run among the libraries; see mayWrite.
+	dyn    map[string]map[string]bool
+	impl   map[string]map[string]bool
+	calls  map[string][]string
+	all    map[string]map[string]bool // mayWrite's answers
+	tested []types.Type               // interfaces some package asserts a value to be
 	// handedOut is, by package path, the types it hands around (keeps.go).
 	handedOut map[string]map[string]bool
 	std       map[string]bool // paths the importer took from the standard library
 }
 
 func newSwallows() *swallows {
-	return &swallows{direct: map[string]bool{}, deep: map[string]bool{}, writes: map[string]map[string]bool{}, handedOut: map[string]map[string]bool{}, std: map[string]bool{}}
+	return &swallows{direct: map[string]bool{}, deep: map[string]bool{}, writes: map[string]map[string]bool{}, all: map[string]map[string]bool{}, dyn: map[string]map[string]bool{}, impl: map[string]map[string]bool{}, calls: map[string][]string{}, handedOut: map[string]map[string]bool{}, std: map[string]bool{}}
 }
 
 // note adds the functions of one package. Its imports are already there.
 func (s *swallows) note(gofs []*ast.File, info *types.Info, pkg *types.Package) {
-	if pkg != nil {
-		s.handedOut[pkg.Path()] = handedOut(gofs, info, pkg)
+	if pkg == nil {
+		return
+	}
+	s.handedOut[pkg.Path()] = handedOut(gofs, info, pkg)
+	s.all = map[string]map[string]bool{}
+	put := func(to map[string]map[string]bool, k, v string) {
+		if to[k] == nil {
+			to[k] = map[string]bool{}
+		}
+		to[k][v] = true
 	}
 	calls := map[string][]string{}
 	for _, f := range gofs {
 		s.tested = append(s.tested, testedIfaces(f, info)...)
 		for _, d := range f.Decls {
-			fd, ok := d.(*ast.FuncDecl)
-			if !ok || fd.Body == nil {
-				continue
+			var body ast.Node = d
+			name, lits := "init of "+pkg.Path(), 0
+			fd, isFunc := d.(*ast.FuncDecl)
+			if isFunc {
+				fn, ok := info.Defs[fd.Name].(*types.Func)
+				if fd.Body == nil || !ok {
+					continue
+				}
+				body, name = fd.Body, fn.FullName()
+				if fn.Signature().Recv() != nil {
+					put(s.impl, methodKey(fn), name)
+				}
 			}
-			fn, ok := info.Defs[fd.Name].(*types.Func)
-			if !ok {
-				continue
+			wrote := s.writes[name]
+			if wrote == nil {
+				wrote = map[string]bool{}
+				s.writes[name] = wrote
 			}
-			name, lits := fn.FullName(), 0
-			wrote := map[string]bool{}
-			s.writes[name] = wrote
+			called := map[*ast.Ident]bool{}
 			write := func(l ast.Expr) {
 				for p := range places(info, l) {
 					if p.v != nil {
@@ -74,6 +96,7 @@ func (s *swallows) note(gofs []*ast.File, info *types.Info, pkg *types.Package) 
 				switch x := n.(type) {
 				case *ast.FuncLit:
 					lits++
+					put(s.impl, valueKey(info.TypeOf(x)), name)
 					ast.Inspect(x.Body, walk)
 					lits--
 					return false
@@ -86,22 +109,43 @@ func (s *swallows) note(gofs []*ast.File, info *types.Info, pkg *types.Package) 
 				case *ast.CallExpr:
 					switch callsBuiltin(info, x) {
 					case "recover", "revive":
-						s.deep[name] = s.deep[name] || lits == 0 || runsCode(fd.Body, info)
+						s.deep[name] = s.deep[name] || lits == 0 || isFunc && runsCode(fd.Body, info)
 						s.direct[name] = s.direct[name] || lits == 0
 					case "delete", "copy", "append":
 						if t := info.TypeOf(x.Args[0]); t != nil {
-							wrote[spotType(t)] = true
+							for _, k := range spotTypes(t) {
+								wrote[k] = true
+							}
 						}
+					}
+					switch f := ast.Unparen(x.Fun).(type) {
+					case *ast.Ident:
+						called[f] = true
+					case *ast.SelectorExpr:
+						called[f.Sel] = true
 					}
 					if to := staticCallee(info, x); to != nil {
 						calls[name] = append(calls[name], to.FullName())
+					} else if m := namedFunc(info, x.Fun); m != nil && builtinObject(m) == "" {
+						put(s.dyn, name, methodKey(m))
+					} else if t := info.TypeOf(x.Fun); t != nil && !info.Types[x.Fun].IsType() && callsBuiltin(info, x) == "" {
+						put(s.dyn, name, valueKey(t))
+					}
+				case *ast.SelectorExpr:
+					if fn, ok := info.Uses[x.Sel].(*types.Func); ok && !called[x.Sel] {
+						put(s.impl, valueKey(info.TypeOf(x)), fn.FullName())
+					}
+				case *ast.Ident:
+					if fn, ok := info.Uses[x].(*types.Func); ok && !called[x] && fn.Signature().Recv() == nil {
+						put(s.impl, valueKey(fn.Signature()), fn.FullName())
 					}
 				}
 				return true
 			}
-			ast.Inspect(fd.Body, walk)
+			ast.Inspect(body, walk)
 		}
 	}
+	maps.Copy(s.calls, calls)
 	for changed := true; changed; {
 		changed = false
 		for name, to := range calls {
@@ -117,6 +161,70 @@ func (s *swallows) note(gofs []*ast.File, info *types.Info, pkg *types.Package) 
 			}
 		}
 	}
+}
+
+// methodKey and valueKey name what a call through an interface, or through a
+// function value, may run: any method of that name, or value of that type.
+func methodKey(m *types.Func) string { return m.Name() + sigKey(m.Signature()) }
+
+func valueKey(t types.Type) string {
+	if t == nil {
+		return ""
+	}
+	sig, _ := t.Underlying().(*types.Signature)
+	return sigKey(sig)
+}
+
+func sigKey(sig *types.Signature) string {
+	if sig == nil {
+		return ""
+	}
+	key := fmt.Sprint(sig.Variadic())
+	for _, tup := range []*types.Tuple{sig.Params(), sig.Results()} {
+		key += "|"
+		for v := range tup.Variables() {
+			key += spotType(v.Type()) + ","
+		}
+	}
+	return key
+}
+
+// reached is the library functions a call of name may run, itself included,
+// and the keys of what they call through an interface or a function value.
+func (s *swallows) reached(name string) (map[string]bool, map[string]bool) {
+	seen, keys := map[string]bool{}, map[string]bool{}
+	todo := []string{name}
+	for len(todo) > 0 {
+		n := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if seen[n] {
+			continue
+		}
+		seen[n] = true
+		todo = append(todo, s.calls[n]...)
+		for k := range s.dyn[n] {
+			if !keys[k] {
+				keys[k] = true
+				todo = slices.AppendSeq(todo, maps.Keys(s.impl[k]))
+			}
+		}
+	}
+	return seen, keys
+}
+
+// mayWrite is writes[name] with what is called through an interface or a
+// function value: sort.Ints changes its slice through its own Swap.
+func (s *swallows) mayWrite(name string) map[string]bool {
+	if out, ok := s.all[name]; ok {
+		return out
+	}
+	out := map[string]bool{}
+	seen, _ := s.reached(name)
+	for n := range seen {
+		maps.Copy(out, s.writes[n])
+	}
+	s.all[name] = out
+	return out
 }
 
 // runsCode: body calls a function outside what it defers, so a recover there
@@ -229,6 +337,18 @@ type swallowed struct {
 	always  []lineMsg // refused in every package
 	foreign []lineMsg // calls into code of others; msg says which
 	half    []halfDone
+	lent    []lentCode
+}
+
+// lentCode is a function of ours that a call may run under a contract, where
+// the rules are assumed again after the call: argument arg of fn, or what the
+// package variable slot holds.
+type lentCode struct {
+	line int
+	fn   string // FullName
+	arg  int
+	slot string
+	code halfDone // what it writes
 }
 
 // halfDone is a function others can reach that may panic at line after wrote.
@@ -265,7 +385,7 @@ type spot struct {
 }
 
 // findSwallowed fills swallowed for file self; half is of the whole package.
-func findSwallowed(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, self string, s *swallows, heldRuns map[string]bool) *swallowed {
+func findSwallowed(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, self string, s *swallows, heldRuns, bound map[string]bool) *swallowed {
 	out := &swallowed{}
 	for _, f := range gofs {
 		if filepath.Base(fset.Position(f.Pos()).Filename) != self {
@@ -304,8 +424,13 @@ func findSwallowed(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg 
 			})
 		}
 	}
-	h := &halves{info: info, fset: fset, pkg: pkg, s: s, wrote: map[*types.Func]map[spot]bool{}, half: map[*types.Func]halfDone{}, lits: map[*types.Var]bool{}, fresh: freshLocals(gofs, info, pkg)}
+	h := &halves{info: info, fset: fset, pkg: pkg, s: s, wrote: map[*types.Func]map[spot]bool{}, half: map[*types.Func]halfDone{}, lits: map[*types.Var]bool{}, fresh: freshLocals(gofs, info, pkg), grown: grownLocals(gofs, info), bound: bound}
 	out.half = h.find(gofs)
+	for _, f := range gofs {
+		if filepath.Base(fset.Position(f.Pos()).Filename) == self {
+			out.lent = append(out.lent, h.lent(f)...)
+		}
+	}
 	return out
 }
 
@@ -478,18 +603,40 @@ type halves struct {
 	half  map[*types.Func]halfDone
 	fresh map[*types.Var]bool // see freshLocals
 	lits  map[*types.Var]bool // locals that only hold literals: their calls are ours
+	bound map[string]bool     // see boundNames
+	grown map[*types.Var]bool // see grownLocals
+	units []*unit
+	uses  map[*types.Func][]types.Type // the types a function has where it is used as a value
+}
+
+// unit is a function or a function literal of the package.
+type unit struct {
+	fn      *types.Func
+	in      *types.Func // the function around a literal
+	who     string
+	body    *ast.BlockStmt
+	typ     types.Type // of a literal
+	exposed bool
+	wrote   map[spot]bool
+	half    halfDone
+}
+
+// values is the package's functions that a value of type t may be.
+func (h *halves) values(t types.Type) (out []*unit) {
+	if t == nil {
+		return nil
+	}
+	same := func(u types.Type) bool { return u != nil && types.Identical(u.Underlying(), t.Underlying()) }
+	for _, u := range h.units {
+		if u.fn == nil && same(u.typ) || slices.ContainsFunc(h.uses[u.fn], same) {
+			out = append(out, u)
+		}
+	}
+	return out
 }
 
 func (h *halves) find(gofs []*ast.File) []halfDone {
-	type unit struct {
-		fn      *types.Func
-		in      *types.Func // the function around a literal
-		who     string
-		body    *ast.BlockStmt
-		exposed bool
-	}
-	var units []unit
-	values := map[types.Object]bool{} // functions used as a value
+	h.uses = map[*types.Func][]types.Type{}
 	for _, f := range gofs {
 		called := map[*ast.Ident]bool{}
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -501,9 +648,13 @@ func (h *halves) find(gofs []*ast.File) []halfDone {
 				case *ast.SelectorExpr:
 					called[f.Sel] = true
 				}
+			case *ast.SelectorExpr:
+				if fn, ok := h.info.Uses[x.Sel].(*types.Func); ok && !called[x.Sel] {
+					h.uses[fn] = append(h.uses[fn], h.info.TypeOf(x))
+				}
 			case *ast.Ident:
 				if fn, ok := h.info.Uses[x].(*types.Func); ok && !called[x] {
-					values[fn] = true
+					h.uses[fn] = append(h.uses[fn], fn.Signature())
 				}
 			}
 			return true
@@ -521,11 +672,11 @@ func (h *halves) find(gofs []*ast.File) []halfDone {
 				who = "a function literal of " + fn.Name()
 				outer = fn
 				maps.Copy(h.lits, onlyLits(fd, h.info))
-				units = append(units, unit{fn, fn, fn.Name(), fd.Body, !crossing(fn.Signature()) && (fn.Exported() || values[fn])})
+				h.units = append(h.units, &unit{fn: fn, in: fn, who: fn.Name(), body: fd.Body, exposed: !crossing(fn.Signature()) && (fn.Exported() || h.uses[fn] != nil)})
 			}
 			ast.Inspect(d, func(n ast.Node) bool {
 				if l, ok := n.(*ast.FuncLit); ok {
-					units = append(units, unit{nil, outer, who, l.Body, !crossing(h.info.TypeOf(l))})
+					h.units = append(h.units, &unit{in: outer, who: who, body: l.Body, typ: h.info.TypeOf(l), exposed: !crossing(h.info.TypeOf(l))})
 				}
 				return true
 			})
@@ -535,11 +686,14 @@ func (h *halves) find(gofs []*ast.File) []halfDone {
 	var out []halfDone
 	for changed := true; changed; {
 		changed, out = false, nil
-		for _, u := range units {
+		for _, u := range h.units {
 			w, at := h.scan(u.body)
 			at.who, at.names = u.who, names[u.in]
-			if u.fn != nil && (len(w) != len(h.wrote[u.fn]) || at.size() != h.half[u.fn].size()) {
-				h.wrote[u.fn], h.half[u.fn], changed = w, at, true
+			if len(w) != len(u.wrote) || at.size() != u.half.size() {
+				u.wrote, u.half, changed = w, at, true
+				if u.fn != nil {
+					h.wrote[u.fn], h.half[u.fn] = w, at
+				}
 			}
 			if u.exposed && at.size() > 0 {
 				out = append(out, at)
@@ -584,6 +738,80 @@ func freshLocals(gofs []*ast.File, info *types.Info, pkg *types.Package) map[*ty
 			return true
 		})
 	}
+	return out
+}
+
+// grownLocals is the local slices that start nil or new and change only by
+// `v = append(v, ...)`: the items behind them are nobody else's.
+func grownLocals(gofs []*ast.File, info *types.Info) map[*types.Var]bool {
+	out, no := map[*types.Var]bool{}, map[*types.Var]bool{}
+	obj := func(e ast.Expr) *types.Var {
+		id, ok := ast.Unparen(e).(*ast.Ident)
+		if !ok {
+			return nil
+		}
+		v, _ := info.ObjectOf(id).(*types.Var)
+		return v
+	}
+	set := func(l, r ast.Expr) {
+		v := obj(l)
+		if v == nil || packageVar(v) {
+			return
+		}
+		ok := false
+		switch x := r.(type) {
+		case *ast.CompositeLit:
+			ok = true
+		case *ast.CallExpr:
+			b := callsBuiltin(info, x)
+			ok = b == "make" || b == "append" && (obj(x.Args[0]) == v || info.Types[x.Args[0]].IsNil())
+		case *ast.Ident:
+			ok = info.Types[x].IsNil()
+		}
+		if ok {
+			out[v] = true
+		} else {
+			no[v] = true
+		}
+	}
+	for _, f := range gofs {
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.ValueSpec:
+				for i, l := range x.Names {
+					if len(x.Values) == len(x.Names) {
+						set(l, ast.Unparen(x.Values[i]))
+					} else if len(x.Values) > 0 {
+						set(l, nil)
+					} else if v := obj(l); v != nil && !packageVar(v) {
+						out[v] = true
+					}
+				}
+			case *ast.AssignStmt:
+				for i, l := range x.Lhs {
+					if len(x.Rhs) == len(x.Lhs) {
+						set(l, ast.Unparen(x.Rhs[i]))
+					} else {
+						set(l, nil)
+					}
+				}
+			case *ast.RangeStmt:
+				for _, l := range []ast.Expr{x.Key, x.Value} {
+					if l != nil {
+						set(l, nil)
+					}
+				}
+			case *ast.UnaryExpr:
+				if x.Op == token.AND {
+					set(x.X, nil)
+				}
+			}
+			return true
+		})
+	}
+	maps.DeleteFunc(out, func(v *types.Var, _ bool) bool {
+		return no[v] || v.Kind() != types.LocalVar && v.Kind() != types.ResultVar
+	})
 	return out
 }
 
@@ -864,6 +1092,11 @@ func (h *halves) call(x *ast.CallExpr, each func(...ast.Node), wrote map[spot]bo
 	}
 	switch b := callsBuiltin(h.info, x); b {
 	case "":
+	case "append":
+		if !h.appendsToOwn(x) {
+			reach(x.Args[0]) // room after its end may be another slice's items
+		}
+		return
 	case "delete", "copy":
 		if m, ok := typeUnder(h.info.TypeOf(x.Args[0])).(*types.Map); ok && holdsAny(m.Key()) {
 			panics(x, halfDone{}, libFunc{})
@@ -881,8 +1114,21 @@ func (h *halves) call(x *ast.CallExpr, each func(...ast.Node), wrote map[spot]bo
 	default:
 		return
 	}
+	ran := func(units []*unit) {
+		for _, u := range units {
+			panics(x, u.half, libFunc{})
+			maps.Copy(wrote, u.wrote)
+		}
+	}
 	fn := staticCallee(h.info, x)
 	if fn != nil && fn.Pkg() == h.pkg {
+		for i, a := range x.Args {
+			if ps := fn.Signature().Params(); i < ps.Len() && h.bound[ps.At(i).Name()] {
+				if id, ok := ast.Unparen(a).(*ast.Ident); !ok || !fromOutside(h.varOf(id)) {
+					ran(h.given(a))
+				}
+			}
+		}
 		panics(x, h.half[fn], libFunc{})
 		maps.Copy(wrote, h.wrote[fn])
 		return
@@ -894,12 +1140,17 @@ func (h *halves) call(x *ast.CallExpr, each func(...ast.Node), wrote map[spot]bo
 			panics(x, h.half[m], libFunc{})
 			maps.Copy(wrote, h.wrote[m])
 		}
+	} else if h.isBound(x) {
+		panics(x, halfDone{}, libFunc{})
+		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); !ok || !fromOutside(h.varOf(id)) {
+			ran(h.values(h.info.TypeOf(x.Fun))) // what a parameter does is its caller's
+		}
 	} else if !h.checkedBefore(x) {
 		panics(x, halfDone{}, libFunc{})
 	}
 	var lib map[string]bool // nil: anything
 	if fn != nil {
-		if lib = h.s.writes[fn.FullName()]; len(lib) == 0 {
+		if lib = h.s.mayWrite(fn.FullName()); len(lib) == 0 {
 			return
 		}
 	}
@@ -917,6 +1168,56 @@ func (h *halves) call(x *ast.CallExpr, each func(...ast.Node), wrote map[spot]bo
 	}
 }
 
+// lent lists the calls of f that hand a function to code with no body here, or
+// call one kept in a package variable.
+func (h *halves) lent(f *ast.File) (out []lentCode) {
+	ast.Inspect(f, func(n ast.Node) bool {
+		x, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		line := h.fset.Position(x.Pos()).Line
+		if fn := staticCallee(h.info, x); fn != nil {
+			for i, a := range x.Args {
+				for _, u := range h.given(a) {
+					out = append(out, lentCode{line: line, fn: fn.FullName(), arg: i, code: u.writes(line)})
+				}
+			}
+		} else if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok {
+			if v, ok := h.info.Uses[id].(*types.Var); ok && packageVar(v) {
+				for _, u := range h.values(v.Type()) {
+					out = append(out, lentCode{line: line, slot: v.Name(), code: u.writes(line)})
+				}
+			}
+		}
+		return true
+	})
+	return out
+}
+
+func (u *unit) writes(line int) halfDone {
+	return halfDone{who: u.who, line: line, wrote: u.wrote, names: u.half.names}
+}
+
+func (h *halves) varOf(id *ast.Ident) *types.Var {
+	v, _ := h.info.Uses[id].(*types.Var)
+	return v
+}
+
+// given is the functions of the package that the argument a may be.
+func (h *halves) given(a ast.Expr) []*unit {
+	if valueKey(h.info.TypeOf(a)) == "" {
+		return nil
+	}
+	fn := namedFunc(h.info, a)
+	for _, u := range h.units {
+		if l, ok := ast.Unparen(a).(*ast.FuncLit); ok && l.Body == u.body || fn != nil && u.fn == fn {
+			return []*unit{u}
+		}
+	}
+	return h.values(h.info.TypeOf(a))
+}
+
 // implementations is what x may run when it calls a hidden method through an
 // interface: this package's methods of that name, for others have none.
 func (h *halves) implementations(x *ast.CallExpr) (out []*types.Func) {
@@ -931,6 +1232,59 @@ func (h *halves) implementations(x *ast.CallExpr) (out []*types.Func) {
 	}
 	slices.SortFunc(out, func(a, b *types.Func) int { return int(a.Pos() - b.Pos()) })
 	return out
+}
+
+// boundNames is every name the promises in texts bind to a contract, as in
+// `requires f is C`; "" when they mark a field or variable as a slot.
+func boundNames(texts []string) map[string]bool {
+	out := map[string]bool{}
+	for _, text := range texts {
+		var says []string
+		for _, line := range strings.Split(text, "\n") {
+			if m := reNote.FindStringSubmatch(line); m != nil {
+				says = append(says, m[1])
+				if strings.HasPrefix(m[1], "slot") {
+					out[""] = true
+				}
+			}
+		}
+		for _, m := range reBound.FindAllStringSubmatch(strings.Join(says, " "), -1) {
+			out[m[1]] = true
+		}
+	}
+	return out
+}
+
+var (
+	reNote  = regexp.MustCompile(`//\s*@\s*(.*)`)
+	reBound = regexp.MustCompile(`(\w+)\s+is\s`)
+)
+
+// isBound: x may run a function that owes a contract and not the rules, so
+// nothing is asserted in front of x and the function may leave them broken.
+func (h *halves) isBound(x *ast.CallExpr) bool {
+	if namedFunc(h.info, x.Fun) != nil {
+		return false
+	}
+	switch f := ast.Unparen(x.Fun).(type) {
+	case *ast.Ident:
+		v, ok := h.info.Uses[f].(*types.Var)
+		return ok && !h.lits[v] && (h.bound[f.Name] || h.bound[""] && packageVar(v))
+	case *ast.SelectorExpr:
+		return h.bound[""]
+	}
+	return len(h.bound) > 0
+}
+
+// appendsToOwn: x is `v = append(v, ...)` in its reading of v, or v is nil or
+// new here, so no other slice sees what x writes.
+func (h *halves) appendsToOwn(x *ast.CallExpr) bool {
+	id, ok := ast.Unparen(x.Args[0]).(*ast.Ident)
+	if !ok {
+		return h.info.Types[x.Args[0]].IsNil()
+	}
+	v, ok := h.info.Uses[id].(*types.Var)
+	return !ok || h.grown[v]
 }
 
 // checkedBefore: x runs a function handed in or an open interface's method, so
@@ -965,7 +1319,9 @@ func places(info *types.Info, l ast.Expr) map[spot]bool {
 			if p, ok := t.Underlying().(*types.Pointer); ok {
 				t = p.Elem()
 			}
-			out[spot{typ: spotType(t), param: fromOutside(v)}] = true
+			for _, k := range spotTypes(t) {
+				out[spot{typ: k, param: fromOutside(v)}] = true
+			}
 		}
 	}
 	for { // p.a.b = x changes an A and the P around it
@@ -1017,6 +1373,19 @@ const anyType = "any type"
 
 func spotType(t types.Type) string { return types.TypeString(types.Unalias(t), nil) }
 
+// spotTypes is t and, for a named slice, map or struct, the type under it: a
+// conversion shares what is behind both, as sort.IntSlice(x) does.
+func spotTypes(t types.Type) []string {
+	out := []string{spotType(t)}
+	switch u := t.Underlying().(type) {
+	case *types.Slice, *types.Map, *types.Struct:
+		if k := spotType(u); k != out[0] {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // leadsTo is every type a value of type t is made of or points to; true where
 // a write can be to such a value as a whole, and not to a part of another.
 func leadsTo(t types.Type) map[string]bool {
@@ -1027,17 +1396,24 @@ func leadsTo(t types.Type) map[string]bool {
 		if was, seen := out[k]; seen && (was || !whole) {
 			return
 		}
-		out[k] = whole
+		all := spotTypes(t)
+		for _, k := range all {
+			out[k] = out[k] || whole
+		}
 		switch u := t.Underlying().(type) {
 		case *types.Pointer:
 			walk(u.Elem(), true)
 		case *types.Slice:
-			out[k] = true
+			for _, k := range all {
+				out[k] = true
+			}
 			walk(u.Elem(), false)
 		case *types.Array:
 			walk(u.Elem(), false)
 		case *types.Map:
-			out[k] = true
+			for _, k := range all {
+				out[k] = true
+			}
 			walk(u.Key(), false)
 			walk(u.Elem(), false)
 		case *types.Struct:
@@ -1078,6 +1454,20 @@ func (t *translator) refuseSwallowed(fd *gnolang.FuncDecl, tis []*typeIndex) {
 		for _, at := range ti.swallowed.always {
 			if d := declAtLine(t.pkgFiles[i], at.line); d == fd || d == nil {
 				t.errs = append(t.errs, fmt.Sprintf("%d: %s", at.line, at.msg))
+			}
+		}
+		for _, at := range ti.swallowed.lent {
+			if declAtLine(t.pkgFiles[i], at.line) != fd {
+				continue
+			}
+			to := at.slot
+			if t.slotGlobals[to] == "" {
+				if to = at.fn; !t.boundArg[at.fn][at.arg] {
+					continue
+				}
+			}
+			if h, rule := t.halfDoneRule([]halfDone{at.code}); rule != "" {
+				t.errs = append(t.errs, fmt.Sprintf("%d: running %s through %s is unsupported: it writes what `%s` reads, and the contract it runs under does not say the rule holds after it", at.line, h.who, strings.ReplaceAll(to, gnoBuiltinsPkg+".", ""), rule))
 			}
 		}
 		for _, at := range ti.swallowed.foreign {

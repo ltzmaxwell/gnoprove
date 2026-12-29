@@ -302,6 +302,7 @@ type translator struct {
 	noContract   map[string]bool            // stubs of contract-less functions another package declares
 	contractRan  map[string][]string        // contract -> what a call through it takes and gives back of the package's state
 	runsParam    map[string]bool            // functions with no body here: they may run a callback they are handed
+	boundArg     map[string]map[int]bool    // of those, by types.Func.FullName: the arguments bound to a contract
 	contractNeed map[string][]string        // contract -> globals a body fitted to it holds
 	callInv      []string                   // nil until the first dynamic call asks
 	callInvPkg   []string                   // its package-invariant part, before the type clauses
