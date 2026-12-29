@@ -1,13 +1,17 @@
 // Core bytes.Buffer and bytes slice helpers; every clause is restated in
 // oracle/bytes and run on the real GnoVM.
+// `mutates`: a buffer writes into the slice NewBuffer was given.
 
 assume func (b *bytes.Buffer) WriteString(s string) (int, error)
+  mutates
   ensures result0 == len(s) && result1 == nil
 
 assume func (b *bytes.Buffer) WriteByte(c byte) error
+  mutates
   ensures result == nil
 
 assume func (b *bytes.Buffer) WriteRune(r rune) (int, error)
+  mutates
   ensures result0 >= 1 && result1 == nil
 
 assume func (b *bytes.Buffer) Len() int
@@ -20,6 +24,7 @@ assume func (b *bytes.Buffer) Reset()
   ensures true
 
 assume func (b *bytes.Buffer) Grow(n int)
+  mutates
   ensures true
 
 assume func bytes.NewBufferString(s string) *bytes.Buffer

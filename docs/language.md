@@ -105,9 +105,14 @@ or two `init`s beside an initializer that calls, the start is unknown: a sound
 failure, never a false proof.
 Every file of the package with code in it can break an invariant, so all of
 them have to be in the run: with one left out, each invariant is refused by
-name. A pointer converted to a second struct type (`(*U)(t)`) refuses an
-invariant on a field the two share.
-The binder is how the clause reads the type's fields.
+name; the same goes for a `rule` and a `slot`. A pointer converted to another
+type (`(*U)(t)`) is refused wherever it stands.
+The binder is how the clause reads the type's fields. Outside code can copy a
+`Type`, and the copy shares what its pointers, maps and slices lead to, so the
+clause may read the object's own fields, whether a pointer or map is `nil`, a
+slice's `len`, and an `avl.Tree` held by value, and nothing behind them. A
+`Type` that can leave another way, inside a `**Type`, a `panic` or another
+package's `any`, refuses the clause.
 
 <!-- gnoprove: translates -->
 ```go
@@ -1838,7 +1843,7 @@ gov/dao
   pure func allowedDAOsEmpty() bool
   pure func allowedDAO(pkg string) bool
   assume func dao.InAllowedDAOs(pkg string) bool
-    ensures result == (allowedDAOsEmpty() || allowedDAO(pkg))
+    ensures result ==> (allowedDAOsEmpty() || allowedDAO(pkg))
 
 gov/proposal
   assume func dao.NewSimpleExecutor(a0 int, rlm realm, callback func(realm) error, description string) *dao.SimpleExecutor
@@ -2870,8 +2875,8 @@ reason about.
 | `composite literal of %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `converting %s to %s is unsupported: %s has no field %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `converting %s to a string is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `converting a %s to %s is unsupported: a write through it also changes the type of the value there, which this model keeps` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `converting a function value to an interface is unsupported: a closure carries no type tag, so asserting it back has nothing to test` | keep the dynamic type known where the clause reads it |
-| `converting between *%s and *%s is unsupported when their field models differ` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `converting between chain.Coins and another slice type is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `converting the struct %s to another type here is unsupported: something points into it (copy it to a variable first)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `converting to %s is unsupported: it holds the slot %s, which a converted value would fill with no fit` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |

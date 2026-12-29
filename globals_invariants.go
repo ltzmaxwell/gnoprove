@@ -1504,6 +1504,7 @@ type typeInv struct {
 
 type treeInvState struct {
 	invs        []typeInv
+	boxed       *boxed                       // what the package puts into interfaces
 	pkgPlaced   map[string]bool              // package invariant -> an exported function owes it
 	writes      map[string]map[string]bool   // slotKey(method, name) -> fields, treeKey(f), "*" it may write
 	recvOf      map[string]string            // method on an invariant type -> its receiver name
@@ -2591,6 +2592,9 @@ func (t *translator) holderOf(typ string, root types.Type, where string, direct 
 	}
 	switch x := unaliased.(type) {
 	case *types.Pointer:
+		if _, twice := x.Elem().Underlying().(*types.Pointer); twice {
+			direct = false // what a **T points at owes nothing
+		}
 		return t.holderOf(typ, x.Elem(), where, direct, cands, seen, seenIface)
 	case *types.Named:
 		if x.Obj().Pkg() != t.ti.pkg {
@@ -2667,12 +2671,13 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 		where    string
 		direct   bool
 		variadic bool
+		out      bool // outside code has the value
 	}
 	var roots []root
 	exportedDecl := map[string]string{}
 	for _, name := range t.ti.pkg.Scope().Names() {
 		if v, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var); ok {
-			roots = append(roots, root{v.Type(), "the package variable " + name, false, false})
+			roots = append(roots, root{v.Type(), "the package variable " + name, false, false, token.IsExported(name)})
 		}
 	}
 	for i, fn := range files {
@@ -2689,15 +2694,15 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 				continue
 			}
 			if r := sig.Recv(); r != nil {
-				roots = append(roots, root{r.Type(), "the receiver of " + who, true, false})
+				roots = append(roots, root{r.Type(), "the receiver of " + who, true, false, true})
 			}
 			for k := 0; k < sig.Params().Len(); k++ {
 				p := sig.Params().At(k)
 				isVar := sig.Variadic() && k == sig.Params().Len()-1
-				roots = append(roots, root{p.Type(), "the parameter " + p.Name() + " of " + who, true, isVar})
+				roots = append(roots, root{p.Type(), "the parameter " + p.Name() + " of " + who, true, isVar, true})
 			}
 			for k := 0; k < sig.Results().Len(); k++ {
-				roots = append(roots, root{sig.Results().At(k).Type(), "a result of " + who, true, false})
+				roots = append(roots, root{sig.Results().At(k).Type(), "a result of " + who, true, false, true})
 			}
 		}
 	}
@@ -2716,9 +2721,21 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 			if holder = t.holderOf(inv.typ, r.typ, r.where, r.direct, cands, map[*types.Named]bool{}, map[*types.Interface]bool{}); holder != "" {
 				break
 			}
+			if r.out && t.holdsForeign(inv.typ, r.typ, cands) {
+				holder = r.where
+				break
+			}
 		}
 		if holder != "" {
 			refuse("%s holds a %s; a type invariant needs every %s to be a direct receiver, parameter or result", holder, inv.typ, inv.typ)
+			continue
+		}
+		if p := t.panicsWith(inv.typ, cands); p != "" {
+			refuse("a panic hands a %s, which may hold a %s, to whoever recovers, and no entry answers for it", p, inv.typ)
+			continue
+		}
+		if part := t.sharedRead(inv); part != "" {
+			refuse("it reads what %s points at, and code outside the package may hold it too, through a copy of the %s or a value an entry returned", part, inv.typ)
 			continue
 		}
 		names, _ := bareNames(inv.clause)
@@ -3006,7 +3023,7 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 	// 3. Package invariants, entry rules, and type invariants: check transitive
 	// reads of exposed (borrow rule #2) or foreign-realm (`extObj`) package
 	// globals through called `// @ pure` helpers or ghost predicates.
-	perTx := func(clause string) string { return t.changesPerTx(reachable(clauseCallees(clause, nil)), fnBodies) }
+	perTx := func(clause string) string { return t.changesPerTx(clauseCallees(clause, nil), reachable, fnBodies) }
 	for _, inv := range t.invariants {
 		for _, conj := range topConjuncts(inv) {
 			fn := perTx(conj)
@@ -3030,7 +3047,7 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 		if tn, ok := t.ti.pkg.Scope().Lookup(inv.typ).(*types.TypeName); ok {
 			scope[inv.binder] = types.NewPointer(tn.Type())
 		}
-		if fn := t.changesPerTx(reachable(clauseCallees(inv.clause, scope)), fnBodies); fn != "" {
+		if fn := t.changesPerTx(clauseCallees(inv.clause, scope), reachable, fnBodies); fn != "" {
 			t.refuseInv(inv.key(), fmt.Sprintf(perTxMsg, fmt.Sprintf("%s(%s): %s", inv.typ, inv.binder, inv.clause), fn))
 		}
 	}
@@ -3119,9 +3136,15 @@ const perTxMsg = "0: unsupported: the invariant `%s`, because it reads %s, which
 
 // changesPerTx names one of fns that the chain, not this package, moves: a
 // library function of no argument (the block height, the coins sent), or one
-// that reads the bank. "" for none; the chain's id never changes.
-func (t *translator) changesPerTx(fns []string, bodies map[string]string) string {
-	for _, fn := range fns {
+// that reads the bank, or a word for who called. "" for none; the chain's id
+// never changes.
+func (t *translator) changesPerTx(called []string, reachable func([]string) []string, bodies map[string]string) string {
+	for _, fn := range called {
+		if realmContextModel[fn] || fn == "sentUgnot" {
+			return fn + "()"
+		}
+	}
+	for _, fn := range reachable(called) {
 		if regexp.MustCompile(`\bacc\(Bank\(\)`).MatchString(bodies[fn]) {
 			return fn
 		}

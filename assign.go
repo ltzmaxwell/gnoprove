@@ -120,11 +120,11 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 					valLhs, valIsName := x.Lhs[0].(*gnolang.NameExpr)
 					okLhs, okIsName := x.Lhs[1].(*gnolang.NameExpr)
 					snapBase := !okIsName || !valIsName ||
-						(okLhs.Name != "_" && exprUsesName(ix.X, string(okLhs.Name))) ||
-						(valLhs.Name != "_" && exprUsesName(ix.X, string(valLhs.Name)))
+						(okLhs.Name != "_" && t.exprUsesName(ix.X, string(okLhs.Name))) ||
+						(valLhs.Name != "_" && t.exprUsesName(ix.X, string(valLhs.Name)))
 					snapKey := !okIsName || !valIsName ||
-						(okLhs.Name != "_" && exprUsesName(ix.Index, string(okLhs.Name))) ||
-						(valLhs.Name != "_" && exprUsesName(ix.Index, string(valLhs.Name)))
+						(okLhs.Name != "_" && t.exprUsesName(ix.Index, string(okLhs.Name))) ||
+						(valLhs.Name != "_" && t.exprUsesName(ix.Index, string(valLhs.Name)))
 					if snapBase && !isConstArg(base) {
 						btmp := t.fresh("Ref")
 						pre = append(pre, fmt.Sprintf("%svar %s: Ref", indent, btmp),
@@ -1490,7 +1490,7 @@ func (t *translator) copyIntoHeld(at gnolang.Node, dst, key, rhs string, fromRef
 }
 
 // exprUsesName reports whether e mentions the bare identifier name anywhere.
-func exprUsesName(e gnolang.Expr, name string) bool {
+func (t *translator) exprUsesName(e gnolang.Expr, name string) bool {
 	if e == nil || name == "" || name == "_" {
 		return false
 	}
@@ -1501,7 +1501,7 @@ func exprUsesName(e gnolang.Expr, name string) bool {
 			return n, gnolang.TRANS_SKIP
 		}
 		if stage == gnolang.TRANS_ENTER {
-			if ne, ok := n.(*gnolang.NameExpr); ok && string(ne.Name) == name && ftype != gnolang.TRANS_COMPOSITE_KEY {
+			if ne, ok := n.(*gnolang.NameExpr); ok && string(ne.Name) == name && !t.ti.fieldKey(ne, ftype) {
 				found = true
 				return n, gnolang.TRANS_SKIP
 			}

@@ -5,6 +5,16 @@ import (
 	"testing"
 )
 
+// What `mutates` is for: Add writes where the value list has room.
+func TestAddWritesInPlace(t *testing.T) {
+	arr := []string{"a", "b"}
+	v := url.Values{"k": arr[:1]}
+	v.Add("k", "z")
+	if arr[1] != "z" {
+		t.Fatal("Add copied the value list")
+	}
+}
+
 func TestValuesEncodeClause(t *testing.T) {
 	u, err := url.Parse("https://gno.land/r/demo?k=v")
 	if err != nil {
@@ -24,6 +34,7 @@ func TestValuesEncodeClause(t *testing.T) {
 	}
 	v := url.Values{}
 	// assume func (v url.Values) Add(key string, value string)
+	//   mutates
 	//   requires v != nil && acc(v)
 	//   ensures  acc(v)
 	if func() bool { v.Add("k", "v"); return v.Get("k") != "v" }() {

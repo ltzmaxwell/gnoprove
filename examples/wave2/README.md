@@ -5,7 +5,7 @@ in [`specs/`](./specs/), and [`gnoprove.toml`](./gnoprove.toml) runs them all wi
 `-vacuity` and `-auto-fold`. [`REPORT.md`](./REPORT.md) is the last measured run.
 
 <!-- wave-status:begin -->
-**7 of 10 prove today.** Not proved: `p/nt/combinederr/v0` (`strict_ai_rejected`), `p/moul/txlink/v0` (`failed`), `r/demo/defi/foo20` (`refused`).
+**7 of 10 prove today.** Not proved: `p/nt/combinederr/v0` (`strict_ai_rejected`), `p/moul/txlink/v0` (`strict_ai_rejected`), `r/demo/defi/foo20` (`refused`).
 
 Why: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
 <!-- wave-status:end -->
@@ -18,7 +18,7 @@ The last column says what each rules file promises. The promise is proved only o
 | ---: | --- | --- | --- |
 | 1 | `p/nt/checkpoint/v0/checkpoint.gno` | ✅ `experimental_pass` | Historical checkpoint `History`: binary-search `At` **termination (`decreases hi - lo`)** and slice-bounds safety via **zero-edit sidecar loop invariants**, `Add` append/monotonicity, `Latest`, `Size`, `AtIndex`, `String` |
 | 2 | `p/nt/combinederr/v0` | ❌ `strict_ai_rejected` | Error accumulator `Add` (nil-preserving, appends non-nil errors), `Err` (`len == 0 ==> result == nil`), `Error` |
-| 3 | `p/moul/txlink/v0` | ❌ `failed` | Transaction-link builder (`NewLink`, `Realm.Call`, `AddArgs`, `Call`) proved with sidecar loop invariants and VM frame-intrinsic classification — formally backing the shipped `txlink/call` speclib module |
+| 3 | `p/moul/txlink/v0` | ❌ `strict_ai_rejected` | Transaction-link builder (`NewLink`, `Realm.Call`, `AddArgs`, `Call`) proved with sidecar loop invariants and VM frame-intrinsic classification — formally backing the shipped `txlink/call` speclib module |
 | 4 | `p/moul/md/v0` | ✅ `experimental_pass` | Complete 32-function Markdown rendering library (`Bold`, `Italic`, `H1`..`H6`, `BulletList`, `OrderedList`, `TodoList`, `Nested`, `Columns`, `ColumnsN`, `Paragraph`, `Blockquote`, `Link`, `Image`, etc.) with automatic index-only `range` element framing |
 | 5 | `p/nt/fqname/v0` | ✅ `experimental_pass` | Fully-qualified name `Parse` / `Construct` / `RenderLink` (`strings.LastIndex` + slicing with zero solver crash) |
 | 6 | `p/moul/realmpath/v0` | ✅ `experimental_pass` | Realm path/query parser `Parse` / `Request.String` / `splitPathAndQuery` (`strings.Index` + `url.ParseQuery` with zero solver crash) |

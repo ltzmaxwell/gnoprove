@@ -22,7 +22,8 @@ func TestRuleSeesIndirectWrites(t *testing.T) {
 		"deferred call":     "func (p *Panel) Go() { defer reset() }\n",
 	} {
 		_, refused := translateSrc(t, head+body)
-		if !strings.Contains(strings.Join(refused, "\n"), "rule only_owner names cur, but non-crossing entry (*Panel).Go writes bal") {
+		all := strings.Join(refused, "\n")
+		if !strings.Contains(all, "rule only_owner names cur, but non-crossing entry (*Panel).Go writes bal") && !strings.Contains(all, "unsupported: the rule `only_owner") {
 			t.Errorf("%s: the rule was skipped: %v", name, refused)
 		}
 	}

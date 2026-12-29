@@ -89,7 +89,7 @@ func (ti *typeIndex) ownWord(fd *gnolang.FuncDecl) string {
 			}
 		case *gnolang.NameExpr:
 			// a struct literal's key names a field, whatever it is called
-			if word(x.Name) && ti.builtin(x) == "" && ftype != gnolang.TRANS_COMPOSITE_KEY {
+			if word(x.Name) && ti.builtin(x) == "" && !ti.fieldKey(x, ftype) {
 				own = string(x.Name)
 			}
 		}

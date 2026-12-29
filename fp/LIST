@@ -124,3 +124,24 @@ nil_pointer_from_helper FP-119 closed FAILS fp/nil_pointer_from_helper/vm_test.g
 slice_literal_half_indexed FP-120 closed REFUSED fp/slice_literal_half_indexed/vm_test.gno plain []int{1, 3: 7} was a slice of four under nopanic; the VM always panics on it
 init_requires_unlisted FP-121 closed REFUSED fp/init_requires_unlisted/vm_test.gno plain A requires on init was assumed and named nowhere, and nothing calls init to owe it; result>=1 is asserted, VM 0
 array_field_written_elsewhere FP-122 closed FAILS fp/array_field_written_elsewhere/vm_test.gno plain Another file writes b[1].X, and b was a constant here; result==0 is asserted, VM 1
+text_after_a_body FP-123 closed REFUSED fp/text_after_a_body/vm_test.gno plain A promise under the closing brace of a pure function was dropped; Pos(x) > 0 is asserted, VM 0 for 0
+rule_broken_in_another_file FP-124 closed REFUSED fp/rule_broken_in_another_file/vm_test.gno plain A rule over every entry, checked in one file; Down of the other lowers n, VM 4
+slot_filled_in_another_file FP-124 closed REFUSED fp/slot_filled_in_another_file/vm_test.gno plain Another file stores a function with no contract in the slot; result==5 is asserted, VM 7
+rules_file_other_constant FP-125 closed REFUSED fp/rules_file_other_constant/vm_test.gno plain A rules file with its own value of Max was read against the source; result<=10 is asserted, VM 50
+rules_file_swaps_results FP-125 closed REFUSED fp/rules_file_swaps_results/vm_test.gno plain A rules file names the two results the other way round; the first is a is asserted, VM the second
+library_writes_shared_bytes FP-126 closed FAILS fp/library_writes_shared_bytes/vm_test.gno plain The Buffer contract kept quiet that it writes the array NewBuffer was given; result==1 is asserted, VM 9
+library_appends_in_place FP-126 closed FAILS fp/library_appends_in_place/vm_test.gno plain url.Values.Add appends into the array the caller still holds; result is "b" is asserted, VM "z"
+literal_key_is_a_variable FP-127 closed FAILS fp/literal_key_is_a_variable/vm_test.gno plain The key n of a map literal was read as a name, not the variable; result2==0 is asserted, VM 1
+literal_key_in_a_defer FP-127 closed FAILS fp/literal_key_in_a_defer/vm_test.gno plain A captured variable used only as a literal key took a later one of that name; result==0 is asserted, VM 9
+type_rule_pointer_to_pointer FP-128 closed REFUSED fp/type_rule_pointer_to_pointer/vm_test.gno plain A **T hands out a T no entry answered for; result==0 is asserted, VM 3
+type_rule_panic_value FP-128 closed REFUSED fp/type_rule_panic_value/vm_test.gno plain A panic hands a T to whoever recovers; result==0 is asserted, VM 3
+type_rule_shares_a_map FP-129 closed REFUSED fp/type_rule_shares_a_map/vm_test.gno plain A copy of the set shares its map and not its count; result==0 is asserted, VM 1
+type_rule_pointer_handed_out FP-129 closed REFUSED fp/type_rule_pointer_handed_out/vm_test.gno plain A method returns the pointer the rule reads through; result==0 is asserted, VM 3
+invariant_library_sorts FP-130 closed FAILS fp/invariant_library_sorts/vm_test.gno plain A library call with no contract got the invariant back unchecked; xs[0]==3 is asserted, VM 1
+invariant_library_method_value FP-131 closed REFUSED fp/invariant_library_method_value/vm_test.gno plain A library method kept as a function value holds the address of g.c; result==0 is asserted, VM 1
+invariant_banker_in_a_result FP-132 closed REFUSED fp/invariant_banker_in_a_result/vm_test.gno plain The banker leaves through a named result of type any; the vault covers owed is asserted, VM false
+invariant_who_called FP-133 closed REFUSED fp/invariant_who_called/vm_test.gno plain An invariant compares a stored address with originCaller(), another one in the next transaction; Mine() is asserted, VM false
+dao_list_is_not_constant FP-134 closed FAILS fp/dao_list_is_not_constant/vm_test.gno plain The list of allowed DAOs was a constant, and a callback updates it; the same answer is asserted, VM another
+pointer_to_another_type FP-135 closed REFUSED fp/pointer_to_another_type/vm_test.gno plain A write through (*my)(&x) gives x the type my; any(x)==any(3) is asserted, VM false
+library_changes_a_type FP-135 closed REFUSED fp/library_changes_a_type/vm_test.gno realms:realms A library writes an int through a *my; that x is an int is asserted, VM false
+parameter_named_result FP-136 closed REFUSED fp/parameter_named_result/vm_test.gno plain With two unnamed results a parameter called result was read for them; result>0 is asserted, VM -7

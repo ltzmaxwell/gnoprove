@@ -2523,7 +2523,27 @@ func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered
 // call (value, interface, callback) may run one once sibling code can be
 // reached indirectly: a value, a method, or any exported function (T256).
 func (t *translator) noInvBack(callee string) bool {
-	return t.sibling[callee] || t.assumedSib[callee] || t.sibFuncs || t.ownKeepsNoInv(callee)
+	return t.invHanded || t.sibling[callee] || t.assumedSib[callee] || t.sibFuncs || t.ownKeepsNoInv(callee)
+}
+
+var reLastField = regexp.MustCompile(`.*\.([A-Za-z_]\w*)`)
+var rePredName = regexp.MustCompile(`^(?:acc\()?([A-Za-z_]\w*)\(`)
+
+// handsInvariant: a library call with no contract is handed memory of a kind
+// the invariant reads. It owes nothing: no entry has to run for it to write there.
+func (t *translator) handsInvariant(callee string, call *gnolang.CallExpr) bool {
+	locs := t.argLocs[call]
+	if len(locs) == 0 || !(t.noContract[callee] || t.mutatesArgs[callee]) {
+		return false
+	}
+	inv := strings.Join(t.invAtCall(), " && ")
+	return slices.ContainsFunc(locs, func(l string) bool {
+		if m := rePredName.FindStringSubmatch(l); m != nil && m[1] != "globals" && m[1] != "aloc" && reWord(m[1]).MatchString(inv) {
+			return true
+		}
+		m := reLastField.FindStringSubmatch(l)
+		return m != nil && regexp.MustCompile(`\.`+m[1]+`\b`).MatchString(inv)
+	})
 }
 
 // ownKeepsNoInv: an own private body that does not promise the invariant

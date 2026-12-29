@@ -78,6 +78,21 @@ func (t *translator) vaultHandedOut() string {
 		n, ok := types.Unalias(nonNilRaw(typ)).(*types.Named)
 		return ok && n.Obj().Name() == "Banker" && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "chain/banker"
 	}
+	// keeps: a local variable or parameter in which it is still seen as one. A
+	// result, or a place of another type (any), loses sight of it.
+	results := map[types.Object]bool{}
+	for _, f := range ti.goFiles {
+		ast.Inspect(f, func(n ast.Node) bool {
+			if ft, ok := n.(*ast.FuncType); ok && ft.Results != nil {
+				for _, r := range ft.Results.List {
+					for _, id := range r.Names {
+						results[ti.objectOf(id)] = true
+					}
+				}
+			}
+			return true
+		})
+	}
 	why := ""
 	for _, f := range ti.goFiles {
 		file := filepath.Base(ti.goFset.Position(f.Pos()).Filename)
@@ -119,7 +134,7 @@ func (t *translator) vaultHandedOut() string {
 				return true // its method, or the name of what is judged one step out
 			case *ast.AssignStmt:
 				if id, ok := p.Lhs[0].(*ast.Ident); ok && money && len(p.Lhs) == 1 {
-					if v, ok := ti.objectOf(id).(*types.Var); ok && v.Parent() != ti.pkg.Scope() {
+					if v, ok := ti.objectOf(id).(*types.Var); ok && v.Parent() != ti.pkg.Scope() && isBanker(v.Type()) && !results[v] {
 						return true
 					}
 				}
@@ -128,8 +143,14 @@ func (t *translator) vaultHandedOut() string {
 					return true
 				}
 				if id, ok := ast.Unparen(p.Fun).(*ast.Ident); ok {
-					if fn, own := ti.objectOf(id).(*types.Func); own && fn.Pkg() == ti.pkg || ti.builtinAST(id) == "cross" {
+					if ti.builtinAST(id) == "cross" {
 						return true
+					}
+					if fn, own := ti.objectOf(id).(*types.Func); own && fn.Pkg() == ti.pkg {
+						at := paramAt(fn.Type().(*types.Signature), slices.Index(p.Args, e), p.Ellipsis.IsValid())
+						if at != nil && (money && isBanker(at) || !money && isRealmValueType(at)) {
+							return true
+						}
 					}
 				}
 				if sel, ok := ast.Unparen(p.Fun).(*ast.SelectorExpr); ok && !money {

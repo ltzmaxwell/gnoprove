@@ -500,7 +500,10 @@ func (t *translator) ghostPredicate(src string) string {
 	// No body: an abstract predicate, standing for state this proof does not
 	// look inside -- an imported structure's own invariant, say.
 	after := strings.TrimSpace(src[len("predicate"):])
-	head, body, hasBody := splitBraces(after)
+	head, body, tail, hasBody := splitBraces(after)
+	if tail != "" {
+		return t.ghostError(src, afterBody(tail))
+	}
 	if !hasBody {
 		head = after
 	}
@@ -539,7 +542,10 @@ func (t *translator) ghostPredicate(src string) string {
 // ghostFunction translates `pure func F(x T) R <clauses> { body }`.
 func (t *translator) ghostFunction(src string) string {
 	rest := strings.TrimSpace(src[len("pure func"):])
-	head, body, ok := splitFunctionBody(rest)
+	head, body, extra, ok := splitFunctionBody(rest)
+	if extra != "" {
+		return t.ghostError(src, afterBody(extra))
+	}
 	if !ok {
 		// No body: a definitional function, pinned only by its
 		// postconditions. The prelude's view functions are the same shape.
@@ -743,15 +749,52 @@ func (t *translator) ghostFunction(src string) string {
 	return b.String()
 }
 
-// splitBraces separates a declaration's head from the body in its last
-// pair of braces.
-func splitBraces(src string) (head, body string, ok bool) {
-	open := strings.Index(src, "{")
-	closeAt := strings.LastIndex(src, "}")
-	if open < 0 || closeAt < open {
-		return "", "", false
+// splitBraces separates a declaration's head from the body in its first pair
+// of braces. tail is the code after them, which nothing would read.
+func splitBraces(src string) (head, body, tail string, ok bool) {
+	return cutBody(src, strings.Index(src, "{"))
+}
+
+// cutBody cuts src at the body whose brace opens at open.
+func cutBody(src string, open int) (head, body, tail string, ok bool) {
+	if open < 0 {
+		return "", "", "", false
 	}
-	return strings.TrimSpace(src[:open]), strings.TrimSpace(src[open+1 : closeAt]), true
+	closeAt := closeBrace(src, open)
+	if closeAt < 0 {
+		return "", "", "", false
+	}
+	tail = strings.TrimSpace(src[closeAt+1:])
+	for strings.HasPrefix(tail, "//") || strings.HasPrefix(tail, "/*") {
+		tail = strings.TrimSpace(tail[scanComment(tail, 0):])
+	}
+	tail, _, _ = strings.Cut(tail, "\n")
+	return strings.TrimSpace(src[:open]), strings.TrimSpace(src[open+1 : closeAt]), tail, true
+}
+
+// closeBrace is where the brace at open closes, or -1: braces inside quotes
+// and comments are text.
+func closeBrace(src string, open int) int {
+	depth := 0
+	for i := open; i < len(src); i++ {
+		switch c := src[i]; {
+		case c == '"' || c == '\'' || c == '`':
+			i = scanQuoted(src, i) - 1
+		case c == '/' && i+1 < len(src) && (src[i+1] == '/' || src[i+1] == '*'):
+			i = scanComment(src, i) - 1
+		case c == '{':
+			depth++
+		case c == '}':
+			if depth--; depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+func afterBody(tail string) string {
+	return fmt.Sprintf("nothing reads %q after the closing brace, which is unsupported: a condition belongs above the body or inside it", tail)
 }
 
 // splitFunctionBody separates a pure function's head (signature and any
@@ -759,8 +802,7 @@ func splitBraces(src string) (head, body string, ok bool) {
 // clause is also written in braces, so the body is only a brace that starts
 // its own line, or an inline brace on the signature's line (single-line
 // functions such as `pure func callerOf(r realm) address { ... }`).
-func splitFunctionBody(src string) (head, body string, ok bool) {
-	lineStart := -1
+func splitFunctionBody(src string) (head, body, tail string, ok bool) {
 	for i := 0; i < len(src); i++ {
 		if src[i] != '\n' {
 			continue
@@ -770,27 +812,17 @@ func splitFunctionBody(src string) (head, body string, ok bool) {
 			j++
 		}
 		if j < len(src) && src[j] == '{' {
-			lineStart = j
-			break
+			return cutBody(src, j)
 		}
-	}
-	if lineStart >= 0 {
-		closeAt := strings.LastIndex(src, "}")
-		if closeAt < lineStart {
-			return "", "", false
-		}
-		return strings.TrimSpace(src[:lineStart]), strings.TrimSpace(src[lineStart+1 : closeAt]), true
 	}
 	firstNL := strings.Index(src, "\n")
 	if firstNL < 0 {
 		firstNL = len(src)
 	}
-	open := strings.Index(src, "{")
-	closeAt := strings.LastIndex(src, "}")
-	if open >= 0 && closeAt > open && open < firstNL {
-		return strings.TrimSpace(src[:open]), strings.TrimSpace(src[open+1 : closeAt]), true
+	if open := strings.Index(src, "{"); open >= 0 && open < firstNL {
+		return cutBody(src, open)
 	}
-	return "", "", false
+	return "", "", "", false
 }
 
 // clauseDropped: a declaration missing one clause is a weaker contract, and a

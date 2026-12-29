@@ -1,4 +1,4 @@
-package avl
+package faultslotaddr
 
 // A pointer to a slot is a store that owes no fit: `*p = g` would put any
 // function where C_call is trusted. So the address of a slot is refused by

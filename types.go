@@ -178,6 +178,8 @@ type typeIndex struct {
 	// Imported packages' parsed files, by package path: the frozen-state
 	// scan (frozen.go) reads a /p/ callee's body from here.
 	impAST map[string][]*ast.File
+	// retypes is where imported code converts a pointer to one of another type.
+	retypes map[*ast.CallExpr]string
 	// What each identifier in those files refers to (objectOf), and the files
 	// builtinsFile added to them.
 	impObjects map[*ast.Ident]types.Object
@@ -503,6 +505,21 @@ func (ti *typeIndex) objectAt(span gnolang.Span) types.Object {
 	return ti.objectBySpan[[4]int{span.Pos.Line, span.Pos.Column, span.End.Line, span.End.Column}]
 }
 
+// fieldKey: x is the field name of a struct literal, not a value; the key of a
+// map or slice literal is an expression like any other.
+func (ti *typeIndex) fieldKey(x *gnolang.NameExpr, ftype gnolang.TransField) bool {
+	if ftype != gnolang.TRANS_COMPOSITE_KEY {
+		return false
+	}
+	switch o := ti.objectAt(x.GetSpan()).(type) {
+	case nil:
+		return true
+	case *types.Var:
+		return o.IsField()
+	}
+	return false
+}
+
 func (ti *typeIndex) at(span gnolang.Span) types.Type {
 	if ti == nil || !ti.ok {
 		return nil
@@ -619,6 +636,7 @@ func checkTypes(path string, src []byte) *typeIndex {
 		pkg:           checked,
 		stdlibPkg:     imp.stdlib,
 		impAST:        imp.astFiles,
+		retypes:       imp.retypes,
 		impObjects:    imp.objects,
 		shimFiles:     imp.shimFiles,
 		impTypes:      imp.types,
@@ -1398,6 +1416,7 @@ type gnoImporter struct {
 	badLenPkg map[string]bool
 	// Every pointer and slice type an import's code has a value of.
 	pointed map[string]bool
+	retypes map[*ast.CallExpr]string // see typeIndex.retypes
 }
 
 // detectDomainRoots infers local repository roots from a directory's gnomod.toml
@@ -1441,7 +1460,8 @@ func newGnoImporter(from string) *gnoImporter {
 		astFiles: map[string][]*ast.File{}, objects: map[*ast.Ident]types.Object{},
 		types: map[ast.Expr]types.TypeAndValue{}, implicits: map[ast.Node]types.Object{},
 		shimFiles: map[*ast.File]bool{}, stdlib: map[string]bool{},
-		badConst: map[*types.Const]bool{}, badLenPkg: map[string]bool{}, pointed: map[string]bool{}}
+		badConst: map[*types.Const]bool{}, badLenPkg: map[string]bool{}, pointed: map[string]bool{},
+		retypes: map[*ast.CallExpr]string{}}
 	if root != "" {
 		imp.stdlibRoot = filepath.Join(root, "gnovm", "stdlibs")
 		// The stdlib root comes first: find("chain") must reach
@@ -1552,6 +1572,10 @@ func (imp *gnoImporter) checkSource(path, name string, files []*std.MemFile) (*t
 		if filepath.Base(gofset.Position(f.Pos()).Filename) == ".gnobuiltins.gno" {
 			imp.shimFiles[f] = true
 		}
+		eachRetype(f, info, func(call *ast.CallExpr, _, _ types.Type) {
+			at := gofset.Position(call.Pos())
+			imp.retypes[call] = fmt.Sprintf("the conversion to %s at %s/%s:%d", types.ExprString(call.Fun), path, filepath.Base(at.Filename), at.Line)
+		})
 	}
 	markInexactConsts(gofs, info, imp.badConst)
 	notePointed(info, imp.pointed)

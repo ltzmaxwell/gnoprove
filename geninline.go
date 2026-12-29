@@ -86,7 +86,7 @@ func inlineFile(set inlineSet, file int, fn *gnolang.FileNode, ti *typeIndex) {
 		}
 		f.paramUses = map[gnolang.Name]int{}
 		gnolang.Transcribe(cloneExpr(ret.Results[0]), func(_ []gnolang.Node, ft gnolang.TransField, _ int, m gnolang.Node, st gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
-			if x, ok := m.(*gnolang.NameExpr); ok && st == gnolang.TRANS_ENTER && ft != gnolang.TRANS_COMPOSITE_KEY {
+			if x, ok := m.(*gnolang.NameExpr); ok && st == gnolang.TRANS_ENTER && !ti.fieldKey(x, ft) {
 				f.paramUses[x.Name]++
 			}
 			return m, gnolang.TRANS_CONTINUE
@@ -192,7 +192,7 @@ func hasFuncLit(e gnolang.Expr) bool {
 
 // inlineCalls is e with each call to an inlineable function replaced by its
 // returned expression, the arguments put for the parameters. e is not changed.
-func inlineCalls(e gnolang.Expr, set inlineSet, file int) gnolang.Expr {
+func inlineCalls(e gnolang.Expr, set inlineSet, file int, ti *typeIndex) gnolang.Expr {
 	return gnolang.Transcribe(cloneExpr(e), func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
 		call, ok := n.(*gnolang.CallExpr)
 		if !ok || stage != gnolang.TRANS_LEAVE {
@@ -211,7 +211,7 @@ func inlineCalls(e gnolang.Expr, set inlineSet, file int) gnolang.Expr {
 			args[p] = call.Args[i]
 		}
 		body := gnolang.Transcribe(cloneExpr(fn.ret), func(_ []gnolang.Node, ft gnolang.TransField, _ int, m gnolang.Node, st gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
-			if x, ok := m.(*gnolang.NameExpr); ok && st == gnolang.TRANS_ENTER && ft != gnolang.TRANS_COMPOSITE_KEY && args[x.Name] != nil {
+			if x, ok := m.(*gnolang.NameExpr); ok && st == gnolang.TRANS_ENTER && !ti.fieldKey(x, ft) && args[x.Name] != nil {
 				return args[x.Name], gnolang.TRANS_SKIP
 			}
 			return m, gnolang.TRANS_CONTINUE

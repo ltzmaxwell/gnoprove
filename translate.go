@@ -290,6 +290,7 @@ type translator struct {
 	outside     outsideWriters
 	retyped     map[string]string // a field a pointer conversion gives a second type -> where
 	siblings    []string // files of the package with code, not given
+	siblingRetypes string // a pointer conversion to another type in a file not checked here
 	checkedHere map[string]bool // the package's files this run proves, by base name
 	heldOutside map[string]bool       // the package's types an importer can hold
 	litDoors    map[string]string     // lifted literal that left the package -> where it is written
@@ -371,6 +372,8 @@ type translator struct {
 	// post-loop forget, so the function's exit forgets again behind a flag.
 	opqFlag     string
 	opqFlagUsed bool
+	opqNoInv    bool // a call in this function may have broken the invariant and does not owe it
+	invHanded   bool // the call being translated is one
 	opqLoopRet  bool
 	errBase     int
 	pure        map[string]bool // functions a specification may call
@@ -2051,7 +2054,7 @@ func (t *translator) addressedLocals(fd *gnolang.FuncDecl) (raw map[string]*gnol
 						}
 					case *gnolang.NameExpr:
 						name := string(cx.Name)
-						if name == "" || name == "_" || litLocal[name] || ft == gnolang.TRANS_COMPOSITE_KEY {
+						if name == "" || name == "_" || litLocal[name] || t.ti.fieldKey(cx, ft) {
 							return cn, gnolang.TRANS_CONTINUE
 						}
 						if t.ti != nil && (t.ti.isGlobal(cx.GetSpan()) || t.ti.isPackage(cx.GetSpan()) || t.ti.isBuiltin(cx.GetSpan()) || t.ti.denotesType(cx.GetSpan())) {

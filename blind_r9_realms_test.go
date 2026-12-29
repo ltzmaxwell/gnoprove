@@ -249,7 +249,7 @@ func CallAll(cur realm, b *r9boxlib.Box, a *r9boxlib.AliasBox, s []r9boxlib.Box)
 			t.Fatal(err)
 		}
 		vpr, tr, err := translatePackage([]string{attPath}, false)
-		if err != nil || len(tr.errs) > 0 {
+		if err != nil || len(tr.errs) != 1 || !strings.Contains(tr.errs[0], "Convert may run the conversion") {
 			t.Fatalf("unexpected translate error: err=%v errs=%v", err, tr.errs)
 		}
 		if strings.Contains(vpr, "a library allocation") {

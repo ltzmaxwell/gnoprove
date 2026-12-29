@@ -450,7 +450,7 @@ func runRealmsModeStrict(dir, outDir, z3 string, verify, vacuity, partial, safet
 			fmt.Println(line)
 		}
 		if len(t.bindings) > 0 {
-			fmt.Printf("CALLBACKS (a callback supplied in this package is checked against the contract, one from outside is assumed): %s\n",
+			fmt.Printf("CALLBACKS (a callback supplied by a file in this run is checked against the contract, any other is assumed): %s\n",
 				strings.Join(markPanicFits(t.bindings, vpr), ", "))
 		}
 		if len(t.assumed) > 0 {

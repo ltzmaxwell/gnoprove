@@ -152,6 +152,9 @@ func (t *translator) scopeFor(fd *gnolang.FuncDecl) *specScope {
 	if sig.Results().Len() == 1 && (sig.Results().At(0).Name() == "" || !paramOrRecv["result"] && !sc.resultVars["result"]) {
 		sc.noteClash("result", t.nameClash("result", sig))
 	}
+	if sig.Results().Len() > 1 && sig.Results().At(0).Name() == "" {
+		sc.noteClash("result", t.nameClash("result", sig))
+	}
 	if sig.Results().Len() == 1 && !paramOrRecv["result"] {
 		sc.markResultVar("result")
 	}

@@ -67,16 +67,16 @@ func TestFrozenStateRefused(t *testing.T) {
 	}
 }
 
-// TestConversionCutReported: a conversion from a value that may be another
-// realm's readonly object is reported as a CUT at its site.
-func TestConversionCutReported(t *testing.T) {
+// TestForeignConversionRefused: a pointer conversion to another type is
+// refused where it stands, and so is a package that does one.
+func TestForeignConversionRefused(t *testing.T) {
 	for _, c := range []struct{ file, want string }{
-		{"a.gno", "conversion at a.gno:12 from a value that may be another realm's object cuts the path"},
-		{"b.gno", "conversion at b.gno:12 from a value that may be another realm's object cuts the path"},
+		{"a.gno", "converting a *pun.Immutable to *Tamper is unsupported"},
+		{"b.gno", "unsupported: Convert may run the conversion to (*Tamper) at gno.land/p/c107b/pun/pun.gno"},
 	} {
 		_, tr := realmRun(t, "c107b-cut", c.file)
-		if got := strings.Join(tr.cuts, "\n"); !strings.Contains(got, c.want) {
-			t.Errorf("%s cuts = %q, want %q", c.file, got, c.want)
+		if got := strings.Join(tr.errs, "\n"); !strings.Contains(got, c.want) {
+			t.Errorf("%s errs = %q, want %q", c.file, got, c.want)
 		}
 	}
 }

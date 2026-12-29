@@ -148,7 +148,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/onbloc/json/v0/buffer.gno":                           2,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/onbloc/json/v0/builder.gno":                          39,   // opaque args + soundness guards (R1-R4)
 		"corpus/gno.land/p/onbloc/json/v0/decode.gno":                           279,  // opaque args + soundness guards (R1-R4)
-		"corpus/gno.land/p/onbloc/json/v0/encode.gno":                           59,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/onbloc/json/v0/encode.gno":                           100, // a Buffer call writes memory the caller may share
 		"corpus/gno.land/p/onbloc/json/v0/node.gno":                             75,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/samcrew/piechart/v0/piechart.gno":                    43,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/samcrew/tablesort/v0/render.gno":                     10,   // a contract-less call may write through an interface/any argument
@@ -232,10 +232,17 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_launder_rdata_bare_embed.gno":                      1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_composites.gno":                      5,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_construct.gno":                       1,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_launder_rdata_conv_embed_pun.gno":                  1,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/demo/tests/launderattack/v0/launderattack.gno": 1, // a pointer converted to another type
+		"corpus/tests/zrealm_launder_g_typepun.gno": 1, // a pointer converted to another type
+		"corpus/tests/zrealm_launder_rdata_conv_anon_chain.gno": 2, // a pointer converted to another type
+		"corpus/tests/zrealm_launder_rdata_conv_anon_struct.gno": 1, // a pointer converted to another type
+		"corpus/tests/zrealm_launder_rdata_conv_bare_pun.gno": 1, // a pointer converted to another type
+		"corpus/tests/zrealm_launder_rdata_conv_ptr_chain.gno": 1, // a pointer converted to another type
+		"corpus/tests/zrealm_launder_rdata_typepun.gno": 1, // a pointer converted to another type
+		"corpus/tests/zrealm_launder_rdata_conv_embed_pun.gno":                  2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_conv_iface_box.gno":                  1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_conv_slice_same_underlying.gno":      1,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_launder_rdata_conv_subslice.gno":                   1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_conv_subslice.gno":                   2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_conv_val_then_addr.gno":              5,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_embed_p.gno":                         1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_exotic.gno":                          7,    // whole-struct assign in a literal (FP-90); a contract-less call may write through an interface/any argument
@@ -249,7 +256,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_launder_rdata_mv_plainhook_apply.gno":              3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_mv_stored_bound_mv.gno":              3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_mv_stored_iface.gno":                 4,    // T247 + R11 func-value->interface refusal (C-01)
-		"corpus/tests/zrealm_launder_rdata_mv_tamper_punned_mv.gno":             2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_mv_tamper_punned_mv.gno":             3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_pdr_attacker_defer.gno":              1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_pdr_multilevel.gno":                  2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_pdr_p_defer_apply.gno":               2,    // a contract-less call may write through an interface/any argument
@@ -391,7 +398,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/onbloc/int256/v0/cmp.gno":                            6,    // non-pure sibling Eq/Sign/Cmp in standalone spec (R9-3 F-11B)
 		"corpus/gno.land/p/onbloc/int256/v0/int256.gno":                         1,    // non-pure IsZero in standalone spec (R9-3 F-11B)
 		"corpus/gno.land/p/onbloc/json/v0/escape.gno":                           36,   // T228: opaque-call forget refusals
-		"corpus/gno.land/p/onbloc/json/v0/indent.gno":                           0,   // T228: opaque-call forget refusals
+		"corpus/gno.land/p/onbloc/json/v0/indent.gno":                           75, // a Buffer call in a loop with a quantified invariant
 		"corpus/gno.land/p/onbloc/json/v0/parser.gno":                           1,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/onbloc/json/v0/path.gno":                             89,  // T228: opaque-call forget refusals
 		"corpus/gno.land/r/demo/defi/atomicswap/atomicswap.gno":                 13,   // T228 + R13-2: escaping func literal under objects invariant refused; a walk whose callback calls out

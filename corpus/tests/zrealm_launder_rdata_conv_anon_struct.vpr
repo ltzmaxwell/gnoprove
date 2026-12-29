@@ -351,54 +351,14 @@ method launderrvictim_GetWithBarePtr()
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
-// *launderrvictim_WithBarePtr, declared outside this file: its heap fields
-field launderrvictim_WithBarePtr_Inner: Ref
 // *anon906c4af4447595d8, declared outside this file: its heap fields
 field anon906c4af4447595d8_Field: Seq[Int]
 // launderrvictim_ReadBarePtr, declared in package launderrvictim: no contract, so it promises nothing
 method launderrvictim_ReadBarePtr()
   returns (r0: Seq[Int])
+// *launderrvictim_WithBarePtr, declared outside this file: its heap fields
+field launderrvictim_WithBarePtr_Inner: Ref
 // *launderpkg_Bare, declared outside this file: its heap fields
 
+// main: not translated, so it promises nothing
 method main(cur: Ref)
-{
-  var top: Int
-  var tmp0: Ref
-  var w: Ref
-  var anon: Ref
-  var tmp1: Seq[Int]
-  var tmp2: Ref
-  var held3: Perm
-  var held4: Perm
-  var held5: Perm
-  inhale frameOf(cur) == top
-  inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 108, 97, 117, 110, 100, 101, 114, 114, 104, 95, 99, 111, 110, 118, 95, 97, 110, 111, 110, 95, 115, 116, 114, 117, 99, 116) // the crossing entry runs in its own realm
-  tmp0 := launderrvictim_GetWithBarePtr()
-  slot_reentry()
-  label opq_w1
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  w := tmp0
-  anon := w.launderrvictim_WithBarePtr_Inner
-  assert rlm(anon) == 1 // write check: cannot directly modify readonly tainted object
-  anon.anon906c4af4447595d8_Field := strLit_9a931ab3f46a386a()
-  tmp1 := launderrvictim_ReadBarePtr()
-  if (perm(w.launderrvictim_WithBarePtr_Inner) > none) {
-    tmp2 := w.launderrvictim_WithBarePtr_Inner
-  } else {
-    tmp2 := null
-  }
-  slot_reentry()
-  held3 := perm(anon.anon906c4af4447595d8_Field)
-  exhale acc(anon.anon906c4af4447595d8_Field, held3) // opaque call: only private locals keep their facts
-  inhale acc(anon.anon906c4af4447595d8_Field, held3)
-  held4 := perm(w.launderrvictim_WithBarePtr_Inner)
-  exhale acc(w.launderrvictim_WithBarePtr_Inner, held4) // opaque call: only private locals keep their facts
-  inhale acc(w.launderrvictim_WithBarePtr_Inner, held4)
-  held5 := perm(tmp2.anon906c4af4447595d8_Field)
-  exhale acc(tmp2.anon906c4af4447595d8_Field, held5) // opaque call: only private locals keep their facts
-  inhale acc(tmp2.anon906c4af4447595d8_Field, held5)
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-}

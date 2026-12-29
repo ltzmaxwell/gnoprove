@@ -1669,7 +1669,7 @@ func initGenesis(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex, d
 				inlined := *vd
 				inlined.Values = nil
 				for _, v := range vd.Values {
-					inlined.Values = append(inlined.Values, inlineCalls(v, inl, i))
+					inlined.Values = append(inlined.Values, inlineCalls(v, inl, i, tis[i]))
 				}
 				vd = &inlined
 			}

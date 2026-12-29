@@ -11,9 +11,9 @@
 | `p/nt/grc721/enumerable/v0` | ❌ `failed` | 15 | 2 | — |
 | `p/leon/coinsort/v0` | ✅ `experimental_pass` | 8 | 0 | — |
 | `p/moul/mdtable/v0` | ✅ `experimental_pass` | 2 | 0 | — |
-| `p/demo/tests/launderattack/v0` | ✅ `experimental_pass` | 14 | 0 | — |
+| `p/demo/tests/launderattack/v0` | ❌ `strict_ai_rejected` | 13 | 2 | — |
 
-**Total:** 100 function(s) covered, 10 finding(s).
+**Total:** 99 function(s) covered, 12 finding(s).
 
 ### Findings & Root-Cause Triage
 
@@ -24,15 +24,18 @@
   - *Fix hint:* Only mutate objects owned by this realm; ensure the target is allocated by this realm or guarded by `owned(...)`.
 - **[`contract_violation`]** `examples/gno.land/p/nt/grc721/royalty/v0:14` (`NewRoyalty`): [0] Postcondition of NewRoyalty might not hold. Assertion result.st == result1.st might not hold.
   - *Fix hint:* Check the counterexample values (`where:`); either fix the implementation bug, strengthen `//@ requires`, or add a loop `//@ invariant`.
-- **[`missing_permission`]** `examples/gno.land/p/nt/grc721/royalty/v0:110` (`Ledger_SetTokenRoyalty`): [1] Assignment might fail. There might be insufficient permission to access led.st.storage_perToken
+- **[`missing_permission`]** `examples/gno.land/p/nt/grc721/royalty/v0:110` (`Ledger_SetTokenRoyalty`): [1] Inhale might fail. There might be insufficient permission to access led.st.storage_perToken
   - *Fix hint:* Add `//@ owns(...)` or `//@ reads(...)` for the accessed field/object, or run with `-auto-fold` / add `//@ unfold` if it lives inside a predicate.
 - **[`contract_violation`]** `examples/gno.land/p/nt/grc721/metadata/v0:13` (`NewMetadata`): [0] Postcondition of NewMetadata might not hold. Assertion result.st == result1.st might not hold.
   - *Fix hint:* Check the counterexample values (`where:`); either fix the implementation bug, strengthen `//@ requires`, or add a loop `//@ invariant`.
-- **[`missing_permission`]** `examples/gno.land/p/nt/grc721/metadata/v0:58` (`Ledger_SetTokenURI`): [1] Assignment might fail. There might be insufficient permission to access led.st.storage_uris
+- **[`missing_permission`]** `examples/gno.land/p/nt/grc721/metadata/v0:58` (`Ledger_SetTokenURI`): [1] Inhale might fail. There might be insufficient permission to access led.st.storage_uris
   - *Fix hint:* Add `//@ owns(...)` or `//@ reads(...)` for the accessed field/object, or run with `-auto-fold` / add `//@ unfold` if it lives inside a predicate.
-- **[`missing_permission`]** `examples/gno.land/p/nt/grc721/metadata/v0:76` (`Ledger_SetTokenMetadata`): [2] Assignment might fail. There might be insufficient permission to access led.st.storage_data
+- **[`missing_permission`]** `examples/gno.land/p/nt/grc721/metadata/v0:76` (`Ledger_SetTokenMetadata`): [2] Inhale might fail. There might be insufficient permission to access led.st.storage_data
   - *Fix hint:* Add `//@ owns(...)` or `//@ reads(...)` for the accessed field/object, or run with `-auto-fold` / add `//@ unfold` if it lives inside a predicate.
 - **[`contract_violation`]** `examples/gno.land/p/nt/grc721/enumerable/v0:11` (`NewEnumerable`): [0] Postcondition of NewEnumerable might not hold. Assertion result.st == result1.st might not hold.
   - *Fix hint:* Check the counterexample values (`where:`); either fix the implementation bug, strengthen `//@ requires`, or add a loop `//@ invariant`.
 - **[`contract_violation`]** `examples/gno.land/p/nt/grc721/enumerable/v0:127` (`Ledger_removeFromOwner`): [1] Postcondition of Ledger_removeFromOwner might not hold. Assertion (forall k: Seq[Int] :: { stored(led.st.storage_owned, k) } k != gno0p9_address_String(owner) ==> (typeOf(stored(led.st.storage_owned, k)) == -6 && typeOf(old(stored(led.st.storage_owned, k))) == -6 ? fEq(unboxFlt(stored(led.st.storage_owned, k)), unboxFlt(old(stored(led.st.storage_owned, k)))) : (typeOf(stored(led.st.storage_owned, k)) == -5 && typeOf(old(stored(led.st.storage_owned, k))) == -5 ? fEq(unboxFlt(stored(led.st.storage_owned, k)), unboxFlt(old(stored(led.st.storage_owned, k)))) : ifaceRefEq(stored(led.st.storage_owned, k), old(stored(led.st.storage_owned, k)))))) might not hold.
   - *Fix hint:* Check the counterexample values (`where:`); either fix the implementation bug, strengthen `//@ requires`, or add a loop `//@ invariant`.
+- **[`strict_ai_violation`]** `examples/gno.land/p/demo/tests/launderattack/v0/launderattack.gno` (`package`): assumed function body "Convert" is disallowed under -strict-ai
+  - *Fix hint:* Remove the assume marker so the function body is verified.
+- **[`translator_refusal`]** `examples/gno.land/p/demo/tests/launderattack/v0:53` (`package`): converting a *launderpkg.Immutable to *Tamper is unsupported: a write through it also changes the type of the value there, which this model keeps

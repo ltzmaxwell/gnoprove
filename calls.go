@@ -229,6 +229,11 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 				t.typeNameOf(t.ti.at(call.GetSpan())), what)
 			return "0"
 		}
+		if from := t.ti.at(call.Args[0].GetSpan()); retypes(t.ti.at(call.GetSpan()), from) {
+			t.errorf(call.GetSpan(), "converting a %s to %s is unsupported: a write through it also changes the type of the value there, which this model keeps",
+				t.shortType(from), t.shortType(t.ti.at(call.GetSpan())))
+			return "0"
+		}
 		// Converting between chain.Coins and another slice type (e.g. []chain.Coin)
 		// creates a shared-backing-array alias whose element mutations bypass
 		// refuseChainCoinsMutation while AmountOf/validCoins remain pure over Ref.
@@ -261,23 +266,6 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 		// any(p) of a nil pointer, map, or slice is not nil: it goes through boxPtr below.
 		toIface := types.IsInterface(nonNil(toT)) && t.isNilRef(fromT)
 		if from != "" && from == to && !toIface {
-			// Converting between pointers to two distinct named structs (*A -> *B)
-			// is only sound as Ref identity when unifyShapeFields merges their
-			// heap fields; divergent field boxing/slot/heapArray metadata would
-			// leave A_f and B_f as disjoint Viper fields on the same Ref.
-			if fp, fok := nonNil(fromT).(*types.Pointer); fok {
-				if tp, tok := nonNil(toT).(*types.Pointer); tok {
-					if fst, ok1 := fp.Elem().Underlying().(*types.Struct); ok1 && fst.NumFields() > 0 {
-						if tst, ok2 := tp.Elem().Underlying().(*types.Struct); ok2 && tst.NumFields() > 0 {
-							fromOwner, toOwner := t.typeNameOf(fp.Elem()), t.typeNameOf(tp.Elem())
-							if fromOwner != "" && toOwner != "" && fromOwner != toOwner && !t.sameStructFieldModel(fromOwner, toOwner, fst, tst) {
-								t.errorf(call.GetSpan(), "converting between *%s and *%s is unsupported when their field models differ", fromOwner, toOwner)
-								return "0"
-							}
-						}
-					}
-				}
-			}
 			// A conversion the VM rejects when the value may be another
 			// realm's object: refused, not cut, in a nopanic body (row 12).
 			if t.nopanicOn() && t.ownPath() != "" && t.foreignObject(fromT) {

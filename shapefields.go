@@ -42,29 +42,6 @@ func (t *translator) shapeUnifyKey(owner string) string {
 	return k
 }
 
-// sameStructFieldModel reports whether two distinct named structs with the same
-// underlying Go shape have identical heap-field models so unifyShapeFields will
-// merge them (without mutating t.extern).
-func (t *translator) sameStructFieldModel(fromOwner, toOwner string, fst, tst *types.Struct) bool {
-	if fst.NumFields() != tst.NumFields() {
-		return false
-	}
-	if _, ok1 := t.fieldShapes[fromOwner]; ok1 {
-		if _, ok2 := t.fieldShapes[toOwner]; ok2 {
-			return t.shapeUnifyKey(fromOwner) == t.shapeUnifyKey(toOwner)
-		}
-	}
-	blank1, blank2 := 0, 0
-	for i := 0; i < fst.NumFields(); i++ {
-		f1 := structFieldName(fst.Field(i).Name(), &blank1)
-		f2 := structFieldName(tst.Field(i).Name(), &blank2)
-		if f1 != f2 || t.fieldMeta(fromOwner+"_"+f1) != t.fieldMeta(toOwner+"_"+f2) {
-			return false
-		}
-	}
-	return true
-}
-
 // unifyShapeFields gives structs of one shape one set of heap fields, so a
 // write through (*B)(pa) reaches pa's fields (T298); a same-shape class whose
 // field types or fieldMeta differ keeps its own fields.
