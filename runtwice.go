@@ -9,15 +9,10 @@ import (
 
 var callLine = regexp.MustCompile(`(?m)^\s*(?:[\w, ]+ := )?(\w+)\(.*\)$`)
 
-// refuseRunTwice refuses a simple statement whose Viper text calls a function
-// of this package more often than the statement does: some operand of it was
-// translated twice, and its calls would run twice.
-func (t *translator) refuseRunTwice(s gnolang.Stmt, text string) {
-	switch s.(type) {
-	case *gnolang.AssignStmt, *gnolang.IncDecStmt, *gnolang.ExprStmt, *gnolang.DeclStmt:
-	default:
-		return
-	}
+// refuseRunTwice refuses a simple statement or an expression whose Viper text
+// calls a function of this package more often than the source does: some part
+// of it was translated twice, and its calls would run twice.
+func (t *translator) refuseRunTwice(s gnolang.Node, text string) {
 	written := map[string]int{}
 	for _, m := range callLine.FindAllStringSubmatch(text, -1) {
 		if t.declared[m[1]] {

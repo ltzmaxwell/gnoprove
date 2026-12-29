@@ -264,14 +264,18 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 			if iterMethod(name) {
 				iterGlobal = t.globalVar(fn.X)
 			}
-			t.locUse = fn.X
-			base := t.selectorBase(fn.X, pre, indent)
-			t.locUse = nil
+			// Below, locationOf runs fn.X for its address: its calls must not run twice.
+			path := t.ti.embedPath(fn.GetSpan(), string(fn.Sel))
+			base := ""
+			if len(path) > 0 || !t.hasUserCall(fn.X) || !t.takesAddr(fn, t.ti.at(fn.X.GetSpan()), t.encodedType(fn.X)) {
+				t.locUse = fn.X
+				base = t.selectorBase(fn.X, pre, indent)
+				t.locUse = nil
+			}
 			// A promoted method's receiver is the embedded field, not the
 			// struct that embeds it.
 			baseType := t.ti.at(fn.X.GetSpan())
 			baseEnc := t.encodedType(fn.X)
-			path := t.ti.embedPath(fn.GetSpan(), string(fn.Sel))
 			if len(path) > 0 {
 				var ok bool
 				base, baseType, baseEnc, ok = t.projectEmbedded(base, baseType, baseEnc, path)
@@ -289,9 +293,7 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 			// embedded field -- is a value here. A struct is a Ref when it is
 			// its own address; a slice, map or func is a Ref too and is not
 			// (FP-205). No type information is not the same as not a pointer.
-			if _, isPtr := nonNil(baseType).(*types.Pointer); baseType != nil && !isPtr &&
-				(baseEnc != "Ref" || !isStructValue(baseType)) && baseEnc != "" &&
-				!types.IsInterface(nonNil(baseType)) && t.pointerReceiver(fn) {
+			if t.takesAddr(fn, baseType, baseEnc) {
 				// The implicit &receiver puts the value on the heap.
 				if t.refuseSiblingUse(baseType, fn.GetSpan(), true) {
 					return "", nil, false
@@ -1378,4 +1380,12 @@ func (t *translator) globalValue(name string, span gnolang.Span) string {
 		return t.globalSlot(name)
 	}
 	return t.constGlobal(name, t.ti.at(span))
+}
+
+// takesAddr: fn is a pointer method called on a value of type typ, encoded as
+// enc, so Go passes the value's address.
+func (t *translator) takesAddr(fn *gnolang.SelectorExpr, typ types.Type, enc string) bool {
+	_, isPtr := nonNil(typ).(*types.Pointer)
+	return typ != nil && !isPtr && (enc != "Ref" || !isStructValue(typ)) && enc != "" &&
+		!types.IsInterface(nonNil(typ)) && t.pointerReceiver(fn)
 }

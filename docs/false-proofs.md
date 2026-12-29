@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**226 of 238 closed, 12 open.**
+**246 of 258 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -330,6 +330,26 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`pointer_method_in_a_promise`](../fp/pointer_method_in_a_promise) | Closed | `REFUSED` | s.m.IsNil() in a promise asks about the address of the field, which is never nil; the VM breaks result == s.m.IsNil() |
 | [`stored_pointer_method_of_a_slice`](../fp/stored_pointer_method_of_a_slice) | Closed | `REFUSED` | f := g.Self keeps the address of the slice variable g, so *p = nil changes g; result is asserted true, VM false |
 | [`library_struct_compared_whole`](../fp/library_struct_compared_whole) | Closed | `FAILS` | A call that changes hidden fields of a library struct left *p == rand.PCG{} known; result is asserted true, VM false |
+| [`typed_nil_into_any`](../fp/typed_nil_into_any) | Closed | `FAILS` | IsNil(p) in a promise handed a nil *T to an any parameter as nil; the VM gives it a type, so IsNil(p) is false |
+| [`typed_nil_into_error`](../fp/typed_nil_into_error) | Closed | `FAILS` | Failed(result) handed a nil *E to an error parameter as nil; !Failed(G()) is asserted, VM false |
+| [`typed_nil_in_nopanic_if`](../fp/typed_nil_in_nopanic_if) | Closed | `FAILS` | nopanic if !IsNil(p) read a nil *T as nil; G(nil) is asserted not to panic there, the VM panics |
+| [`typed_nil_into_a_method`](../fp/typed_nil_into_a_method) | Closed | `FAILS` | i.IsNil(p), a method taking any, was handed a nil *T as nil; result == i.IsNil(p) is false on the VM |
+| [`typed_nil_in_a_rule`](../fp/typed_nil_in_a_rule) | Closed | `FAILS` | The rule isNil(g) of a ghost function taking any holds for no nil *T on the VM; result == isNil(g) is asserted |
+| [`typed_nil_in_a_literal`](../fp/typed_nil_in_a_literal) | Closed | `FAILS` | W{p}.V in a promise held a nil *T as nil; result == (W{p}.V == nil) is false on the VM |
+| [`any_compared_with_a_pointer`](../fp/any_compared_with_a_pointer) | Closed | `FAILS` | any(p) != q compared a boxed pointer with a bare one; result is asserted true, VM false |
+| [`ghost_result_any`](../fp/ghost_result_any) | Closed | `FAILS` | A ghost function returning any gave its *T back unboxed; result == (up(p) == nil) is false on the VM |
+| [`nil_branch_of_ite`](../fp/nil_branch_of_ite) | Closed | `REFUSED` | ite(p == nil, nil, p) compared with an any lost the type of p; result is asserted nil, VM a typed nil |
+| [`promoted_slice_not_nil`](../fp/promoted_slice_not_nil) | Closed | `FAILS` | result.S of an embedded struct had no type, so != nil was asked of the wrong thing; asserted, VM nil |
+| [`promoted_pointer_into_any`](../fp/promoted_pointer_into_any) | Closed | `FAILS` | any(a.P), P promoted, was not boxed as its type was not known; asserted nil, VM a typed nil |
+| [`promoted_any_compared`](../fp/promoted_any_compared) | Closed | `FAILS` | result.V == p, V a promoted any, compared a box with a bare pointer; asserted equal, VM not |
+| [`receiver_call_run_twice`](../fp/receiver_call_run_twice) | Closed | `FAILS` | mk(c).n.Nil(), Nil taking *N, ran mk twice in an if; T1 is asserted 2, VM 1 |
+| [`function_field_read_late`](../fp/function_field_read_late) | Closed | `FAILS` | isNil(c.f, put(c)) read the function c.f after put had set it; result is asserted false, VM true |
+| [`function_variable_read_late`](../fp/function_variable_read_late) | Closed | `FAILS` | The same with a package variable; result is asserted false, VM true |
+| [`function_in_a_literal_read_late`](../fp/function_in_a_literal_read_late) | Closed | `FAILS` | The same in two{c.f, put(c)}; t.f == nil is asserted false, VM true |
+| [`value_method_of_a_pointer`](../fp/value_method_of_a_pointer) | Closed | `FAILS` | result.Nil(), result a *M and Nil a method of M, asked about the pointer; asserted false, VM true |
+| [`value_method_of_a_pointer_argument`](../fp/value_method_of_a_pointer_argument) | Closed | `FAILS` | The same with p.Empty() for an argument; F(p) == p.Empty() is asserted, VM false |
+| [`panic_hands_out_a_box`](../fp/panic_hands_out_a_box) | Closed | `REFUSED` | panic(box) hands box to whoever recovers it; Read is asserted 0, VM 5 |
+| [`panic_hands_out_a_map`](../fp/panic_hands_out_a_map) | Closed | `REFUSED` | The same for a map; Read is asserted 0, VM 1 |
 <!-- fp-list:end -->
 
 ---

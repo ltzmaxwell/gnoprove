@@ -510,6 +510,8 @@ type ptWalk struct {
 	ctx string // "" for calls from this package, "@x" for an entry called from outside
 	fn  string // the cell prefix of this function's locals
 	gno string // its Gno name, for "stored into ... by"
+	// lost: no code gets hold of what this body panics with (caught)
+	lost bool
 }
 
 // localCell is the cell of a name: a package variable or a local of fn.
@@ -682,6 +684,7 @@ func (w *ptWalk) evalShape(e gnolang.Expr) string {
 	case *gnolang.FuncLitExpr:
 		// its own frame: results to "lit:<site>", out when it escapes
 		lit := *w
+		lit.lost = false
 		lit.stmts(x.Body, "lit:"+w.site(x), &x.Type)
 		c := p.fresh()
 		p.alloc(c, w.site(x), w.t.ti.at(x.GetSpan()))
@@ -840,8 +843,13 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 			case "new", "make":
 				w.markWired(x)
 				p.alloc(res, w.site(x), t.ti.at(x.GetSpan()))
+			case "panic":
+				w.markWired(x)
+				if len(args) > 0 && !w.lost { // whoever recovers the panic holds it
+					p.exits = append(p.exits, ptExit{args[0], "a panic in " + w.gno})
+				}
 			default:
-				w.markWired(x) // len, cap, delete, panic...: nothing of ours is kept
+				w.markWired(x) // len, cap, delete...: nothing of ours is kept
 			case "copy":
 				w.markWired(x)
 				if len(args) == 2 {
@@ -913,6 +921,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 						p.alloc(res, ref, nil)
 						w.give(ref, sel.X)
 					}
+					w.throws(m, recv, callArgs)
 					if !known {
 						p.copyTo(res, w.deep(recv))
 						w.mix(m, recv, callArgs)
@@ -927,6 +936,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 		if sel, ok := x.Func.(*gnolang.SelectorExpr); ok && t.ti.isPackage(sel.X.GetSpan()) {
 			w.library(args, res, x) // a library function: keeps nothing past init
 			if f := t.ti.externFuncAt(sel.GetSpan(), string(sel.Sel)); f != nil {
+				w.throws(f, "", args)
 				w.mix(f, "", args)
 			}
 			w.markWired(x)
@@ -970,6 +980,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 				// a /p/ object behind it: the library rule with no contract
 				p.ifaces = append(p.ifaces, ptIface{x, recv, callArgs, res})
 				for _, lm := range t.libMethods(m) {
+					w.throws(lm.fn, recv, callArgs)
 					w.mix(lm.fn, recv, callArgs)
 				}
 			}
@@ -1335,6 +1346,18 @@ func (w *ptWalk) deep(a string) string {
 	w.p.copyTo(d, a)
 	w.p.loads = append(w.p.loads, ptLoad{d, d, "[*]", true, nil})
 	return d
+}
+
+// throws: what f, /p/ code, may panic with leaves with that panic.
+func (w *ptWalk) throws(f *types.Func, recv string, args []string) {
+	if w.lost {
+		return
+	}
+	for i, a := range append([]string{recv}, args...) {
+		if a != "" && w.t.mayThrow(f, i-1) {
+			w.p.exits = append(w.p.exits, ptExit{w.deep(a), "a panic in " + f.FullName()})
+		}
+	}
 }
 
 // mix: f, /p/ code, may store anything it reaches from what it is handed into

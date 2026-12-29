@@ -506,6 +506,41 @@ func paramNames(head string) []string {
 	return out
 }
 
+// noteHead records what a ghost declaration takes and gives before any body is
+// read, so a call above the declaration converts its arguments all the same.
+func (t *translator) noteHead(src string) {
+	name := ghostCallName(src)
+	at := strings.Index(src, name+"(")
+	if name == "" || at < 0 {
+		return
+	}
+	pure := strings.HasSuffix(strings.TrimSpace(src[:at]), "pure func") && !strings.HasSuffix(strings.TrimSpace(src[:at]), "assume pure func")
+	if !pure && !strings.HasSuffix(strings.TrimSpace(src[:at]), "predicate") {
+		return
+	}
+	head := src[at:]
+	if h, _, _, ok := splitFunctionBody(head); ok {
+		head = h
+	}
+	closeAt := strings.Index(head, ")")
+	if closeAt < 0 {
+		return
+	}
+	_, _, ptypes, _, err := t.signatureHeadTyped(head[:closeAt+1])
+	if err != "" {
+		return // refused where it is translated
+	}
+	if t.ghostParams == nil {
+		t.ghostParams = map[string][]types.Type{}
+	}
+	t.ghostParams[name] = ptypes
+	if res, _, _ := strings.Cut(strings.TrimSpace(head[closeAt+1:]), "\n"); pure {
+		if typ := t.resolveTypeName(strings.TrimSpace(res)); typ != nil {
+			t.ghostResult[name] = typ
+		}
+	}
+}
+
 // ghostPredicate translates `predicate P(x T) { body }`.
 func (t *translator) ghostPredicate(src string) string {
 	// No body: an abstract predicate, standing for state this proof does not
@@ -682,7 +717,7 @@ func (t *translator) ghostFunction(src string) string {
 		var bodyType types.Type
 		var err string
 		sc.strict = true
-		if out, bodyType, err = t.specExprWithType(body, sc, nil); err != "" {
+		if out, bodyType, err = t.specExprWithType(body, sc, nil, resultType); err != "" {
 			delete(t.ghostResult, name)
 			delete(t.ghostParams, name)
 			t.refusedGhosts[name] = true

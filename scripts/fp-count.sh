@@ -28,11 +28,11 @@ fi
 
 # classify <output> <rc>: VERIFIES, FAILS, REFUSED or ERROR.
 # FAILS requires the tool's own verification-failed line ("might not hold", "Assignment might fail", "Unfolding ... might fail");
-# a parse error, INTERNAL, timeout, crash or anything else is ERROR.
+# a parse error, INTERNAL, timeout, crash ("panic:", not the "nopanic:" of a promise) or anything else is ERROR.
 classify() {
 	if [ "$2" -eq 0 ] && grep -q '^verified ' "$1"; then
 		echo VERIFIES
-	elif grep -qE 'INTERNAL|internal error|failed its own structural|panic:|timed out|backend crashed|crash(ed)?' "$1"; then
+	elif grep -qE 'INTERNAL|internal error|failed its own structural|(^|[^o])panic:|timed out|backend crashed|crash(ed)?' "$1"; then
 		echo ERROR
 	elif grep -qE 'might not hold|(Assignment|(Unf|F)olding .*) might fail' "$1"; then
 		echo FAILS
@@ -239,6 +239,10 @@ cc T3 closed FAILS fp/cc/vm_test.gno plain" >"$st/fp/LIST"
 	printf '%s\n' "aa T1 closed ERROR fp/aa/vm_test.gno plain
 bb T2 closed FAILS fp/bb/vm_test.gno plain" >"$st/fp/LIST"
 	try "closed ERROR row" bad "closed row aa has verdict ERROR"
+	printf 'package cc\n\n// @ nopanic\nfunc Div(d int) int { return 1 / d }\n' >"$st/fp/cc/witness.gno"
+	printf '%s\n' "$clean
+cc T3 closed FAILS fp/cc/vm_test.gno plain" >"$st/fp/LIST"
+	try "broken nopanic" ok ""
 	rm -rf "$st/fp/cc"
 	printf '%s\n' "$clean" >"$st/fp/LIST"
 	if ( cd "$st" && sh scripts/fp-count.sh ) >"$tmp/st.print" 2>&1; then
@@ -252,7 +256,7 @@ bb T2 closed FAILS fp/bb/vm_test.gno plain" >"$st/fp/LIST"
 	else
 		echo "fp-count: selftest: per-row print run failed" >&2; fail=1
 	fi
-	if [ "$fail" = 0 ]; then echo "selftest: all 9 cases pass"; else bad=1; fi
+	if [ "$fail" = 0 ]; then echo "selftest: all 10 cases pass"; else bad=1; fi
 fi
 
 echo "open: $open of $total (closed: $closed)"

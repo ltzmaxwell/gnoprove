@@ -349,6 +349,11 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 				return st.Field(i).Type()
 			}
 		}
+		if s.sc.pkg != nil { // a field promoted from an embedded struct
+			if v, ok := lookupField(base, s.sc.pkg, x.Sel.Name); ok {
+				return v.Type()
+			}
+		}
 	case *ast.BinaryExpr:
 		// Arithmetic and concatenation keep their operands' type; a typed
 		// operand wins over an untyped constant (Go's rule), on either side.
@@ -420,16 +425,17 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 			case "any":
 				// only where == on the boxed value is not plain sameness
 				if len(x.Args) == 1 {
-					if typ := s.typeOfSpec(x.Args[0]); typ == nil || s.t.eqValue(typ) || types.IsInterface(typ) || !types.Comparable(typ) {
+					if typ := s.typeOfSpec(x.Args[0]); s.wholeAny || typ == nil || s.t.eqValue(typ) || types.IsInterface(typ) || !types.Comparable(typ) {
 						return types.Universe.Lookup("any").Type()
 					}
 				}
 			case "ite":
 				if len(x.Args) == 3 {
-					if lt := s.typeOfSpec(x.Args[1]); lt != nil {
-						return lt
+					lt, rt := s.typeOfSpec(x.Args[1]), s.typeOfSpec(x.Args[2])
+					if lt == nil || rt != nil && types.IsInterface(rt) {
+						return rt
 					}
-					return s.typeOfSpec(x.Args[2])
+					return lt
 				}
 			}
 		}
@@ -476,6 +482,89 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 			f, _ := s.sc.pkg.Scope().Lookup(fn.Name).(*types.Func)
 			return soleResult(f)
 		}
+	}
+	return nil
+}
+
+// lookupField finds a field of typ, promoted or its own.
+func lookupField(typ types.Type, pkg *types.Package, name string) (*types.Var, bool) {
+	obj, _, _ := types.LookupFieldOrMethod(typ, true, pkg, name)
+	v, ok := obj.(*types.Var)
+	return v, ok
+}
+
+// goType is e's type with any(...) an any, where typeOfSpec leaves out the
+// type of one that Viper's == compares rightly.
+func (s *specTrans) goType(e ast.Expr) types.Type {
+	defer func(was bool) { s.wholeAny = was }(s.wholeAny)
+	s.wholeAny = true
+	return s.typeOfSpec(e)
+}
+
+func isNilWord(e ast.Expr) bool {
+	id, ok := ast.Unparen(e).(*ast.Ident)
+	return ok && id.Name == "nil"
+}
+
+// into is e, rendered as text, put where a want is wanted. Go converts it by
+// itself there: a value that goes into an interface is boxed, nil is not.
+func (s *specTrans) into(e ast.Expr, text string, want types.Type) string {
+	if want == nil || isNilWord(e) || s.err != "" {
+		return text
+	}
+	if !types.IsInterface(want) {
+		// Gno would not compile it, and the model would read the address as the value.
+		// A struct field named for its address, `Tree(b.posts)`, is meant.
+		if got := s.goType(e); got != nil && !types.IsInterface(got) && isPointer(got) != isPointer(want) &&
+			!isStructValue(deref(got)) && !isStructValue(deref(want)) {
+			return s.fail("unsupported: `%s` is a %s and a %s is wanted here", types.ExprString(e), got, want)
+		}
+		return text
+	}
+	return s.boxed(e, s.value(e, text), want)
+}
+
+// boxed is into for a text that is e's content already (values).
+func (s *specTrans) boxed(e ast.Expr, text string, want types.Type) string {
+	if s.err != "" || want == nil || !types.IsInterface(want) || isNilWord(e) {
+		return text
+	}
+	typ := s.goType(e)
+	if typ == nil {
+		return s.fail("unsupported: cannot tell what type `%s` has, and it goes into an interface", types.ExprString(e))
+	}
+	if types.IsInterface(typ) {
+		return text
+	}
+	if s.nilBranch(e) {
+		return s.fail("unsupported: the nil in `%s` goes into an interface, as nil or as a typed nil: write any(...) around the other branch", types.ExprString(e))
+	}
+	return s.t.box(text, typ)
+}
+
+// nilBranch: e is an ite with a bare nil for one of its values.
+func (s *specTrans) nilBranch(e ast.Expr) bool {
+	x, ok := ast.Unparen(e).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	fn, ok := x.Fun.(*ast.Ident)
+	if !ok || s.t.declared[fn.Name] || len(x.Args) == 0 {
+		return false
+	}
+	switch fn.Name {
+	case "ite":
+		return slices.ContainsFunc(x.Args[1:], func(a ast.Expr) bool { return isNilWord(a) || s.nilBranch(a) })
+	case "old", "oldAt", "unfolding":
+		return s.nilBranch(x.Args[len(x.Args)-1])
+	}
+	return false
+}
+
+// ifaceType is e's type when that is an interface, or nil.
+func (s *specTrans) ifaceType(e ast.Expr) types.Type {
+	if typ := s.goType(e); typ != nil && types.IsInterface(typ) {
+		return typ
 	}
 	return nil
 }
@@ -852,19 +941,15 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 	// mentions no local float type.
 	if op == "==" || op == "!=" {
 		lt, rt := s.typeOfSpec(x.X), s.typeOfSpec(x.Y)
-		lNil := false
-		if id, ok := x.X.(*ast.Ident); ok && id.Name == "nil" {
-			lNil = true
-		}
-		rNil := false
-		if id, ok := x.Y.(*ast.Ident); ok && id.Name == "nil" {
-			rNil = true
-		}
+		lNil, rNil := isNilWord(x.X), isNilWord(x.Y)
 		if rNil && !lNil && ls != "" && ls != "Ref" {
 			return s.fail("type mismatch in specification: cannot compare %s with nil", ls)
 		}
 		if lNil && !rNil && rs != "" && rs != "Ref" {
 			return s.fail("type mismatch in specification: cannot compare nil with %s", rs)
+		}
+		if !isNilWord(x.X) && !isNilWord(x.Y) {
+			left, right = s.boxed(x.X, left, s.ifaceType(x.Y)), s.boxed(x.Y, right, s.ifaceType(x.X))
 		}
 		// Viper's == is sameness, which a NaN breaks: with a side of unknown
 		// type and nothing plain on the other, that could be the wrong one.
@@ -873,11 +958,6 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 		}
 		if lt != nil && rt != nil && !lNil && !rNil && !isUntypedNil(lt) && !isUntypedNil(rt) {
 			li, ri := types.IsInterface(nonNil(lt)), types.IsInterface(nonNil(rt))
-			if li && !ri {
-				right = s.t.box(right, rt)
-			} else if ri && !li {
-				left = s.t.box(left, lt)
-			}
 			if li || ri {
 				var sp gnolang.Span
 				if s.fd != nil {
@@ -937,13 +1017,9 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 	// A slice compared against nil in a contract uses isNilSlice so zero
 	// slice headers (`var s []T`, `[]T(nil)`, zero struct fields) compare == nil.
 	if op == "==" || op == "!=" {
-		lNil := false
-		if id, ok := x.X.(*ast.Ident); ok && id.Name == "nil" {
-			lNil = true
-		}
-		rNil := false
-		if id, ok := x.Y.(*ast.Ident); ok && id.Name == "nil" {
-			rNil = true
+		lNil, rNil := isNilWord(x.X), isNilWord(x.Y)
+		if other := map[bool]ast.Expr{true: x.X, false: x.Y}[rNil]; lNil != rNil && s.goType(other) == nil {
+			return s.fail("unsupported: cannot tell what type `%s` has, and it is compared with nil", types.ExprString(other))
 		}
 		if rNil && isSliceType(s.typeOfSpec(x.X)) {
 			s.t.nilSliceHelper()
@@ -1171,7 +1247,7 @@ func (s *specTrans) compositeLit(x *ast.CompositeLit) string {
 			if ft := s.typeOfSpec(kv.Value); ft != nil && fields[at].goTyp != nil && !specTypesCompatible(s.t, ft, fields[at].goTyp) {
 				return s.fail("a composite literal of `%s`: field `%s` has type %s, expected %s", exprText(x.Type), id.Name, s.t.viperOf(ft), s.t.viperOf(fields[at].goTyp))
 			}
-			vals[at], done[at] = s.expr(kv.Value), true
+			vals[at], done[at] = s.into(kv.Value, s.expr(kv.Value), fields[at].goTyp), true
 			continue
 		}
 		if i >= len(fields) {
@@ -1180,7 +1256,7 @@ func (s *specTrans) compositeLit(x *ast.CompositeLit) string {
 		if ft := s.typeOfSpec(el); ft != nil && fields[i].goTyp != nil && !specTypesCompatible(s.t, ft, fields[i].goTyp) {
 			return s.fail("a composite literal of `%s`: field `%s` has type %s, expected %s", exprText(x.Type), fields[i].name, s.t.viperOf(ft), s.t.viperOf(fields[i].goTyp))
 		}
-		vals[i], done[i] = s.expr(el), true
+		vals[i], done[i] = s.into(el, s.expr(el), fields[i].goTyp), true
 	}
 	for i, f := range fields {
 		if done[i] {
@@ -1301,6 +1377,12 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 			args := make([]string, len(x.Args))
 			for i, a := range x.Args {
 				args[i] = s.expr(a)
+				if f == nil {
+					continue // a package whose source was not found
+				}
+				if ps := f.Type().(*types.Signature).Params(); i < ps.Len() {
+					args[i] = s.into(a, args[i], ps.At(i).Type())
+				}
 			}
 			return fmt.Sprintf("%s(%s)", name, strings.Join(args, ", "))
 		}
@@ -1407,6 +1489,12 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 				if on := heldAt(recv, idx); isPointer(sig.Recv().Type()) && !isPointer(on) && !types.IsInterface(on) && !isStructValue(on) {
 					return s.fail("unsupported: `%s` takes the address of `%s`, and a specification reads its value: call it on a pointer", exprText(x.Fun), exprText(sel.X))
 				}
+				if on := heldAt(recv, idx); isPointer(on) && !isPointer(sig.Recv().Type()) && !isStructValue(deref(on)) {
+					if len(idx) > 1 {
+						return s.fail("unsupported: `%s` reads what an embedded pointer points to: name the embedded field", exprText(x.Fun))
+					}
+					base = s.deref(&ast.StarExpr{X: sel.X}) // Go copies *p for a method on the value
+				}
 				base = s.coerceValueStruct(sel.X, base, sig.Recv().Type(), exprText(x.Fun))
 			}
 		}
@@ -1418,7 +1506,7 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		for i, a := range x.Args {
 			argText := s.expr(a)
 			if paramSig != nil && i < paramSig.Params().Len() {
-				argText = s.coerceValueStruct(a, argText, paramSig.Params().At(i).Type(), exprText(x.Fun))
+				argText = s.into(a, s.coerceValueStruct(a, argText, paramSig.Params().At(i).Type(), exprText(x.Fun)), paramSig.Params().At(i).Type())
 			}
 			args = append(args, argText)
 		}
@@ -1478,21 +1566,7 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 	// any(e): a value stored in an interface, the same bridge the translator
 	// emits at an assignment into one. A struct value boxes, like an int.
 	if fn.Name == "any" && len(args) == 1 {
-		typ := s.typeOfSpec(x.Args[0])
-		if lit, ok := x.Args[0].(*ast.BasicLit); ok && typ == nil {
-			typ = map[token.Token]types.Type{token.INT: types.Typ[types.Int], token.STRING: types.Typ[types.String],
-				token.FLOAT: types.Typ[types.Float64], token.CHAR: types.Typ[types.Int32]}[lit.Kind]
-		}
-		if s.t.isNilRef(typ) {
-			return s.t.boxPtr(args[0], typ)
-		}
-		if op := s.t.basicBox(typ); op != "" {
-			return fmt.Sprintf("%s(%s)", op, args[0])
-		}
-		if isStructValue(typ) {
-			return s.t.box(s.value(x.Args[0], args[0]), typ)
-		}
-		return args[0]
+		return s.into(x.Args[0], args[0], types.Universe.Lookup("any").Type())
 	}
 	switch fn.Name {
 	case samePlace:
@@ -1521,27 +1595,18 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		left, right := s.values(x.Args[0], args[0], x.Args[1], args[1])
 		lt, rt := s.typeOfSpec(x.Args[0]), s.typeOfSpec(x.Args[1])
 		ls, rs := s.knownSort(x.Args[0]), s.knownSort(x.Args[1])
-		lNil := false
-		if id, ok := x.Args[0].(*ast.Ident); ok && id.Name == "nil" {
-			lNil = true
-		}
-		rNil := false
-		if id, ok := x.Args[1].(*ast.Ident); ok && id.Name == "nil" {
-			rNil = true
-		}
+		lNil, rNil := isNilWord(x.Args[0]), isNilWord(x.Args[1])
 		if lt != nil && rt != nil && !lNil && !rNil && !isUntypedNil(lt) && !isUntypedNil(rt) {
-			li, ri := types.IsInterface(nonNil(lt)), types.IsInterface(nonNil(rt))
-			if li && !ri {
-				right = s.t.box(right, rt)
-			} else if ri && !li {
-				left = s.t.box(left, lt)
-			} else if !li && !ri {
+			if li, ri := types.IsInterface(nonNil(lt)), types.IsInterface(nonNil(rt)); !li && !ri {
 				if lv, rv := s.viperSortOfSpec(x.Args[0], lt), s.viperSortOfSpec(x.Args[1], rt); lv != "" && rv != "" && lv != rv {
 					return s.fail("type mismatch in specification: same cannot compare %s (%s) with %s (%s)", lt, lv, rt, rv)
 				}
 			}
-		} else if ls != "" && rs != "" && ls != rs {
+		} else if ls != "" && rs != "" && ls != rs && s.ifaceType(x.Args[0]) == nil && s.ifaceType(x.Args[1]) == nil {
 			return s.fail("type mismatch in specification: same cannot compare %s with %s", ls, rs)
+		}
+		if !lNil && !rNil {
+			left, right = s.boxed(x.Args[0], left, s.ifaceType(x.Args[1])), s.boxed(x.Args[1], right, s.ifaceType(x.Args[0]))
 		}
 		return fmt.Sprintf("(%s == %s)", left, right)
 	case "implies":
@@ -1639,7 +1704,7 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		if kt := s.typeOfSpec(x.Args[1]); kt != nil && !specTypesCompatible(s.t, kt, mapKeyType) {
 			return s.fail("has: map key has type %s, expected %s", s.t.viperOf(kt), s.t.viperOf(mapKeyType))
 		}
-		k, ok := s.t.blankCanon(mapKeyType, args[1])
+		k, ok := s.t.blankCanon(mapKeyType, s.into(x.Args[1], args[1], mapKeyType))
 		if !ok {
 			return s.fail("a map key holding a blank field is not in the ghost language here")
 		}
@@ -1722,6 +1787,9 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 					for i, a := range x.Args {
 						if i < sig.Params().Len() {
 							args[i] = s.coerceValueStruct(a, args[i], sig.Params().At(i).Type(), fn.Name)
+							if len(s.t.ghostParams[fn.Name]) != len(x.Args) { // or below
+								args[i] = s.into(a, args[i], sig.Params().At(i).Type())
+							}
 						}
 					}
 				}
@@ -1735,7 +1803,7 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 					i+1, fn.Name, s.t.viperOf(argT), s.t.viperOf(ptypes[i]))
 			}
 			if ptypes[i] != nil {
-				args[i] = s.coerceValueStruct(arg, args[i], ptypes[i], fn.Name)
+				args[i] = s.into(arg, s.coerceValueStruct(arg, args[i], ptypes[i], fn.Name), ptypes[i])
 			}
 		}
 	}
@@ -2262,7 +2330,7 @@ func (s *specTrans) index(x *ast.IndexExpr) string {
 		if kt := s.typeOfSpec(x.Index); kt != nil && !specTypesCompatible(s.t, kt, mapKeyType) {
 			return s.fail("map index key has type %s, expected %s", s.t.viperOf(kt), s.t.viperOf(mapKeyType))
 		}
-		m, k := s.expr(x.X), s.expr(x.Index)
+		m, k := s.expr(x.X), s.into(x.Index, s.expr(x.Index), mapKeyType)
 		k, ok := s.t.blankCanon(mapKeyType, k)
 		if !ok {
 			return s.fail("a map key holding a blank field is not in the ghost language here")
@@ -2570,6 +2638,9 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 		}
 		if ls, rs := s.knownSort(args[1]), s.knownSort(args[2]); ls != "" && rs != "" && ls != rs {
 			return s.fail("type mismatch in specification: ite branches have incompatible types %s and %s", ls, rs)
+		}
+		if want := s.ifaceType(&ast.CallExpr{Fun: ast.NewIdent(name), Args: args}); want != nil {
+			a, b = s.into(args[1], a, want), s.into(args[2], b, want)
 		}
 		s.owe(dc)
 		if da != "" || db != "" {

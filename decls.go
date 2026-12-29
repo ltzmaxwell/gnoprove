@@ -643,6 +643,19 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	// `seen` keeps an explicit `use` of it from declaring it twice.
 	seen := map[string]bool{}
 	for i := range files {
+		if isTestFile(names[i]) {
+			continue
+		}
+		t.lines, t.ti = srcs[i], tis[i]
+		errs := len(t.errs)
+		for _, gb := range t.ghostBlocks() {
+			for _, d := range splitGhostDecls(gb.text) {
+				t.noteHead(d)
+			}
+		}
+		t.errs = t.errs[:errs] // found again below
+	}
+	for i := range files {
 		t.lines, t.ti = srcs[i], tis[i]
 		uses := t.specImports()
 		if i == 0 && len(t.sidecarUses) > 0 {
@@ -691,6 +704,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 		for _, d := range decls {
 			if n := ghostCallName(d); n != "" {
 				t.ghostNames[n], t.specDecls[n] = true, true
+				t.noteHead(d)
 			}
 		}
 		// A `_filetest.gno` is a separate main package: its ghosts are not

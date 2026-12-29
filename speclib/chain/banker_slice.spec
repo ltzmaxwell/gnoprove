@@ -7,7 +7,7 @@
 
 pure func canonicalBanker(b banker.Banker) bool
 
-assume func banker.NewReadonlyBanker() *banker.Banker
+assume func banker.NewReadonlyBanker() banker.Banker
   ensures result != nil && canonicalBanker(result)
 
 assume func (b banker.Banker) GetCoins(addr address) chain.Coins

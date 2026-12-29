@@ -1023,6 +1023,10 @@ func (t *translator) unslottedValue(what string, rhs gnolang.Expr) bool {
 // be nil. A package-level one may re-enter, as an interface call may.
 func (t *translator) slotCall(call *gnolang.CallExpr, c string, pre *[]string, indent string) (string, string) {
 	v := t.expr(call.Func, pre, indent)
+	if slices.ContainsFunc(call.Args, t.hasUserCall) {
+		// The VM reads the function before the arguments, which may replace it.
+		v = t.snapValueForced(v, "Ref", pre, indent, true)
+	}
 	*pre = append(*pre, fmt.Sprintf("%sassert %s != null // calling a nil slot panics", indent, v))
 	if _, global := call.Func.(*gnolang.NameExpr); global {
 		t.reenterCalls[call] = true

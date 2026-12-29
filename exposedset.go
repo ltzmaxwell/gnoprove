@@ -570,7 +570,7 @@ func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, 
 	defer func() { t.locals = saveLocals }()
 	for k, vd := range vds {
 		t.lines, t.ti = decls[k].lines, decls[k].ti
-		w := &ptWalk{t: t, p: p, fn: "pkg", gno: "a package initializer"}
+		w := &ptWalk{t: t, p: p, fn: "pkg", gno: "a package initializer", lost: true}
 		for i := range vd.NameExprs {
 			name := string(vd.NameExprs[i].Name)
 			o := t.globalObj(name)
@@ -630,7 +630,7 @@ func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, 
 func (t *translator) ptFunc(p *pointsTo, fd *gnolang.FuncDecl) {
 	name := t.declName(fd)
 	gno := gnoDisplayName(fd)
-	w := &ptWalk{t: t, p: p, fn: "fn:" + name, gno: gno}
+	w := &ptWalk{t: t, p: p, fn: "fn:" + name, gno: gno, lost: !t.caught(fd)}
 	w.stmts(fd.Body, "fn:"+name+":result", &fd.Type)
 	if exported(gno) || t.escapes[name] {
 		t.ptOutside(p, fd, "returned by "+gno)
@@ -646,7 +646,7 @@ func (t *translator) ptOutside(p *pointsTo, fd *gnolang.FuncDecl, how string) {
 		return
 	}
 	p.outside[name] = true
-	x := &ptWalk{t: t, p: p, fn: "fx:" + name, gno: gnoDisplayName(fd), ctx: "@x"}
+	x := &ptWalk{t: t, p: p, fn: "fx:" + name, gno: gnoDisplayName(fd), ctx: "@x", lost: !t.caught(fd)}
 	x.stmts(fd.Body, "fx:"+name+":result", &fd.Type)
 	for j := 0; j < max(len(fd.Type.Results), 1); j++ {
 		p.exits = append(p.exits, ptExit{fmt.Sprintf("fx:%s:result:%d", name, j), how})
