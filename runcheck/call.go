@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	gno "github.com/gnolang/gno/gnovm/pkg/gnolang"
 )
 
 // call evaluates a function application.
@@ -54,8 +56,13 @@ func (r *run) call(e *Node, en env, s *state) RV {
 
 func (r *run) share(p *Node, en env, s *state) RV {
 	if p.Op == "." {
-		x, ok := r.ev(p.A[0], en, s).(*ref)
+		v := r.ev(p.A[0], en, s)
+		x, ok := v.(*ref)
 		if !ok {
+			b, box := v.(*vbox)
+			if _, term := v.(app); term || box && (b.v.K == KInt || b.v.K == KBool || b.v.K == KStr) {
+				return zip // a plain value in a box: nobody has a ticket for it
+			}
 			return unk{"perm"}
 		}
 		if v := s.perm[loc{x.find(), p.S}]; v != nil {
@@ -202,6 +209,9 @@ func (r *run) known(n string, a []RV, s *state) RV {
 			if x.v.K == KNil && x.v.T == nil {
 				return big64(0)
 			}
+			if t := r.tagOf(x.v); t != nil {
+				return t
+			}
 		case app:
 			if t, ok := r.tags()[x.f]; ok {
 				return t
@@ -301,6 +311,22 @@ func (r *run) known(n string, a []RV, s *state) RV {
 				t += string(rune(k))
 			}
 			return bytesOf(t)
+		}
+	}
+	return nil
+}
+
+// tagOf is the tag the file gives the type of a value in one of the VM's
+// interfaces: by its kind, or by the box function its name is in.
+func (r *run) tagOf(v Val) *big.Int {
+	switch t := v.T.(type) {
+	case gno.PrimitiveType:
+		return r.tags()[map[gno.PrimitiveType]string{gno.IntType: "boxInt", gno.BoolType: "boxBool", gno.StringType: "boxStr"}[t]]
+	case *gno.DeclaredType:
+		for f, tag := range r.tags() {
+			if strings.HasSuffix(f, "_"+string(t.Name)) && t.PkgPath == r.act.Pkg {
+				return tag
+			}
 		}
 	}
 	return nil

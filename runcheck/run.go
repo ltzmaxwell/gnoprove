@@ -215,6 +215,14 @@ func (r *run) meet(a, b RV) {
 		if y, ok := b.(adtv); ok && x.c == y.c {
 			r.meet(seqv(x.a), seqv(y.a))
 		}
+	case mapv:
+		if y, ok := b.(mapv); ok {
+			for i, k := range x.k {
+				if v, ok := r.get(y, k); ok {
+					r.meet(x.v[i], v)
+				}
+			}
+		}
 	}
 }
 
