@@ -5,7 +5,9 @@ var m map[int]int
 
 // @ ensures result == false
 func IsNil() bool {
-	_ = m[1]
+	if m != nil {
+		_ = m[1]
+	}
 	return m == nil
 }
 
