@@ -364,7 +364,7 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`rune_constant_into_any`](../fp/rune_constant_into_any) | Closed | `REFUSED` | The same for a constant declared so; result == C is asserted, VM false |
 | [`ite_into_any`](../fp/ite_into_any) | Closed | `FAILS` | ite(c, 1, x), x an int64, went into an interface as an int; result == it is asserted, VM false |
 | [`library_named_like_unsafe`](../fp/library_named_like_unsafe) | Closed | `FAILS` | gno.land/p/demo/runtime/unsafe was taken for the VM's own chain/runtime/unsafe, whose OriginCaller writes nothing; F is asserted 0, VM 5 |
-| [`library_named_like_avl`](../fp/library_named_like_avl) | Closed | `FAILS` | Any package ending in avl with a type Tree got the contracts of gno.land/p/nt/avl; F is asserted true, VM false |
+| [`library_named_like_avl`](../fp/library_named_like_avl) | Closed | `REFUSED` | Any package ending in avl with a type Tree got the contracts of gno.land/p/nt/avl; F is asserted 0, VM 1 |
 | [`realm_with_p_in_its_path`](../fp/realm_with_p_in_its_path) | Closed | `FAILS` | gno.land/r/demo/p/cfg was taken for a library, whose variables never change; F is asserted 0, VM 5 |
 | [`library_method_sets_a_variable`](../fp/library_method_sets_a_variable) | Closed | `FAILS` | An exported variable that only a library's pointer method can write was a constant; F is asserted 0, VM 5 |
 <!-- fp-list:end -->
