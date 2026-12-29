@@ -273,6 +273,10 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 		}
 		advanceLex(st, line, 0)
 	}
+	// What a source file refuses as unread, a sidecar does too (FP-203).
+	if out := detachedSpecs(string(raw)); len(out) > 0 {
+		return nil, fmt.Errorf("-spec %s:%s", path, out[0])
+	}
 
 	return ps, nil
 }

@@ -404,6 +404,11 @@ func expandSpec(src *translator, names []string, seen map[string]bool, pkgHasVal
 			seen[name] = true // report it once, not once per file
 			return
 		}
+		if w := oddWord(modSrc); userPath != "" && w != "" {
+			errs = append(errs, fmt.Errorf("specification module %q: the name `%s` holds letters other than a-z, A-Z, 0-9 and _: rename it", module, w))
+			seen[name] = true
+			return
+		}
 		if src != nil && userPath != "" {
 			if !slices.Contains(src.userSpecFiles, userPath) {
 				src.userSpecFiles = append(src.userSpecFiles, userPath)

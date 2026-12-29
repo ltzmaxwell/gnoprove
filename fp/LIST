@@ -225,3 +225,17 @@ nil_in_the_case_of_any FP-195 closed FAILS fp/nil_in_the_case_of_any/vm_test.gno
 captured_during_a_walk FP-196 closed FAILS fp/captured_during_a_walk/vm_test.gno plain A variable captured by a closure the callback of a tree walk runs: the walk's forget did not look inside the closure; result is asserted 0, VM 5
 predicate_over_a_walk FP-196 closed FAILS fp/predicate_over_a_walk/vm_test.gno plain The same for a field inside a held predicate while the callback calls through an interface; result is asserted 0, VM 5
 predicate_over_a_given_function FP-196 closed FAILS fp/predicate_over_a_given_function/vm_test.gno plain The same over a call of a parameter bound by `f is Q`; result is asserted 0, VM 5
+written_by_an_unchecked_file FP-197 closed FAILS fp/written_by_an_unchecked_file/vm_test.gno plain bump, in a file not given to the tool, writes total; a parameter elsewhere also named total hid that; total is asserted unchanged, VM 5
+bank_balance_as_a_lower_bound FP-198 closed REFUSED fp/bank_balance_as_a_lower_bound/vm_test.gno plain A rule "balance >= 1 ==> p" was read as "the balance never falls below 1 ==> p"; Held is asserted false or 0, VM true 5
+rule_quotes_its_own_name FP-199 closed FAILS fp/rule_quotes_its_own_name/vm_test.gno plain In the rule t.s != "t" the t inside the quotes was replaced by the object; result is asserted not "t", VM "t"
+pure_function_ending_in_len FP-200 closed REFUSED fp/pure_function_ending_in_len/vm_test.gno plain firstlen(t.s) was read as len(t.s), so the rule was thought to hold no element; Diff is asserted 0, VM 5
+rule_with_an_accented_name FP-201 closed REFUSED fp/rule_with_an_accented_name/vm_test.gno plain A rule whose name holds a letter outside a-z was only half read; Diff is asserted 0, VM 1
+realm_rule_with_an_accented_name FP-201 closed REFUSED fp/realm_rule_with_an_accented_name/vm_test.gno realms:realms The same for a realm rule another package breaks by catching a panic; Total is asserted 0, VM 5
+rule_over_every_object FP-202 closed REFUSED fp/rule_over_every_object/vm_test.gno realms:realms A rule about a handed-out object, named by forall b :: b == box; Read is asserted 0, VM 5
+rule_through_a_method FP-202 closed REFUSED fp/rule_through_a_method/vm_test.gno realms:realms The same object named by a method result w.B(); Read is asserted 0, VM 5
+start_value_shares_an_array FP-204 closed REFUSED fp/start_value_shares_an_array/vm_test.gno plain var h = g[:] shares the array g, a value with no address here; result is asserted 0, VM 4
+shared_by_an_unchecked_file FP-204 closed REFUSED fp/shared_by_an_unchecked_file/vm_test.gno plain The same, with var h in a file not given to the tool; result is asserted 0, VM 4
+pointer_method_on_a_map_field FP-205 closed FAILS fp/pointer_method_on_a_map_field/vm_test.gno plain s.m.IsNil(), IsNil taking *M, was given the map and not its address; result is asserted true, VM false
+pointer_method_in_a_promise FP-205 closed REFUSED fp/pointer_method_in_a_promise/vm_test.gno plain s.m.IsNil() in a promise asks about the address of the field, which is never nil; the VM breaks result == s.m.IsNil()
+stored_pointer_method_of_a_slice FP-205 closed REFUSED fp/stored_pointer_method_of_a_slice/vm_test.gno plain f := g.Self keeps the address of the slice variable g, so *p = nil changes g; result is asserted true, VM false
+library_struct_compared_whole FP-206 closed FAILS fp/library_struct_compared_whole/vm_test.gno plain A call that changes hidden fields of a library struct left *p == rand.PCG{} known; result is asserted true, VM false

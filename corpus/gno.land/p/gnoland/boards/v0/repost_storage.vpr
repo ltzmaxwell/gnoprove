@@ -985,6 +985,12 @@ method NewRepostStorage() returns (res0: Ref)
   label opq_f12
   exhale forall hr0: Ref :: { hr0.anon1638a7c9762ef01b_reposts } acc(hr0.anon1638a7c9762ef01b_reposts, perm(hr0.anon1638a7c9762ef01b_reposts)) // a call through an interface can re-enter and change this
   inhale forall hr0: Ref :: { hr0.anon1638a7c9762ef01b_reposts } acc(hr0.anon1638a7c9762ef01b_reposts, old[opq_f12](perm(hr0.anon1638a7c9762ef01b_reposts)))
+  label opq_w1
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w1](perm(BTree(opq_q0))))
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   tmp13 := new(anon1638a7c9762ef01b_reposts)
   inhale typeOf(tmp13) == 1
   tmp13.anon1638a7c9762ef01b_reposts := tmp3
@@ -1022,12 +1028,12 @@ method repostStorage_Get(s: repostStorage_v, boardID: Int) returns (res0: Int, r
   held20 := perm(BTree(s.repostStorage_v_reposts))
   exhale acc(BTree(s.repostStorage_v_reposts), held20) // opaque call: only private locals keep their facts
   if (held20 > none) { inhale acc(BTree(s.repostStorage_v_reposts), held20) }
-  label opq_w1
+  label opq_w3
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w1](perm(BTree(opq_q0))))
-  label opq_w2
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w3](perm(BTree(opq_q0))))
+  label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
   v := bptree_BPTree_Get(tmp14, tmp15)
   if ((v == null)) {
     res0 := 0
@@ -3780,12 +3786,12 @@ method repostStorage_Add(s: Ref, repost: Ref) returns (res0: Ref)
   held592 := perm(tmp83.bptree_BPTree_fanout)
   exhale acc(tmp83.bptree_BPTree_fanout, held592) // opaque call: only private locals keep their facts
   inhale acc(tmp83.bptree_BPTree_fanout, held592)
-  label opq_w3
+  label opq_w5
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w3](perm(BTree(opq_q0))))
-  label opq_w4
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w5](perm(BTree(opq_q0))))
+  label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
   inhale inU64(repost.Post_ID)
   tmp593 := bptree_BPTree_Set_g(tmp22, tmp23, boxN_ID(repost.Post_ID))
   slot_reentry()
@@ -4211,6 +4217,12 @@ method repostStorage_Add(s: Ref, repost: Ref) returns (res0: Ref)
   if (held717 > none) { inhale acc(s.anon1638a7c9762ef01b_reposts.bptree_BPTree_size, held719) }
   if (held717 > none) { inhale acc(s.anon1638a7c9762ef01b_reposts.bptree_BPTree_fanout, held720) }
   if (held594 > none) { inhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held594) }
+  label opq_w7
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w7](perm(BTree(opq_q0))))
+  label opq_w8
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
   res0 := null
   label ret_end
 }
@@ -4271,12 +4283,12 @@ method repostStorage_Remove(s: Ref, boardID: Int) returns (res0: Bool)
   held731 := perm(tmp723.bptree_BPTree_fanout)
   exhale acc(tmp723.bptree_BPTree_fanout, held731) // opaque call: only private locals keep their facts
   inhale acc(tmp723.bptree_BPTree_fanout, held731)
-  label opq_w5
+  label opq_w9
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w5](perm(BTree(opq_q0))))
-  label opq_w6
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w9](perm(BTree(opq_q0))))
+  label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
   tmp732, removed := bptree_BPTree_Remove(tmp721, tmp722)
   slot_reentry()
   held733 := perm(BTree(s.anon1638a7c9762ef01b_reposts))
@@ -4330,6 +4342,12 @@ method repostStorage_Remove(s: Ref, boardID: Int) returns (res0: Bool)
   if (held744 > none) { inhale acc(s.anon1638a7c9762ef01b_reposts.bptree_BPTree_size, held746) }
   if (held744 > none) { inhale acc(s.anon1638a7c9762ef01b_reposts.bptree_BPTree_fanout, held747) }
   if (held733 > none) { inhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held733) }
+  label opq_w11
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w11](perm(BTree(opq_q0))))
+  label opq_w12
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
   res0 := removed
 }
 
@@ -4409,12 +4427,12 @@ method repostStorage_Iterate(s: repostStorage_v, start: Int, count: Int, fn: Ref
     held1586 := perm(BTree(s.repostStorage_v_reposts))
     exhale acc(BTree(s.repostStorage_v_reposts), held1586) // opaque call: only private locals keep their facts
     if (held1586 > none) { inhale acc(BTree(s.repostStorage_v_reposts), held1586) }
-    label opq_w7
+    label opq_w13
     exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w7](perm(BTree(opq_q0))))
-    label opq_w8
+    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w13](perm(BTree(opq_q0))))
+    label opq_w14
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
     unfold ClosureEnv(tmp1576)
     res0 := tmp1577
     goto ret_end
@@ -4455,12 +4473,12 @@ method repostStorage_Iterate(s: repostStorage_v, start: Int, count: Int, fn: Ref
   held2424 := perm(BTree(s.repostStorage_v_reposts))
   exhale acc(BTree(s.repostStorage_v_reposts), held2424) // opaque call: only private locals keep their facts
   if (held2424 > none) { inhale acc(BTree(s.repostStorage_v_reposts), held2424) }
-  label opq_w9
+  label opq_w15
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w9](perm(BTree(opq_q0))))
-  label opq_w10
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w15](perm(BTree(opq_q0))))
+  label opq_w16
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
   unfold ClosureEnv(tmp2414)
   res0 := tmp2415
   label ret_end
@@ -6623,12 +6641,12 @@ method lit1(fval: Ref, k: Seq[Int], v: Ref) returns (res0: Bool)
   held1160 := perm(tmp786.bptree_BPTree_fanout)
   exhale acc(tmp786.bptree_BPTree_fanout, held1160) // opaque call: only private locals keep their facts
   inhale acc(tmp786.bptree_BPTree_fanout, held1160)
-  label opq_w11
+  label opq_w17
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w11](perm(BTree(opq_q0))))
-  label opq_w12
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w17](perm(BTree(opq_q0))))
+  label opq_w18
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
   if ((err != null)) {
     assume false // panic
   }
@@ -8129,12 +8147,12 @@ method lit1(fval: Ref, k: Seq[Int], v: Ref) returns (res0: Bool)
   held1573 := perm(tmp1199.bptree_BPTree_fanout)
   exhale acc(tmp1199.bptree_BPTree_fanout, held1573) // opaque call: only private locals keep their facts
   inhale acc(tmp1199.bptree_BPTree_fanout, held1573)
-  label opq_w13
+  label opq_w19
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w13](perm(BTree(opq_q0))))
-  label opq_w14
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w19](perm(BTree(opq_q0))))
+  label opq_w20
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w20](perm(ClosureEnv(opq_q0))))
   res0 := tmp1161
   label ret_end
   fold ClosureEnv(fval)
@@ -10297,12 +10315,12 @@ method lit2(fval: Ref, k: Seq[Int], v: Ref) returns (res0: Bool)
   held1998 := perm(tmp1624.bptree_BPTree_fanout)
   exhale acc(tmp1624.bptree_BPTree_fanout, held1998) // opaque call: only private locals keep their facts
   inhale acc(tmp1624.bptree_BPTree_fanout, held1998)
-  label opq_w15
+  label opq_w21
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w15](perm(BTree(opq_q0))))
-  label opq_w16
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w21](perm(BTree(opq_q0))))
+  label opq_w22
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w22](perm(ClosureEnv(opq_q0))))
   if ((err_s != null)) {
     assume false // panic
   }
@@ -11803,12 +11821,12 @@ method lit2(fval: Ref, k: Seq[Int], v: Ref) returns (res0: Bool)
   held2411 := perm(tmp2037.bptree_BPTree_fanout)
   exhale acc(tmp2037.bptree_BPTree_fanout, held2411) // opaque call: only private locals keep their facts
   inhale acc(tmp2037.bptree_BPTree_fanout, held2411)
-  label opq_w17
+  label opq_w23
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w17](perm(BTree(opq_q0))))
-  label opq_w18
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w23](perm(BTree(opq_q0))))
+  label opq_w24
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
   res0 := tmp1999
   label ret_end
   fold ClosureEnv(fval)

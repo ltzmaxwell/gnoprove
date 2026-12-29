@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**212 of 224 closed, 12 open.**
+**226 of 238 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -316,6 +316,20 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`captured_during_a_walk`](../fp/captured_during_a_walk) | Closed | `FAILS` | A variable captured by a closure the callback of a tree walk runs: the walk's forget did not look inside the closure; result is asserted 0, VM 5 |
 | [`predicate_over_a_walk`](../fp/predicate_over_a_walk) | Closed | `FAILS` | The same for a field inside a held predicate while the callback calls through an interface; result is asserted 0, VM 5 |
 | [`predicate_over_a_given_function`](../fp/predicate_over_a_given_function) | Closed | `FAILS` | The same over a call of a parameter bound by `f is Q`; result is asserted 0, VM 5 |
+| [`written_by_an_unchecked_file`](../fp/written_by_an_unchecked_file) | Closed | `FAILS` | bump, in a file not given to the tool, writes total; a parameter elsewhere also named total hid that; total is asserted unchanged, VM 5 |
+| [`bank_balance_as_a_lower_bound`](../fp/bank_balance_as_a_lower_bound) | Closed | `REFUSED` | A rule "balance >= 1 ==> p" was read as "the balance never falls below 1 ==> p"; Held is asserted false or 0, VM true 5 |
+| [`rule_quotes_its_own_name`](../fp/rule_quotes_its_own_name) | Closed | `FAILS` | In the rule t.s != "t" the t inside the quotes was replaced by the object; result is asserted not "t", VM "t" |
+| [`pure_function_ending_in_len`](../fp/pure_function_ending_in_len) | Closed | `REFUSED` | firstlen(t.s) was read as len(t.s), so the rule was thought to hold no element; Diff is asserted 0, VM 5 |
+| [`rule_with_an_accented_name`](../fp/rule_with_an_accented_name) | Closed | `REFUSED` | A rule whose name holds a letter outside a-z was only half read; Diff is asserted 0, VM 1 |
+| [`realm_rule_with_an_accented_name`](../fp/realm_rule_with_an_accented_name) | Closed | `REFUSED` | The same for a realm rule another package breaks by catching a panic; Total is asserted 0, VM 5 |
+| [`rule_over_every_object`](../fp/rule_over_every_object) | Closed | `REFUSED` | A rule about a handed-out object, named by forall b :: b == box; Read is asserted 0, VM 5 |
+| [`rule_through_a_method`](../fp/rule_through_a_method) | Closed | `REFUSED` | The same object named by a method result w.B(); Read is asserted 0, VM 5 |
+| [`start_value_shares_an_array`](../fp/start_value_shares_an_array) | Closed | `REFUSED` | var h = g[:] shares the array g, a value with no address here; result is asserted 0, VM 4 |
+| [`shared_by_an_unchecked_file`](../fp/shared_by_an_unchecked_file) | Closed | `REFUSED` | The same, with var h in a file not given to the tool; result is asserted 0, VM 4 |
+| [`pointer_method_on_a_map_field`](../fp/pointer_method_on_a_map_field) | Closed | `FAILS` | s.m.IsNil(), IsNil taking *M, was given the map and not its address; result is asserted true, VM false |
+| [`pointer_method_in_a_promise`](../fp/pointer_method_in_a_promise) | Closed | `REFUSED` | s.m.IsNil() in a promise asks about the address of the field, which is never nil; the VM breaks result == s.m.IsNil() |
+| [`stored_pointer_method_of_a_slice`](../fp/stored_pointer_method_of_a_slice) | Closed | `REFUSED` | f := g.Self keeps the address of the slice variable g, so *p = nil changes g; result is asserted true, VM false |
+| [`library_struct_compared_whole`](../fp/library_struct_compared_whole) | Closed | `FAILS` | A call that changes hidden fields of a library struct left *p == rand.PCG{} known; result is asserted true, VM false |
 <!-- fp-list:end -->
 
 ---

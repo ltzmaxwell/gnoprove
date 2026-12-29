@@ -1118,6 +1118,12 @@ method NewCoinsPayment(coins: Ref, toAddress: Seq[Int]) returns (res0: Ref)
     exhale (coins != null ==> (perm(coins.slice_arr) > none && perm(coins.slice_off) > none && perm(coins.slice_len) > none && perm(coins.slice_cap) > none ==> (forall hq0: Int :: { aloc(coins.slice_arr, hq0) } coins.slice_off <= hq0 && hq0 < coins.slice_off + coins.slice_cap ==> acc(aloc(coins.slice_arr, hq0).elem_chain_Coin_v)))) // a call through an interface can re-enter and change this
     inhale (coins != null ==> (perm(coins.slice_arr) > none && perm(coins.slice_off) > none && perm(coins.slice_len) > none && perm(coins.slice_cap) > none ==> (forall hq0: Int :: { aloc(coins.slice_arr, hq0) } coins.slice_off <= hq0 && hq0 < coins.slice_off + coins.slice_cap ==> acc(aloc(coins.slice_arr, hq0).elem_chain_Coin_v))))
   }
+  label opq_w1
+  exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
+  inhale acc(Bank(), old[opq_w1](perm(Bank())))
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   cz := tmp23
   tmp44 := cz
   tmp45 := tmp44.slice_len

@@ -286,11 +286,11 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 			// A pointer-receiver method on a value: Go takes the address,
 			// so the call needs the location, not a copy of what is in it.
 			// Only where the RECEIVER -- after any projection down to an
-			// embedded field -- is a value here. A struct this does not
-			// model is already a Ref, so its address is itself; and no type
-			// information is not the same as not a pointer.
+			// embedded field -- is a value here. A struct is a Ref when it is
+			// its own address; a slice, map or func is a Ref too and is not
+			// (FP-205). No type information is not the same as not a pointer.
 			if _, isPtr := nonNil(baseType).(*types.Pointer); baseType != nil && !isPtr &&
-				baseEnc != "Ref" && baseEnc != "" &&
+				(baseEnc != "Ref" || !isStructValue(baseType)) && baseEnc != "" &&
 				!types.IsInterface(nonNil(baseType)) && t.pointerReceiver(fn) {
 				// The implicit &receiver puts the value on the heap.
 				if t.refuseSiblingUse(baseType, fn.GetSpan(), true) {
@@ -333,7 +333,11 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 						// A chain/runtime.Realm value is the realm Ref in frame
 						// mode, so its value receiver gets the Ref itself, not a
 						// struct this encoding does not carry.
-						v, ok := t.derefToValue(base, sig.Recv().Type())
+						read := t.derefToValue
+						if m.Pkg() != t.ti.pkg && (t.noContract[name] || !t.declared[name]) {
+							read = t.copiedOut
+						}
+						v, ok := read(base, sig.Recv().Type())
 						if !ok {
 							t.errorf(call.GetSpan(), "a value-receiver method reached through a pointer needs the struct %s as a value, which this cannot build", t.typeNameOf(sig.Recv().Type()))
 							return "", nil, false

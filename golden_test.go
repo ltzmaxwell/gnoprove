@@ -414,7 +414,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gnops/valopers/init.gno":                             2,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gnops/valopers/proposal/proposal.gno":                0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gov/dao/impl/v0/govdao.gno":                          30,   // refused bodiless pure func statusOf + param-global aliasing + R12 opaque dedup
-		"corpus/gno.land/r/nt/commondao/v0/realm.gno":                           21,   // refused bodiless pure func membersOwner + invariant callers
+		"corpus/gno.land/r/nt/commondao/v0/realm.gno":                           23,   // refused bodiless pure func membersOwner + invariant callers
 		"corpus/gno.land/r/nt/grc20reg/v0/grc20reg.gno":                         16,   // T228: opaque-call forget refusals; a walk whose callback calls out
 		"corpus/gno.land/r/sys/cla/admin.gno":                                   1,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/sys/cla/cla.gno":                                     0,    // T228: opaque-call forget refusals

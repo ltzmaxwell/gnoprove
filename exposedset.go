@@ -9,6 +9,7 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
 	"maps"
 	"os"
@@ -162,6 +163,11 @@ func (t *translator) eachRead(clause string, binder map[string]string, typs map[
 			src = out
 		}
 	}
+	for n, typ := range t.quantTypes(src) {
+		if _, taken := sc.names[n]; !taken {
+			sc.names[n] = typ
+		}
+	}
 	err := visitPromise(src, func(n ast.Node, bound map[string]bool) bool {
 		at := func(e ast.Expr) []string { return r.paths(e, bound) }
 		switch x := n.(type) {
@@ -300,16 +306,18 @@ func (r *clauseReads) embedded(x *ast.SelectorExpr) []string {
 }
 
 // paths are the paths, from a package variable or a binder, that e may stand
-// for; none when e is a number, a new value or a bound variable.
+// for; none when e is a number or a new value.
 func (r *clauseReads) paths(e ast.Expr, bound map[string]bool) []string {
 	switch x := e.(type) {
 	case *ast.Ident:
 		switch {
 		case bound[x.Name]:
+			return r.anyOf(e)
 		case r.binds(x.Name):
 			if p := r.binder[x.Name]; p != "" {
 				return []string{p}
 			}
+			return r.anyOf(e)
 		case r.t.pkgVarNames[gnolang.Name(x.Name)]:
 			return []string{x.Name}
 		}
@@ -326,9 +334,15 @@ func (r *clauseReads) paths(e ast.Expr, bound map[string]bool) []string {
 		for _, f := range r.embedded(x) {
 			out = then(out, "."+f)
 		}
+		if len(out) == 0 {
+			return r.anyOf(e)
+		}
 		return then(out, "."+x.Sel.Name)
 	case *ast.IndexExpr:
-		return then(r.paths(x.X, bound), "[*]")
+		if out := r.paths(x.X, bound); len(out) > 0 {
+			return then(out, "[*]")
+		}
+		return r.anyOf(e)
 	case *ast.CallExpr:
 		id, ok := x.Fun.(*ast.Ident)
 		switch {
@@ -344,8 +358,74 @@ func (r *clauseReads) paths(e ast.Expr, bound map[string]bool) []string {
 			}
 			return out
 		}
+		return r.anyOf(e)
 	}
 	return nil
+}
+
+// anyOf is every object that left the realm and that e, which no path spells
+// (a quantifier's variable, a method's result), may point at by its type.
+func (r *clauseReads) anyOf(e ast.Expr) []string {
+	if r.t.pt == nil {
+		return nil
+	}
+	typ := r.types.typeOfSpec(e)
+	var to types.Type // nil: any
+	if typ != nil {
+		switch u := nonNil(typ).(type) {
+		case *types.Pointer:
+			to = u.Elem()
+		case *types.Slice, *types.Map:
+			to = typ
+		case *types.Interface:
+		default:
+			return nil // a value holds its own copy
+		}
+	}
+	held := map[string]bool{}
+	for _, v := range r.t.pt.vars {
+		for _, p := range r.reach(v) {
+			held[p] = true
+		}
+	}
+	var out []string
+	for _, o := range sortedKeys(r.t.pt.exposed) {
+		is := r.t.pt.objs[o].typ
+		if is != nil {
+			if p, ok := is.Underlying().(*types.Pointer); ok {
+				is = p.Elem()
+			}
+		}
+		if held["@"+o] && (to == nil || is == nil || types.Identical(is, to)) {
+			out = append(out, "@"+o)
+		}
+	}
+	return out
+}
+
+// quantTypes are the variables src's quantifiers bind, with their types; a
+// name bound at two types has none.
+func (t *translator) quantTypes(src string) map[string]types.Type {
+	out := map[string]types.Type{}
+	toks := specTokens(src)
+	for i := range toks {
+		if !bareAt(toks, i) || toks[i].lit != "forall" && toks[i].lit != "exists" || i+2 >= len(toks) || toks[i+1].tok != token.IDENT {
+			continue
+		}
+		end := i + 2
+		for end < len(toks) && toks[end].tok != token.COLON {
+			end++
+		}
+		if end == len(toks) {
+			continue
+		}
+		typ := t.resolveTypeName(strings.TrimSpace(src[toks[i+1].end:toks[end].pos]))
+		if was, seen := out[toks[i+1].lit]; seen && (was == nil || typ == nil || !types.Identical(was, typ)) {
+			typ = nil
+		}
+		out[toks[i+1].lit] = typ
+	}
+	return out
 }
 
 // mayBeMap: e, at path, may be a map, whose length is part of its contents.

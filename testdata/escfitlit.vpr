@@ -390,6 +390,9 @@ method runC(cb: Ref)
   inhale acc(globals().glob_handlers, held1)
   if (held1 > none) { inhale acc(globals().glob_handlers.map_Str_Ref, held2) }
   inhale acc(globals().glob_hits, held3)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
   inhale globals().glob_hits >= 0 && globals().glob_hits <= 1000 // every entry re-establishes it
 }
 
@@ -435,9 +438,9 @@ method Lit(name: Seq[Int])
   exhale acc(globals().glob_handlers, held20) // opaque call: only private locals keep their facts
   inhale acc(globals().glob_handlers, held20)
   if (held20 > none) { inhale acc(globals().glob_handlers.map_Str_Ref, held21) }
-  label opq_w1
+  label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   inhale globals().glob_hits >= 0 && globals().glob_hits <= 1000 // every entry re-establishes it
   unfold ClosureEnv(tmp15)
 }
@@ -515,8 +518,8 @@ method lit2(fval: Ref)
   exhale acc(globals().glob_handlers, held11) // opaque call: only private locals keep their facts
   inhale acc(globals().glob_handlers, held11)
   if (held11 > none) { inhale acc(globals().glob_handlers.map_Str_Ref, held12) }
-  label opq_w2
+  label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   fold ClosureEnv(fval)
 }

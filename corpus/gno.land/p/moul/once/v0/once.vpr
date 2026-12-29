@@ -319,6 +319,9 @@ method Once_Do(o: Ref, fn: Ref)
   held1 := perm(o.Once_paniced)
   exhale acc(o.Once_paniced, held1) // a call through an interface can re-enter and change this
   inhale acc(o.Once_paniced, held1)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
   label ret_end
   // deferred from line 28
   if (opq_d1) {

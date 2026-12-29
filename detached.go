@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // annotationLines is the one rule for which `// @` lines belong to the code at
@@ -170,6 +171,10 @@ func detachedSpecs(src string) []string {
 	for _, g := range f.Comments {
 		for _, c := range g.List {
 			line := at(c.Pos())
+			if w := oddName(c.Text); w != "" {
+				out = append(out, fmt.Sprintf("%d: unsupported: the name `%s` in a contract, because it holds letters other than a-z, A-Z, 0-9 and _: rename it", line, w))
+				continue
+			}
 			if blockSpecRe.MatchString(c.Text) {
 				out = append(out, fmt.Sprintf("%d: this contract is in a `/* */` comment, which is not read: write it as `// @` lines", line))
 				continue
@@ -218,6 +223,27 @@ func detachedSpecs(src string) []string {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return leadingLine(out[i]) < leadingLine(out[j]) })
 	return out
+}
+
+// oddName is a name outside plain letters in the contract text of a comment, or
+// "": contracts are matched as text in places that know plain letters only.
+func oddName(comment string) string {
+	src, ok := strings.CutPrefix(comment, "// @")
+	if !ok {
+		if src, ok = strings.CutPrefix(comment, "/*@"); !ok {
+			return ""
+		}
+	}
+	return oddWord(src)
+}
+
+func oddWord(src string) string {
+	for _, tok := range specTokens(src) {
+		if tok.tok == token.IDENT && strings.ContainsFunc(tok.lit, func(r rune) bool { return r > unicode.MaxASCII }) {
+			return tok.lit
+		}
+	}
+	return ""
 }
 
 // slotPlaces is what findSlots reads a `// @ slot` line above.

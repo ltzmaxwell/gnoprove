@@ -2983,8 +2983,11 @@ func (t *translator) invArgsAtCall(call *gnolang.CallExpr, args []string) []stri
 				sc.names, sc.pkg = maps.Clone(t.invScope.names), t.invScope.pkg
 			}
 			sc.names[ph] = typ
-			re := regexp.MustCompile(`(^|[^.\w])` + regexp.QuoteMeta(inv.binder) + `\b`)
-			raw := t.packageClause("requires "+re.ReplaceAllString(inv.clause, "${1}"+ph+path), sc, t.invFd, ph)
+			src, ok := readPromise(inv.clause).renamed(inv.binder, ph)
+			if !ok { // not Go: its tokens still tell a name from quoted text (FP-199)
+				src = renameBare(inv.clause, inv.binder, ph)
+			}
+			raw := t.packageClause("requires "+renameBare(src, ph, ph+path), sc, t.invFd, ph)
 			c, ok := strings.CutPrefix(strings.TrimSpace(raw), "requires ")
 			if !ok || strings.TrimSpace(c) == "" {
 				t.errorf(span, "unsupported: the invariant of %s cannot be stated on %s%s at a call that may re-enter", name, typ, path)

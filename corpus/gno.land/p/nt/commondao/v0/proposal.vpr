@@ -924,6 +924,9 @@ method Proposal_Electorate(p: Proposal_v) returns (res0: Ref)
   exhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held72) // a call through an interface can re-enter and change this
   inhale acc(p.Proposal_v_record.VotingRecord_ReadonlyVotingRecord, held72)
   inhale acc(p.Proposal_v_electorate.addrset_Set_tree, held73)
+  label opq_w4
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
   res0 := tmp51
 }
 
@@ -1079,9 +1082,9 @@ method Proposal_Validate(p: Proposal_v) returns (res0: Ref)
     held99 := perm(v.Proposal_createdAt)
     exhale acc(v.Proposal_createdAt, held99) // opaque call: only private locals keep their facts
     inhale acc(v.Proposal_createdAt, held99)
-    label opq_w4
+    label opq_w5
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
     res0 := tmp76
     goto ret_end
   }
