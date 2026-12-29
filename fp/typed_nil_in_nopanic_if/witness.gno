@@ -11,8 +11,9 @@ func F(p *T) int { return 1 }
 
 // @ nopanic if !IsNil(p)
 func G(p *T) int {
+	d := 1
 	if p == nil {
-		panic("nil")
+		d = 0
 	}
-	return 1
+	return 1 / d
 }
