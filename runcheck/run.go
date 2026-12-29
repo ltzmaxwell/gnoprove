@@ -5,6 +5,7 @@ package runcheck
 import (
 	"fmt"
 	"math/big"
+	"regexp"
 	"strings"
 )
 
@@ -62,6 +63,8 @@ type run struct {
 	mul   *big.Rat // the share of a bundle being folded
 	vars  map[string]*Type
 	boxes map[string]*big.Int
+	laws  map[string][]law // what the axioms say of each function
+	met   map[string]bool  // the applications they were asked of
 	Result
 }
 
@@ -217,7 +220,14 @@ func (r *run) meet(a, b RV) {
 
 // merge says the runner's x is the VM's y; what x holds is met in turn.
 func (r *run) merge(x, y *ref) {
+	was, is := regexp.MustCompile(`\b`+show(x)+`\b`), show(y)
 	x.to, y.taken = y, true
+	for k, v := range r.terms {
+		if was.MatchString(k) {
+			delete(r.terms, k)
+			r.terms[was.ReplaceAllLiteralString(k, is)] = v
+		}
+	}
 	for _, s := range r.states() {
 		for k, v := range s.vals {
 			if k.o == x {
@@ -340,7 +350,7 @@ func (r *run) tickets(e *Node, en env, s *state, mul *big.Rat, at func(loc, *big
 	case "==>", "?":
 		c, ok := r.ev(e.A[0], en, s).(bool)
 		if !ok {
-			panic(stop{"a ticket under a condition that is not known: " + text(e.A[0])})
+			panic(stop{"a ticket under a condition that is not known: " + text(e.A[0]) + " " + show(r.ev(e.A[0], en, s))})
 		}
 		if c {
 			r.tickets(e.A[1], en, s, mul, at, bundle, cond)
@@ -436,6 +446,9 @@ func (r *run) take(e *Node, en env, s *state, mul *big.Rat, cond func(*Node, RV)
 		}
 		s.perm[k] = p
 	}, func(p pred) {
+		if p.p.Sign() == 0 {
+			return
+		}
 		for i, q := range s.preds {
 			if q.n == p.n && r.same(q.a, p.a) {
 				s.preds[i].p = new(big.Rat).Add(q.p, p.p)
@@ -889,8 +902,12 @@ func (r *run) method(m *Func, args []RV) []RV {
 	}
 	r.depth++
 	before := r.st.copy()
-	for i := range m.Pre {
-		r.give(m.Pre[i].E, en, m.Name+" requires")
+	if len(m.Pre) > 0 { // at once: each clause reads what the one before gives up
+		all := m.Pre[0].E
+		for i := range m.Pre[1:] {
+			all = &Node{Op: "&&", A: []*Node{all, m.Pre[i+1].E}}
+		}
+		r.give(all, en, m.Name+" requires")
 	}
 	r.where = line
 	res := make([]RV, len(m.Results))

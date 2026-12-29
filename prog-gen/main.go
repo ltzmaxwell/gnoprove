@@ -54,12 +54,17 @@ var (
 	power    = flag.Bool("power", false, "also try the true promise, result == V: how many programs the model knows exactly")
 	realm    = flag.Bool("realm", false, "write realm programs: package state, a library and another realm")
 	vmOnly   = flag.Bool("vm-only", false, "stop before the prover")
+	pairs    = flag.Bool("pairs", false, "write every pair of a type, a place and a use, instead of random programs; -n limits how many")
 	bare     = flag.Bool("bare", false, "translate without the false promise, for the run check; stops before the prover")
 )
 
 func main() {
 	flag.Parse()
 	write := program
+	if *pairs {
+		write = pairProgram
+		*count = min(*count, pairCount())
+	}
 	if *realm {
 		write = realmProgram
 		// A neighbour's closure or type makes the model forget more here, and

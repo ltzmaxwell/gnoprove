@@ -636,6 +636,9 @@ func (p *parser) top() {
 				}
 				p.need("{")
 				l := p.peek().line
+				if n == "" {
+					n = fmt.Sprint("line ", l)
+				}
 				p.o.Axioms[n] = Clause{p.expr(), l}
 				p.need("}")
 				continue

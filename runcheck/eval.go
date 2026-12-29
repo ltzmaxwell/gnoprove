@@ -87,6 +87,24 @@ func not(v RV) RV {
 
 // eq compares two values: true, false or unk.
 func (r *run) eq(a, b RV) RV {
+	v := r.eq0(a, b)
+	if isUnk(v) && boxed(a) && boxed(b) {
+		if x, y := r.typeTag(a, r.st), r.typeTag(b, r.st); x != nil && y != nil && x.Cmp(y) != 0 {
+			return false
+		}
+	}
+	return v
+}
+
+func boxed(v RV) bool {
+	switch v.(type) {
+	case app, *vbox, *ref:
+		return true
+	}
+	return false
+}
+
+func (r *run) eq0(a, b RV) RV {
 	if u, ok := a.(unk); ok {
 		return u
 	}

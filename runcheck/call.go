@@ -3,7 +3,9 @@
 package runcheck
 
 import (
+	"maps"
 	"math/big"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -34,6 +36,7 @@ func (r *run) call(e *Node, en env, s *state) RV {
 		return r.ev(f.Body, in, s)
 	}
 	if k, ok := r.key(n, a, s); ok {
+		r.instantiate(n, k, a, s)
 		if v, ok := r.terms[k]; ok {
 			return v
 		}
@@ -69,6 +72,85 @@ func (r *run) share(p *Node, en env, s *state) RV {
 	return zip
 }
 
+// law is an axiom about every application of one function.
+type law struct {
+	vars []string // in the order of the function's arguments
+	body *Node
+}
+
+// instantiate learns what the file's axioms say of n(a), once.
+func (r *run) instantiate(n, key string, a []RV, s *state) {
+	if r.laws == nil {
+		r.laws, r.met = map[string][]law{}, map[string]bool{}
+		for _, name := range slices.Sorted(maps.Keys(r.p.Axioms)) {
+			e := r.p.Axioms[name].E
+			if e.Op != "forall" {
+				r.learn(e, env{}, s)
+				continue
+			}
+			if f, l, ok := lawOf(e); ok {
+				r.laws[f] = append(r.laws[f], l)
+			}
+		}
+	}
+	if len(r.laws[n]) == 0 || r.met[key] {
+		return
+	}
+	r.met[key] = true
+	r.depth++ // the axiom's variables are not the method's
+	defer func() { r.depth-- }()
+	for _, l := range r.laws[n] {
+		in := env{}
+		for i, v := range l.vars {
+			in[v] = a[i]
+		}
+		r.learn(l.body, in, s)
+	}
+}
+
+// lawOf finds the application that gives every variable of an axiom a value.
+func lawOf(e *Node) (f string, l law, ok bool) {
+	bound := map[string]bool{}
+	for _, v := range e.Vars {
+		bound[v.Name] = true
+	}
+	body := e.A[len(e.A)-1]
+	var walk func(*Node)
+	walk = func(x *Node) {
+		if x == nil || ok {
+			return
+		}
+		if x.Op == "call" && len(x.A) == len(bound) {
+			var vs []string
+			for _, a := range x.A {
+				if a.Op == "id" && bound[a.S] && !slices.Contains(vs, a.S) {
+					vs = append(vs, a.S)
+				}
+			}
+			if len(vs) == len(bound) {
+				f, l, ok = x.S, law{vs, body}, true
+				return
+			}
+		}
+		for _, a := range x.A {
+			walk(a)
+		}
+	}
+	walk(body)
+	return
+}
+
+// typeTag is typeOf(v), if known.
+func (r *run) typeTag(v RV, s *state) *big.Int {
+	if k, ok := r.key("typeOf", []RV{v}, s); ok {
+		if t, ok := r.terms[k].(*big.Int); ok {
+			return t
+		}
+	}
+	t, _ := r.known("typeOf", []RV{v}, s).(*big.Int)
+	return t
+}
+
 func (r *run) known(n string, a []RV, s *state) RV {
 	if n == "globals" {
 		return r.refOf(globalsId{})
@@ -76,7 +158,12 @@ func (r *run) known(n string, a []RV, s *state) RV {
 	if strings.HasPrefix(n, "glob_") && len(a) == 0 {
 		return r.global(r.act.In, strings.TrimPrefix(n, "glob_"), r.p.Funcs[n].T)
 	}
-	if n == "closure" || strings.HasPrefix(n, "box") && len(a) == 1 {
+	if n == "closure" || n == "gnoRetag" || strings.HasPrefix(n, "nilBox") || strings.HasPrefix(n, "box") && len(a) == 1 {
+		for _, x := range a {
+			if isUnk(x) {
+				return x
+			}
+		}
 		return app{n, a}
 	}
 	if strings.HasPrefix(n, "view") && len(a) == 1 {
