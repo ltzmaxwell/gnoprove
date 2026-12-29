@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**209 of 221 closed, 12 open.**
+**212 of 224 closed, 12 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -313,6 +313,9 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`part_of_a_promoted_field`](../fp/part_of_a_promoted_field) | Closed | `REFUSED` | a.Day[0] = 7, Day promoted from an embedded *Limits, left everything as it was; result is asserted 1, VM 7 |
 | [`promoted_write_asks_the_holder`](../fp/promoted_write_asks_the_holder) | Closed | `REFUSED` | The same write through a pointer asked who owns a, not the embedded *Limits it writes; proved, the VM always panics |
 | [`nil_in_the_case_of_any`](../fp/nil_in_the_case_of_any) | Closed | `FAILS` | switch x.(type) { case any: } of a nil x: the VM enters the case, Go does not; result is asserted 0, VM 1 |
+| [`captured_during_a_walk`](../fp/captured_during_a_walk) | Closed | `FAILS` | A variable captured by a closure the callback of a tree walk runs: the walk's forget did not look inside the closure; result is asserted 0, VM 5 |
+| [`predicate_over_a_walk`](../fp/predicate_over_a_walk) | Closed | `FAILS` | The same for a field inside a held predicate while the callback calls through an interface; result is asserted 0, VM 5 |
+| [`predicate_over_a_given_function`](../fp/predicate_over_a_given_function) | Closed | `FAILS` | The same over a call of a parameter bound by `f is Q`; result is asserted 0, VM 5 |
 <!-- fp-list:end -->
 
 ---

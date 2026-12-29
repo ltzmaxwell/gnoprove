@@ -38,3 +38,18 @@ func TestUnknownPlaceKeepsAValue(t *testing.T) {
 		t.Error("a statement boxedTypes does not read must count as one that keeps the value")
 	}
 }
+
+// A held predicate and what a closure holds hide their tickets from the
+// forget that goes place by place: each must be opened to it (FP-196).
+func TestEveryForgetOpensWhatIsHeld(t *testing.T) {
+	vpr, errs := translateSrc(t, "package p\n\n/*@\ncontract Q()\n  ensures true\n\npredicate P(x *T) { owns(x.N) }\n@*/\n\ntype T struct{ N int }\n\n// @ requires f is Q\n// @ requires acc(P(x))\n// @ ensures acc(P(x))\nfunc F(f func(), x *T) {\n\tf()\n}\n")
+	_, after, found := strings.Cut(vpr, "\n  Q_call(f)")
+	if !found {
+		t.Fatalf("no call of f: %q", errs)
+	}
+	for _, want := range []string{"perm(P(opq_q0))", "perm(ClosureEnv(opq_q0))"} {
+		if !strings.Contains(after, want) {
+			t.Errorf("after the call of f, no forget of %s", want)
+		}
+	}
+}
