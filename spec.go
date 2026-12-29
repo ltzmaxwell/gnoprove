@@ -227,7 +227,8 @@ func (t *translator) packageClause(line string, sc *specScope, fd *gnolang.FuncD
 	at.names, at.renamed = maps.Clone(sc.names), maps.Clone(sc.renamed)
 	at.resultVars = maps.Clone(sc.resultVars)
 	_, expr, _ := strings.Cut(strings.TrimSpace(line), " ")
-	names, ok := bareNames(strings.TrimSpace(expr))
+	p := readPromise(expr)
+	names, ok := p.names, p.read
 	for _, n := range slices.Sorted(maps.Keys(sc.names)) {
 		if slices.Contains(own, n) || ok && !names[n] {
 			continue
@@ -345,8 +346,8 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 		// `self` in a contract is a method value's receiver: the value carries
 		// the clause in its env, and each fit translates it per receiver type.
 		if _, bound := sc.names["self"]; fd == nil && !bound {
-			if names, ok := bareNames(strings.TrimSpace(rest)); ok && names["self"] {
-				for _, n := range slices.Sorted(maps.Keys(names)) {
+			if p := readPromise(rest); p.read && p.names["self"] {
+				for _, n := range slices.Sorted(maps.Keys(p.names)) {
 					if _, other := sc.names[n]; n == "result" || n == "old" || (n != "self" && other) {
 						t.errs = append(t.errs, fmt.Sprintf("0: in `%s`: a clause naming self may name nothing else "+
 							"of the contract, nor old: it names %s", strings.TrimSpace(line), n))
@@ -417,72 +418,6 @@ func (t *translator) specClauseErr(fd *gnolang.FuncDecl, line, msg string) {
 const selfMark = "true // on self, carried by the value: "
 
 var reSelf = regexp.MustCompile(`\bself\b`)
-
-// bareNames is every identifier src reads as a name: not a selected field,
-// not a string's text, not a quantified variable; false when it cannot parse.
-func bareNames(src string) (map[string]bool, bool) {
-	bound := map[string]bool{}
-	for {
-		if q, ok := splitQuantifier(src); ok {
-			bound[q.name], src = true, q.body
-			for strings.HasPrefix(src, "{") {
-				end := indexTopLevel(src, "}")
-				if at := strings.IndexByte(src, '}'); end < 0 && at >= 0 {
-					end = at
-				}
-				if end < 0 {
-					return nil, false
-				}
-				src = strings.TrimSpace(src[end+1:])
-			}
-			continue
-		}
-		if rest, ok := strings.CutPrefix(src, "unfolding "); ok {
-			if at := indexTopLevel(rest, " in "); at >= 0 {
-				a, okA := bareNames(strings.TrimSpace(rest[:at]))
-				b, okB := bareNames(strings.TrimSpace(rest[at+4:]))
-				maps.Copy(a, b)
-				return a, okA && okB
-			}
-		}
-		break
-	}
-	e, err := parser.ParseExpr(implications(nestedUnfolding(nestedQuantifier(labelledOld(src)))))
-	if err != nil {
-		return nil, false
-	}
-	names := map[string]bool{}
-	var walk func(n ast.Node) bool
-	walk = func(n ast.Node) bool {
-		switch x := n.(type) {
-		case *ast.CallExpr:
-			if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "__quant__" && len(x.Args) == 1 {
-				if bl, ok := x.Args[0].(*ast.BasicLit); ok {
-					if inner, uerr := strconv.Unquote(bl.Value); uerr == nil {
-						if sub, ok := bareNames(inner); ok {
-							for k := range sub {
-								if !bound[k] {
-									names[k] = true
-								}
-							}
-						}
-					}
-				}
-				return false
-			}
-		case *ast.SelectorExpr:
-			ast.Inspect(x.X, walk)
-			return false
-		case *ast.Ident:
-			if !bound[x.Name] {
-				names[x.Name] = true
-			}
-		}
-		return true
-	}
-	ast.Inspect(e, walk)
-	return names, true
-}
 
 // specExpr parses a Gno expression and emits its Viper form.
 func (t *translator) specExpr(src string, sc *specScope, fd *gnolang.FuncDecl) (string, string) {
@@ -589,7 +524,7 @@ func (s *specTrans) text(src string) string {
 			return fmt.Sprintf("(unfolding %s in %s)", pred, body)
 		}
 	}
-	e, err := parser.ParseExpr(implications(nestedUnfolding(nestedQuantifier(labelledOld(src)))))
+	e, err := goTree(src)
 	if err != nil {
 		return s.fail("cannot parse: %v", err)
 	}
@@ -2876,18 +2811,11 @@ func (t *translator) typeInvScope(typ, binder, clause string) *specScope {
 		return nil
 	}
 	if binder == "" {
-		found := map[string]bool{}
-		for _, m := range selRe.FindAllStringSubmatch(clause, -1) {
-			if fieldNamed(st, m[2]) != nil {
-				found[m[1]] = true
-			}
-		}
+		found := selectors(clause, st)
 		if len(found) != 1 {
 			return nil
 		}
-		for n := range found {
-			binder = n
-		}
+		binder = found[0]
 	}
 	return &specScope{names: map[string]types.Type{binder: types.NewPointer(tn.Type())}, pkg: t.ti.pkg}
 }

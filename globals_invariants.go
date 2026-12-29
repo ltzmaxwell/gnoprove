@@ -5,7 +5,6 @@ import (
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 	"go/ast"
 	"go/constant"
-	"go/parser"
 	"go/token"
 	"go/types"
 	"maps"
@@ -239,12 +238,10 @@ func (t *translator) ruleReport() []string {
 // it is obliged to restore.
 func (t *translator) invariantGlobals() []string {
 	var out []string
+	invs := readAll(t.invariants)
 	for _, name := range t.globalOrder {
-		for _, inv := range t.invariants {
-			if reWord(name).MatchString(inv) {
-				out = append(out, name)
-				break
-			}
+		if namesAny(invs, name) {
+			out = append(out, name)
 		}
 	}
 	return out
@@ -1304,9 +1301,9 @@ func (t *translator) touchGlobalsNamedIn(clauses []string, fd *gnolang.FuncDecl)
 	for _, f := range append(append(gnolang.FieldTypeExprs{}, fd.Type.Params...), fd.Type.Results...) {
 		hidden[string(f.Name)] = true
 	}
-	joined := strings.Join(clauses, "\n")
+	read := readAll(clauses)
 	for _, name := range t.globalOrder {
-		if !hidden[name] && reWord(name).MatchString(joined) {
+		if !hidden[name] && namesAny(read, name) {
 			t.touchGlobal(name, false)
 		}
 	}
@@ -1349,33 +1346,14 @@ func (t *translator) noteGlobalPathsNamedIn(clauses []string, fd *gnolang.FuncDe
 // noteGlobalPathsInSpec walks one contract expression for global element
 // paths g[k].f with a literal k, and records each field path as a read.
 func (t *translator) noteGlobalPathsInSpec(src string, sc *specScope, hidden map[string]bool) {
-	src = strings.TrimSpace(src)
-	for {
-		if q, ok := splitQuantifier(src); ok {
-			hidden = maps.Clone(hidden)
-			hidden[q.name] = true
-			t.noteGlobalPathsInSpec(q.body, sc, hidden)
-			return
-		}
-		if rest, ok := strings.CutPrefix(src, "unfolding "); ok {
-			if at := indexTopLevel(rest, " in "); at >= 0 {
-				t.noteGlobalPathsInSpec(strings.TrimSpace(rest[:at]), sc, hidden)
-				t.noteGlobalPathsInSpec(strings.TrimSpace(rest[at+4:]), sc, hidden)
-				return
-			}
-		}
-		break
-	}
-	e, err := parser.ParseExpr(implications(src))
-	if err != nil {
-		return
-	}
-	ast.Inspect(e, func(n ast.Node) bool {
+	_ = visitPromise(src, func(n ast.Node, bound map[string]bool) bool { // unreadable: specClause says so
 		sel, ok := n.(*ast.SelectorExpr)
 		if !ok {
 			return true
 		}
-		name, idx, ok := t.literalElemGlobalSpec(sel.X, sc, hidden)
+		own := maps.Clone(hidden)
+		maps.Copy(own, bound)
+		name, idx, ok := t.literalElemGlobalSpec(sel.X, sc, own)
 		if !ok {
 			return true
 		}
@@ -1522,7 +1500,6 @@ type treeInvState struct {
 
 var (
 	typeInvRe = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)(?:\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\))?\s*:\s+(\S.*)$`)
-	selRe     = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)\b`)
 	avlPathRe = regexp.MustCompile(`/avl(/v[0-9]+)?$`)
 )
 
@@ -1596,53 +1573,29 @@ func (t *translator) noteTypeInv(typ, binder, clause string, line int) {
 		refuse("%s is not a struct type this package declares", typ)
 		return
 	}
-	// Parse clause into a Go AST (descending into quantifiers and unfolding)
-	// so parenthesized or dereferenced receiver forms like `(b).X`, `((b)).X`,
-	// or `(b).a.b` cannot bypass validation.
-	unwrapRecv := func(e ast.Expr) ast.Expr {
-		for {
-			switch u := e.(type) {
-			case *ast.ParenExpr:
-				e = u.X
-			case *ast.StarExpr:
-				e = u.X
-			default:
-				return e
-			}
-		}
-	}
-	selecting := map[string]bool{}
-	if parseErr := walkSpecExprAST(clause, func(n ast.Node) bool {
-		if x, ok := n.(*ast.SelectorExpr); ok {
-			if id, ok := unwrapRecv(x.X).(*ast.Ident); ok && fieldNamed(st, x.Sel.Name) != nil {
-				selecting[id.Name] = true
-			}
-		}
-		return true
-	}); parseErr != nil {
-		refuse("cannot parse type invariant expression: %v", parseErr)
+	if err := visitPromise(clause, func(ast.Node, map[string]bool) bool { return true }); err != nil {
+		refuse("cannot parse type invariant expression: %v", err)
 		return
 	}
+	selecting := selectors(clause, st)
 	if binder == "" {
 		if len(selecting) != 1 {
 			refuse("%d names select a field of %s, so the binder is not clear: write %s(r):", len(selecting), typ, typ)
 			return
 		}
-		for n := range selecting {
-			binder = n
-		}
+		binder = selecting[0]
 	}
 	if t.packageLevel(binder) {
 		refuse("its binder %s names a package-level declaration: write %s(r): with a fresh name", binder, typ)
 		return
 	}
-	if !selecting[binder] {
+	if !slices.Contains(selecting, binder) {
 		refuse("it reads no field of %s through %s", typ, binder)
 		return
 	}
 	var badMsg string
 	callFuns2 := map[ast.Expr]bool{}
-	_ = walkSpecExprAST(clause, func(n ast.Node) bool {
+	_ = visitPromise(clause, func(n ast.Node, _ map[string]bool) bool {
 		if badMsg != "" {
 			return false
 		}
@@ -1654,7 +1607,7 @@ func (t *translator) noteTypeInv(typ, binder, clause string, line int) {
 		if !ok {
 			return true
 		}
-		base := unwrapRecv(sel.X)
+		base := bareValue(sel.X)
 		if id, ok := base.(*ast.Ident); ok && id.Name == binder {
 			if f := fieldNamed(st, sel.Sel.Name); f != nil && f.Exported() {
 				badMsg = fmt.Sprintf("it reads the exported field %s, which code outside the package may write at any time", sel.Sel.Name)
@@ -1662,7 +1615,7 @@ func (t *translator) noteTypeInv(typ, binder, clause string, line int) {
 			}
 		}
 		if inner, ok := base.(*ast.SelectorExpr); ok {
-			if id, ok := unwrapRecv(inner.X).(*ast.Ident); ok && id.Name == binder {
+			if id, ok := bareValue(inner.X).(*ast.Ident); ok && id.Name == binder {
 				// A method of a basic-typed field (r.owner.IsValid()) is a function
 				// of the field's value and reads no further location.
 				if f := fieldNamed(st, inner.Sel.Name); callFuns2[sel] && f != nil && isBasicValue(f.Type()) {
@@ -1683,112 +1636,17 @@ func (t *translator) noteTypeInv(typ, binder, clause string, line int) {
 	}
 }
 
-// walkSpecExprAST parses a Gno specification clause (peeling quantifiers and
-// `unfolding ... in ...`, and descending into synthetic nested quant/unfolding
-// string bodies) and visits every Go AST node inside it.
-func walkSpecExprAST(clause string, fn func(ast.Node) bool) error {
-	src := strings.TrimSpace(clause)
-	if src == "" {
-		return nil
-	}
-	if q, ok := splitQuantifier(src); ok {
-		body := strings.TrimSpace(q.body)
-		for strings.HasPrefix(body, "{") {
-			if cl := matchBrace(body); cl > 0 {
-				trig := strings.TrimSpace(body[1:cl])
-				if err := walkSpecExprAST(trig, fn); err != nil {
-					return err
-				}
-				body = strings.TrimSpace(body[cl+1:])
-				continue
-			}
-			break
-		}
-		return walkSpecExprAST(body, fn)
-	}
-	if rest, ok := strings.CutPrefix(src, "unfolding "); ok {
-		if at := indexTopLevel(rest, " in "); at >= 0 {
-			if err := walkSpecExprAST(strings.TrimSpace(rest[:at]), fn); err != nil {
-				return err
-			}
-			return walkSpecExprAST(strings.TrimSpace(rest[at+4:]), fn)
-		}
-	}
-	expr, err := parser.ParseExpr(implications(nestedUnfolding(nestedQuantifier(labelledOld(src)))))
-	if err != nil {
-		return err
-	}
-	var walkErr error
-	ast.Inspect(expr, func(n ast.Node) bool {
-		if walkErr != nil {
-			return false
-		}
-		if call, ok := n.(*ast.CallExpr); ok {
-			if id, ok := call.Fun.(*ast.Ident); ok &&
-				(id.Name == "quant" || id.Name == "__quant__" || id.Name == "unfolding" || id.Name == "__unfolding__") {
-				isQuant := id.Name == "quant" || id.Name == "__quant__"
-				for _, a := range call.Args {
-					if lit, ok := a.(*ast.BasicLit); ok && lit.Kind == token.STRING {
-						if unq, uerr := strconv.Unquote(lit.Value); uerr == nil {
-							if isQuant {
-								// __quant__(body) or quant("forall", "k", "T", body) — descend into last arg
-								if a == call.Args[len(call.Args)-1] {
-									if err := walkSpecExprAST(unq, fn); err != nil {
-										walkErr = err
-										return false
-									}
-								}
-							} else {
-								if err := walkSpecExprAST(unq, fn); err != nil {
-									walkErr = err
-									return false
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-		return fn(n)
-	})
-	return walkErr
-}
-
-// matchBrace returns the index of the '}' matching the '{' at s[0], or -1.
-func matchBrace(s string) int {
-	if len(s) == 0 || s[0] != '{' {
-		return -1
-	}
-	depth := 0
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if depth == 0 {
-				return i
-			}
-		}
-	}
-	return -1
-}
-
 // invariantTrees are the package-level trees a package invariant names.
 func (t *translator) invariantTrees() map[string]bool {
 	out := map[string]bool{}
 	if t.ti == nil || t.ti.pkg == nil {
 		return out
 	}
+	invs := readAll(t.invariants)
 	for _, name := range t.ti.pkg.Scope().Names() {
 		v, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var)
-		if !ok || !isAvlTree(v.Type()) {
-			continue
-		}
-		for _, inv := range t.invariants {
-			if reWord(name).MatchString(inv) {
-				out[name] = true
-			}
+		if ok && isAvlTree(v.Type()) && namesAny(invs, name) {
+			out[name] = true
 		}
 	}
 	return out
@@ -1806,10 +1664,10 @@ func (t *translator) noteInvariantTrees() {
 	for _, inv := range t.tinv.invs {
 		clauses = append(clauses, inv.clause)
 	}
-	joined := strings.Join(clauses, "\n")
+	read := readAll(clauses)
 	for _, name := range t.ti.pkg.Scope().Names() {
 		v, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var)
-		if _, seen := t.globals[name]; !ok || seen || !reWord(name).MatchString(joined) {
+		if _, seen := t.globals[name]; !ok || seen || !namesAny(read, name) {
 			continue
 		}
 		t.noteGlobal(name, t.viperOf(v.Type()))
@@ -2232,8 +2090,8 @@ func (t *translator) typeInvClauses(fd *gnolang.FuncDecl, scope *specScope) (pre
 				refuse("%s", s.bad)
 				continue
 			}
-			names, _ := bareNames(inv.clause)
-			captured := ""
+			p := readPromise(inv.clause)
+			names, captured := p.names, ""
 			for _, n := range slices.Sorted(maps.Keys(names)) {
 				if _, hidden := scope.names[n]; hidden && n != inv.binder {
 					captured = n
@@ -2244,8 +2102,12 @@ func (t *translator) typeInvClauses(fd *gnolang.FuncDecl, scope *specScope) (pre
 				refuse("it reads %s, which %s declares as its own", captured, who)
 				continue
 			}
-			re := regexp.MustCompile(`(^|[^.\w])` + regexp.QuoteMeta(inv.binder) + `\b`)
-			clauses, idx = append(clauses, re.ReplaceAllString(inv.clause, "${1}"+s.name)), append(idx, i)
+			clause, ok := p.renamed(inv.binder, s.name)
+			if !ok {
+				refuse("it cannot be read for %s", s.name)
+				continue
+			}
+			clauses, idx = append(clauses, clause), append(idx, i)
 		}
 		if len(clauses) == 0 {
 			continue
@@ -2339,13 +2201,14 @@ func (t *translator) typeInvAtCall(fd *gnolang.FuncDecl, scope *specScope) []str
 			if inv.typ != s.typ {
 				continue
 			}
-			if names, _ := bareNames(inv.clause); s.name != inv.binder && names[s.name] {
+			p := readPromise(inv.clause)
+			clause, ok := p.renamed(inv.binder, s.name)
+			if !ok {
 				t.errorf(fd.GetSpan(), "unsupported in %s: the invariant `%s(%s): %s`, because it reads %s, which %s declares as its own",
 					gnoDisplayName(fd), inv.typ, inv.binder, inv.clause, s.name, gnoDisplayName(fd))
 				continue
 			}
-			re := regexp.MustCompile(`(^|[^.\w])` + regexp.QuoteMeta(inv.binder) + `\b`)
-			c := t.packageClause("requires "+re.ReplaceAllString(inv.clause, "${1}"+s.name), scope, fd, s.name)
+			c := t.packageClause("requires "+clause, scope, fd, s.name)
 			if r, ok := strings.CutPrefix(strings.TrimSpace(c), "requires "); ok {
 				r = strings.TrimSpace(r)
 				if t.nopanicOn() {
@@ -2752,7 +2615,7 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 			refuse("it reads what %s points at, and code outside the package may hold it too, through a copy of the %s or a value an entry returned", part, inv.typ)
 			continue
 		}
-		names, _ := bareNames(inv.clause)
+		names := readPromise(inv.clause).names
 		writer, read, exportedVar, aliasedVar := "", "", "", ""
 		for _, n := range slices.Sorted(maps.Keys(names)) {
 			if _, isVar := t.ti.pkg.Scope().Lookup(n).(*types.Var); !isVar || n == inv.binder {
@@ -2841,7 +2704,7 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 	}
 	clauseCallees := func(clause string, extraBindings map[string]types.Type) []string {
 		var out []string
-		_ = walkSpecExprAST(clause, func(n ast.Node) bool {
+		_ = visitPromise(clause, func(n ast.Node, _ map[string]bool) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
 				return true
@@ -3257,7 +3120,7 @@ func (t *translator) refuseExportedGlobalInvariants() {
 		return
 	}
 	for _, inv := range t.invariants {
-		names, _ := bareNames(inv)
+		names := readPromise(inv).names
 		for _, n := range slices.Sorted(maps.Keys(names)) {
 			if _, isVar := t.ti.pkg.Scope().Lookup(n).(*types.Var); !isVar {
 				continue
@@ -3483,7 +3346,7 @@ func (t *translator) emitExportedTypeInvZeroChecks(files []*gnolang.FileNode) st
 		var reqs []string
 		seenGlob := map[string]bool{}
 		for _, inv := range invs {
-			names, _ := bareNames(inv.clause)
+			names := readPromise(inv.clause).names
 			for _, n := range slices.Sorted(maps.Keys(names)) {
 				if n == inv.binder || seenGlob[n] {
 					continue
@@ -3509,9 +3372,8 @@ func (t *translator) emitExportedTypeInvZeroChecks(files []*gnolang.FileNode) st
 		var asserts []string
 		failed := false
 		for _, inv := range invs {
-			re := regexp.MustCompile(`(^|[^.\w])` + regexp.QuoteMeta(inv.binder) + `\b`)
-			clause, tr := re.ReplaceAllString(inv.clause, "${1}r"), ""
-			if names, _ := bareNames(inv.clause); inv.binder == "r" || !names["r"] {
+			p, tr := readPromise(inv.clause), ""
+			if clause, ok := p.renamed(inv.binder, "r"); ok {
 				tr = strings.TrimSpace(t.specClause("requires "+clause, sc, nil))
 			}
 			if tr == "" {

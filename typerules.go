@@ -487,7 +487,7 @@ func (t *translator) ruleReads(typ types.Type, binder, clause string, calls bool
 		}
 	}
 	done := map[*ast.Ident]bool{} // a binder whose use is accounted for
-	err := walkSpecExprAST(clause, func(n ast.Node) bool {
+	err := visitPromise(clause, func(n ast.Node, _ map[string]bool) bool {
 		switch x := n.(type) {
 		case *ast.SelectorExpr:
 			id := isBinder(x.X)

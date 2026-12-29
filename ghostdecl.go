@@ -495,6 +495,17 @@ func (t *translator) signatureHeadTyped(head string) (name, params string, param
 	return name, strings.Join(out, ", "), paramTypes, sc, ""
 }
 
+// paramNames are the parameters of a signature signatureHeadTyped accepted.
+func paramNames(head string) []string {
+	var out []string
+	if inside := strings.TrimSpace(head[strings.Index(head, "(")+1 : strings.LastIndex(head, ")")]); inside != "" {
+		for _, p := range splitParams(inside) {
+			out = append(out, strings.Fields(p)[0])
+		}
+	}
+	return out
+}
+
 // ghostPredicate translates `predicate P(x T) { body }`.
 func (t *translator) ghostPredicate(src string) string {
 	// No body: an abstract predicate, standing for state this proof does not
@@ -524,6 +535,10 @@ func (t *translator) ghostPredicate(src string) string {
 	if !hasBody {
 		return fmt.Sprintf("predicate %s(%s)", ident(name), params)
 	}
+	if t.predBodies == nil {
+		t.predBodies = map[string]predText{}
+	}
+	t.predBodies[name] = predText{formals: paramNames(head), types: ptypes, src: body}
 	sc.inPred = true
 	sc.noResult = fmt.Sprintf("predicate %s has no return value, so result cannot be used here", name)
 	out, err := t.specBoolExpr(body, sc, nil)

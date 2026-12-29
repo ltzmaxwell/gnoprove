@@ -8,7 +8,9 @@ package main
 
 import (
 	"fmt"
+	"go/ast"
 	"go/types"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -104,132 +106,265 @@ func (t *translator) handsOver(call *gnolang.CallExpr) string {
 	return ""
 }
 
-var reEachBinder = regexp.MustCompile(`for each (\w+)(?:\s*,\s*(\w+))?\s+in\s+([\w.]+)\s*:`)
-var reChain = regexp.MustCompile(`((?:object|obj|stored|bstored)\(\s*([\w.]+)\s*,[^()]*\)|[A-Za-z_]\w*)((?:\.[A-Za-z_]\w*|\[[^\[\]]*\])*)(\s*\()?`)
+// clauseReads is one reading of a clause for the objects it depends on.
+type clauseReads struct {
+	t      *translator
+	binder map[string]string // a type rule's binder or a predicate's parameter, and its object
+	types  *specTrans
+	in     map[string]bool // predicates already opened, with what they were handed
+}
+
+// predText is a predicate an author wrote: what a rule that names it says.
+type predText struct {
+	formals []string
+	types   []types.Type
+	src     string
+}
 
 // clauseObjects are the objects whose contents a clause reads, by path, each
-// with its spelling in the clause.
-func (t *translator) clauseObjects(clause string, bound map[string]string) [][2]string {
-	binders := map[string]string{}
-	for k, v := range bound {
-		binders[k] = v
-	}
-	for _, m := range reEachBinder.FindAllStringSubmatch(clause, -1) {
-		v := m[1]
-		if m[2] != "" {
-			v = m[2]
+// with its spelling in the clause: x of x.f, x[i], *x and x.m(), and what a call
+// is handed. len and cap read a slice's header, == the pointer, owns a place.
+func (t *translator) clauseObjects(clause string, binder map[string]string) [][2]string {
+	typs := map[string]types.Type{}
+	for n, path := range binder {
+		if t.pt != nil {
+			typs[n] = t.pt.objs[strings.TrimPrefix(path, "@")].typ
 		}
-		binders[v] = m[3] + "[*]"
 	}
 	var out [][2]string
-	for _, m := range reChain.FindAllStringSubmatchIndex(clause, -1) {
-		whole := clause[m[0]:m[1]]
-		base, segs := clause[m[2]:m[3]], ""
-		if m[6] >= 0 {
-			segs = clause[m[6]:m[7]]
+	t.eachRead(clause, binder, typs, map[string]bool{}, func(path, spelled string) {
+		if o := [2]string{path, spelled}; !slices.Contains(out, o) {
+			out = append(out, o)
 		}
-		var path string
-		switch {
-		case m[4] >= 0:
-			path = clause[m[4]:m[5]] + "[*]"
-		case binders[base] != "":
-			path = binders[base]
-		case t.pkgVarNames[gnolang.Name(base)]:
-			path = base
-		default:
-			continue
+	})
+	return out
+}
+
+func (t *translator) eachRead(clause string, binder map[string]string, typs map[string]types.Type, in map[string]bool, found func(path, spelled string)) {
+	sc := &specScope{names: map[string]types.Type{}}
+	if t.ti != nil {
+		sc.pkg = t.ti.pkg
+	}
+	for n, typ := range typs {
+		if typ != nil {
+			sc.names[n] = typ
 		}
-		call := m[8] >= 0
-		parts := regexp.MustCompile(`\.[A-Za-z_]\w*|\[[^\[\]]*\]`).FindAllString(segs, -1)
-		if call && len(parts) > 0 && strings.HasPrefix(parts[len(parts)-1], ".") {
-			parts = parts[:len(parts)-1] // a method: its receiver is read
+	}
+	r := &clauseReads{t: t, binder: binder, types: &specTrans{t: t, sc: sc}, in: in}
+	read := func(paths []string, e ast.Expr) {
+		for _, p := range paths {
+			found(p, types.ExprString(e))
 		}
-		spell := base
-		reads := [][2]string{}
-		for _, s := range parts {
-			reads = append(reads, [2]string{path, spell})
-			spell += s
-			if strings.HasPrefix(s, "[") {
-				path += "[*]"
-			} else {
-				path += s
+	}
+	src := clause
+	if !readPromise(src).read { // `for each` where no contract stands
+		if out, bad := (&sugarEnv{t: t, sc: sc}).desugar(src); bad == "" {
+			src = out
+		}
+	}
+	err := visitPromise(src, func(n ast.Node, bound map[string]bool) bool {
+		at := func(e ast.Expr) []string { return r.paths(e, bound) }
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			paths := at(x.X)
+			read(paths, x.X)
+			for _, f := range r.embedded(x) { // a promoted field lies in another object
+				paths = then(paths, "."+f)
+				read(paths, x.X)
+			}
+		case *ast.IndexExpr:
+			read(at(x.X), x.X)
+		case *ast.SliceExpr:
+			read(at(x.X), x.X)
+		case *ast.StarExpr:
+			read(at(x.X), x.X)
+		case *ast.CallExpr:
+			name := ""
+			if id, ok := x.Fun.(*ast.Ident); ok {
+				name = id.Name
+			}
+			switch name {
+			case "owns", "reads", "acc", "cap", "old", "oldAt", "implies", "ite", "same", "unchanged", "unfolding":
+				return true
+			}
+			for _, a := range x.Args {
+				if _, flat := nonNil(r.types.typeOfSpec(a)).(*types.Basic); flat && r.types.typeOfSpec(a) != nil {
+					continue // a number or string holds no object
+				}
+				for _, p := range at(a) {
+					if name != "len" || r.mayBeMap(p, a) {
+						read([]string{p}, a)
+					}
+				}
+			}
+			r.open(name, x, at, found)
+		}
+		return true
+	})
+	if err != nil { // not Go: every variable it may name, and all they lead to
+		for _, g := range slices.Sorted(maps.Keys(readPromise(clause).names)) {
+			if t.pkgVarNames[gnolang.Name(g)] {
+				for _, p := range r.reach(g) {
+					found(p, g)
+				}
 			}
 		}
-		pre := strings.TrimRight(clause[:m[0]], " ")
-		// the chain itself is read only as an argument (sum(tree)), not in a
-		// comparison of the pointer (obj(t, k) != nil); len and cap read the header
-		// for slices, EXCEPT len(m) on a map reads the mutable backing entry count.
-		// owns(x.f) and the like name the field's location, which is x's
-		loc := regexp.MustCompile(`\b(owns|reads|acc)\($`).MatchString(pre)
-		isLen := strings.HasSuffix(pre, "len(")
-		isCap := strings.HasSuffix(pre, "cap(")
-		if arg := strings.HasSuffix(pre, "(") || strings.HasSuffix(pre, ","); arg && !loc && !isCap && (!isLen || t.pathMayBeMap(path, base, parts)) {
-			reads = append(reads, [2]string{path, spell})
+	}
+}
+
+// open reads the predicate a clause names: its body is part of the rule, with
+// each parameter standing for what the call hands it (FP-193).
+func (r *clauseReads) open(name string, call *ast.CallExpr, at func(ast.Expr) []string, found func(path, spelled string)) {
+	body, ok := r.t.predBodies[name]
+	if !ok || r.t.pt == nil {
+		return
+	}
+	typs := map[string]types.Type{}
+	for i, f := range body.formals {
+		typs[f] = body.types[i]
+	}
+	as := func(path, _ string) { found(path, types.ExprString(call)) }
+	enter := func(formal, path string) {
+		key := name + " " + formal + " " + strings.Join(r.t.pt.objectsAt(path), " ")
+		if !r.in[key] {
+			r.in[key] = true
+			binder := map[string]string{}
+			for _, f := range body.formals {
+				binder[f] = "" // not a package variable of that name
+			}
+			if formal != "" {
+				binder[formal] = path
+			}
+			r.t.eachRead(body.src, binder, typs, r.in, as)
 		}
-		_ = whole
-		out = append(out, reads...)
+	}
+	enter("", "") // what it reads of the package itself
+	for i, a := range call.Args {
+		if i < len(body.formals) {
+			for _, p := range at(a) {
+				enter(body.formals[i], p)
+			}
+		}
+	}
+}
+
+// reach is path and everything it leads to, as objects.
+func (r *clauseReads) reach(path string) []string {
+	out := []string{path}
+	if r.t.pt == nil {
+		return out
+	}
+	todo, seen := r.t.pt.objectsAt(path), map[string]bool{}
+	for len(todo) > 0 {
+		o := todo[0]
+		if todo = todo[1:]; seen[o] {
+			continue
+		}
+		seen[o] = true
+		out = append(out, "@"+o)
+		for _, c := range sortedKeys(r.t.pt.pts) {
+			if strings.HasPrefix(c, o+".") {
+				todo = append(todo, sortedKeys(r.t.pt.pts[c])...)
+			}
+		}
 	}
 	return out
 }
 
-// pathMayBeMap reports whether the expression path (root `base` followed by
-// selector/index segments `parts`) may denote a Go map, whose `len(m)` reads
-// the mutable backing map cardinality rather than an owned slice header.
-func (t *translator) pathMayBeMap(path, base string, parts []string) bool {
-	if t.pt != nil {
-		for _, o := range t.pt.objectsAt(path) {
-			if typ := t.pt.objs[o].typ; typ != nil {
-				if _, isMap := nonNil(typ).(*types.Map); isMap {
-					return true
-				}
+func then(paths []string, step string) []string {
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = p + step
+	}
+	return out
+}
+
+func (r *clauseReads) binds(name string) bool { _, ok := r.binder[name]; return ok }
+
+// embedded are the embedded fields on the way from x to x.f.
+func (r *clauseReads) embedded(x *ast.SelectorExpr) []string {
+	typ := r.types.typeOfSpec(x.X)
+	if typ == nil {
+		return nil
+	}
+	_, index, _ := types.LookupFieldOrMethod(typ, true, r.types.sc.pkg, x.Sel.Name)
+	var out []string
+	for i := 0; i+1 < len(index); i++ {
+		if p, ok := typ.Underlying().(*types.Pointer); ok {
+			typ = p.Elem()
+		}
+		f := typ.Underlying().(*types.Struct).Field(index[i])
+		out, typ = append(out, f.Name()), f.Type()
+	}
+	return out
+}
+
+// paths are the paths, from a package variable or a binder, that e may stand
+// for; none when e is a number, a new value or a bound variable.
+func (r *clauseReads) paths(e ast.Expr, bound map[string]bool) []string {
+	switch x := e.(type) {
+	case *ast.Ident:
+		switch {
+		case bound[x.Name]:
+		case r.binds(x.Name):
+			if p := r.binder[x.Name]; p != "" {
+				return []string{p}
+			}
+		case r.t.pkgVarNames[gnolang.Name(x.Name)]:
+			return []string{x.Name}
+		}
+	case *ast.ParenExpr:
+		return r.paths(x.X, bound)
+	case *ast.StarExpr:
+		return r.paths(x.X, bound)
+	case *ast.TypeAssertExpr:
+		return r.paths(x.X, bound)
+	case *ast.SliceExpr:
+		return r.paths(x.X, bound)
+	case *ast.SelectorExpr:
+		out := r.paths(x.X, bound)
+		for _, f := range r.embedded(x) {
+			out = then(out, "."+f)
+		}
+		return then(out, "."+x.Sel.Name)
+	case *ast.IndexExpr:
+		return then(r.paths(x.X, bound), "[*]")
+	case *ast.CallExpr:
+		id, ok := x.Fun.(*ast.Ident)
+		switch {
+		case !ok || len(x.Args) == 0:
+		case id.Name == "object" || id.Name == "obj" || id.Name == "stored" || id.Name == "bstored":
+			return then(r.paths(x.Args[0], bound), "[*]")
+		case id.Name == "old" || id.Name == "view": // view(s)[k] is s[k]
+			return r.paths(x.Args[0], bound)
+		case (id.Name == "ite" || id.Name == "oldAt" || id.Name == "unfolding") && len(x.Args) > 1:
+			var out []string
+			for _, a := range x.Args[1:] {
+				out = append(out, r.paths(a, bound)...)
+			}
+			return out
+		}
+	}
+	return nil
+}
+
+// mayBeMap: e, at path, may be a map, whose length is part of its contents.
+func (r *clauseReads) mayBeMap(path string, e ast.Expr) bool {
+	isMap := func(typ types.Type) bool {
+		if typ == nil {
+			return false
+		}
+		_, ok := nonNil(typ).(*types.Map)
+		return ok
+	}
+	if r.t.pt != nil {
+		for _, o := range r.t.pt.objectsAt(path) {
+			if isMap(r.t.pt.objs[o].typ) {
+				return true
 			}
 		}
 	}
-	if t.ti != nil && t.ti.pkg != nil {
-		if obj := t.ti.pkg.Scope().Lookup(base); obj != nil {
-			cur := obj.Type()
-			for _, p := range parts {
-				if cur == nil {
-					break
-				}
-				cur = nonNil(cur)
-				if ptr, ok := cur.(*types.Pointer); ok {
-					cur = nonNil(ptr.Elem())
-				}
-				if strings.HasPrefix(p, "[") {
-					switch u := cur.(type) {
-					case *types.Slice:
-						cur = u.Elem()
-					case *types.Array:
-						cur = u.Elem()
-					case *types.Map:
-						cur = u.Elem()
-					default:
-						cur = nil
-					}
-				} else if fld, ok := strings.CutPrefix(p, "."); ok {
-					if st, ok := cur.(*types.Struct); ok {
-						var found types.Type
-						for i := 0; i < st.NumFields(); i++ {
-							if st.Field(i).Name() == fld {
-								found = st.Field(i).Type()
-								break
-							}
-						}
-						cur = found
-					} else {
-						cur = nil
-					}
-				}
-			}
-			if cur != nil {
-				if _, isMap := nonNil(cur).(*types.Map); isMap {
-					return true
-				}
-			}
-		}
-	}
-	return false
+	return isMap(r.types.typeOfSpec(e))
 }
 
 var reGlobLoc = regexp.MustCompile(`^(?:globals\(\)\.glob_(\w+)|glob_(\w+)\(\))$`)
@@ -673,7 +808,7 @@ func (t *translator) outWrites(o string) (string, bool) {
 // refuseEwInvariants refuses each realm invariant, type invariant, or rule
 // (whether written inline, indented, in `/*@ ... @*/`, or in a sidecar `-spec`
 // file) whose terms reach an exposed object of a /p/ or unnamed type.
-func (t *translator) refuseEwInvariants() {
+func (t *translator) refuseEwInvariants(fn *gnolang.FileNode) {
 	if t.pt == nil {
 		return
 	}
@@ -691,8 +826,8 @@ func (t *translator) refuseEwInvariants() {
 			bounds, body = nil, m[3]
 			binder := m[2]
 			if binder == "" {
-				if sm := regexp.MustCompile(`\b([A-Za-z_]\w*)\.`).FindStringSubmatch(body); sm != nil {
-					binder = sm[1]
+				if found := selectors(body, t.structNamed(m[1])); len(found) == 1 {
+					binder = found[0]
 				}
 			}
 			for _, o := range sortedKeys(t.pt.exposed) {
@@ -740,9 +875,17 @@ func (t *translator) refuseEwInvariants() {
 			}
 		}
 	}
+	inBody := map[int]bool{} // a loop's rule holds within one call, not between them
+	for _, d := range fn.Decls {
+		if fd, ok := d.(*gnolang.FuncDecl); ok {
+			for l := fd.GetSpan().Pos.Line + 1; l < fd.GetSpan().End.Line; l++ {
+				inBody[l] = true
+			}
+		}
+	}
 	for i, line := range t.lines {
 		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "// @")
-		if !ok {
+		if !ok || inBody[i+1] {
 			continue
 		}
 		trimmed := strings.TrimSpace(rest)
