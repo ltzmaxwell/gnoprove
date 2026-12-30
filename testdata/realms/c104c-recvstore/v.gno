@@ -1,7 +1,7 @@
 // PKGPATH: gno.land/r/gnoprove/realms/c104crecvstorev
 
 // Put hands the box Ledger returns to a /p/ method of tree that has no
-// contract: it may store tree inside the box, so the tree left the realm.
+// contract. No field of the box can hold a tree, so the tree stays.
 // @ invariant ready(tree)
 package c104crecvstorev
 

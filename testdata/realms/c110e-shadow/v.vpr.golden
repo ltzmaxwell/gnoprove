@@ -16,9 +16,33 @@ function strEmpty(): Seq[Int]
   decreases
 { Seq[Int]() }
 
-// Leastness and irreflexivity fall out of the definition; transitivity and
-// totality need induction, so they are lemmas to cite rather than axioms to
-// trust. Cite one from an annotation line: // @ strLtTrans(a, b, c)
+// Leastness falls out of the definition. Irreflexivity does NOT fall out for a
+// symbolic string -- it needs induction, like transitivity and totality. These
+// three are clause words (specexpr.go); the methods below are for // @raw.
+function strLtIrreflF(a: Seq[Int]): Bool
+  ensures result && !strLt(a, a)
+  decreases |a|
+{
+  |a| == 0 ? true : strLtIrreflF(a[1..])
+}
+
+function strLtTransF(a: Seq[Int], b: Seq[Int], c: Seq[Int]): Bool
+  requires strLt(a, b) && strLt(b, c)
+  ensures result && strLt(a, c)
+  decreases |a|
+{
+  (|a| > 0 && |b| > 0 && |c| > 0 && a[0] == b[0] && b[0] == c[0]) ?
+    strLtTransF(a[1..], b[1..], c[1..]) : true
+}
+
+function strLtTotalF(a: Seq[Int], b: Seq[Int]): Bool
+  ensures result && (a == b || strLt(a, b) || strLt(b, a))
+  decreases |a|
+{
+  (|a| > 0 && |b| > 0 && a[0] == b[0]) ?
+    strLtTotalF(a[1..], b[1..]) : true
+}
+
 method strLtTrans(a: Seq[Int], b: Seq[Int], c: Seq[Int])
   requires strLt(a, b) && strLt(b, c)
   ensures  strLt(a, c)
@@ -69,7 +93,7 @@ field ptr_Ref: Ref
 // sequences are typed.
 
 function viewInt(s: Ref): Seq[Int]
-  requires acc(s.slice_arr, 1/4) && acc(s.slice_off, 1/4) && acc(s.slice_len, 1/4)
+  requires acc(s.slice_arr, wildcard) && acc(s.slice_off, wildcard) && acc(s.slice_len, wildcard)
   requires forall k: Int :: { aloc(s.slice_arr, k) } s.slice_off <= k && k < s.slice_off + s.slice_len ==>
              acc(aloc(s.slice_arr, k).elem_Int, 1/4)
   ensures  |result| == (s.slice_len > 0 ? s.slice_len : 0)
@@ -77,7 +101,7 @@ function viewInt(s: Ref): Seq[Int]
              result[k] == aloc(s.slice_arr, s.slice_off + k).elem_Int
 
 function viewBool(s: Ref): Seq[Bool]
-  requires acc(s.slice_arr, 1/4) && acc(s.slice_off, 1/4) && acc(s.slice_len, 1/4)
+  requires acc(s.slice_arr, wildcard) && acc(s.slice_off, wildcard) && acc(s.slice_len, wildcard)
   requires forall k: Int :: { aloc(s.slice_arr, k) } s.slice_off <= k && k < s.slice_off + s.slice_len ==>
              acc(aloc(s.slice_arr, k).elem_Bool, 1/4)
   ensures  |result| == (s.slice_len > 0 ? s.slice_len : 0)
@@ -85,7 +109,7 @@ function viewBool(s: Ref): Seq[Bool]
              result[k] == aloc(s.slice_arr, s.slice_off + k).elem_Bool
 
 function viewStr(s: Ref): Seq[Seq[Int]]
-  requires acc(s.slice_arr, 1/4) && acc(s.slice_off, 1/4) && acc(s.slice_len, 1/4)
+  requires acc(s.slice_arr, wildcard) && acc(s.slice_off, wildcard) && acc(s.slice_len, wildcard)
   requires forall k: Int :: { aloc(s.slice_arr, k) } s.slice_off <= k && k < s.slice_off + s.slice_len ==>
              acc(aloc(s.slice_arr, k).elem_Str, 1/4)
   ensures  |result| == (s.slice_len > 0 ? s.slice_len : 0)
@@ -93,7 +117,7 @@ function viewStr(s: Ref): Seq[Seq[Int]]
              result[k] == aloc(s.slice_arr, s.slice_off + k).elem_Str
 
 function viewRef(s: Ref): Seq[Ref]
-  requires acc(s.slice_arr, 1/4) && acc(s.slice_off, 1/4) && acc(s.slice_len, 1/4)
+  requires acc(s.slice_arr, wildcard) && acc(s.slice_off, wildcard) && acc(s.slice_len, wildcard)
   requires forall k: Int :: { aloc(s.slice_arr, k) } s.slice_off <= k && k < s.slice_off + s.slice_len ==>
              acc(aloc(s.slice_arr, k).elem_Ref, 1/4)
   ensures  |result| == (s.slice_len > 0 ? s.slice_len : 0)
@@ -192,6 +216,11 @@ domain Flt {
   function fNeg(a: Flt): Flt
   function fLt(a: Flt, b: Flt): Bool
   function fLe(a: Flt, b: Flt): Bool
+  // Equality with no reflexivity axiom: NaN != NaN on the VM, and no
+  // proposition here separates a NaN from any other float (C7-1).
+  function fEq(a: Flt, b: Flt): Bool
+  // Rounding to float32, with no axiom fRound32(x) == x (C7-2).
+  function fRound32(a: Flt): Flt
   function fZero(): Flt
   function fFromInt(i: Int): Flt
   // Go truncates toward zero here; nothing in this sort can say what the
@@ -253,6 +282,11 @@ function globals(): Ref
 
 field glob_hook: Ref
 
+// boards_Board, declared in another package
+adt boards_Board_v {
+  boards_Board_v_mk(boards_Board_v_ID: Int, boards_Board_v_Name: Seq[Int], boards_Board_v_Aliases: Ref, boards_Board_v_Readonly: Bool, boards_Board_v_Threads: Ref, boards_Board_v_ThreadsSequence: Ref, boards_Board_v_Permissions: Ref, boards_Board_v_Creator: Seq[Int], boards_Board_v_Meta: Ref, boards_Board_v_CreatedAt: time_Time_v, boards_Board_v_UpdatedAt: time_Time_v)
+}
+
 // time_Time, declared in another package
 adt time_Time_v {
   time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
@@ -282,7 +316,6 @@ domain RealmClass {
   axiom frameIsUserCallPath { forall r: Ref :: frameIsUserCall(r) == (frameRealmPath(r) == Seq[Int]()) }
   axiom frameIsCodePath { forall r: Ref :: frameIsCode(r) == (frameRealmPath(r) != Seq[Int]()) }
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
-  axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
 // rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/gnoprove/realms/c110eshadow.
@@ -299,6 +332,13 @@ function strLit_25a86efad3ce0dc0(): Seq[Int]
   ensures result[4] == 116
   ensures result[5] == 101
   ensures result[6] == 110
+
+// A forget's held amounts, snapshotted per execution: the axiom makes
+// each one a non-negative permission, as a held one is.
+domain OpqP {
+  function opqP_opq_l28(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l28(sk, i) } opqP_opq_l28(sk, i) >= none }
+}
 
 // ---- declared outside this package ----
 // own, a package-level variable: any value of its type
@@ -319,6 +359,16 @@ field boards_Board_Creator: Seq[Int]
 field boards_Board_Meta: Ref
 field boards_Board_CreatedAt: time_Time_v
 field boards_Board_UpdatedAt: time_Time_v
+// boards_Board by value, seen as an interface: an injective bridge
+domain Box_boards_Board {
+  function box_boards_Board(v: boards_Board_v): Ref
+  function unbox_boards_Board(r: Ref): boards_Board_v
+  axiom { forall v: boards_Board_v :: {box_boards_Board(v)} unbox_boards_Board(box_boards_Board(v)) == v }
+  axiom { forall v: boards_Board_v :: {box_boards_Board(v)} typeOf(box_boards_Board(v)) == 1 }
+}
+// a call through a package-level slot may re-enter: whatever an
+// exported function can reach is forgotten after it
+method slot_reentry()
 
 method SetHook(cur: Ref, f: Ref)
   requires acc(globals().glob_hook)
@@ -326,6 +376,7 @@ method SetHook(cur: Ref, f: Ref)
 {
   var top: Int
   inhale frameOf(cur) == top
+  inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 103, 110, 111, 112, 114, 111, 118, 101, 47, 114, 101, 97, 108, 109, 115, 47, 99, 49, 49, 48, 101, 115, 104, 97, 100, 111, 119) // the crossing entry runs in its own realm
   globals().glob_hook := f
 }
 
@@ -340,12 +391,175 @@ method get(top2: Int) returns (res0: Ref)
 {
   var mk_l: Ref
   var tmp0: Ref
-  var held1: Perm
+  var tmp1: Ref
+  var tmp2: Ref
+  var held3: Perm
+  var held22: Perm
+  var opqh23: Ref
+  var opqh24: Int
+  var opqh25: Int
+  var opqh26: Int
+  var opqg27: Bool
+  var opqs28: Ref
+  var held29: Perm
+  var held30: Perm
+  var held31: Perm
+  var held32: Perm
+  var held33: Perm
+  var held34: Perm
+  var held35: Perm
+  var held36: Perm
+  var held37: Perm
+  var held38: Perm
+  var held39: Perm
+  var held40: Perm
+  var held41: Perm
   mk_l := globals().glob_hook
   tmp0 := fnvalue_r_Ref(mk_l, top2)
-  held1 := perm(globals().glob_hook)
-  exhale acc(globals().glob_hook, held1) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_hook, held1)
+  if (perm(res0.boards_Board_Aliases) > none) {
+    tmp1 := res0.boards_Board_Aliases
+  } else {
+    tmp1 := null
+  }
+  if (perm(res0.boards_Board_Meta) > none) {
+    tmp2 := res0.boards_Board_Meta
+  } else {
+    tmp2 := null
+  }
+  slot_reentry()
+  held3 := perm(globals().glob_hook)
+  exhale acc(globals().glob_hook, held3) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_hook, held3)
+  label opq_f4
+  exhale forall hr0: Ref :: { hr0.boards_Board_Aliases } acc(hr0.boards_Board_Aliases, perm(hr0.boards_Board_Aliases)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.boards_Board_Aliases } acc(hr0.boards_Board_Aliases, old[opq_f4](perm(hr0.boards_Board_Aliases)))
+  label opq_f5
+  exhale forall hr0: Ref :: { hr0.boards_Board_CreatedAt } acc(hr0.boards_Board_CreatedAt, perm(hr0.boards_Board_CreatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.boards_Board_CreatedAt } acc(hr0.boards_Board_CreatedAt, old[opq_f5](perm(hr0.boards_Board_CreatedAt)))
+  label opq_f6
+  exhale forall hr0: Ref :: { hr0.boards_Board_Creator } acc(hr0.boards_Board_Creator, perm(hr0.boards_Board_Creator)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.boards_Board_Creator } acc(hr0.boards_Board_Creator, old[opq_f6](perm(hr0.boards_Board_Creator)))
+  label opq_f7
+  exhale forall hr0: Ref :: { hr0.boards_Board_ID } acc(hr0.boards_Board_ID, perm(hr0.boards_Board_ID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.boards_Board_ID } acc(hr0.boards_Board_ID, old[opq_f7](perm(hr0.boards_Board_ID)))
+  label opq_f8
+  exhale forall hr0: Ref :: { hr0.boards_Board_Meta } acc(hr0.boards_Board_Meta, perm(hr0.boards_Board_Meta)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.boards_Board_Meta } acc(hr0.boards_Board_Meta, old[opq_f8](perm(hr0.boards_Board_Meta)))
+  label opq_f9
+  exhale forall hr0: Ref :: { hr0.boards_Board_Name } acc(hr0.boards_Board_Name, perm(hr0.boards_Board_Name)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.boards_Board_Name } acc(hr0.boards_Board_Name, old[opq_f9](perm(hr0.boards_Board_Name)))
+  label opq_f10
+  exhale forall hr0: Ref :: { hr0.boards_Board_Permissions } acc(hr0.boards_Board_Permissions, perm(hr0.boards_Board_Permissions)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.boards_Board_Permissions } acc(hr0.boards_Board_Permissions, old[opq_f10](perm(hr0.boards_Board_Permissions)))
+  label opq_f11
+  exhale forall hr0: Ref :: { hr0.boards_Board_Readonly } acc(hr0.boards_Board_Readonly, perm(hr0.boards_Board_Readonly)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.boards_Board_Readonly } acc(hr0.boards_Board_Readonly, old[opq_f11](perm(hr0.boards_Board_Readonly)))
+  label opq_f12
+  exhale forall hr0: Ref :: { hr0.boards_Board_Threads } acc(hr0.boards_Board_Threads, perm(hr0.boards_Board_Threads)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.boards_Board_Threads } acc(hr0.boards_Board_Threads, old[opq_f12](perm(hr0.boards_Board_Threads)))
+  label opq_f13
+  exhale forall hr0: Ref :: { hr0.boards_Board_ThreadsSequence } acc(hr0.boards_Board_ThreadsSequence, perm(hr0.boards_Board_ThreadsSequence)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.boards_Board_ThreadsSequence } acc(hr0.boards_Board_ThreadsSequence, old[opq_f13](perm(hr0.boards_Board_ThreadsSequence)))
+  label opq_f14
+  exhale forall hr0: Ref :: { hr0.boards_Board_UpdatedAt } acc(hr0.boards_Board_UpdatedAt, perm(hr0.boards_Board_UpdatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.boards_Board_UpdatedAt } acc(hr0.boards_Board_UpdatedAt, old[opq_f14](perm(hr0.boards_Board_UpdatedAt)))
+  label opq_f15
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f15](perm(hr0.elem_Str)))
+  label opq_f16
+  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f16](perm(hr0.ptr_Ref)))
+  label opq_f17
+  exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f17](perm(hr0.ptr_Str)))
+  label opq_f18
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f18](perm(hr0.slice_arr)))
+  label opq_f19
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f19](perm(hr0.slice_cap)))
+  label opq_f20
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f20](perm(hr0.slice_len)))
+  label opq_f21
+  exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f21](perm(hr0.slice_off)))
+  held22 := perm(globals().glob_hook)
+  exhale acc(globals().glob_hook, held22) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_hook, held22)
+  if (tmp1 != null) {
+    if (perm(tmp1.slice_arr) > none && perm(tmp1.slice_off) > none && perm(tmp1.slice_len) > none && perm(tmp1.slice_cap) > none) {
+      opqg27 := true
+      opqh23 := tmp1.slice_arr
+      opqh24 := tmp1.slice_off
+      opqh25 := tmp1.slice_len
+      opqh26 := tmp1.slice_cap
+    } else {
+      opqg27 := false
+      opqh23 := null
+      opqh24 := 0
+      opqh25 := 0
+      opqh26 := 0
+    }
+  } else {
+    opqg27 := false
+    opqh23 := null
+    opqh24 := 0
+    opqh25 := 0
+    opqh26 := 0
+  }
+  opqs28 := new()
+  if (opqg27) {
+    inhale (tmp1 != null ==> (forall hq1: Int :: { aloc(opqh23, hq1) } opqh24 <= hq1 && hq1 < opqh24 + opqh26 ==> opqP_opq_l28(opqs28, hq1) == perm(aloc(opqh23, hq1).elem_Str)))
+    label opq_l28 // opaque call: only private locals keep their facts
+    exhale (tmp1 != null ==> (forall hq1: Int :: { aloc(opqh23, hq1) } opqh24 <= hq1 && hq1 < opqh24 + opqh26 ==> acc(aloc(opqh23, hq1).elem_Str, opqP_opq_l28(opqs28, hq1)))) // opaque call: only private locals keep their facts
+    inhale (tmp1 != null ==> (forall hq1: Int :: { aloc(opqh23, hq1) } opqh24 <= hq1 && hq1 < opqh24 + opqh26 ==> acc(aloc(opqh23, hq1).elem_Str, opqP_opq_l28(opqs28, hq1))))
+  } else {
+    exhale (tmp1 != null ==> (forall hq1: Int :: { aloc(tmp1.slice_arr, hq1) } tmp1.slice_off <= hq1 && hq1 < tmp1.slice_off + tmp1.slice_cap ==> acc(aloc(tmp1.slice_arr, hq1).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp1 != null ==> (forall hq1: Int :: { aloc(tmp1.slice_arr, hq1) } tmp1.slice_off <= hq1 && hq1 < tmp1.slice_off + tmp1.slice_cap ==> acc(aloc(tmp1.slice_arr, hq1).elem_Str)))
+  }
+  held29 := perm(res0.boards_Board_ID)
+  exhale acc(res0.boards_Board_ID, held29) // opaque call: only private locals keep their facts
+  inhale acc(res0.boards_Board_ID, held29)
+  held30 := perm(res0.boards_Board_Name)
+  exhale acc(res0.boards_Board_Name, held30) // opaque call: only private locals keep their facts
+  inhale acc(res0.boards_Board_Name, held30)
+  held31 := perm(res0.boards_Board_Aliases)
+  exhale acc(res0.boards_Board_Aliases, held31) // opaque call: only private locals keep their facts
+  inhale acc(res0.boards_Board_Aliases, held31)
+  held32 := perm(res0.boards_Board_Readonly)
+  exhale acc(res0.boards_Board_Readonly, held32) // opaque call: only private locals keep their facts
+  inhale acc(res0.boards_Board_Readonly, held32)
+  held33 := perm(res0.boards_Board_Threads)
+  exhale acc(res0.boards_Board_Threads, held33) // opaque call: only private locals keep their facts
+  inhale acc(res0.boards_Board_Threads, held33)
+  held34 := perm(res0.boards_Board_ThreadsSequence)
+  exhale acc(res0.boards_Board_ThreadsSequence, held34) // opaque call: only private locals keep their facts
+  inhale acc(res0.boards_Board_ThreadsSequence, held34)
+  held35 := perm(res0.boards_Board_Permissions)
+  exhale acc(res0.boards_Board_Permissions, held35) // opaque call: only private locals keep their facts
+  inhale acc(res0.boards_Board_Permissions, held35)
+  held36 := perm(res0.boards_Board_Creator)
+  exhale acc(res0.boards_Board_Creator, held36) // opaque call: only private locals keep their facts
+  inhale acc(res0.boards_Board_Creator, held36)
+  held37 := perm(res0.boards_Board_Meta)
+  exhale acc(res0.boards_Board_Meta, held37) // opaque call: only private locals keep their facts
+  inhale acc(res0.boards_Board_Meta, held37)
+  held38 := perm(tmp2.ptr_Ref)
+  exhale acc(tmp2.ptr_Ref, held38) // opaque call: only private locals keep their facts
+  inhale acc(tmp2.ptr_Ref, held38)
+  held39 := perm(tmp2.ptr_Str)
+  exhale acc(tmp2.ptr_Str, held39) // opaque call: only private locals keep their facts
+  inhale acc(tmp2.ptr_Str, held39)
+  held40 := perm(res0.boards_Board_CreatedAt)
+  exhale acc(res0.boards_Board_CreatedAt, held40) // opaque call: only private locals keep their facts
+  inhale acc(res0.boards_Board_CreatedAt, held40)
+  held41 := perm(res0.boards_Board_UpdatedAt)
+  exhale acc(res0.boards_Board_UpdatedAt, held41) // opaque call: only private locals keep their facts
+  inhale acc(res0.boards_Board_UpdatedAt, held41)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
   res0 := tmp0
 }
 
@@ -354,11 +568,24 @@ method Write(cur: Ref)
   ensures acc(globals().glob_hook, 1/2)
 {
   var top3: Int
-  var tmp2: Ref
+  var tmp42: Ref
+  var held43: Perm
+  var held44: Perm
   var b: Ref
   inhale frameOf(cur) == top3
-  tmp2 := get(top3)
-  b := tmp2
+  inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 103, 110, 111, 112, 114, 111, 118, 101, 47, 114, 101, 97, 108, 109, 115, 47, 99, 49, 49, 48, 101, 115, 104, 97, 100, 111, 119) // the crossing entry runs in its own realm
+  tmp42 := get(top3)
+  slot_reentry()
+  held43 := perm(globals().glob_hook)
+  exhale acc(globals().glob_hook, held43) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_hook, held43)
+  held44 := perm(globals().glob_hook)
+  exhale acc(globals().glob_hook, held44) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_hook, held44)
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  b := tmp42
   assert rlm(b) == 1 // write check: cannot directly modify readonly tainted object
   b.boards_Board_Name := strLit_25a86efad3ce0dc0()
 }
