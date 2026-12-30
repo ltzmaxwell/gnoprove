@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**299 of 311 closed, 12 open.**
+**315 of 326 closed, 11 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -128,7 +128,7 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`fnvalue_slice_struct_pointer`](../fp/fnvalue_slice_struct_pointer) | Closed | `FAILS` | A []S element's pointer field is not forgotten; result==0 asserted, VM 1 |
 | [`wrapped_realm_invariant`](../fp/wrapped_realm_invariant) | Closed | `FAILS` | A realm invariant wrapped over two lines used to lose its second line; total==7 asserted, VM 1 |
 | [`map_interface_key_skips_box`](../fp/map_interface_key_skips_box) | Closed | `REFUSED` | A map with an interface key skips the pointer type-tag box; m[t]==2 asserted, VM false |
-| [`range_map_subject_reassigned`](../fp/range_map_subject_reassigned) | **Open** | `ERROR` | A range over p.M whose body reassigns p.M is rejected only because the generated invariant is ill-formed; result==100 asserted, VM 1 |
+| [`range_map_subject_reassigned`](../fp/range_map_subject_reassigned) | Closed | `REFUSED` | A range over p.M whose body reassigns p.M; result==100 is asserted, VM 1 |
 | [`parameter_named_panic`](../fp/parameter_named_panic) | Closed | `FAILS` | A parameter named panic is called, not the built-in; result==42 is asserted, VM 1 |
 | [`parameter_named_print`](../fp/parameter_named_print) | Closed | `FAILS` | A parameter named print may write what it is handed; result==1 is asserted, VM 7 |
 | [`invariant_captured_by_parameter`](../fp/invariant_captured_by_parameter) | Closed | `FAILS` | A package invariant is read as being about a parameter of that name; result>=0 is asserted, VM -5 |
@@ -403,6 +403,21 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`variable_holding_a_foreign_pointer`](../fp/variable_holding_a_foreign_pointer) | Closed | `FAILS` | *pp = nil while the variable holds oth.P; result==5 is asserted, the VM always panics |
 | [`interface_holding_a_foreign_pointer`](../fp/interface_holding_a_foreign_pointer) | Closed | `FAILS` | *pp = nil while the any it points to holds oth.P; result==5 is asserted, the VM always panics |
 | [`library_clears_a_foreign_map`](../fp/library_clears_a_foreign_map) | Closed | `FAILS` | A library sets a variable that holds oth.M to nil through its address; result==5 is asserted, the VM always panics |
+| [`library_writes_a_promoted_object`](../fp/library_writes_a_promoted_object) | Closed | `FAILS` | num.Set(x.B) writes oth.B, which x holds in an embedded struct; result==5 is asserted, the VM always panics |
+| [`library_writes_a_promoted_map`](../fp/library_writes_a_promoted_map) | Closed | `FAILS` | num.Set(x.M) writes oth.M, which x holds in an embedded struct; result==5 is asserted, the VM always panics |
+| [`method_of_a_promoted_foreign_object`](../fp/method_of_a_promoted_foreign_object) | Closed | `FAILS` | x.Q.Put(b) runs as the owner of oth.Q, which x holds in an embedded struct, and writes our b; result==5 is asserted, the VM always panics |
+| [`library_declares_a_foreign_map_named`](../fp/library_declares_a_foreign_map_named) | Closed | `FAILS` | var n M = m in a library converts oth.M with no conversion written; result==5 is asserted, the VM always panics |
+| [`library_returns_a_foreign_map_named`](../fp/library_returns_a_foreign_map_named) | Closed | `FAILS` | return m from a func(map[int]int) M in a library converts oth.M with no conversion written; result==5 is asserted, the VM always panics |
+| [`increment_of_a_foreign_variable`](../fp/increment_of_a_foreign_variable) | Closed | `FAILS` | oth.X++ writes another realm's variable; result==5 is asserted, the VM always panics |
+| [`library_writes_what_a_function_returns`](../fp/library_writes_what_a_function_returns) | Closed | `REFUSED` | A library writes oth.B, which our function literal returns to it; result==5 is asserted, the VM always panics |
+| [`library_writes_what_a_method_returns`](../fp/library_writes_what_a_method_returns) | Closed | `REFUSED` | A library writes oth.B, which the method of our empty struct returns to it; result==5 is asserted, the VM always panics |
+| [`foreign_object_writes_what_a_function_returns`](../fp/foreign_object_writes_what_a_function_returns) | Closed | `REFUSED` | A method of oth.Q, run as its owner, writes our b, which our function literal returns to it; result==5 is asserted, the VM always panics |
+| [`continue_past_a_pointer_change`](../fp/continue_past_a_pointer_change) | Closed | `FAILS` | continue leaves p at h, and the loop step p.x = 5 was taken to write g; g.x==5 is asserted, VM 0 |
+| [`struct_built_from_its_own_fields`](../fp/struct_built_from_its_own_fields) | Closed | `FAILS` | t = T{3, t.x} with a pointer to t read t.x after writing it; result==3 is asserted, VM 5 |
+| [`struct_replaced_by_the_next_in_a_list`](../fp/struct_replaced_by_the_next_in_a_list) | Closed | `FAILS` | n = *n.next with a pointer to n read n.next after writing it; result==3 is asserted, VM 2 |
+| [`same_with_a_float32`](../fp/same_with_a_float32) | Closed | `FAILS` | same(x, 0.1) compared a float32 with the float64 0.1; F(0.1)==true is asserted, VM false |
+| [`range_map_variable_reassigned`](../fp/range_map_variable_reassigned) | Closed | `REFUSED` | A range over the local m read each value from m, which its body had given another map; result<=2 is asserted, VM 9 |
+| [`range_subject_set_by_an_inner_range`](../fp/range_subject_set_by_an_inner_range) | Closed | `REFUSED` | for _, s = range inside a range over s was not seen as a write of s; result==0 is asserted, VM 1 |
 <!-- fp-list:end -->
 
 ---

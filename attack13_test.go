@@ -12,7 +12,7 @@ func TestAttack13Emits(t *testing.T) {
 	for name, want := range map[string]string{
 		"nil_pointer_from_a_map":        "e := ((ok ? m.map_Int_Ref[1] : null) == null ? nilBox",
 		"nil_pointer_from_an_assertion": " : null) == null ? nilBox",
-		"nil_pointer_from_a_range":      "e := (tmp0[i_range] == null ? nilBox",
+		"nil_pointer_from_a_range":      "e := (pg1 == null ? nilBox",
 	} {
 		vpr, errs := attack10(t, name)
 		if errs != "" || !strings.Contains(vpr, want) {

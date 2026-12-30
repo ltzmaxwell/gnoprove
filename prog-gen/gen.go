@@ -69,6 +69,7 @@ type gen struct {
 	ptrGet   bool       // the struct type has a pointer method
 	puts     bool       // the struct type has put, which writes a field and gives its argument
 	inv      bool       // its claim is about the realm's state, not a result
+	holds    bool       // it has a struct that embeds one with a box
 	fixed    bool       // it may use the library's fixed box: mostly refused
 	addr     bool       // it takes field addresses; if not, it assigns whole structs
 	lits     int        // open closures around this statement
@@ -474,7 +475,7 @@ func (g *gen) place() (string, kind) {
 				return v + pick(g, ".X.V", ".Y.V"), kInt
 			}
 		}
-		if g.addr && (k == kArr || k == kStruct) || g.isKept(v) && !g.p(10) {
+		if g.addr && (k == kArr || k == kStruct && !g.p(30)) || g.isKept(v) && !g.p(10) {
 			continue
 		}
 		return v, k
@@ -536,6 +537,8 @@ func (g *gen) assign() {
 		g.line("%s %s", p, pick(g, "+= "+g.expr(k, 1), "-= "+g.expr(k, 1), "*= "+g.factor()))
 	case k == kInt && p != "_" && g.p(20):
 		g.line("%s%s", p, pick(g, "++", "--"))
+	case k == kStruct && g.p(60): // made of what the assignment overwrites
+		g.line("%s = %s{A: %s, L: []int{%s.A, %s.L[%s]}}", p, g.s(), g.expr(kInt, 1), p, p, g.index())
 	case k == kInt && g.p(20):
 		q, k2 := g.place()
 		if k2 == kInt && g.swappable(p) && g.swappable(q) {

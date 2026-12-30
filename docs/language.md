@@ -3141,11 +3141,13 @@ reason about.
 | `unsupported%s: for each over %s, a map: there is no map form; write forall k K :: {...} has(%s, k) ==> ...` | write the forall over has(m, k) the message gives |
 | `unsupported%s: for each over %s, which is not an avl tree, a bptree, a slice or an array` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s gets a new value inside the loop that ranges over it, and the VM keeps walking the old map: range over a copy of the variable (old := %[1]s)` | range over a copy of the variable, as the message says |
 | `unsupported: %s is a type of this package, and also a word of the contract language or a ghost: rename the type` | give it a name nothing else in the package has |
 | `unsupported: %s is a variable of this package, and a specification cannot call what it holds: rename the variable if a word of the contract language or a ghost is meant` | give it a name nothing else in the package has |
 | `unsupported: %s is a word of the contract language and also a local of this function, so which one it means is not known: rename the local` | give it a name nothing else in the package has |
 | `unsupported: %s may run a method of %s that writes through %s as the owner of its receiver, which may be another realm: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s may write what %s returns to it, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write what it is handed in a method it calls on %s, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s takes any number of arguments (...), which a specification cannot gather into a slice: pass it one, as %s(xs...)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s writes the frozen state of %s (a /p/ package variable after init; §3.3, §6 row 3)` | rewrite the Gno so the construct is expressible; the message names the model's limit |

@@ -2127,7 +2127,11 @@ func (t *translator) targetOf(l gnolang.Expr) (writeTarget, bool) {
 	switch x := l.(type) {
 	case *gnolang.SelectorExpr:
 		if t.ti.isPackage(x.X.GetSpan()) {
-			return writeTarget{}, false // pkg.Var = v: another package's slot
+			path := "another package"
+			if n, ok := x.X.(*gnolang.NameExpr); ok && t.ti.fileImports[string(n.Name)] != nil {
+				path = t.ti.fileImports[string(n.Name)].Path()
+			}
+			return writeTarget{realm: path}, true // pkg.Var = v: its own package's slot
 		}
 		tx := t.ti.at(x.X.GetSpan())
 		if tx == nil {

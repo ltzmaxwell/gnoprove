@@ -391,6 +391,9 @@ func f(c *C, a [3]int, m map[int]int) (r int) {
 		"r = c.F(pick(c.N > 0 && two(c.N, c.Put(2)) > 0))":                            "a function value",
 		"r = two(len([]struct {\n\tS\n\tD\n}{{c.S, D{}}}), c.Put(1))":                 "pg1 := len([]struct {", /* the line ends stay: they part the fields */
 		"switch { case c.N > 0 && c.Put(1) > 0: }":                                    "switch { case c.N > 0 && c.Put(1) > 0: }",
+		"for r, a[0] = range a { }":                                                   "for r, a[0] = range a { }",
+		"for _, r = range a { r++ }":                                                  "for _, pg1 := range a { r = pg1; r++ }",
+		"L: for r = range m { break L }":                                              "L: for pg1 := range m { r = pg1; break L }",
 		"for two(c.N, c.Put(1)) > 0 { }":                                              "a loop condition",
 	} {
 		out, left := plainOf(t, t.TempDir(), head+in+"\n\treturn\n}\n")

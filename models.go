@@ -333,6 +333,42 @@ func eachPut(n ast.Node, info *types.Info, f func(to, from types.Type, at ast.No
 	})
 }
 
+// retype is a value put where another type goes with no conversion written.
+type retype struct{ to, from types.Type }
+
+// noteRetypes notes in out each value of n, by where it is written, that becomes
+// one of another type and refers to an object: the VM converts it there.
+func noteRetypes(n ast.Node, info *types.Info, out map[ast.Node][]retype) {
+	note := func(to, from types.Type, at ast.Node) {
+		if to == nil || from == nil || types.Identical(to, from) || types.IsInterface(to) || types.IsInterface(from) {
+			return
+		}
+		if _, basic := typeUnder(from).(*types.Basic); !basic {
+			out[at] = append(out[at], retype{to, from})
+		}
+	}
+	eachPut(n, info, note)
+	ast.Inspect(n, func(n ast.Node) bool { // append(a, b...) takes b as a []T
+		if x, ok := n.(*ast.CallExpr); ok && x.Ellipsis.IsValid() && len(x.Args) == 2 && info.Types[x.Fun].IsBuiltin() {
+			if sl, ok := typeUnder(info.TypeOf(x.Args[0])).(*types.Slice); ok {
+				note(types.NewSlice(sl.Elem()), info.TypeOf(x.Args[1]), x.Args[1])
+			}
+		}
+		return true
+	})
+}
+
+// retypesOf are this package's own.
+func (ti *typeIndex) retypesOf() map[ast.Node][]retype {
+	if ti.ownPutAs == nil && ti.goInfo != nil {
+		ti.ownPutAs = map[ast.Node][]retype{}
+		for _, f := range ti.goFiles {
+			noteRetypes(f, ti.goInfo, ti.ownPutAs)
+		}
+	}
+	return ti.ownPutAs
+}
+
 // refuseModelWrites refuses the places of fd that write an object of a typed
 // model around its contracts.
 func (t *translator) refuseModelWrites(fd *gnolang.FuncDecl, tis []*typeIndex) {

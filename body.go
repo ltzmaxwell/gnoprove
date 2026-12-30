@@ -722,6 +722,20 @@ func (t *translator) pushFrame(loop bool) *branchFrame {
 	return f
 }
 
+// aliases is a copy of where the pointers lead now.
+func (t *translator) aliases() aliasState {
+	return aliasState{cloneStrMap(t.refAlias), cloneSetMap(t.refAliasGlobal), cloneStrMap(t.boxAlias)}
+}
+
+// mergeJumps adds, at a label, what the pointers named at each jump to it.
+func (t *translator) mergeJumps(from []aliasState) {
+	for _, a := range from {
+		t.refAlias = intersectStrMap(t.refAlias, a.ref)
+		t.refAliasGlobal = unionSetMap(t.refAliasGlobal, a.global)
+		t.boxAlias = unionStrMap(a.box, t.boxAlias)
+	}
+}
+
 func (t *translator) popFrame() { t.frames = t.frames[:len(t.frames)-1] }
 
 func (t *translator) frameFor(continuing bool) *branchFrame {
@@ -793,6 +807,7 @@ func (t *translator) defineBoxedStruct(b *strings.Builder, indent, name, key str
 // keeps its identity, which is what an address taken elsewhere aliases.
 func (t *translator) storeIntoBox(b *strings.Builder, indent, loc, key string, values []string) {
 	owner := t.heapOwner(key)
+	var stores []string
 	for i, f := range t.fields[key] {
 		if i >= len(values) {
 			break
@@ -801,7 +816,16 @@ func (t *translator) storeIntoBox(b *strings.Builder, indent, loc, key string, v
 		if f.cell != "" {
 			slot += "." + f.cell // the value, not the cell it sits in
 		}
-		fmt.Fprintf(b, "%s%s := %s\n", indent, slot, values[i])
+		v := values[i]
+		if i > 0 && strings.ContainsAny(v, ".(") { // it may read a field written above
+			v = t.fresh(f.viper)
+			t.locals[v], t.types[v] = true, f.viper
+			fmt.Fprintf(b, "%svar %s: %s\n%s%s := %s\n", indent, v, f.viper, indent, v, values[i])
+		}
+		stores = append(stores, fmt.Sprintf("%s%s := %s\n", indent, slot, v))
+	}
+	for _, s := range stores {
+		b.WriteString(s)
 	}
 }
 

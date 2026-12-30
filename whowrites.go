@@ -72,6 +72,8 @@ type writeScan struct {
 	mixed   bool              // the caller's code may have put a watched reference in an object of its own
 	lent    *writeScan        // what the caller handed to a body that runs as the owner
 	lending bool              // this scan is another's lent
+	given   *writeScan        // when set, the scan that knows the code the caller handed over: what that returns is watched
+	gave    bool              // such code returned a reference
 
 	moves    *writeKinds                    // when set, the types of the memory a watched reference is stored in
 	kinds    *writeKinds                    // when set, what is written is collected here (writekinds.go)
@@ -874,6 +876,10 @@ func (s *writeScan) callHolds(x *ast.CallExpr, slot int) bool {
 	if s.lending && s.lentCode(x) {
 		return true
 	}
+	if s.given != nil && s.given.lentCode(x) && holdsRef(s.ti.typeOfAST(x)) {
+		s.gave = true
+		return true
+	}
 	cs, all := s.callees(x)
 	for _, c := range cs {
 		if c.unit == nil {
@@ -916,6 +922,10 @@ func (s *writeScan) handed(x *ast.CallExpr) bool {
 	if sel, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && !s.qualified(sel) {
 		es = append([]ast.Expr{sel.X}, es...)
 	}
+	return s.handedAny(es)
+}
+
+func (s *writeScan) handedAny(es []ast.Expr) bool {
 	for _, e := range es {
 		if s.holds(e) || s.place(e) && holdsRef(s.ti.typeOfAST(e)) || s.reachesStored(s.ti.typeOfAST(e), map[types.Type]bool{}) {
 			return true
@@ -1063,19 +1073,34 @@ func (s *writeScan) call(x *ast.CallExpr) {
 			return
 		}
 	}
-	if !all && s.handed(x) {
+	if !all && s.handed(x) && !(s.given != nil && s.dynamic(x)) {
 		s.moved(nil)
 		s.note(nil) // code not known here may run as anyone
 	}
 }
 
+// dynamic: x runs a function value or an interface's method. One not known here
+// is this package's, checked where it is written, or another's.
+func (s *writeScan) dynamic(x *ast.CallExpr) bool {
+	fun := ast.Unparen(x.Fun)
+	if sel, ok := fun.(*ast.SelectorExpr); ok {
+		fun = sel.Sel
+	}
+	id, _ := fun.(*ast.Ident)
+	fn, ok := s.ti.objectOf(id).(*types.Func)
+	return !ok || fn.Type().(*types.Signature).Recv() != nil && types.IsInterface(fn.Type().(*types.Signature).Recv().Type())
+}
+
 // convert: the VM lets only its owner convert a pointer, slice or map to
 // another type, so it counts as a write. Reading one as a string is free.
 func (s *writeScan) convert(x *ast.CallExpr) {
-	if len(x.Args) != 1 || !s.holds(x.Args[0]) {
-		return
+	if len(x.Args) == 1 && s.holds(x.Args[0]) {
+		s.turn(x.Args[0], s.ti.typeOfAST(x.Args[0]), s.ti.typeOfAST(x.Fun))
 	}
-	from, to := s.ti.typeOfAST(x.Args[0]), s.ti.typeOfAST(x.Fun)
+}
+
+// turn is convert for e, of type from, which becomes a to.
+func (s *writeScan) turn(e ast.Expr, from, to types.Type) {
 	if from == nil || to == nil {
 		s.note(nil)
 		return
@@ -1085,7 +1110,7 @@ func (s *writeScan) convert(x *ast.CallExpr) {
 	}
 	switch u := typeUnder(from).(type) {
 	case *types.Pointer:
-		if s.kinds == nil || !s.ownReceiver(&ast.StarExpr{X: x.Args[0]}) {
+		if s.kinds == nil || !s.ownReceiver(&ast.StarExpr{X: e}) {
 			s.write(nil, u.Elem())
 		}
 	case *types.Slice:
@@ -1132,7 +1157,17 @@ func (s *writeScan) walk(u *codeUnit) {
 			}
 		}
 	}
+	own := s.ti.retypesOf()
 	ast.Inspect(u.body, func(n ast.Node) bool {
+		for _, r := range append(own[n], s.ti.putAs[n]...) {
+			e, ok := n.(ast.Expr)
+			if rs, isRange := n.(*ast.RangeStmt); isRange {
+				e, ok = rs.X, true
+			}
+			if ok && s.holds(e) {
+				s.turn(e, r.from, r.to)
+			}
+		}
 		switch x := n.(type) {
 		case *ast.FuncLit:
 			s.reach(s.ix.lits[x], false)

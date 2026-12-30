@@ -64,6 +64,7 @@ def advice(t):
         ("the program declares its own", "rename the declaration, or write the contract without that name"),
         ("contract", "supply a function literal, package function or method value that fits the contract"),
         ("import", "import the package that declares the name"),
+        ("range over a copy", "range over a copy of the variable, as the message says"),
         ("map", "use a map key and value type the ghost language carries"),
         ("float", "keep floats out of the proved code, or state the fact only in `// @raw`"),
         ("width", "make the integer width explicit at the call site"),

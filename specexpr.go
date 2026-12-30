@@ -1642,6 +1642,9 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		if !lNil && !rNil {
 			left, right = s.boxed(x.Args[0], left, s.ifaceType(x.Args[1])), s.boxed(x.Args[1], right, s.ifaceType(x.Args[0]))
 		}
+		if s.err == "" && isFloaty(lt) && isFloaty(rt) { // a constant takes the other side's width
+			left, right = s.toFloat(x.Args[0], left, joinTypes(lt, rt)), s.toFloat(x.Args[1], right, joinTypes(lt, rt))
+		}
 		return fmt.Sprintf("(%s == %s)", left, right)
 	case "implies":
 		if len(args) != 2 {

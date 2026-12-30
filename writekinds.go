@@ -21,6 +21,8 @@ type writeKinds struct {
 	// owners are the receivers, by what they point to, whose owner does such a
 	// write: one of another argument of the call must be this realm's too.
 	owners []types.Type
+	wide   bool           // the code asks a watched value for another interface
+	named  []*types.Named // every type of the checked packages
 }
 
 func (k *writeKinds) add(typ types.Type) bool {
@@ -68,6 +70,85 @@ func (k *writeKinds) reachedBy(typ types.Type) bool {
 	return k.any || typeReaches(typ, nil, func(h types.Type) bool {
 		return types.IsInterface(h) || slices.ContainsFunc(k.list, func(m types.Type) bool { return types.Identical(h, m) })
 	})
+}
+
+// within: a value of type typ leads straight to memory with one of these types in it.
+func (k *writeKinds) within(typ types.Type) bool {
+	switch u := typeUnder(typ).(type) {
+	case *types.Pointer:
+		typ = u.Elem()
+	case *types.Slice, *types.Map:
+	default:
+		return false
+	}
+	return slices.ContainsFunc(k.list, func(m types.Type) bool { return memoryHas(typ, m) })
+}
+
+// leadsTo: the code scanned may get from a value of type typ to memory of one of
+// these types. What an interface holds it can only name by a checked type.
+func (k *writeKinds) leadsTo(typ types.Type) bool {
+	if k == nil || k.any {
+		return true
+	}
+	if k.none() {
+		return false
+	}
+	// Two empty structs have one form, and nothing in it to write.
+	full := &writeKinds{list: slices.DeleteFunc(slices.Clone(k.list), func(m types.Type) bool {
+		st, ok := typeUnder(m).(*types.Struct)
+		return ok && st.NumFields() == 0
+	})}
+	seen := map[types.Type]bool{}
+	var in func(typ types.Type) bool
+	in = func(typ types.Type) bool {
+		return typeReaches(typ, nil, func(h types.Type) bool {
+			if seen[h] {
+				return false
+			}
+			seen[h] = true
+			if _, isFunc := h.Underlying().(*types.Signature); isFunc || full.within(h) ||
+				slices.ContainsFunc(k.list, func(m types.Type) bool { return types.Identical(h, m) }) {
+				return true
+			}
+			it, ok := h.Underlying().(*types.Interface)
+			if !ok {
+				return false
+			}
+			if k.wide || it.NumMethods() == 0 {
+				return true
+			}
+			for i := range it.NumMethods() {
+				if holdsRef(it.Method(i).Signature().Results()) {
+					return true
+				}
+			}
+			return slices.ContainsFunc(k.named, func(n *types.Named) bool {
+				return !types.IsInterface(n) && types.Implements(types.NewPointer(n), it) && in(types.NewPointer(n))
+			})
+		})
+	}
+	return in(typ)
+}
+
+// widens: a body reached asks a watched value whether it has other methods.
+func (s *writeScan) widens() (yes bool) {
+	for _, u := range s.order {
+		ast.Inspect(u.node, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.TypeAssertExpr:
+				yes = yes || x.Type != nil && types.IsInterface(s.ti.typeOfAST(x.Type)) && (s.holds(x.X) || s.given.holds(x.X))
+			case *ast.TypeSwitchStmt:
+				for _, c := range x.Body.List {
+					for _, e := range c.(*ast.CaseClause).List {
+						typ := s.ti.typeOfAST(e)
+						yes = yes || typ == nil || types.IsInterface(typ)
+					}
+				}
+			}
+			return !yes
+		})
+	}
+	return yes
 }
 
 // memoryHas: memory of type typ is, or has inline in it, memory of type part.
@@ -216,11 +297,17 @@ func (s *writeScan) ownersRun() {
 // writeKindsOf is what fn may write through its i-th parameter, -1 being the
 // receiver. byExpr says the call is a method expression, which runs as its caller.
 func (t *translator) writeKindsOf(fn *types.Func, i int, byExpr bool) *writeKinds {
+	return t.writeKindsVia(fn, i, byExpr, false)
+}
+
+// writeKindsVia is writeKindsOf; with given, not through the parameter itself
+// but through what a function or method of it returns to fn.
+func (t *translator) writeKindsVia(fn *types.Func, i int, byExpr, given bool) *writeKinds {
 	if fn == nil || t.ti == nil {
 		return nil
 	}
 	ix := t.ti.codeIndexOf()
-	key := fmt.Sprintf("%p %d %v", fn, i, byExpr)
+	key := fmt.Sprintf("%p %d %v %v", fn, i, byExpr, given)
 	if k, ok := ix.kinds[key]; ok {
 		return k
 	}
@@ -228,9 +315,7 @@ func (t *translator) writeKindsOf(fn *types.Func, i int, byExpr bool) *writeKind
 	u := ix.decls[fn]
 	if u != nil {
 		s := newWriteScan(t.ti, ix, false, true)
-		s.kinds = &writeKinds{}
 		s.reach(u, false)
-		s.asCaller[u.node] = byExpr || u.recv == nil
 		ps := paramObjs(t.ti, u.typ.Params)
 		if i < 0 {
 			ps, i = paramObjs(t.ti, u.recv), 0
@@ -238,9 +323,21 @@ func (t *translator) writeKindsOf(fn *types.Func, i int, byExpr bool) *writeKind
 		if len(ps) > 0 {
 			s.hold(ps[min(i, len(ps)-1)])
 		}
+		if given {
+			s.run(false)
+			via := s
+			s = newWriteScan(t.ti, ix, false, true)
+			s.given = via
+			s.reach(u, false)
+		}
+		s.kinds = &writeKinds{}
+		s.asCaller[u.node] = byExpr || u.recv == nil
 		s.run(false)
 		s.ownersRun()
 		k = s.kinds
+		if k.named, k.wide = ix.named, given && s.widens(); given && !s.gave {
+			k = &writeKinds{}
+		}
 	}
 	ix.kinds[key] = k
 	return k

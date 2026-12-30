@@ -79,12 +79,14 @@ type pointsTo struct {
 	visited map[gnolang.Node]int
 	called  map[*gnolang.CallExpr]bool
 	n       int
+	// at: the cells eval gave each expression, one or more a context
+	at map[gnolang.Expr][]string
 }
 
 func newPointsTo() *pointsTo {
 	return &pointsTo{objs: map[string]ptObj{extObj: {}, extFresh: {}}, pts: map[string]map[string]bool{},
 		copies: map[string][]string{}, storeFn: map[string]string{},
-		outside: map[string]bool{}, litExits: map[string][]ptExit{}, live: map[string]bool{},
+		at: map[gnolang.Expr][]string{}, outside: map[string]bool{}, litExits: map[string][]ptExit{}, live: map[string]bool{},
 		exits: []ptExit{{topCell, "used in an expression the analysis does not follow"}}}
 }
 
@@ -560,6 +562,7 @@ func (w *ptWalk) evalAs(e gnolang.Expr, keep bool) string {
 		return "" // a type, not a value
 	}
 	c := w.evalShape(e)
+	p.at[e] = append(p.at[e], c)
 	if typ := w.t.ti.at(e.GetSpan()); typ != nil && !refType(typ) && !keep {
 		return "" // a number or a string carries no object; its parts were wired above
 	}

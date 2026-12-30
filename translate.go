@@ -230,6 +230,7 @@ type translator struct {
 	// write through, so the call asserts the object is this realm's.
 	launderWrites []string
 	launderSeen   map[string]bool // the pointer types on the way to a check inside a receiver another may own
+	aroundLine    int             // the line of the statement around the one at hand
 	// A call whose callee is decided at runtime -- a method on an
 	// interface a gno.land package declares. A static cross-package
 	// call cannot re-enter, because import cycles are forbidden; an
@@ -736,6 +737,14 @@ func isHelperName(name string) bool {
 type branchFrame struct {
 	brk, cont         string
 	brkUsed, contUsed bool
+	atBrk, atCont     []aliasState // what the pointers named where a jump left
+}
+
+// aliasState is where the pointers of a function lead at one point of it.
+type aliasState struct {
+	ref    map[string]string
+	global map[string]map[string]bool
+	box    map[string]string
 }
 
 // reHavocName is the spelling havocBound gives a forget binder (hq0, hk1).
