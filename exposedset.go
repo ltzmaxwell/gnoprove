@@ -707,12 +707,20 @@ func (t *translator) ptHeld(p *pointsTo, decl func(string) (*gnolang.FuncDecl, [
 		switch {
 		case strings.HasPrefix(o, "fnval:"):
 			fd := outside(fnvalName(o), "returned by "+fnvalName(o)+", a function value held outside")
+			if p.lent[o] && fd != nil {
+				for _, q := range fd.Type.Params {
+					changed = p.add("fx:"+t.declName(fd)+":"+string(q.Name), extObj) || changed
+				}
+			}
 			if recv, ok := p.mvRecv[o]; ok {
 				recvTo(fd, "mv|"+o, recv, false)
 			}
 		case p.lits[o]:
 			for _, q := range p.litParams[o] { // its holder calls it with anything
 				changed = p.add(q, extFresh) || changed
+				if p.lent[o] { // another realm runs it now, on what it stored
+					changed = p.add(q, extObj) || changed
+				}
 			}
 			if ex := p.litExits[o]; len(ex) > 0 && !p.live["lit|"+o] {
 				p.live["lit|"+o], changed = true, true

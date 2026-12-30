@@ -73,7 +73,8 @@ type writeScan struct {
 	lent    *writeScan        // what the caller handed to a body that runs as the owner
 	lending bool              // this scan is another's lent
 	given   *writeScan        // when set, the scan that knows the code the caller handed over: what that returns is watched
-	gave    bool              // such code returned a reference
+	gave    bool              // such code returned a reference, or, with every, was handed one
+	every   bool              // every reference is watched: what is written at all
 
 	moves    *writeKinds                    // when set, the types of the memory a watched reference is stored in
 	kinds    *writeKinds                    // when set, what is written is collected here (writekinds.go)
@@ -531,6 +532,9 @@ func (s *writeScan) loads(e ast.Expr) bool {
 func (s *writeScan) holds(e ast.Expr) bool {
 	if e == nil || !s.ti.isTypeAST(e) && !holdsRef(s.ti.typeOfAST(e)) {
 		return false
+	}
+	if s.every {
+		return true
 	}
 	switch x := e.(type) {
 	case *ast.ParenExpr:
@@ -1064,6 +1068,11 @@ func (s *writeScan) call(x *ast.CallExpr) {
 			}
 		}
 		return
+	}
+	if s.every && s.given.lentCode(x) {
+		for _, a := range x.Args {
+			s.gave = s.gave || holdsRef(s.ti.typeOfAST(a))
+		}
 	}
 	cs, all := s.callees(x)
 	for _, c := range cs {

@@ -39,7 +39,7 @@ func Put(f func() *Box)                 { f().N = 1 }
 		want  bool
 	}{{"Run", 1, false}, {"Put", 0, true}} {
 		fn := funcNamed(ti, c.fn)
-		k := tr.writeKindsVia(fn, c.param, false, true)
+		k := tr.writeKindsVia(fn, c.param, false, returned)
 		if got := codeReturns(fn.Signature().Params().At(c.param).Type(), k, nilSeen()); got != c.want {
 			t.Errorf("%s: %v, want %v", c.fn, got, c.want)
 		}

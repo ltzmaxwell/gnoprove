@@ -297,47 +297,57 @@ func (s *writeScan) ownersRun() {
 // writeKindsOf is what fn may write through its i-th parameter, -1 being the
 // receiver. byExpr says the call is a method expression, which runs as its caller.
 func (t *translator) writeKindsOf(fn *types.Func, i int, byExpr bool) *writeKinds {
-	return t.writeKindsVia(fn, i, byExpr, false)
+	return t.writeKindsVia(fn, i, byExpr, direct)
 }
 
-// writeKindsVia is writeKindsOf; with given, not through the parameter itself
-// but through what a function or method of it returns to fn.
-func (t *translator) writeKindsVia(fn *types.Func, i int, byExpr, given bool) *writeKinds {
+// What a writeKinds is about: what a call writes through a parameter itself,
+// through what code behind the parameter returns to it, or, when it hands such
+// code an object, anything.
+const (
+	direct = iota
+	returned
+	lentOut
+)
+
+func (t *translator) writeKindsVia(fn *types.Func, i int, byExpr bool, how int) *writeKinds {
 	if fn == nil || t.ti == nil {
 		return nil
 	}
+	return t.unitKindsVia(t.ti.codeIndexOf().decls[fn], i, byExpr, how)
+}
+
+func (t *translator) unitKindsVia(u *codeUnit, i int, byExpr bool, how int) *writeKinds {
+	if u == nil {
+		return nil
+	}
 	ix := t.ti.codeIndexOf()
-	key := fmt.Sprintf("%p %d %v %v", fn, i, byExpr, given)
+	key := fmt.Sprintf("%p %d %v %d", u, i, byExpr, how)
 	if k, ok := ix.kinds[key]; ok {
 		return k
 	}
-	var k *writeKinds
-	u := ix.decls[fn]
-	if u != nil {
-		s := newWriteScan(t.ti, ix, false, true)
-		s.reach(u, false)
-		ps := paramObjs(t.ti, u.typ.Params)
-		if i < 0 {
-			ps, i = paramObjs(t.ti, u.recv), 0
-		}
-		if len(ps) > 0 {
-			s.hold(ps[min(i, len(ps)-1)])
-		}
-		if given {
-			s.run(false)
-			via := s
-			s = newWriteScan(t.ti, ix, false, true)
-			s.given = via
-			s.reach(u, false)
-		}
-		s.kinds = &writeKinds{}
-		s.asCaller[u.node] = byExpr || u.recv == nil
+	s := newWriteScan(t.ti, ix, false, true)
+	s.reach(u, false)
+	ps := paramObjs(t.ti, u.typ.Params)
+	if i < 0 {
+		ps, i = paramObjs(t.ti, u.recv), 0
+	}
+	if len(ps) > 0 {
+		s.hold(ps[min(i, len(ps)-1)])
+	}
+	if how != direct {
 		s.run(false)
-		s.ownersRun()
-		k = s.kinds
-		if k.named, k.wide = ix.named, given && s.widens(); given && !s.gave {
-			k = &writeKinds{}
-		}
+		via := s
+		s = newWriteScan(t.ti, ix, false, true)
+		s.given, s.every = via, how == lentOut
+		s.reach(u, false)
+	}
+	s.kinds = &writeKinds{}
+	s.asCaller[u.node] = byExpr || u.recv == nil
+	s.run(false)
+	s.ownersRun()
+	k := s.kinds
+	if k.named, k.wide = ix.named, how != direct && s.widens(); how != direct && !s.gave {
+		k = &writeKinds{}
 	}
 	ix.kinds[key] = k
 	return k
