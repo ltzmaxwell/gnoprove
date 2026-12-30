@@ -75,6 +75,7 @@ type writeScan struct {
 	mixed   bool              // the caller's code may have put a watched reference in an object of its own
 	lent    *writeScan        // what the caller handed to a body that runs as the owner
 	lending bool              // this scan is another's lent
+	behind  bool              // what code it is handed returns is handed code too
 	given   *writeScan        // when set, the scan that knows the code the caller handed over: what that returns is watched
 	gave    bool              // such code returned a reference, or, with every, was handed one
 	every   bool              // every reference is watched: what is written at all
@@ -928,7 +929,7 @@ func (s *writeScan) callHolds(x *ast.CallExpr, slot int) bool {
 		}
 		return b == "recover" && s.thrown
 	}
-	if s.lending && s.lentCode(x) {
+	if (s.lending || s.behind) && s.lentCode(x) {
 		return true
 	}
 	if s.given != nil && s.given.lentCode(x) && holdsRef(s.ti.typeOfAST(x)) {

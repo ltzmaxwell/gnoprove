@@ -1,0 +1,718 @@
+# Ways to run a function that owes something (DEBT) with -5, one program each:
+# == name, what must be >= 0, [import], declarations, -- F, the body of F.
+== fvar x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+-- F
+f := set
+f(-5)
+== fvar2 x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+-- F
+var f func(int) int
+f = set
+f(-5)
+== ffield x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+type H struct{ f func(int) int }
+-- F
+h := H{set}
+h.f(-5)
+== fslice x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+-- F
+fs := []func(int) int{set}
+fs[0](-5)
+== fmap x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+-- F
+fs := map[string]func(int) int{"a": set}
+fs["a"](-5)
+== fcb x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+func run(f func(int) int) { f(-5) }
+-- F
+run(set)
+== fvariadic x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+func run(fs ...func(int) int) { fs[0](-5) }
+-- F
+run(set)
+== fret x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+func give() func(int) int { return set }
+-- F
+give()(-5)
+== fret2 x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+func give() (func(int) int, int) { return set, 1 }
+-- F
+f, _ := give()
+f(-5)
+== fdefer x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+-- F
+f := set
+func() {
+	defer f(-5)
+}()
+== fany x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+-- F
+var a any = set
+a.(func(int) int)(-5)
+== fpkg x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+var f = set
+-- F
+f(-5)
+== fpkgs x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+var fs = []func(int) int{set}
+-- F
+fs[0](-5)
+== ftype x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+type T func(int) int
+func (t T) Do() { t(-5) }
+-- F
+T(set).Do()
+== fparen x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+-- F
+f := (set)
+f(-5)
+== fcond x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+func ok(x int) int { return 0 }
+-- F
+f := ok
+if total == 0 {
+	f = set
+}
+f(-5)
+== fptr x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+-- F
+f := set
+p := &f
+(*p)(-5)
+== fclos x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+-- F
+f := set
+g := func() { f(-5) }
+g()
+== fstart x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+var got = apply(set)
+func apply(f func(int) int) int { return f(-5) }
+-- F
+_ = got
+== finit x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+func init() {
+	f := set
+	f(-5)
+}
+-- F
+
+== fsearch x sort
+DEBT
+func set(x int) bool {
+	total = x - 5
+	return true
+}
+-- F
+sort.Search(1, set)
+== fstrmap x
+DEBT
+func set(x rune) rune {
+	total = int(x)
+	return x
+}
+-- F
+f := set
+f(-5)
+== mval e.n
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+-- F
+f := E{-5}.Go
+f()
+== mexpr e.n
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+-- F
+f := E.Go
+f(E{-5})
+== mexprcall e.n
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+-- F
+E.Go(E{-5})
+== mvalcall e.n
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+-- F
+(E{-5}.Go)()
+== iface e.n
+type G interface{ Go() int }
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+-- F
+var g G = E{-5}
+g.Go()
+== ifparam e.n
+type G interface{ Go() int }
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+func run(g G) { g.Go() }
+-- F
+run(E{-5})
+== ifret e.n
+type G interface{ Go() int }
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+func mk() G { return E{-5} }
+-- F
+mk().Go()
+== ifslice e.n
+type G interface{ Go() int }
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+-- F
+for _, g := range []G{E{-5}} {
+	g.Go()
+}
+== ifmap e.n
+type G interface{ Go() int }
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+-- F
+m := map[string]G{"a": E{-5}}
+m["a"].Go()
+== iffield e.n
+type G interface{ Go() int }
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+type H struct{ g G }
+-- F
+h := H{E{-5}}
+h.g.Go()
+== ifembed e.n
+type G interface{ Go() int }
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+type H struct{ G }
+-- F
+h := H{E{-5}}
+h.Go()
+== ifanon e.n
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+-- F
+var g interface{ Go() int } = E{-5}
+g.Go()
+== anyassert e.n
+type G interface{ Go() int }
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+-- F
+var a any = E{-5}
+a.(G).Go()
+== anyanon e.n
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+-- F
+var a any = E{-5}
+a.(interface{ Go() int }).Go()
+== anyok e.n
+type G interface{ Go() int }
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+-- F
+var a any = E{-5}
+if g, ok := a.(G); ok {
+	g.Go()
+}
+== anyswitch e.n
+type G interface{ Go() int }
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+-- F
+var a any = E{-5}
+switch g := a.(type) {
+case G:
+	g.Go()
+}
+== promo e.n
+type G interface{ Go() int }
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+type W struct{ E }
+-- F
+var g G = W{E{-5}}
+g.Go()
+== promoptr e.n
+type G interface{ Go() int }
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+type W struct{ *E }
+-- F
+var g G = W{&E{-5}}
+g.Go()
+== promoval e.n
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+type W struct{ E }
+-- F
+f := W{E{-5}}.Go
+f()
+== promoexpr e.n
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+type W struct{ E }
+-- F
+f := W.Go
+f(W{E{-5}})
+== promocall e.n
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+type W struct{ E }
+-- F
+w := W{E{-5}}
+w.Go()
+== ifval e.n
+type G interface{ Go() int }
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+-- F
+var g G = E{-5}
+f := g.Go
+f()
+== ifexpr e.n
+type G interface{ Go() int }
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+-- F
+f := G.Go
+f(E{-5})
+== ifwide e.n
+type G interface{ Go() int }
+type G2 interface {
+	G
+}
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+-- F
+var g G2 = E{-5}
+g.Go()
+== ifstart e.n
+type G interface{ Go() int }
+type E struct{ n int }
+DEBT
+func (e E) Go() int {
+	total = e.n
+	return 1
+}
+var g G = E{-5}
+-- F
+g.Go()
+== numtype int(e)
+type G interface{ Go() int }
+type E int
+DEBT
+func (e E) Go() int {
+	total = int(e)
+	return 1
+}
+-- F
+var g G = E(-5)
+g.Go()
+== printerr e.n
+type E struct{ n int }
+DEBT
+func (e E) Error() string {
+	total = e.n
+	return "e"
+}
+-- F
+println(E{-5})
+== printstr e.n
+type E struct{ n int }
+DEBT
+func (e E) String() string {
+	total = e.n
+	return "e"
+}
+-- F
+println(E{-5})
+== printptr e.n
+type E struct{ n int }
+DEBT
+func (e E) String() string {
+	total = e.n
+	return "e"
+}
+-- F
+println(&E{-5})
+== printany e.n
+type E struct{ n int }
+DEBT
+func (e E) String() string {
+	total = e.n
+	return "e"
+}
+-- F
+var a any = E{-5}
+println(a)
+== printin e.n
+type E struct{ n int }
+type H struct{ e E }
+DEBT
+func (e E) String() string {
+	total = e.n
+	return "e"
+}
+-- F
+println(H{E{-5}}, E{-5})
+== printslice e.n
+type E struct{ n int }
+DEBT
+func (e E) String() string {
+	total = e.n
+	return "e"
+}
+-- F
+println([]E{{-5}})
+println(E{-5})
+== sprintf e.n gno.land/p/nt/ufmt/v0
+type E struct{ n int }
+DEBT
+func (e E) String() string {
+	total = e.n
+	return "e"
+}
+-- F
+ufmt.Sprintf("%s", E{-5})
+== sprint e.n gno.land/p/nt/ufmt/v0
+type E struct{ n int }
+DEBT
+func (e E) Error() string {
+	total = e.n
+	return "e"
+}
+-- F
+ufmt.Sprint(E{-5})
+== errvar e.n
+type E struct{ n int }
+DEBT
+func (e E) Error() string {
+	total = e.n
+	return "e"
+}
+-- F
+var err error = E{-5}
+err.Error()
+== errret e.n
+type E struct{ n int }
+DEBT
+func (e E) Error() string {
+	total = e.n
+	return "e"
+}
+func bad() error { return E{-5} }
+-- F
+if err := bad(); err != nil {
+	err.Error()
+}
+== errrec e.n
+type E struct{ n int }
+DEBT
+func (e E) Error() string {
+	total = e.n
+	return "e"
+}
+-- F
+func() {
+	defer func() {
+		r := recover()
+		r.(error).Error()
+	}()
+	panic(E{-5})
+}()
+== avlcb len(k)-5 gno.land/p/nt/avl/v0
+DEBT
+func set(k string, v any) bool {
+	total = len(k)-5
+	return false
+}
+-- F
+t := avl.NewTree()
+t.Set("", 1)
+t.Iterate("", "", set)
+== sortless e[0] sort
+type E []int
+func (e E) Len() int { return 2 }
+func (e E) Swap(i, j int) {}
+DEBT
+func (e E) Less(i, j int) bool {
+	total = e[0]
+	return true
+}
+-- F
+sort.Sort(E{-5})
+== chain x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+func a(f func(int) int) func(int) int { return f }
+-- F
+a(a(set))(-5)
+== swapf x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+func ok(x int) int { return 0 }
+-- F
+f, g := ok, set
+f, g = g, f
+f(-5)
+_ = g
+== structcopy x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+type H struct{ f func(int) int }
+-- F
+h := H{set}
+k := h
+k.f(-5)
+== arr x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+-- F
+a := [1]func(int) int{set}
+a[0](-5)
+== rangef x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+-- F
+for _, f := range []func(int) int{set} {
+	f(-5)
+}
+== appendf x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+-- F
+var fs []func(int) int
+fs = append(fs, set)
+fs[0](-5)
+== opt x
+DEBT
+func set(x int) int {
+	total = x
+	return 1
+}
+type O func(*int)
+func with(n int) O { return func(p *int) { *p = n } }
+func run(f func(int) int, os ...O) {
+	n := 0
+	for _, o := range os {
+		o(&n)
+	}
+	f(n)
+}
+-- F
+run(set, with(-5))

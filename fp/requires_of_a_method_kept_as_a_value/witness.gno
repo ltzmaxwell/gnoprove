@@ -1,5 +1,7 @@
 package requiresofamethodkeptasavalue
 
+import "sort"
+
 // @ invariant total >= 0
 var total int
 
@@ -20,6 +22,7 @@ func (s S) Swap(i, j int) {}
 // @ ensures result >= 0
 func F() int {
 	s := S{"abc"}
+	sort.Sort(s)
 	f := s.Less
 	f(0, 5)
 	return total

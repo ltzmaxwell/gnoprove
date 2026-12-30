@@ -541,3 +541,11 @@ func TestCertArgsNoLocalPath(t *testing.T) {
 		t.Errorf("two libraries give the same digest")
 	}
 }
+
+// A certificate that no longer rechecks says why, not only that it differs.
+func TestFailureLines(t *testing.T) {
+	got := failureLines("Silicon started\n  a.vpr@3.4: warning: x might not be a trigger\n  [0] Assert might fail. Assertion a might not hold. (a.vpr@7.3)\nSilicon found 1 error")
+	if len(got) != 1 || !strings.HasPrefix(got[0], "[0] Assert might fail") {
+		t.Errorf("got %q", got)
+	}
+}

@@ -1,0 +1,178 @@
+# The same for Less, which package sort runs too: sort keeps j < len(s.n), nobody else does. S is in the test.
+== mval s sort
+-- F
+s := S{"abc"}
+sort.Sort(s)
+f := s.Less
+f(0, 5)
+== mexpr s sort
+-- F
+s := S{"abc"}
+sort.Sort(s)
+f := S.Less
+f(s, 0, 5)
+== if s sort
+type L interface{ Less(i, j int) bool }
+-- F
+s := S{"abc"}
+sort.Sort(s)
+var l L = s
+l.Less(0, 5)
+== sif s sort
+-- F
+s := S{"abc"}
+sort.Sort(s)
+var l sort.Interface = s
+l.Less(0, 5)
+== par s sort
+func run(l sort.Interface) { l.Less(0, 5) }
+-- F
+s := S{"abc"}
+sort.Sort(s)
+run(s)
+== any s sort
+type L interface{ Less(i, j int) bool }
+-- F
+s := S{"abc"}
+sort.Sort(s)
+var a any = s
+a.(L).Less(0, 5)
+== anys s sort
+-- F
+s := S{"abc"}
+sort.Sort(s)
+var a any = s
+a.(sort.Interface).Less(0, 5)
+== emb s sort
+type W struct{ sort.Interface }
+-- F
+s := S{"abc"}
+sort.Sort(s)
+W{s}.Less(0, 5)
+== embs s sort
+type W struct{ S }
+func (w W) Len() int { return 9 }
+-- F
+s := S{"abc"}
+sort.Sort(s)
+sort.Sort(W{s})
+== embw s sort
+type W struct{ S }
+func (w W) Less(i, j int) bool { return w.S.Less(i, 5) }
+-- F
+s := S{"abc"}
+sort.Sort(s)
+sort.Sort(W{s})
+== embi s sort
+type W struct{ sort.Interface }
+func (w W) Len() int { return 9 }
+-- F
+s := S{"abc"}
+sort.Sort(s)
+sort.Sort(W{s})
+== embiless s sort
+type W struct{ sort.Interface }
+func (w W) Less(i, j int) bool { return w.Interface.Less(i, 5) }
+-- F
+s := S{"abc"}
+sort.Sort(s)
+sort.Sort(W{s})
+== rev s sort
+-- F
+s := S{"abc"}
+sort.Sort(s)
+sort.Sort(sort.Reverse(s))
+var l sort.Interface = sort.Reverse(s)
+l.Less(5, 0)
+== revf s sort
+-- F
+s := S{"abc"}
+sort.Sort(s)
+r := sort.Reverse(s)
+r.Less(5, 0)
+== cb s sort
+func run(f func(i, j int) bool) { f(0, 5) }
+-- F
+s := S{"abc"}
+sort.Sort(s)
+run(s.Less)
+== slice s sort
+-- F
+s := S{"abc"}
+sort.Sort(s)
+xs := make([]int, 9)
+sort.Slice(xs, s.Less)
+== fld s sort
+type H struct{ l sort.Interface }
+-- F
+s := S{"abc"}
+sort.Sort(s)
+h := H{s}
+h.l.Less(0, 5)
+== pkg s sort
+var g sort.Interface = S{"abc"}
+-- F
+s := S{"abc"}
+sort.Sort(s)
+g.Less(0, 5)
+== pkgf s sort
+var g = S{"abc"}.Less
+-- F
+s := S{"abc"}
+sort.Sort(s)
+g(0, 5)
+== defer s sort
+-- F
+s := S{"abc"}
+sort.Sort(s)
+func() {
+	defer s.Less(0, 5)
+}()
+== stable s sort
+-- F
+s := S{"abc"}
+sort.Sort(s)
+sort.Stable(s)
+f := s.Less
+f(0, 5)
+== sorted s sort
+-- F
+s := S{"abc"}
+sort.Sort(s)
+sort.IsSorted(s)
+f := s.Less
+f(0, 5)
+== lit s sort
+-- F
+s := S{"abc"}
+sort.Sort(s)
+func() { s.Less(0, 5) }()
+== other s sort
+type T struct{ S }
+func (t T) Swap(i, j int) { t.S.Less(0, 5) }
+-- F
+s := S{"abc"}
+sort.Sort(s)
+sort.Sort(T{s})
+== type2 s sort
+type S2 S
+-- F
+s := S{"abc"}
+sort.Sort(s)
+_ = S2(s)
+f := S(S2(s)).Less
+f(0, 5)
+== local s sort
+-- F
+s := S{"abc"}
+sort.Sort(s)
+type W struct{ S }
+var l sort.Interface = W{s}
+l.Less(0, 5)
+== heap s sort
+type W struct{ S }
+func (w *W) Len() int { return 9 }
+-- F
+s := S{"abc"}
+sort.Sort(s)
+sort.Sort(&W{s})

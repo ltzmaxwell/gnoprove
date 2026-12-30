@@ -353,6 +353,7 @@ func (t *translator) unitKindsVia(u *codeUnit, i int, byExpr bool, how int) *wri
 	if how == whole || how == everything {
 		s.whole, s.apart = true, how == whole
 	} else if how != direct {
+		s.behind = true
 		s.run(false)
 		via := s
 		s = newWriteScan(t.ti, ix, false, true)

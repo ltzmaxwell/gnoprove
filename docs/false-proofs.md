@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**413 of 424 closed, 11 open.**
+**414 of 425 closed, 11 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -516,6 +516,7 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`variable_named_like_a_function`](../fp/variable_named_like_a_function) | Closed | `FAILS` | one := bad; call(one) was taken for the function one; result == 1 is asserted, VM 2 |
 | [`whole_number_to_float32_rounds_once`](../fp/whole_number_to_float32_rounds_once) | Closed | `FAILS` | float32(n) and float32(float64(n)) are said to be equal; true is asserted, VM false |
 | [`whole_constant_in_a_float32`](../fp/whole_constant_in_a_float32) | Closed | `REFUSED` | The VM rounds a whole constant twice on its way to a float32; true is asserted, VM false |
+| [`foreign_object_from_a_function_a_function_returns`](../fp/foreign_object_from_a_function_a_function_returns) | Closed | `REFUSED` | num.Maker(mk).Set() writes what a function mk returns gives back, a foreign object; result == 5 is asserted, the VM always panics |
 <!-- fp-list:end -->
 
 ---
