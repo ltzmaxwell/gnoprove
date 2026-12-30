@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -1516,6 +1517,7 @@ method ObjectNode(key: Seq[Int], value: Ref) returns (res0: Ref)
   var tmp555: Ref
   var tmp556: Ref
   var curr: Ref
+  var tmp557_walk: Int
   var tmp557: Seq[Seq[Int]]
   var tmp558: Int
   var key_s: Seq[Int]
@@ -1543,11 +1545,11 @@ method ObjectNode(key: Seq[Int], value: Ref) returns (res0: Ref)
   curr := tmp555
   if ((value != null)) {
     curr.Node_value := (value == null ? nilBox_map_X5Bstring_X5D_pgno_X2Eland_X2Fp_X2Ftranslated_X2Fjson_X2ENode() : value)
-    tmp557 := enum(value.map_Str_Ref)
+    tmp557 := enum(value.map_Str_Ref, tmp557_walk)
     tmp558 := 0
     while (tmp558 < |tmp557|)
       invariant 0 <= tmp558
-      invariant tmp557 == enum(value.map_Str_Ref)
+      invariant tmp557 == enum(value.map_Str_Ref, tmp557_walk)
     {
       key_s := tmp557[tmp558]
       val := value.map_Str_Ref[key_s]

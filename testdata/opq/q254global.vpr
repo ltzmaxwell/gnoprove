@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -312,8 +313,8 @@ method main()
   ensures acc(globals().glob_gs, 1/2)
   ensures acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && globals().glob_gs.slice_off >= 0 && 0 <= globals().glob_gs.slice_len && globals().glob_gs.slice_len <= globals().glob_gs.slice_cap && (forall q14: Int :: { aloc(globals().glob_gs.slice_arr, q14) } globals().glob_gs.slice_off <= q14 && q14 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q14).elem_Int))
 {
-  var tmp15: Ref
-  var tmp16: Int
+  var tmp16: Ref
+  var tmp17: Int
   var tmp18: Ref
   var tmp19: Ref
   var opqh20: Ref
@@ -338,11 +339,11 @@ method main()
   var held39: Perm
   var held40: Perm
   var held41: Perm
-  tmp15 := new()
-  inhale closureTag(tmp15) == 1
-  fold ClosureEnv(tmp15)
-  assert acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && globals().glob_gs.slice_off >= 0 && 0 <= globals().glob_gs.slice_len && globals().glob_gs.slice_len <= globals().glob_gs.slice_cap && (forall q17: Int :: { aloc(globals().glob_gs.slice_arr, q17) } globals().glob_gs.slice_off <= q17 && q17 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q17).elem_Int)) // a call that may re-enter owes the invariant
-  tmp16 := F(tmp15, 1)
+  tmp16 := new()
+  inhale closureTag(tmp16) == 1
+  fold ClosureEnv(tmp16)
+  assert acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && globals().glob_gs.slice_off >= 0 && 0 <= globals().glob_gs.slice_len && globals().glob_gs.slice_len <= globals().glob_gs.slice_cap && (forall q15: Int :: { aloc(globals().glob_gs.slice_arr, q15) } globals().glob_gs.slice_off <= q15 && q15 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q15).elem_Int)) // a call that may re-enter owes the invariant
+  tmp17 := F(tmp16, 1)
   if (perm(globals().glob_gs) > none) {
     tmp18 := globals().glob_gs
   } else {
@@ -448,7 +449,7 @@ method main()
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  inhale acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && globals().glob_gs.slice_off >= 0 && 0 <= globals().glob_gs.slice_len && globals().glob_gs.slice_len <= globals().glob_gs.slice_cap && (forall q17: Int :: { aloc(globals().glob_gs.slice_arr, q17) } globals().glob_gs.slice_off <= q17 && q17 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q17).elem_Int)) // every entry re-establishes it
+  inhale acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && globals().glob_gs.slice_off >= 0 && 0 <= globals().glob_gs.slice_len && globals().glob_gs.slice_len <= globals().glob_gs.slice_cap && (forall q15: Int :: { aloc(globals().glob_gs.slice_arr, q15) } globals().glob_gs.slice_off <= q15 && q15 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q15).elem_Int)) // every entry re-establishes it
 }
 
 method init()
@@ -477,7 +478,11 @@ method F(cb: Ref, n: Int)
 // a function literal, lifted out of q254global
 method lit1(fval: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 1
+  requires acc(globals().glob_gs)
+  requires acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && globals().glob_gs.slice_off >= 0 && 0 <= globals().glob_gs.slice_len && globals().glob_gs.slice_len <= globals().glob_gs.slice_cap && (forall q15: Int :: { aloc(globals().glob_gs.slice_arr, q15) } globals().glob_gs.slice_off <= q15 && q15 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q15).elem_Int))
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_gs)
+  ensures  acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && globals().glob_gs.slice_off >= 0 && 0 <= globals().glob_gs.slice_len && globals().glob_gs.slice_len <= globals().glob_gs.slice_cap && (forall q15: Int :: { aloc(globals().glob_gs.slice_arr, q15) } globals().glob_gs.slice_off <= q15 && q15 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q15).elem_Int))
 {
   unfold ClosureEnv(fval)
   fold ClosureEnv(fval)
