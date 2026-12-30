@@ -238,7 +238,7 @@ loopholes        5 files
 certificates     30
 refusals         445 templates
 modules          62
-allowlist        212 premises
+allowlist        213 premises
 replay           5 realms qualified
 replay-proved    32 functions
 ```
