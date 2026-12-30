@@ -28,6 +28,7 @@ type escCell struct {
 func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
 	t.inCall = map[string]bool{}
 	t.litEsc, t.refEsc = map[*gnolang.FuncLitExpr]string{}, map[*gnolang.RefExpr]string{}
+	t.litStays = map[*gnolang.FuncLitExpr]bool{}
 	t.mvEsc = map[*gnolang.SelectorExpr]string{}
 	t.stmtOf, t.straight = map[gnolang.Expr]gnolang.Span{}, true
 	t.escEnv, t.escCells = map[string]string{}, nil
@@ -47,7 +48,8 @@ func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
 		case *gnolang.FuncLitExpr:
 			t.litHanded = false
 			t.litEsc[x] = t.valueFlow(ns, ftype, idx, body, fname, false, 0)
-			if t.litEsc[x] == "" && t.litHanded { // one its frame only calls goes nowhere, whatever its type
+			if t.litEsc[x] == "" {
+				t.litStays[x] = !t.litHanded
 				t.litEsc[x] = t.litHeld(x) // an own callee kept it, and handed it out
 			}
 		case *gnolang.RefExpr:

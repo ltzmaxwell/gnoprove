@@ -75,6 +75,7 @@ type pointsTo struct {
 	exposed     map[string][2]string
 	storeFn     map[string]string // field cell -> the function that first stored into it
 	typeHeld    map[string]bool   // applyTypeOut: what outside code may keep, by its type
+	stays       map[string]bool   // function literals their frame only calls: no type lets them out
 	own         func(*types.Package) bool
 	forged      func(types.Type) bool  // outside code can make an object of that type of ours
 	sharing     map[string]bool        // shareField: the cells done,

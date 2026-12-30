@@ -473,7 +473,8 @@ type translator struct {
 	lendKind    map[int]lendKind        // per lend marker: why it lends
 	// the exposed set's frame half (exposed.go)
 	litEsc     map[*gnolang.FuncLitExpr]string
-	litHanded  bool // valueFlow: an own function was handed the value
+	litStays   map[*gnolang.FuncLitExpr]bool // its frame does nothing but call it
+	litHanded  bool                          // valueFlow: an own function was handed the value
 	inCall     map[string]bool // ways out that are calls the flow follows (callWay)
 	refEsc     map[*gnolang.RefExpr]string
 	mvEsc      map[*gnolang.SelectorExpr]string

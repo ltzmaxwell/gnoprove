@@ -559,7 +559,7 @@ func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, 
 			t.ownSitePrefixes[strings.ReplaceAll(ti.self, ".", "_")+":"] = true
 		}
 	}
-	p.litResults, p.funcs = map[string]int{}, t.ptFuncs
+	p.litResults, p.funcs, p.stays = map[string]int{}, t.ptFuncs, map[string]bool{}
 	if ptDebug {
 		p.visited, p.called = map[gnolang.Node]int{}, map[*gnolang.CallExpr]bool{}
 		p.wired, p.argWired = map[gnolang.Node]bool{}, map[string]bool{}
@@ -871,6 +871,9 @@ func (t *translator) ptFrameExits(p *pointsTo, fd *gnolang.FuncDecl, w *ptWalk) 
 	for x, why := range t.litEsc {
 		// kept by an own callee, or lent to a library: out when the flow exposes it
 		held, lent := why == "", t.inCall[why]
+		if t.litStays[x] {
+			p.stays[w.site(x)] = true
+		}
 		if held {
 			why = "handed to an own function"
 		}

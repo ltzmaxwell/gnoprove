@@ -785,7 +785,7 @@ func (t *translator) applyTypeOut(p *pointsTo, b *typeOut) {
 	paths := p.witnessPaths(sortedKeys(p.pts))
 	for _, o := range sortedKeys(p.objs) {
 		typ := p.objs[o].typ
-		if typ == nil || isExt(o) {
+		if typ == nil || isExt(o) || p.stays[o] {
 			continue
 		}
 		how := ""
