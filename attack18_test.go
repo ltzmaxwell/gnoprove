@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -113,5 +115,21 @@ func TestLocalFunctionInvariant(t *testing.T) {
 		if errs != "" || !strings.Contains(vpr, "globals().glob_g != 4") {
 			t.Errorf("%s: no invariant in the translation, refusals %q", name, errs)
 		}
+	}
+}
+
+// TestInvariantInALibraryPackage: no flow runs over a /p/ package, and none is
+// needed: its variables are frozen once deployed.
+func TestInvariantInALibraryPackage(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, "w.gno")
+	src := "package w\n\nimport \"sort\"\n\n// @ invariant ownsAll(s) && len(s) == 2 && s[0] == 3\nvar s = sort.IntSlice{3, 2}\n\n// @ ensures result == 3\nfunc Look() int { return s[0] }\n"
+	for name, text := range map[string]string{"gnomod.toml": "module = \"gno.land/p/demo/w\"\n", "w.gno": src} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, tr, err := translatePackage([]string{f}, false); err != nil || len(tr.refusals()) != 0 {
+		t.Errorf("err %v, refusals %q", err, tr.refusals())
 	}
 }

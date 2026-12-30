@@ -45,8 +45,9 @@ func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
 		t.noteOrder(ns, n)
 		switch x := n.(type) {
 		case *gnolang.FuncLitExpr:
+			t.litHanded = false
 			t.litEsc[x] = t.valueFlow(ns, ftype, idx, body, fname, false, 0)
-			if t.litEsc[x] == "" {
+			if t.litEsc[x] == "" && t.litHanded { // one its frame only calls goes nowhere, whatever its type
 				t.litEsc[x] = t.litHeld(x) // an own callee kept it, and handed it out
 			}
 		case *gnolang.RefExpr:
@@ -207,6 +208,7 @@ func (t *translator) valueFlow(ns []gnolang.Node, ftype gnolang.TransField, idx 
 			if ptr && t.ownCalleeMayEscapePtr(p) || !ptr && t.ownCalleeMayEscapeFunc(p, idx) {
 				return t.callWay("handed to "+callText(p.Func), true)
 			}
+			t.litHanded = true
 			return "" // its contract carries what it is handed
 		}
 		// a library function may store it in an object a holder reaches

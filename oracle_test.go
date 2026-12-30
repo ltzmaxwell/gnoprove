@@ -274,7 +274,7 @@ func TestSpecPureFunctionsArePremises(t *testing.T) {
 	if pureOracleRuns(bal) {
 		t.Error("bal counted as tested above a test that never calls it")
 	}
-	oracleSrc = strings.Replace(saved, "//   ensures  result >= 0\n", "", 1)
+	oracleSrc = strings.Replace(saved, "string) int\n//   ensures  result >= 0\n//   ensures  result <= sum(t)", "string) int\n//   ensures  result <= sum(t)", 1)
 	if oracleSrc == saved {
 		t.Fatal("the bal quote in oracle/avl moved; update this test")
 	}

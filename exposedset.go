@@ -641,15 +641,15 @@ func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, 
 		t.ptFunc(p, f.fd)
 		src[t.declName(f.fd)] = f
 	}
-	p.solve()
-	for t.ptHeld(p, func(name string) (*gnolang.FuncDecl, []string, *typeIndex) {
-		f := src[name]
-		return f.fd, f.lines, f.ti
-	}) {
-		p.solve()
-	}
 	t.typeOut = t.typeOutOf(p)
-	t.applyTypeOut(p, t.typeOut)
+	for again := true; again; {
+		p.solve()
+		t.applyTypeOut(p, t.typeOut) // what the types let out has a holder too
+		again = t.ptHeld(p, func(name string) (*gnolang.FuncDecl, []string, *typeIndex) {
+			f := src[name]
+			return f.fd, f.lines, f.ti
+		})
+	}
 	seen := map[string]bool{}
 	for _, o := range sortedKeys(p.exposed) {
 		e := p.exposed[o]
@@ -789,6 +789,12 @@ func (t *translator) ptHeld(p *pointsTo, decl func(string) (*gnolang.FuncDecl, [
 				p.live["lit|"+o], changed = true, true
 				for _, e := range ex {
 					p.exits = append(p.exits, ptExit{e.cell, e.how + ", and it left the realm by " + how, false})
+				}
+			}
+			if n := p.litResults[o]; n > 0 && !p.live["results|"+o] { // also of one in a package variable
+				p.live["results|"+o], changed = true, true
+				for j := range n {
+					p.exits = append(p.exits, ptExit{fmt.Sprintf("lit:%s:%d", o, j), "returned by a function literal that left the realm by " + how, false})
 				}
 			}
 		default:
@@ -1042,7 +1048,7 @@ func (t *translator) keptByCaller(c clauseRead) string {
 			return "which may hold an object a caller passed in; the caller keeps its reference and may change it between transactions (borrow rule #2): store a copy, or drop it"
 		}
 	}
-	if len(objs) == 0 && isRefKind(c.typ) {
+	if t.typeOut != nil && len(objs) == 0 && isRefKind(c.typ) { // nil in a /p/ package: its variables are frozen
 		root, _ := t.pt.pathRoot(c.path)
 		if how := t.typeOut.object(c.typ); how != "" && !t.typeOut.confined(root) {
 			return "whose objects are not known, and its type leads out of the realm (" + how + "); keep the type inside the package, or drop it"
