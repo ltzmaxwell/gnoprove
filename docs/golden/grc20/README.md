@@ -166,7 +166,7 @@ The premise lists below are copied from the certificate. `premisesTested` is
 what an oracle runs on the VM (the module and the file are named); `premises`
 is what nothing checks, and is taken on trust.
 
-Tested on the VM by `check-premises.sh` (23 premises):
+Tested on the VM by `check-premises.sh` (24 premises):
 
 - `avl_NewTree`, `avl_Tree_Get`, `avl_Tree_GetByIndex`, `avl_Tree_Has`,
   `avl_Tree_Iterate`, `avl_Tree_IterateByOffset`, `avl_Tree_Remove`,
@@ -183,15 +183,15 @@ Tested on the VM by `check-premises.sh` (23 premises):
   `ErrMintOverflow is not nil (errors.New never returns it)`,
   `errors_New` -- tested by
   `oracle/errors_new/errors_new_test.gno`.
-- `bal`, `sum` -- the `avl/ledger` module's bodiless balances, tested by
+- `bal`, `sum`, `keyCount` -- the `avl/ledger` module's bodiless balances and
+  their count (named by the contract of `NewTree`), tested by
   `oracle/avl/avl_test.gno`.
 - `gno0p9_address_String` -- tested by `oracle/address/address_test.gno`.
 - The one read: `gno0p9_address_IsValid` -- tested by
   `oracle/address/address_test.gno`.
 
 Nothing checks these six premises: they are assumptions of the model, not facts
-about the program. The excerpt never calls `keyCount` or `keyRank`, so neither
-is listed.
+about the program. The excerpt never reaches `keyRank`, so it is not listed.
 
 - `separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).Approve`
 - `separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).Burn`
