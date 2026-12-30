@@ -127,6 +127,32 @@ func TestOwedInWords(t *testing.T) {
 	}
 }
 
+// TestOwedInEverySpelling: a ticket whose owner is spelled another way says as much.
+func TestOwedInEverySpelling(t *testing.T) {
+	const src = "type T struct {\n\tn int\n\tnext *T\n\tglob_p *T\n}\n\n// @ pure\nfunc id(t *T) *T { return t }\n\n/*@\npredicate P(t *T) { owns(t.next) && t.next != nil && owns(t.next.n) }\n@*/\n\n" +
+		"// @ requires CLAUSE\nfunc F(t *T, ok bool, glob_t *T, s []int, ss [][]int, ts []*T) {}"
+	for clause, want := range map[string]string{
+		"owns((t).n)":                             "t != nil",
+		"owns(((t)).n)":                           "t != nil",
+		"owns(id(t).n)":                           "id(t) != nil",
+		"owns(ite(ok, t, t).n)":                   "(ok ? t : t) != nil",
+		"owns(glob_t.n)":                          "glob_t != nil",
+		"owns(t.glob_p) && owns(t.glob_p.n)":      "t.glob_p != nil",
+		"owns((s)[0])":                            "len(s) > 0",
+		"owns(s[(0)])":                            "len(s) > 0",
+		"owns(s[len(s) - 1])":                     "len(s) > len(s) - 1",
+		"reads(ss[0]) && owns(ss[0][1])":          "len(ss[0]) > 1",
+		"for each k, x in ts: owns(x.n)":          "for each k: 0 <= k && k < len(view(ts)) ==> view(ts)[k] != nil",
+		"for each x in ts: x != nil && owns(x.n)": "",
+	} {
+		tr := round19{clause, strings.Replace(src, "CLAUSE", clause, 1), "", ""}.run(t)
+		facts := tr.factReqs["F"]
+		if want == "" && len(facts) > 0 || want != "" && !slices.ContainsFunc(facts, func(f ticketFact) bool { return f.text == want }) {
+			t.Errorf("%s: %v, want %q", clause, facts, want)
+		}
+	}
+}
+
 // TestOctalPlaces: 010 is eight wherever a number may stand.
 func TestOctalPlaces(t *testing.T) {
 	round19{"index of a list", "func F() int { return len([]int{010: 1}) }", "", "9"}.run(t)

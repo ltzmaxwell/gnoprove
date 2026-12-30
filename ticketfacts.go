@@ -45,7 +45,7 @@ func (t *translator) noteTicketFacts(fd *gnolang.FuncDecl, contract, author []st
 		}
 		if kw == "requires" {
 			for _, conj := range splitClauseAt(r, "&&") {
-				said[stripParens(conj)] = !conditionalTop(r)
+				said[dropBrackets(stripParens(conj))] = !conditionalTop(r)
 			}
 		}
 	}
@@ -66,32 +66,37 @@ func (t *translator) noteTicketFacts(fd *gnolang.FuncDecl, contract, author []st
 	for _, c := range contract {
 		if kw, r := splitLeadingWord(stripViperComments(c)); kw == "requires" {
 			t.ticketFacts(r, nil, nil, func(recv, field string, guards []string) {
-				if strings.Contains(recv, "glob_") || said[recv+" != null"] || said["null != "+recv] {
-					return
+				recv = dropBrackets(recv)
+				if strings.Contains(recv, "globals()") || globTxtRe.MatchString(recv) || said[recv+" != null"] || said["null != "+recv] {
+					return // a clause over package state is told whole
 				}
+				var under []string // the guards a reader is told of
 				for _, g := range guards {
-					for _, conj := range splitClauseAt(g, "&&") {
+					g, beside := strings.CutPrefix(g, besideGuard)
+					if !beside {
+						under = append(under, g)
+					}
+					for _, conj := range splitClauseAt(dropBrackets(g), "&&") {
 						if g := stripParens(conj); g == recv+" != null" || g == "null != "+recv {
 							return
 						}
 					}
 				}
-				path := t.grantRecvText(recv)
-				root := reIdent.FindString(path)
-				if !strings.HasPrefix(path, root) || names[root] == "" {
-					return
+				// A shape not known here is told in the words there are, never dropped.
+				path := gnoLens(t.grantRecvText(elemText(recv)))
+				if root := reIdent.FindString(path); strings.HasPrefix(path, root) && names[root] != "" {
+					path = names[root] + path[len(root):]
 				}
-				path = names[root] + path[len(root):]
 				when, guard := "", ""
-				for _, g := range guards {
+				for _, g := range under {
 					when += t.guardText(g)
 				}
-				if len(guards) == 1 {
-					guard = names[guards[0]]
+				if len(under) == 1 {
+					guard = names[under[0]]
 				}
 				if !strings.HasPrefix(field, "elem_") {
 					add(ticketFact{text: when + path + " != nil", path: path, through: true, when: guard})
-				} else if s, i, ok := cutIndex(path); ok && strings.Contains(recv, ".slice_off") && len(guards) == 0 {
+				} else if s, i, ok := cutIndex(path); ok && len(under) == 0 {
 					add(ticketFact{text: "len(" + s + ") > " + i, path: path})
 				}
 			})
@@ -99,7 +104,10 @@ func (t *translator) noteTicketFacts(fd *gnolang.FuncDecl, contract, author []st
 	}
 }
 
-const forEachGuard = "forall "
+const (
+	forEachGuard = "forall "
+	besideGuard  = "beside " // what the same printed clause says next to the ticket
+)
 
 // guardText is a guard as the reader's Gno has it, with what follows it said.
 func (t *translator) guardText(g string) string {
@@ -111,7 +119,12 @@ func (t *translator) guardText(g string) string {
 		}
 		return "for each " + strings.Join(names, ", ") + ": "
 	}
-	g = gnoNil(t.grantRecvText(g))
+	return gnoLens(gnoNil(t.grantRecvText(elemText(dropBrackets(g))))) + " ==> "
+}
+
+// gnoLens is Viper text with x.slice_len written as len(x).
+func gnoLens(g string) string {
+	g = gnoViews(g)
 	for _, part := range [][2]string{{".slice_len", "len"}, {".slice_cap", "cap"}} {
 		for {
 			i := strings.Index(g, part[0])
@@ -119,13 +132,89 @@ func (t *translator) guardText(g string) string {
 				break
 			}
 			from := i
-			for from > 0 && (g[from-1] == '.' || g[from-1] == '_' || g[from-1] >= '0' && g[from-1] <= '9' || g[from-1]|32 >= 'a' && g[from-1]|32 <= 'z') {
+			for from > 0 && pathByte(g[from-1]) {
 				from--
 			}
 			g = g[:from] + part[1] + "(" + g[from:i] + ")" + g[i+len(part[0]):]
 		}
 	}
-	return g + " ==> "
+	return g
+}
+
+// gnoViews is Viper text with viewRef(s) written as view(s), and |s| as len(s).
+func gnoViews(g string) string {
+	g = reIdent.ReplaceAllStringFunc(g, func(w string) string {
+		if elem, ok := strings.CutPrefix(w, "view"); ok && elem != "" && elem[0] < 'a' && elem[0] != '_' {
+			return "view"
+		}
+		return w
+	})
+	for strings.Count(g, "|") >= 2 && !strings.Contains(g, "||") {
+		i := strings.IndexByte(g, '|')
+		j := i + 1 + strings.IndexByte(g[i+1:], '|')
+		g = g[:i] + "len(" + g[i+1:j] + ")" + g[j+1:]
+	}
+	return g
+}
+
+// pathByte: b may stand in a name or a path of them.
+func pathByte(b byte) bool {
+	return b == '.' || b == '_' || b >= '0' && b <= '9' || b|32 >= 'a' && b|32 <= 'z'
+}
+
+// dropBrackets is s without the brackets round a bare path: (t).n is t.n.
+func dropBrackets(s string) string {
+	for i := 0; i < len(s); i++ {
+		if s[i] != '(' || i > 0 && (pathByte(s[i-1]) || s[i-1] == ']') {
+			continue
+		}
+		from, j := i+1, i+1
+		for j < len(s) && s[j] == ' ' {
+			from, j = from+1, j+1
+		}
+		for j < len(s) && pathByte(s[j]) {
+			j++
+		}
+		to := j
+		for j < len(s) && s[j] == ' ' {
+			j++
+		}
+		if to > from && j < len(s) && s[j] == ')' {
+			s = s[:i] + s[from:to] + s[j+1:]
+			i = -1 // the brackets around it may be bare now
+		}
+	}
+	return s
+}
+
+// elemText is Viper text with each element place as Gno's s[i], inner ones first.
+func elemText(s string) string {
+	for {
+		at := strings.LastIndex(s, "aloc(")
+		if at < 0 {
+			return s
+		}
+		end := parenClose(s, at+4)
+		if end < 0 {
+			return s
+		}
+		args := splitClauseAt(s[at+5:end], ",")
+		list, isList := strings.CutSuffix(strings.TrimSpace(args[0]), ".slice_arr")
+		if len(args) != 2 || !isList {
+			return s
+		}
+		i, isIndex := strings.CutPrefix(strings.TrimSpace(args[1]), list+".slice_off + ")
+		rest := s[end+1:]
+		if f, ok := strings.CutPrefix(rest, ".elem_"); ok {
+			rest = strings.TrimPrefix(f, reIdent.FindString(f))
+		} else {
+			isIndex = false
+		}
+		if !isIndex {
+			return s
+		}
+		s = s[:at] + list + "[" + i + "]" + rest
+	}
 }
 
 // gnoNil is Viper text with its null written as Gno's.
@@ -173,6 +262,14 @@ func (t *translator) ticketFacts(clause string, guards, in []string, found func(
 		return
 	}
 	if cs := splitClauseAt(c, "&&"); len(cs) > 1 {
+		if len(guards) > 0 && len(in) == 0 { // a conditional clause is told whole, a predicate's body is not
+			guards = slices.Clone(guards)
+			for _, conj := range cs {
+				if indexTopLevel(conj, "==>") < 0 && strings.Contains(conj, "null") {
+					guards = append(guards, besideGuard+stripParens(conj))
+				}
+			}
+		}
 		for _, conj := range cs {
 			t.ticketFacts(conj, guards, in, found)
 		}
