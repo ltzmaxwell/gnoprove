@@ -5,7 +5,7 @@ in [`specs/`](./specs/), and [`gnoprove.toml`](./gnoprove.toml) runs them all wi
 `-vacuity` and `-auto-fold`. [`REPORT.md`](./REPORT.md) is the last measured run.
 
 <!-- wave-status:begin -->
-**8 of 10 prove today.** Not proved: `p/nt/combinederr/v0` (`strict_ai_rejected`), `p/moul/txlink/v0` (`strict_ai_rejected`).
+**7 of 10 prove today.** Not proved: `p/nt/combinederr/v0` (`strict_ai_rejected`), `p/moul/txlink/v0` (`strict_ai_rejected`), `r/demo/defi/foo20` (`strict_ai_rejected`).
 
 Why: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
 <!-- wave-status:end -->
@@ -24,7 +24,7 @@ The last column says what each rules file promises. The promise is proved only o
 | 6 | `p/moul/realmpath/v0` | ✅ `experimental_pass` | Realm path/query parser `Parse` / `Request.String` / `splitPathAndQuery` (`strings.Index` + `url.ParseQuery` with zero solver crash) |
 | 7 | `r/archive/echo` | ✅ `experimental_pass` | Exact identity `Render(path) == path` |
 | 8 | `r/sys/users/init` | ✅ `experimental_pass` | **Genesis-only security gate**: formally proves `RegisterUser` only returns when `runtime.ChainHeight() == 0` (`ensures runtime.ChainHeight() == 0`) |
-| 9 | `r/demo/defi/foo20` | ✅ `experimental_pass` | Official GRC20 token realm: `init`, owner-only `Mint` / `Burn`, `Faucet`, `TotalSupply` / `BalanceOf` / `Allowance` (`>= 0`), `Transfer` / `Approve` / `TransferFrom`, `Render`, `checkErr` (multi-predicate realm invariant across dynamic calls) |
+| 9 | `r/demo/defi/foo20` | ❌ `strict_ai_rejected` | Official GRC20 token realm: `init`, owner-only `Mint` / `Burn`, `Faucet`, `TotalSupply` / `BalanceOf` / `Allowance` (`>= 0`), `Transfer` / `Approve` / `TransferFrom`, `Render`, `checkErr` (multi-predicate realm invariant across dynamic calls) |
 | 10 | `r/gnops/valopers/proposal` | ✅ `experimental_pass` | Official GovDAO validator-management governance proposal realm (`NewAddValoperProposalRequest`, `NewUpdateValoperProposalRequest`, `NewRemoveValoperProposalRequest`, `ProposeNewValidator`) |
 
 ## Product Upgrades Landed in Wave 2
