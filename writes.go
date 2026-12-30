@@ -320,9 +320,9 @@ func (t *translator) refuseGiven(call *gnolang.CallExpr, callee, what string, ob
 	}) {
 		return false
 	}
-	bad := mayBeForeign(objs) && codeReturnsRef(typ, map[types.Type]bool{}) // its code is another realm's, and so may its result be
+	bad := mayBeForeign(objs) && codeReturns(typ, kinds, map[types.Type]bool{}) // its code is another realm's, and so may its result be
 	for _, g := range t.pt.gives(t, objs, typ) {
-		if kinds == nil || kinds.reachedBy(g.typ) {
+		if kinds.leadsTo(g.typ) {
 			bad = bad || borrows && refType(g.typ) || t.launderMayReachForeign(g.objs, g.typ, 0)
 		}
 	}
@@ -332,19 +332,28 @@ func (t *translator) refuseGiven(call *gnolang.CallExpr, callee, what string, ob
 	return bad
 }
 
-// codeReturnsRef: a function or method inside a value of typ, or inside what one
-// of those returns, may return a reference.
-func codeReturnsRef(typ types.Type, seen map[types.Type]bool) bool {
+// codeReturns: a function or method inside a value of typ, or inside what one
+// of those returns, may return what leads to memory of kinds.
+func codeReturns(typ types.Type, kinds *writeKinds, seen map[types.Type]bool) bool {
 	gives := func(f types.Type) bool {
 		sig, ok := typeUnder(f).(*types.Signature)
-		return ok && (holdsRef(sig.Results()) || codeReturnsRef(sig.Results(), seen))
+		return ok && (holdsRef(sig.Results()) && kinds.leadsTo(sig.Results()) || codeReturns(sig.Results(), kinds, seen))
 	}
 	return typeReaches(typ, nil, func(h types.Type) bool {
 		if seen[h] {
 			return false
 		}
 		seen[h] = true
-		if types.IsInterface(h) || gives(h) {
+		if it, ok := h.Underlying().(*types.Interface); ok {
+			if kinds == nil || kinds.wide || it.NumMethods() == 0 {
+				return true
+			}
+			for i := range it.NumMethods() {
+				if gives(it.Method(i).Type()) {
+					return true
+				}
+			}
+		} else if gives(h) {
 			return true
 		}
 		if n, ok := types.Unalias(h).(*types.Named); ok {

@@ -72,7 +72,7 @@ type writeScan struct {
 	mixed   bool              // the caller's code may have put a watched reference in an object of its own
 	lent    *writeScan        // what the caller handed to a body that runs as the owner
 	lending bool              // this scan is another's lent
-	given   bool              // what code the caller handed over returns is watched too
+	given   *writeScan        // when set, the scan that knows the code the caller handed over: what that returns is watched
 	gave    bool              // such code returned a reference
 
 	moves    *writeKinds                    // when set, the types of the memory a watched reference is stored in
@@ -873,8 +873,11 @@ func (s *writeScan) callHolds(x *ast.CallExpr, slot int) bool {
 		}
 		return b == "recover" && s.thrown
 	}
-	if (s.lending || s.given) && s.lentCode(x) {
-		s.gave = s.gave || holdsRef(s.ti.typeOfAST(x))
+	if s.lending && s.lentCode(x) {
+		return true
+	}
+	if s.given != nil && s.given.lentCode(x) && holdsRef(s.ti.typeOfAST(x)) {
+		s.gave = true
 		return true
 	}
 	cs, all := s.callees(x)
@@ -1070,10 +1073,22 @@ func (s *writeScan) call(x *ast.CallExpr) {
 			return
 		}
 	}
-	if !all && s.handed(x) && !(s.given && s.lentCode(x) && !s.handedAny(x.Args)) {
+	if !all && s.handed(x) && !(s.given != nil && s.dynamic(x)) {
 		s.moved(nil)
 		s.note(nil) // code not known here may run as anyone
 	}
+}
+
+// dynamic: x runs a function value or an interface's method. One not known here
+// is this package's, checked where it is written, or another's.
+func (s *writeScan) dynamic(x *ast.CallExpr) bool {
+	fun := ast.Unparen(x.Fun)
+	if sel, ok := fun.(*ast.SelectorExpr); ok {
+		fun = sel.Sel
+	}
+	id, _ := fun.(*ast.Ident)
+	fn, ok := s.ti.objectOf(id).(*types.Func)
+	return !ok || fn.Type().(*types.Signature).Recv() != nil && types.IsInterface(fn.Type().(*types.Signature).Recv().Type())
 }
 
 // convert: the VM lets only its owner convert a pointer, slice or map to
