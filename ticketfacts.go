@@ -8,6 +8,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -40,7 +41,7 @@ func (t *translator) noteTicketFacts(fd *gnolang.FuncDecl, contract, author []st
 	silent := len(t.tinv.invs) == 0 && len(t.entryRules) == 0
 	for _, c := range author {
 		kw, r := splitLeadingWord(stripViperComments(c))
-		if kw == "ensures" && r != "true" && !permissionOnly(r, t.preds) {
+		if kw == "ensures" && r != "true" && !t.ticketsOnly(r) {
 			silent = false
 		}
 		if kw == "requires" {
@@ -66,6 +67,21 @@ func (t *translator) noteTicketFacts(fd *gnolang.FuncDecl, contract, author []st
 	for _, c := range contract {
 		if kw, r := splitLeadingWord(stripViperComments(c)); kw == "requires" {
 			t.ticketFacts(r, nil, nil, func(recv, field string, guards []string) {
+				if field == typeFact || field == unreadFact {
+					when := ""
+					for _, g := range guards {
+						if _, beside := strings.CutPrefix(g, besideGuard); !beside {
+							when += t.guardText(g)
+						}
+					}
+					if field == unreadFact {
+						add(ticketFact{text: when + gnoLens(gnoNil(t.grantRecvText(elemText(recv)))), path: recv})
+						return
+					}
+					at := strings.LastIndex(recv, ".(")
+					add(ticketFact{text: when + recv[:at] + " holds a " + strings.TrimSuffix(recv[at+2:], ")"), path: recv})
+					return
+				}
 				recv = dropBrackets(recv)
 				if strings.Contains(recv, "globals()") || globTxtRe.MatchString(recv) || said[recv+" != null"] || said["null != "+recv] {
 					return // a clause over package state is told whole
@@ -105,6 +121,8 @@ func (t *translator) noteTicketFacts(fd *gnolang.FuncDecl, contract, author []st
 }
 
 const (
+	typeFact     = "(type)"   // in place of a ticket's field: x.(T) says that x holds a T
+	unreadFact   = "(unread)" // a clause with a ticket in a shape not known here
 	forEachGuard = "forall "
 	besideGuard  = "beside " // what the same printed clause says next to the ticket
 )
@@ -275,8 +293,15 @@ func (t *translator) ticketFacts(clause string, guards, in []string, found func(
 		}
 		return
 	}
+	if x := t.assertGno[c]; x != "" {
+		found(x, typeFact, guards)
+		return
+	}
 	m := callHeadRe.FindStringSubmatch(c)
 	if m == nil || parenClose(c, len(m[0])-1) != len(c)-1 {
+		if t.holdsTicket(c) {
+			found(c, unreadFact, guards)
+		}
 		return
 	}
 	args := splitClauseAt(c[len(m[0]):len(c)-1], ",")
@@ -301,13 +326,34 @@ func (t *translator) ticketFacts(clause string, guards, in []string, found func(
 	for i, f := range pa.formals {
 		sub[f] = strings.TrimSpace(args[i])
 	}
-	body := reIdent.ReplaceAllStringFunc(pa.body, func(w string) string {
+	body := reIdent.ReplaceAllStringFunc(noBraces(pa.body), func(w string) string {
 		if a, ok := sub[w]; ok {
 			return a
 		}
 		return w
 	})
 	t.ticketFacts(body, guards, append(slices.Clone(in), m[1]), found)
+}
+
+// holdsTicket: a ticket or a predicate stands somewhere in the clause.
+func (t *translator) holdsTicket(clause string) bool {
+	for _, w := range reCallWord.FindAllStringSubmatch(clause, -1) {
+		if w[1] == "acc" || t.preds[w[1]] {
+			return true
+		}
+	}
+	return false
+}
+
+var reCallWord = regexp.MustCompile(`\b(\w+)\(`)
+
+// noBraces is a predicate's body without the braces round it.
+func noBraces(body string) string {
+	body = strings.TrimSpace(body)
+	if in, ok := strings.CutPrefix(body, "{"); ok {
+		body = strings.TrimSpace(strings.TrimSuffix(in, "}"))
+	}
+	return body
 }
 
 // panicsFirst: no run of fd's body without the fact returns, writes or calls
@@ -351,6 +397,17 @@ func (w *firstUse) exprs(es ...ast.Expr) useEnd {
 		}
 	}
 	return useNone
+}
+
+// values is the right side of an assignment to n places: v, ok := x.(T) does
+// not panic where v := x.(T) does.
+func (w *firstUse) values(n int, es []ast.Expr) useEnd {
+	if n == 2 && len(es) == 1 {
+		if x, ok := ast.Unparen(es[0]).(*ast.TypeAssertExpr); ok {
+			return w.expr(x.X)
+		}
+	}
+	return w.exprs(es...)
 }
 
 // maybe is e where it may not be evaluated at all.
@@ -474,7 +531,12 @@ func (w *firstUse) expr(e ast.Expr) useEnd {
 	case *ast.SliceExpr:
 		return w.exprs(x.X, x.Low, x.High, x.Max)
 	case *ast.TypeAssertExpr:
-		return w.expr(x.X)
+		return w.expr(x.X).then(func() useEnd {
+			if !w.fact.through && w.is(x) {
+				return useHit
+			}
+			return useNone
+		})
 	case *ast.UnaryExpr:
 		if x.Op == token.AND || x.Op == token.ARROW {
 			if _, lit := ast.Unparen(x.X).(*ast.CompositeLit); !lit {
@@ -594,7 +656,7 @@ func (w *firstUse) stmt(s ast.Stmt) useEnd {
 		if g, ok := x.Decl.(*ast.GenDecl); ok {
 			for _, sp := range g.Specs {
 				if v, ok := sp.(*ast.ValueSpec); ok {
-					if end := w.exprs(v.Values...); end != useNone {
+					if end := w.values(len(v.Names), v.Values); end != useNone {
 						return end
 					}
 					for _, n := range v.Names {
@@ -701,7 +763,7 @@ func (w *firstUse) assign(lhs, rhs []ast.Expr) useEnd {
 			return end
 		}
 	}
-	if end := w.exprs(rhs...); end != useNone || local {
+	if end := w.values(len(lhs), rhs); end != useNone || local {
 		return end
 	}
 	if len(lhs) == 1 && w.expr(lhs[0]) == useHit {

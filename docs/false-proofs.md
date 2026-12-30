@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**382 of 393 closed, 11 open.**
+**413 of 424 closed, 11 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -485,6 +485,37 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`foreign_object_our_method_keeps_in_a_library_object`](../fp/foreign_object_our_method_keeps_in_a_library_object) | Closed | `FAILS` | oth.Each hands its own B to our method Visit, which puts it in a library object that writes it; result == 5 is asserted, the VM always panics |
 | [`foreign_realm_gets_our_method_from_a_result`](../fp/foreign_realm_gets_our_method_from_a_result) | Closed | `FAILS` | oth.Ask runs a function of ours, gets a V from it and hands V.Visit its own B, which goes into a library object that writes it; result == 5 is asserted, the VM always panics |
 | [`foreign_realm_gets_our_function_from_a_method`](../fp/foreign_realm_gets_our_function_from_a_method) | Closed | `FAILS` | oth.AskF runs a method of ours, gets the function put from it and hands it its own B, which goes into a library object that writes it; result == 5 is asserted, the VM always panics |
+| [`foreign_object_made_a_key_by_a_count`](../fp/foreign_object_made_a_key_by_a_count) | Closed | `REFUSED` | m[oth.B]++ puts the foreign object in a map as a key, and a library writes every key; result == 5 is asserted, the VM always panics |
+| [`rule_kept_after_a_count_makes_a_key`](../fp/rule_kept_after_a_count_makes_a_key) | Closed | `FAILS` | m[x0]++ puts x0 in a map as a key, a library writes every key, and the rule x0.N == 0 is taken for granted again; result == 0 is asserted, VM 5 |
+| [`foreign_object_under_a_name_used_twice`](../fp/foreign_object_under_a_name_used_twice) | Closed | `FAILS` | b holds a foreign object, and a literal has a number parameter of the same name; a library writes b; result == 5 is asserted, the VM always panics |
+| [`rule_kept_under_a_name_used_twice`](../fp/rule_kept_under_a_name_used_twice) | Closed | `FAILS` | b holds x0, and a literal has a number parameter of the same name; a library writes b, and the rule x0.N == 0 is taken for granted again; result == 0 is asserted, VM 5 |
+| [`foreign_object_from_a_function_receiver`](../fp/foreign_object_from_a_function_receiver) | Closed | `REFUSED` | num.Fn(get).SetAll() writes what get returns, a foreign object; result == 5 is asserted, the VM always panics |
+| [`foreign_object_from_an_interface_field`](../fp/foreign_object_from_an_interface_field) | Closed | `REFUSED` | A library writes what a method of ours returns, reached through a field of its receiver; result == 5 is asserted, the VM always panics |
+| [`foreign_object_a_library_makes_a_key`](../fp/foreign_object_a_library_makes_a_key) | Closed | `FAILS` | A library puts the object in a map as a key and writes the key; result == 5 is asserted, the VM always panics |
+| [`foreign_object_in_a_library_inner_cell`](../fp/foreign_object_in_a_library_inner_cell) | Closed | `FAILS` | Put stores the object in a cell NewBag made, and SetAll writes it there; result == 5 is asserted, the VM always panics |
+| [`foreign_object_in_a_library_inner_map`](../fp/foreign_object_in_a_library_inner_map) | Closed | `FAILS` | Put stores the object in a map NewBm made, and Get gives it back; result == 5 is asserted, the VM always panics |
+| [`foreign_object_in_a_library_inner_list`](../fp/foreign_object_in_a_library_inner_list) | Closed | `FAILS` | Put stores the object in a list NewBs made, and Get gives it back; result == 5 is asserted, the VM always panics |
+| [`foreign_object_in_a_library_literal`](../fp/foreign_object_in_a_library_literal) | Closed | `REFUSED` | NewT keeps the object in a function literal that SetF runs and writes through; result == 5 is asserted, the VM always panics |
+| [`rule_kept_over_a_library_inner_cell`](../fp/rule_kept_over_a_library_inner_cell) | Closed | `FAILS` | x0 sits in a cell NewBag made, SetAll writes it, and the rule x0.N == 0 is taken for granted again; result == 0 is asserted, VM 5 |
+| [`println_runs_an_error_method_with_a_requires`](../fp/println_runs_an_error_method_with_a_requires) | Closed | `REFUSED` | println runs Error, whose requires nobody checks; result >= 0 is asserted, VM -5 |
+| [`sort_requires_over_a_variable_named_like_the_receiver`](../fp/sort_requires_over_a_variable_named_like_the_receiver) | Closed | `REFUSED` | Less requires j < len(ss), a variable that Swap empties; it is taken for the length sort asked for; result >= 0 is asserted, VM -5 |
+| [`sort_requires_of_an_embedded_type`](../fp/sort_requires_of_an_embedded_type) | Closed | `REFUSED` | W has a Len of its own and the Less of R, which requires j < len(r.n); result >= 0 is asserted, VM -5 |
+| [`sort_requires_over_what_swap_changes`](../fp/sort_requires_over_what_swap_changes) | Closed | `REFUSED` | Less requires j < len(s.p.n), and Swap empties s.p.n; result >= 0 is asserted, VM -5 |
+| [`requires_of_a_method_kept_as_a_value`](../fp/requires_of_a_method_kept_as_a_value) | Closed | `REFUSED` | f := s.Less; f(0, 5) runs Less, whose requires j < len(s.n) nobody checks; result >= 0 is asserted, VM -5 |
+| [`requires_in_a_bundle_through_an_interface`](../fp/requires_in_a_bundle_through_an_interface) | Closed | `REFUSED` | The bundle Pos says e.n >= 0, and i.Go() runs with nobody checking it; result >= 0 is asserted, VM -5 |
+| [`requires_in_a_bundle_through_a_function_value`](../fp/requires_in_a_bundle_through_a_function_value) | Closed | `REFUSED` | The bundle Pos says e.n >= 0, and f(&E{-5}) runs set with nobody checking it; result >= 0 is asserted, VM -5 |
+| [`requires_a_tree_of_an_interface_value`](../fp/requires_a_tree_of_an_interface_value) | Closed | `REFUSED` | Set requires the tree in x, so x holds a tree; i.Set(5) runs with nobody checking it; result >= 0 is asserted, VM -5 |
+| [`contract_lost_in_a_plain_variable`](../fp/contract_lost_in_a_plain_variable) | Closed | `REFUSED` | g := f drops the contract Check, so g(-5) is taken to leave total alone; result >= 0 is asserted, VM -5 |
+| [`contract_lost_from_a_slot`](../fp/contract_lost_from_a_slot) | Closed | `REFUSED` | g := s.f drops the contract Check, whose requires x >= 0 nobody checks at g(-5); result >= 0 is asserted, VM -5 |
+| [`comparison_straight_in_an_interface`](../fp/comparison_straight_in_an_interface) | Closed | `REFUSED` | any(a == b) holds a value with no type to the VM; result == 1 (a bool) is asserted, VM 0 |
+| [`constant_before_a_part_of_a_named_string`](../fp/constant_before_a_part_of_a_named_string) | Closed | `REFUSED` | "z" + s[0:1] is a plain string to the VM; result == 1 (an S) is asserted, VM 0 |
+| [`constant_whose_name_is_declared_again_below`](../fp/constant_whose_name_is_declared_again_below) | Closed | `REFUSED` | any(s) holds a constant with no type to the VM, for the block declares s again below; true is asserted, VM false |
+| [`comparison_joined_with_a_named_bool`](../fp/comparison_joined_with_a_named_bool) | Closed | `REFUSED` | any(n > 3 && f) is a bool to the VM; result == 1 (a B) is asserted, VM 0 |
+| [`type_of_a_loop_variable_from_outside`](../fp/type_of_a_loop_variable_from_outside) | Closed | `REFUSED` | for _, x = range xs leaves a [2]int in x, a P; result == 1 (a P) is asserted, VM 0 |
+| [`address_of_a_part_of_a_named_string`](../fp/address_of_a_part_of_a_named_string) | Closed | `REFUSED` | p := &x points to a string to the VM, so *p = "zz" makes x one; result == 1 (an S) is asserted, VM 0 |
+| [`variable_named_like_a_function`](../fp/variable_named_like_a_function) | Closed | `FAILS` | one := bad; call(one) was taken for the function one; result == 1 is asserted, VM 2 |
+| [`whole_number_to_float32_rounds_once`](../fp/whole_number_to_float32_rounds_once) | Closed | `FAILS` | float32(n) and float32(float64(n)) are said to be equal; true is asserted, VM false |
+| [`whole_constant_in_a_float32`](../fp/whole_constant_in_a_float32) | Closed | `REFUSED` | The VM rounds a whole constant twice on its way to a float32; true is asserted, VM false |
 <!-- fp-list:end -->
 
 ---

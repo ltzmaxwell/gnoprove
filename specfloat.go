@@ -105,6 +105,9 @@ func (s *specTrans) floatAt(e ast.Expr, want types.Type) string {
 	if inexactVal(v) {
 		return s.fail("%s", inexactConstMsg)
 	}
+	if k := kindOf(typ); isFloat32Type(want) && (k == types.UntypedInt || k == types.UntypedRune) && pastExact(v) {
+		return s.fail("unsupported: `%s` in a float32: the VM rounds a whole number this big twice, so write float32(float64(...)) around it", types.ExprString(e))
+	}
 	if v = roundConst(v, want); v.Kind() == constant.Unknown {
 		return s.fail("`%s` does not fit a %s", types.ExprString(e), want)
 	}

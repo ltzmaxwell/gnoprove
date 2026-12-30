@@ -758,6 +758,21 @@ func (s *writeScan) assign(l ast.Expr, held bool) {
 	s.store(s.ti.typeOfAST(l))
 }
 
+// key: a write to m[k] stores k in the map m too.
+func (s *writeScan) key(l ast.Expr) {
+	ie, ok := ast.Unparen(l).(*ast.IndexExpr)
+	if !ok || !s.holds(ie.Index) {
+		return
+	}
+	in := s.ti.typeOfAST(ie.X)
+	s.moved(in)
+	var typ types.Type
+	if m, isMap := typeUnder(in).(*types.Map); isMap {
+		typ = m.Key()
+	}
+	s.store(typ)
+}
+
 // moved notes a watched reference stored in memory of type in, nil when it is
 // not known.
 func (s *writeScan) moved(in types.Type) {
@@ -1234,15 +1249,14 @@ func (s *writeScan) walk(u *codeUnit) {
 				if x.Tok != token.DEFINE && s.place(l) {
 					s.write(l, nil)
 				}
-				if ie, ok := ast.Unparen(l).(*ast.IndexExpr); ok && s.holds(ie.Index) {
-					s.moved(s.ti.typeOfAST(ie.X)) // a map's key
-				}
+				s.key(l)
 			}
 			pairs(x.Lhs, x.Rhs)
 		case *ast.IncDecStmt:
 			if s.place(x.X) {
 				s.write(x.X, nil)
 			}
+			s.key(x.X)
 		case *ast.ValueSpec:
 			ls := make([]ast.Expr, len(x.Names))
 			for i, id := range x.Names {
@@ -1258,6 +1272,7 @@ func (s *writeScan) walk(u *codeUnit) {
 				if x.Tok == token.ASSIGN && s.place(l) {
 					s.write(l, nil)
 				}
+				s.key(l)
 				s.assign(l, held || s.reads(s.ti.typeOfAST(l)))
 			}
 		case *ast.TypeSwitchStmt:

@@ -2736,7 +2736,7 @@ func (s *specTrans) unbox(x *ast.TypeAssertExpr) string {
 			return s.fail("unknown type %s", exprText(te))
 		}
 		v := s.expr(x.X)
-		s.owe(fmt.Sprintf("typeOf(%s) == %d", v, s.t.tagOf(s.t.tagKey(typ))))
+		s.oweType(x, fmt.Sprintf("typeOf(%s) == %d", v, s.t.tagOf(s.t.tagKey(typ))))
 		return v
 	}
 	if st, ok := te.(*ast.StarExpr); ok {
@@ -2766,15 +2766,17 @@ func (s *specTrans) unbox(x *ast.TypeAssertExpr) string {
 	if ptr {
 		pt := types.NewPointer(typ)
 		nb := s.t.nilBox(pt)
-		s.owe(fmt.Sprintf("(typeOf(%s) == %d || %s == %s)", v, s.t.tagOf(s.t.tagKey(pt)), v, nb))
-		return s.t.unboxPtr(v, nb, pt)
+		s.oweType(x, fmt.Sprintf("(typeOf(%s) == %d || %s == %s)", v, s.t.tagOf(s.t.tagKey(pt)), v, nb))
+		out := s.t.unboxPtr(v, nb, pt)
+		s.t.assertGno[out] = types.ExprString(x)
+		return out
 	}
 	fn := map[string]string{"Int": "unboxInt", "Bool": "unboxBool", "Seq[Int]": "unboxStr"}
 	op, ok := fn[s.t.viperOf(typ)]
 	if !ok {
 		if !types.IsInterface(typ) {
 			if tag, dop := s.t.dynUnbox(typ); dop != "" {
-				s.owe(fmt.Sprintf("typeOf(%s) == %d", v, tag))
+				s.oweType(x, fmt.Sprintf("typeOf(%s) == %d", v, tag))
 				return fmt.Sprintf("%s(%s)", dop, v)
 			}
 		}
@@ -2783,8 +2785,18 @@ func (s *specTrans) unbox(x *ast.TypeAssertExpr) string {
 	if types.IsInterface(typ) {
 		return s.fail("%s is not a basic type: nothing to unbox", name.Name)
 	}
-	s.owe(fmt.Sprintf("typeOf(%s) == %d", v, s.t.tagOf(s.t.tagKey(typ))))
+	s.oweType(x, fmt.Sprintf("typeOf(%s) == %d", v, s.t.tagOf(s.t.tagKey(typ))))
 	return fmt.Sprintf("%s(%s)", op, v)
+}
+
+// oweType owes that x.X holds the type x names, and keeps how the author wrote
+// that: a ticket on x.(*T).n says it too, and a caller has to be told.
+func (s *specTrans) oweType(x *ast.TypeAssertExpr, owed string) {
+	s.owe(owed)
+	if s.t.assertGno == nil {
+		s.t.assertGno = map[string]string{}
+	}
+	s.t.assertGno[stripParens(owed)] = types.ExprString(x)
 }
 
 // heapArrayOf reports whether a selector names an array field the package

@@ -2951,28 +2951,14 @@ func (t *translator) entryRequires(paths []string, vpr string) []certRequire {
 			entries[g] = true
 		}
 	}
-	bodiedBodies := map[string]string{}
+	bodies, names := map[string]string{}, map[string]bool{}
 	for _, pd := range bodiedPredicateDecls(vpr) {
-		bodiedBodies[pd.name] = pd.body
+		bodies[pd.name] = pd.body
 	}
-	preds := map[string]bool{}
 	for _, m := range predDeclRe.FindAllStringSubmatch(vpr, -1) {
-		name := m[1]
-		if body, bodied := bodiedBodies[name]; !bodied || permissionOnly(body, nil) {
-			preds[name] = true
-		}
+		names[m[1]] = true
 	}
-	// Fixed-point: a bodied predicate whose body is purely acc(...) and other
-	// permission-only predicates (e.g. `acc(x.a) && Tree(x.t)`) also counts.
-	for changed := true; changed; {
-		changed = false
-		for name, body := range bodiedBodies {
-			if !preds[name] && permissionOnly(body, preds) {
-				preds[name] = true
-				changed = true
-			}
-		}
-	}
+	preds := ticketPreds(names, bodies)
 	allPaths := append([]string{}, paths...)
 	for _, sp := range splitSpecList(sidecarSpecFlag) {
 		if !slices.Contains(allPaths, sp) {
@@ -3143,6 +3129,38 @@ func splitClauseAt(s, sep string) []string {
 var permWords = map[string]bool{"owns": true, "reads": true, "ownsAll": true, "readsAll": true, "acc": true, "accAll": true}
 
 var callHeadRe = regexp.MustCompile(`^([A-Za-z_]\w*)\(`)
+
+// ticketPreds is those of names that hold tickets and state nothing else: with
+// no body, or with a body of tickets and of such predicates.
+func ticketPreds(names map[string]bool, bodies map[string]string) map[string]bool {
+	out := map[string]bool{}
+	for name := range names {
+		if _, bodied := bodies[name]; !bodied {
+			out[name] = true
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for name, body := range bodies {
+			if !out[name] && permissionOnly(body, out) {
+				out[name], changed = true, true
+			}
+		}
+	}
+	return out
+}
+
+// ticketsOnly: clause asks for tickets and states nothing, in its predicates either.
+func (t *translator) ticketsOnly(clause string) bool {
+	if len(t.ticketPredSet) == 0 || t.ticketPredsOf != len(t.preds) {
+		bodies := map[string]string{}
+		for name, pa := range t.predAcc {
+			bodies[name] = noBraces(pa.body)
+		}
+		t.ticketPredSet, t.ticketPredsOf = ticketPreds(t.preds, bodies), len(t.preds)
+	}
+	return permissionOnly(clause, t.ticketPredSet)
+}
 
 // permissionOnly: every conjunct is owns/reads/ownsAll/acc/accAll, a
 // predicate instance, or a `for each` over such conjuncts.

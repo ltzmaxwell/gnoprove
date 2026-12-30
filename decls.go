@@ -2563,7 +2563,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		// rather than stating anything -- and a blank line is not a clause.
 		out := t.specClause(clause, scope, fd)
 		if kw, rest := splitLeadingWord(clause); (kw == "requires" || kw == "preserves") && !gen && out != "" && fd.Name == "init" && !fd.IsMethod {
-			if !permissionOnly(rest, t.preds) {
+			if !t.ticketsOnly(rest) {
 				t.errorf(fd.GetSpan(), "unsupported in init: `%s %s`, because nothing calls init and owes it: state an invariant, or assume it in the body", kw, rest)
 			}
 			t.notePremise(fmt.Sprintf("init: %s assumed when the package starts (nothing calls init to owe it)", rest))

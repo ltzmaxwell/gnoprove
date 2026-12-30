@@ -113,6 +113,7 @@ type pointsTo struct {
 	foreign *foreignTypes
 	libs    []ptLib
 	cellTyp map[string]types.Type  // of a parameter's or result's cell; nil when not known
+	mixed   map[string]bool        // a cell two variables of different types share
 	hidden  map[string]*writeKinds // the objects of hide
 	pkg     *types.Package
 	impl    map[[2]types.Type]bool // implements' answers
@@ -328,10 +329,36 @@ func (p *pointsTo) typed(cells []string, tup *types.Tuple) {
 		if tup != nil && len(cells) == tup.Len() {
 			typ = tup.At(i).Type()
 		}
-		if was, ok := p.cellTyp[c]; ok && (was == nil || typ == nil || !types.Identical(was, typ)) {
+		if was, ok := p.cellTyp[c]; p.mixed[c] || ok && (was == nil || typ == nil || !types.Identical(was, typ)) {
 			typ = nil
 		}
 		p.cellTyp[c] = typ
+	}
+}
+
+// mix notes the names of fd's body, whose cells begin with at, that variables of
+// different types share; nil is every package initializer.
+func (p *pointsTo) mix(ti *typeIndex, fd *gnolang.FuncDecl, at string) {
+	if p.mixed == nil {
+		p.mixed = map[string]bool{}
+	}
+	typs := map[string]types.Type{}
+	note := func(o types.Object) {
+		v, ok := o.(*types.Var)
+		if !ok || v.IsField() || v.Pkg() != ti.pkg || v.Parent() == ti.pkg.Scope() || fd != nil && !ti.declaredIn(v, fd.GetSpan()) {
+			return
+		}
+		was, ok := typs[v.Name()]
+		if ok && !types.Identical(was, v.Type()) {
+			p.mixed[at+":"+v.Name()] = true
+		}
+		typs[v.Name()] = v.Type()
+	}
+	for _, o := range ti.goInfo.Defs {
+		note(o)
+	}
+	for _, o := range ti.goInfo.Implicits { // v of switch v := x.(type), in each case
+		note(o)
 	}
 }
 
@@ -991,10 +1018,14 @@ func (w *ptWalk) localCell(x *gnolang.NameExpr) string {
 	c := w.fn + ":" + string(x.Name)
 	if typ := w.t.ti.at(x.GetSpan()); valueAgg(typ) {
 		// a local struct or array value: its storage is an object of its own
-		if _, ok := w.p.objs["lv:"+c]; !ok {
-			w.p.objs["lv:"+c] = ptObj{typ: typ, site: "lv:" + c}
+		o := "lv:" + c
+		if w.p.mixed[c] {
+			o += "#" + typeKey(typ)
 		}
-		w.p.add(c, "lv:"+c)
+		if _, ok := w.p.objs[o]; !ok {
+			w.p.objs[o] = ptObj{typ: typ, site: o}
+		}
+		w.p.add(c, o)
 	}
 	return c
 }
@@ -1540,6 +1571,20 @@ func (w *ptWalk) library(f *types.Func, args []string, res string, x *gnolang.Ca
 	if len(back) > 0 && (made == nil || made.any || made.made) {
 		p.hide("in:"+o, p.fieldCell(o, "[*]"), made)
 	}
+	if typ := w.t.ti.at(x.GetSpan()); leadsOn(typ, i) { // what it made inside, which a later call may store in
+		var inner *writeKinds
+		if f != nil {
+			inner = w.t.makesOf(f)
+		}
+		if own := "own:" + o; !inner.none() {
+			if inner == nil {
+				inner = &writeKinds{any: true}
+			}
+			p.alloc(p.fieldCell(o, "[*]"), own, nil)
+			p.hidden[own] = inner
+			p.add(p.fieldCell(own, "[*]"), own)
+		}
+	}
 	for _, a := range back {
 		d := w.deep(a)
 		if slices.Contains(self, a) {
@@ -1557,6 +1602,28 @@ func (w *ptWalk) library(f *types.Func, args []string, res string, x *gnolang.Ca
 			}
 		}
 	}
+}
+
+// leadsOn: the i-th result, of a call of type typ, leads to memory that holds references.
+func leadsOn(typ types.Type, i int) bool {
+	if tup, ok := typ.(*types.Tuple); ok {
+		if i >= tup.Len() {
+			return false
+		}
+		typ = tup.At(i).Type()
+	}
+	if typ == nil {
+		return true
+	}
+	switch u := typeUnder(typ).(type) {
+	case *types.Pointer:
+		return refType(u.Elem())
+	case *types.Slice:
+		return refType(u.Elem())
+	case *types.Map:
+		return refType(u.Elem()) || refType(u.Key())
+	}
+	return refType(typ)
 }
 
 func (w *ptWalk) ownFunc(name string) *gnolang.FuncDecl {
@@ -1710,6 +1777,9 @@ func (w *ptWalk) stmts(body gnolang.Body, results string, ft *gnolang.FuncTypeEx
 				return n, gnolang.TRANS_SKIP
 			}
 			w.assignAll(x.Lhs, x.Rhs)
+			return n, gnolang.TRANS_SKIP
+		case *gnolang.IncDecStmt: // m[x]++ makes x a key
+			w.assign(x.X, "")
 			return n, gnolang.TRANS_SKIP
 		case *gnolang.ValueDecl:
 			var ls []gnolang.Expr
@@ -1957,6 +2027,9 @@ func (p *pointsTo) madeByLib(typ types.Type, into *writeKinds) bool {
 	if n, ok := types.Unalias(typ).(*types.Named); ok && n.Obj().Pkg() == p.pkg && !types.IsInterface(n) && !p.libForm(n) {
 		return false
 	}
+	if into.exact {
+		return into.has(typ)
+	}
 	return into.leads(typ)
 }
 
@@ -2072,10 +2145,10 @@ func (w *ptWalk) toTop(n gnolang.Node) {
 // or "top" (anything else: its operands go out).
 func ptStmtKind(n gnolang.Node) string {
 	switch n.(type) {
-	case *gnolang.AssignStmt, *gnolang.ValueDecl, *gnolang.RangeStmt, *gnolang.ReturnStmt:
+	case *gnolang.AssignStmt, *gnolang.IncDecStmt, *gnolang.ValueDecl, *gnolang.RangeStmt, *gnolang.ReturnStmt:
 		return "modeled"
 	case *gnolang.BlockStmt, *gnolang.BranchStmt, *gnolang.DeclStmt, *gnolang.DeferStmt, *gnolang.EmptyStmt,
-		*gnolang.ExprStmt, *gnolang.ForStmt, *gnolang.IfStmt, *gnolang.IfCaseStmt, *gnolang.IncDecStmt,
+		*gnolang.ExprStmt, *gnolang.ForStmt, *gnolang.IfStmt, *gnolang.IfCaseStmt,
 		*gnolang.SwitchStmt, *gnolang.SwitchClauseStmt, *gnolang.TypeDecl:
 		return "container"
 	case gnolang.Expr:

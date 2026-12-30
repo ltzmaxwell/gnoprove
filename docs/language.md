@@ -3158,6 +3158,7 @@ reason about.
 | `unsupported: %s is a type of this package, and also a word of the contract language or a ghost: rename the type` | give it a name nothing else in the package has |
 | `unsupported: %s is a variable of this package, and a specification cannot call what it holds: rename the variable if a word of the contract language or a ghost is meant` | give it a name nothing else in the package has |
 | `unsupported: %s is a word of the contract language and also a local of this function, so which one it means is not known: rename the local` | give it a name nothing else in the package has |
+| `unsupported: %s is bound to %s, and here it becomes a plain value, whose calls nobody checks against %s: call it, or hand it on where %s is asked for` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may run a method of %s that writes through %s as the owner of its receiver, which may be another realm: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write %s, which may be another realm's object and has no form a check can take: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3170,6 +3171,7 @@ reason about.
 | `unsupported: %s writes the frozen state of %s (a /p/ package variable after init; §3.3, §6 row 3)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: /p/ method %s on a potentially foreign value receiver writes through argument %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` goes into an interface, and the VM may hold it as an int or an int32: write int(...) or int32(...) around it`` | keep the dynamic type known where the clause reads it |
+| ``unsupported: `%s` in a float32: the VM rounds a whole number this big twice, so write float32(float64(...)) around it`` | keep floats out of the proved code, or state the fact only in `// @raw` |
 | ``unsupported: `%s` is a %s and a %s is wanted here`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` is a choice between constants, and a %s rounds each: compare inside each branch`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` may hold another realm's object, and the VM looks when it is written: give the new value a name on a line before, and assign it alone`` | rewrite the Gno so the construct is expressible; the message names the model's limit |

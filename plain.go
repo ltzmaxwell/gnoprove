@@ -92,6 +92,7 @@ func inPlainGno(path string, src []byte) ([]byte, *typeIndex) {
 	}
 	if now := checkTypes(path, out); now.goInfo != nil && now.goErrs <= ti.goErrs {
 		now.stands, now.notPlain, now.asPure = p.stands, p.left, ti.asPure
+		now.vmTypes, now.runeInts = ti.vmTypes, ti.runeInts // the VM runs the source, whose places the split may hide
 		return out, now
 	}
 	for _, e := range p.edits {

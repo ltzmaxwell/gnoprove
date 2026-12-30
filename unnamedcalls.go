@@ -31,12 +31,12 @@ func (t *translator) refuseOwedUnnamed(owed []certRequire) {
 			if !ok || fn.Pkg() != t.ti.pkg || astDisplayName(fd) != r.Func || done[r.Func] {
 				continue
 			}
-			how := ran[fn].how
+			how, sorted := ran[fn].how, ran[fn].sorted
 			// An owned(p) the tool found itself is asked at each call of the value.
-			if how == "" && ix.handed[t.viperNameOf(fn)] && !slices.Contains(t.ownedReq[r.Func], r.Clause) {
-				how = "it is used as a value"
+			if (how == "" || sorted) && ix.handed[t.viperNameOf(fn)] && !slices.Contains(t.ownedReq[r.Func], r.Clause) {
+				how, sorted = "it is used as a value", false
 			}
-			if how == "" || t.owedAnyway(fd, r.Clause) || ran[fn].sorted && t.sortKeeps(fn, fd, r.Clause) {
+			if how == "" || t.owedAnyway(fd, r.Clause) || sorted && t.sortKeeps(fn, fd, r.Clause) {
 				continue
 			}
 			done[r.Func] = true
@@ -143,7 +143,7 @@ func (t *translator) owedAnyway(fd *ast.FuncDecl, clause string) bool {
 			t.panicsFirst(fd, ticketFact{path: strings.TrimSuffix(s, ") > 0") + "[0]"}) {
 			continue
 		}
-		if !permissionOnly(conj, t.preds) {
+		if !t.ticketsOnly(conj) {
 			return false
 		}
 	}
@@ -173,24 +173,21 @@ func (t *translator) viperNameOf(fn *types.Func) string {
 
 // sortKeeps: package sort calls Less and Swap with places below what Len
 // said, so a clause that asks 0 <= i && i < len(s) of them, of the very list
-// whose length Len returns, holds. A receiver by value keeps that length.
+// whose length Len returns, holds. Only a length in the receiver's own copy stays.
 func (t *translator) sortKeeps(fn *types.Func, fd *ast.FuncDecl, clause string) bool {
 	sig := fn.Type().(*types.Signature)
-	if conditionalTop(clause) || isPointer(sig.Recv().Type()) || len(fd.Recv.List[0].Names) == 0 {
+	if conditionalTop(clause) || isPointer(sig.Recv().Type()) || len(fd.Recv.List[0].Names) == 0 || !t.sortsWithOwnLen(fn) {
 		return false
 	}
 	length := ""
 	for o, u := range t.ti.codeIndexOf().decls {
 		r := o.Type().(*types.Signature).Recv()
-		if o.Name() != "Len" || r == nil || !types.Identical(r.Type(), sig.Recv().Type()) || len(u.recv.List[0].Names) == 0 || len(u.body.List) != 1 {
+		if o.Name() != "Len" || r == nil || !types.Identical(r.Type(), sig.Recv().Type()) || len(u.body.List) != 1 {
 			continue
 		}
 		if ret, ok := u.body.List[0].(*ast.ReturnStmt); ok && len(ret.Results) == 1 {
-			length = types.ExprString(ret.Results[0])
-			if path, ok := strings.CutPrefix(length, "len("+u.recv.List[0].Names[0].Name); ok {
-				length = "len(" + fd.Recv.List[0].Names[0].Name + path
-			} else {
-				length = ""
+			if path, ok := t.lengthInside(ret.Results[0], u.sig.Recv()); ok {
+				length = "len(" + fd.Recv.List[0].Names[0].Name + path + ")"
 			}
 		}
 	}
@@ -200,7 +197,58 @@ func (t *translator) sortKeeps(fn *types.Func, fd *ast.FuncDecl, clause string) 
 		kept["0 <= "+p], kept[p+" >= 0"], kept[p+" < "+length] = true, true, length != ""
 	}
 	for _, conj := range splitClauseAt(clause, "&&") {
-		if conj = stripParens(conj); !kept[conj] && !permissionOnly(conj, t.preds) && !t.owedAnyway(fd, conj) {
+		if conj = stripParens(conj); !kept[conj] && !t.ticketsOnly(conj) && !t.owedAnyway(fd, conj) {
+			return false
+		}
+	}
+	return true
+}
+
+// lengthInside: e is len(r.a.b) of the receiver r, with no pointer on the way
+// and no map at the end, and path is .a.b.
+func (t *translator) lengthInside(e ast.Expr, r *types.Var) (path string, ok bool) {
+	call, isCall := ast.Unparen(e).(*ast.CallExpr)
+	if !isCall || t.ti.builtinAST(call.Fun) != "len" || t.ti.direct(call.Args[0]) != types.Object(r) {
+		return "", false
+	}
+	switch u := typeUnder(t.ti.typeOfAST(call.Args[0])).(type) {
+	case *types.Slice, *types.Array:
+	case *types.Basic:
+		if u.Info()&types.IsString == 0 {
+			return "", false
+		}
+	default:
+		return "", false
+	}
+	for at := ast.Unparen(call.Args[0]); ; {
+		sel, isSel := at.(*ast.SelectorExpr)
+		if !isSel {
+			_, isName := at.(*ast.Ident)
+			return path, isName
+		}
+		at, path = ast.Unparen(sel.X), "."+sel.Sel.Name+path
+	}
+}
+
+// sortsWithOwnLen: no type has fn, a method of its embedded part, beside a Len
+// from elsewhere. Then the Len that package sort asks is the one next to fn.
+func (t *translator) sortsWithOwnLen(fn *types.Func) bool {
+	mixed := func(typ types.Type) bool {
+		if st, ok := typeUnder(typ).(*types.Struct); !ok || st.NumFields() == 0 {
+			return false
+		}
+		o, at, _ := types.LookupFieldOrMethod(typ, true, fn.Pkg(), fn.Name())
+		_, atLen, _ := types.LookupFieldOrMethod(typ, true, fn.Pkg(), "Len")
+		_, method := o.(*types.Func)
+		return method && len(at) > 1 && len(atLen) > 0 && !slices.Equal(at[:len(at)-1], atLen[:len(atLen)-1])
+	}
+	for _, nt := range t.ti.codeIndexOf().named {
+		if mixed(nt) {
+			return false
+		}
+	}
+	for _, tv := range t.ti.goInfo.Types {
+		if tv.Type != nil && mixed(tv.Type) {
 			return false
 		}
 	}
@@ -256,6 +304,18 @@ func (t *translator) interfaceCalls() map[*types.Func]mayRun {
 				}
 				return true
 			}
+			if call, ok := n.(*ast.CallExpr); ok {
+				if b := t.ti.builtinAST(call.Fun); b == "print" || b == "println" {
+					for _, a := range call.Args {
+						for _, fn := range t.runByPrint(t.ti.typeOfAST(a)) {
+							if fn.Pkg() == t.ti.pkg && (out[fn].how == "" || out[fn].sorted) {
+								out[fn] = mayRun{b + " runs it", false}
+							}
+							enter(fn)
+						}
+					}
+				}
+			}
 			id, ok := n.(*ast.Ident)
 			if !ok {
 				return true
@@ -275,6 +335,36 @@ func (t *translator) interfaceCalls() map[*types.Func]mayRun {
 			}
 			return true
 		})
+	}
+	return out
+}
+
+// runByPrint is the String and Error methods that printing a typ may run.
+func (t *translator) runByPrint(typ types.Type) (out []*types.Func) {
+	if tup, ok := typ.(*types.Tuple); ok {
+		for i := range tup.Len() {
+			out = append(out, t.runByPrint(tup.At(i).Type())...)
+		}
+		return out
+	}
+	if !typeMayDispatchPrint(typ) {
+		return nil
+	}
+	of := []types.Type{typ}
+	if typ == nil || types.IsInterface(typ) {
+		of = nil
+		for _, nt := range t.ti.codeIndexOf().named {
+			of = append(of, types.NewPointer(nt))
+		}
+	}
+	for _, typ := range of {
+		for _, name := range []string{"Error", "String"} {
+			if o, _, _ := types.LookupFieldOrMethod(typ, true, t.ti.pkg, name); o != nil {
+				if fn, ok := o.(*types.Func); ok {
+					out = append(out, fn)
+				}
+			}
+		}
 	}
 	return out
 }

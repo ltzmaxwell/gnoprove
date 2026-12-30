@@ -174,6 +174,7 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 	}
 	t.refuseOwedUnnamed(t.entryRequires(paths, vpr))
 	t.refuseOwedStarts(paths)
+	t.refuseLostContracts()
 	t.refuseMacros(vpr)
 	t.nopanicCheckRaw(vpr)
 	t.nopanicCheckGhost(vpr)

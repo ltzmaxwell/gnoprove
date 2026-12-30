@@ -1210,6 +1210,11 @@ premise testdata/c7/paramalias_cond_orguard/paramalias_cond_orguard.gno 'separat
 premise testdata/c7/paramalias_cond_tailor/paramalias_cond_tailor.gno 'separation: p != q assumed by Bump'
 premise testdata/c7/paramalias_cond_notguard/paramalias_cond_notguard.gno 'separation: p != q assumed by Bump'
 premise testdata/c7/paramalias_cond_eqfalse/paramalias_cond_eqfalse.gno 'separation: p != q assumed by Bump'
+premise testdata/c7/paramalias_tree_field/paramalias_tree_field.gno 'separation: a.T != b.T assumed by F'
+premise testdata/c7/paramalias_tree_two/paramalias_tree_two.gno 'separation: p.T != p.U assumed by G'
+premise testdata/c7/ticketnil_bundle_in/ticketnil_bundle_in.gno 'G: t != nil'
+premise testdata/c7/ticketnil_bundle_out/ticketnil_bundle_out.gno 'G: t != nil'
+premise testdata/c7/ticketnil_type/ticketnil_type.gno 'G: x holds a *T'
 nopremise testdata/c7/paramalias_fields_ok/paramalias_fields_ok.gno
 nopremise testdata/c7/paramalias_val_ok/paramalias_val_ok.gno
 nopremise testdata/c7/paramalias_types_ok/paramalias_types_ok.gno
