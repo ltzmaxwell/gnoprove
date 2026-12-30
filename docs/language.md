@@ -3168,6 +3168,8 @@ reason about.
 | `unsupported: a %s held in the %s operand reaches an invariant that cannot be checked at a call that may re-enter` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: a call that may run code of others beside the coins in %s, which that code may hold and change: AmountOf and validCoins are read off the slice, not its elements` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a callback supplied where %s is required must be a function literal, a package function, or a parameter bound to %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: a contract-less call may write through its %s argument, whose reach the model cannot bound` | supply a function literal, package function or method value that fits the contract |
+| `unsupported: a contract-less call may write through its %s argument, whose reach the model cannot bound: %s` | supply a function literal, package function or method value that fits the contract |
 | `unsupported: a package variable's start value shares %s, by its address or a slice of it, because %s is a value here that has no address` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a quantifier put in an interface` | keep the dynamic type known where the clause reads it |
 | `` unsupported: a result is `result` or `result2` onwards, not `%s` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |

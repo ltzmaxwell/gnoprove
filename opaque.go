@@ -773,7 +773,7 @@ func (t *translator) noteNestedWide(typ types.Type) {
 		if name == "" && typ != nil {
 			name = typ.String()
 		}
-		t.errorf(t.reachSpan, "a contract-less call may write through its %s argument, whose reach the model cannot bound: %s", name, why)
+		t.errorf(t.reachSpan, "unsupported: a contract-less call may write through its %s argument, whose reach the model cannot bound: %s", name, why)
 		return
 	}
 	t.recordWide(fields)

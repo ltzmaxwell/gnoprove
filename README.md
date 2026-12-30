@@ -176,7 +176,7 @@ the promises sit in separate rules files, run with `-strict-ai`, `-vacuity` and 
 | Wave | Prove today | Do not prove today |
 | --- | ---: | --- |
 | [Wave 1](examples/wave1/README.md) | 8 of 10 | `p/nt/ownable/exts/authorizable/v0` (`failed`), `p/moul/once/v0` (`failed`) |
-| [Wave 2](examples/wave2/README.md) | 7 of 10 | `p/nt/combinederr/v0` (`strict_ai_rejected`), `p/moul/txlink/v0` (`strict_ai_rejected`), `r/demo/defi/foo20` (`refused`) |
+| [Wave 2](examples/wave2/README.md) | 7 of 10 | `p/nt/combinederr/v0` (`strict_ai_rejected`), `p/moul/txlink/v0` (`strict_ai_rejected`), `r/demo/defi/foo20` (`strict_ai_rejected`) |
 | [Wave 3](examples/wave3/README.md) | 8 of 10 | `r/sys/names` (`strict_ai_rejected`), `p/nt/markdown/foreign/v0` (`strict_ai_rejected`) |
 | [Wave 4](examples/wave4/README.md) | 10 of 10 | none |
 | [Wave 5](examples/wave5/README.md) | 8 of 10 | `r/sys/namereg/v0` (`strict_ai_rejected`), `r/tests/vm/tests_foo` (`failed`) |
