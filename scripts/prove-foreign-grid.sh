@@ -12,26 +12,41 @@ BIN=${GNOPROVE_BIN:-$OUT/gnoprove}
 Z3=${GNOPROVE_Z3:-$HOME/.gnoprove/z3}/bin
 part=${2:-1/1}
 GRID_OUT=$OUT GNOPROVE_BIN=$BIN sh scripts/check-foreign-grid.sh "$1"
-rm -rf "$OUT/small"
+rm -rf "$OUT/small" "$OUT/alone"
 "$OUT/gen" -depth "$1" -batch "${GRID_BATCH:-15}" -skip "$OUT/skip" -out "$OUT/small" >/dev/null
+
+# prove DIR: its cases go to DIR/all, those not reported as failing to DIR/missing
+prove() {
+	"$BIN" -verify -vacuity -z3 "$Z3" -realms "$1/realms" -o "$1/out" >"$1/log" 2>&1 </dev/null || true
+	sed -n 's/^func \(F_[A-Za-z0-9_]*\).*/\1/p' "$1/realms/witness.gno" | sort -u >"$1/all"
+	{
+		grep -oE 'in F_[A-Za-z0-9_]*' "$1/log" | cut -c4- || true
+		# a closure or method of a case, by the line that fails
+		sed -n 's,^[^ ]*witness\.gno:\([0-9][0-9]*\): in .*,\1,p' "$1/log" | sort -nu >"$1/lines"
+		awk 'NR == FNR { bad[$1] = 1; next } /^func F_/ { n = $2; sub(/\(.*/, "", n) } /^func \(T_F_/ { n = $2; gsub(/^\(T_|\)$/, "", n) } /^}/ { n = "" } bad[FNR] && n != "" { print n }' "$1/lines" "$1/realms/witness.gno"
+	} | sort -u >"$1/failed"
+	comm -23 "$1/all" "$1/failed" >"$1/missing"
+}
+
 i=0 cases=0 bad=0
+: >"$OUT/again"
 for d in "$OUT"/small/b*; do
 	i=$((i + 1))
 	[ $((i % ${part#*/})) = $((${part%/*} % ${part#*/})) ] || continue
-	"$BIN" -verify -vacuity -z3 "$Z3" -realms "$d/realms" -o "$d/out" >"$d/log" 2>&1 </dev/null || true
-	sed -n 's/^func \(F_[A-Za-z0-9_]*\).*/\1/p' "$d/realms/witness.gno" | sort -u >"$d/all"
-	{
-		grep -oE 'in F_[A-Za-z0-9_]*' "$d/log" | cut -c4- || true
-		# a closure or method of a case, by the line that fails
-		sed -n 's,^[^ ]*witness\.gno:\([0-9][0-9]*\): in .*,\1,p' "$d/log" | sort -nu >"$d/lines"
-		awk 'NR == FNR { bad[$1] = 1; next } /^func F_/ { n = $2; sub(/\(.*/, "", n) } /^func \(T_F_/ { n = $2; gsub(/^\(T_|\)$/, "", n) } /^}/ { n = "" } bad[FNR] && n != "" { print n }' "$d/lines" "$d/realms/witness.gno"
-	} | sort -u >"$d/failed"
+	prove "$d"
 	cases=$((cases + $(wc -l <"$d/all")))
-	comm -23 "$d/all" "$d/failed" >"$d/missing"
-	[ -s "$d/missing" ] || continue
-	bad=$((bad + $(wc -l <"$d/missing")))
-	echo "$(basename "$d"): $(grep -E 'timed out|INCONCLUSIVE|verified [0-9]+ functions' "$d/log" | head -1)"
-	sed 's/^/  not reported as failing: /' "$d/missing"
+	cat "$d/missing" >>"$OUT/again"
 done
-echo "foreign grid, proved: part $part, $cases cases, not reported $bad"
+if [ -s "$OUT/again" ]; then # a neighbour may have had the whole package refused: ask alone
+	sort -u "$OUT/again" -o "$OUT/again"
+	cut -d' ' -f2 "$OUT/checks" | sort -u | comm -23 - "$OUT/again" >"$OUT/skip1"
+	"$OUT/gen" -depth "$1" -batch 1 -skip "$OUT/skip1" -out "$OUT/alone" >/dev/null
+	for d in "$OUT"/alone/b*; do
+		prove "$d"
+		[ -s "$d/missing" ] || continue
+		bad=$((bad + 1))
+		echo "not reported as failing: $(cat "$d/missing"): $(grep -E 'timed out|INCONCLUSIVE|verified [0-9]+ functions' "$d/log" | tail -1)"
+	done
+fi
+echo "foreign grid, proved: part $part, $cases cases, $(wc -l <"$OUT/again" | tr -d ' ') asked again alone, not reported $bad"
 [ "$cases" -gt 0 ] && [ "$bad" = 0 ]

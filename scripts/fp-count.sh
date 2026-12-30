@@ -27,14 +27,14 @@ else
 fi
 
 # classify <output> <rc>: VERIFIES, FAILS, REFUSED or ERROR.
-# FAILS requires the tool's own verification-failed line ("might not hold", "Assignment might fail", "Unfolding ... might fail");
+# FAILS requires the tool's own verification-failed line ("might not hold", "Assignment might fail", "Inhale might fail", "Unfolding ... might fail");
 # a parse error, INTERNAL, timeout, crash ("panic:", not the "nopanic:" of a promise) or anything else is ERROR.
 classify() {
 	if [ "$2" -eq 0 ] && grep -q '^verified ' "$1"; then
 		echo VERIFIES
 	elif grep -qE 'INTERNAL|internal error|failed its own structural|(^|[^o])panic:|timed out|backend crashed|crash(ed)?' "$1"; then
 		echo ERROR
-	elif grep -qE 'might not hold|(Assignment|(Unf|F)olding .*) might fail' "$1"; then
+	elif grep -qE 'might not hold|(Assignment|Inhale|(Unf|F)olding .*) might fail' "$1"; then
 		echo FAILS
 	elif grep -qE 'VACUOUS|vacuously|promises nothing|no state satisfies|needs a location|cannot be satisfied|refus|unsupported|not supported|attached to nothing|a ghost block holds no contract|panics on the GnoVM' "$1"; then
 		echo REFUSED

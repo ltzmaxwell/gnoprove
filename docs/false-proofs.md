@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**380 of 391 closed, 11 open.**
+**382 of 393 closed, 11 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -483,6 +483,8 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`foreign_object_run_through_an_interface`](../fp/foreign_object_run_through_an_interface) | Closed | `REFUSED` | w.Write(g) runs a method of oth.K, which writes our g as oth; result == 5 is asserted, the VM always panics |
 | [`foreign_realm_calls_our_method_with_its_object`](../fp/foreign_realm_calls_our_method_with_its_object) | Closed | `FAILS` | oth.Each hands its own B to our method Visit, which has it written; result == 5 is asserted, the VM always panics |
 | [`foreign_object_our_method_keeps_in_a_library_object`](../fp/foreign_object_our_method_keeps_in_a_library_object) | Closed | `FAILS` | oth.Each hands its own B to our method Visit, which puts it in a library object that writes it; result == 5 is asserted, the VM always panics |
+| [`foreign_realm_gets_our_method_from_a_result`](../fp/foreign_realm_gets_our_method_from_a_result) | Closed | `FAILS` | oth.Ask runs a function of ours, gets a V from it and hands V.Visit its own B, which goes into a library object that writes it; result == 5 is asserted, the VM always panics |
+| [`foreign_realm_gets_our_function_from_a_method`](../fp/foreign_realm_gets_our_function_from_a_method) | Closed | `FAILS` | oth.AskF runs a method of ours, gets the function put from it and hands it its own B, which goes into a library object that writes it; result == 5 is asserted, the VM always panics |
 <!-- fp-list:end -->
 
 ---

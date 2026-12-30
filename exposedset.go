@@ -751,8 +751,15 @@ func (t *translator) ptHeld(p *pointsTo, decl func(string) (*gnolang.FuncDecl, [
 		if fd == nil {
 			return
 		}
+		name := t.declName(fd)
+		if !p.ran[name] {
+			p.ran[name], changed = true, true
+			if fn := t.funcObject(fd); fn != nil {
+				p.others = append(p.others, tupleTypes(fn.Type().(*types.Signature).Results())...)
+			}
+		}
 		for _, q := range fd.Type.Params {
-			changed = p.add("fx:"+t.declName(fd)+":"+string(q.Name), extObj) || changed
+			changed = p.add("fx:"+name+":"+string(q.Name), extObj) || changed
 		}
 	}
 	for _, cb := range p.callbacks { // a library calls a callback with what it likes
@@ -768,17 +775,6 @@ func (t *translator) ptHeld(p *pointsTo, decl func(string) (*gnolang.FuncDecl, [
 			p.others = append(p.others, l.given...)
 			for _, c := range l.all {
 				p.exits = append(p.exits, ptExit{c, "handed to " + l.how + ", which may run another realm's code", false})
-			}
-		}
-	}
-	for _, typ := range p.others {
-		if p.live["given|"+typeKey(typ)] {
-			continue
-		}
-		p.live["given|"+typeKey(typ)] = true
-		for _, name := range t.ownMethodsIn(typ) {
-			if fd := p.funcs[name]; exported(string(fd.Name)) {
-				lentTo(outside(name, "returned by "+name))
 			}
 		}
 	}
@@ -832,6 +828,24 @@ func (t *translator) ptHeld(p *pointsTo, decl func(string) (*gnolang.FuncDecl, [
 					name := methodName(t.typeNameOf(sig.Recv().Type()), m.Name())
 					recvTo(outside(name, "returned by "+name), "recv|"+r+"|"+name, r, true)
 				}
+			}
+		}
+	}
+	for _, o := range sortedKeys(p.lent) {
+		if typ := p.objs[o].typ; typ != nil {
+			p.others = append(p.others, typ)
+		}
+	}
+	for i := 0; i < len(p.others); i++ { // grows: what they run gives back more
+		typ := p.others[i]
+		if p.live["given|"+typeKey(typ)] {
+			continue
+		}
+		p.live["given|"+typeKey(typ)] = true
+		p.others = append(p.others, givenBack(typ)...)
+		for _, name := range t.ownMethodsIn(typ) {
+			if fd := p.funcs[name]; exported(string(fd.Name)) {
+				lentTo(outside(name, "returned by "+name))
 			}
 		}
 	}

@@ -119,11 +119,12 @@ type pointsTo struct {
 	named   []*types.Named         // every type of the checked packages
 	refTyp  map[string]types.Type  // of the place an address object names; nil when not known
 	lent    map[string]bool        // objects another realm holds while a call of ours runs
-	others  []types.Type           // of what our calls give to code that may be another realm's
+	others  []types.Type           // of what code that may be another realm's gets while a call of ours runs
+	ran     map[string]bool        // our functions such code runs then: it gets their results
 }
 
 func newPointsTo() *pointsTo {
-	return &pointsTo{cellTyp: map[string]types.Type{}, refTyp: map[string]types.Type{}, impl: map[[2]types.Type]bool{}, hidden: map[string]*writeKinds{}, objs: map[string]ptObj{extObj: {}, extFresh: {}, extLib: {}}, pts: map[string]map[string]bool{},
+	return &pointsTo{ran: map[string]bool{}, cellTyp: map[string]types.Type{}, refTyp: map[string]types.Type{}, impl: map[[2]types.Type]bool{}, hidden: map[string]*writeKinds{}, objs: map[string]ptObj{extObj: {}, extFresh: {}, extLib: {}}, pts: map[string]map[string]bool{},
 		copies: map[string][]string{}, storeFn: map[string]string{},
 		at: map[gnolang.Expr][]string{}, outside: map[string]bool{}, litExits: map[string][]ptExit{}, live: map[string]bool{},
 		exits: []ptExit{{topCell, "used in an expression the analysis does not follow", false}}}
@@ -718,6 +719,11 @@ func (p *pointsTo) expose() {
 			queue = append(queue, sortedKeys(p.pts[e.cell])...)
 		}
 	}
+	for _, name := range sortedKeys(p.ran) { // and what our code it runs gives back
+		for j := range max(len(p.funcs[name].Type.Results), 1) {
+			queue = append(queue, sortedKeys(p.pts[fmt.Sprintf("fx:%s:result:%d", name, j)])...)
+		}
+	}
 	for len(queue) > 0 {
 		o := queue[0]
 		queue = queue[1:]
@@ -725,6 +731,9 @@ func (p *pointsTo) expose() {
 			continue
 		}
 		p.lent[o] = true
+		for j := range p.litResults[o] {
+			queue = append(queue, sortedKeys(p.pts[fmt.Sprintf("lit:%s:%d", o, j)])...)
+		}
 		for _, in := range within[o] {
 			queue = append(queue, sortedKeys(p.pts[in[1]])...)
 		}
@@ -1310,6 +1319,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 			case "panic":
 				w.markWired(x)
 				if len(args) > 0 && !w.lost { // whoever recovers the panic holds it
+					p.others = append(p.others, w.t.givenTypes(x)...)
 					p.exits = append(p.exits, ptExit{args[0], "a panic in " + w.gno, false})
 				}
 			default:
@@ -2217,6 +2227,30 @@ func (t *translator) ownMethodsIn(typ types.Type) (out []string) {
 		}
 		return false
 	})
+	return out
+}
+
+// givenBack are the types of what a holder of a value of type typ gets by
+// calling the functions and interface methods in it.
+func givenBack(typ types.Type) (out []types.Type) {
+	typeReaches(typ, nil, func(h types.Type) bool {
+		switch u := h.Underlying().(type) {
+		case *types.Signature:
+			out = append(out, tupleTypes(u.Results())...)
+		case *types.Interface:
+			for i := range u.NumMethods() {
+				out = append(out, tupleTypes(u.Method(i).Type().(*types.Signature).Results())...)
+			}
+		}
+		return false
+	})
+	return out
+}
+
+func tupleTypes(tup *types.Tuple) (out []types.Type) {
+	for i := range tup.Len() {
+		out = append(out, tup.At(i).Type())
+	}
 	return out
 }
 
