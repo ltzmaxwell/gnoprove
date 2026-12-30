@@ -386,7 +386,8 @@ func TestLibraryWritesArgument(t *testing.T) {
 }
 
 // checkShapes translates each P* and R* of <name>_call.gno alone: a P* must
-// get a write check or a refusal, an R* neither.
+// get a write check or a refusal, an R* neither, but for a check on an object
+// made on the spot.
 func checkShapes(t *testing.T, name string, count int) {
 	files := map[string]string{}
 	for _, n := range []string{"_lib.gno", "_other.gno", "_call.gno"} {
@@ -409,6 +410,9 @@ func checkShapes(t *testing.T, name string, count int) {
 		out, tr := runTempRealms(t, files, "_call.gno")
 		// R7 and R11 reach a pointer conversion to another type, refused for that alone.
 		errs := slices.DeleteFunc(tr.errs, func(e string) bool { return strings.Contains(e, "may run the conversion to (*Twin)") })
+		for _, m := range regexp.MustCompile(`inhale (rlm\(tmp\d+\) == 1)\n`).FindAllStringSubmatch(out, -1) {
+			out = strings.ReplaceAll(out, "assert "+m[1]+" // write check:", "")
+		}
 		if got, want := strings.Contains(out, "// write check:") || len(errs) > 0, s[1][0] == 'P'; got != want {
 			t.Errorf("%s: checked = %v, want %v: %q", s[0], got, want, tr.errs)
 		}

@@ -12,7 +12,6 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -125,23 +124,32 @@ type predText struct {
 // clauseObjects are the objects whose contents a clause reads, by path, each
 // with its spelling in the clause: x of x.f, x[i], *x and x.m(), and what a call
 // is handed. len and cap read a slice's header, == the pointer, owns a place.
-func (t *translator) clauseObjects(clause string, binder map[string]string) [][2]string {
+func (t *translator) clauseObjects(clause string, binder map[string]string) []clauseRead {
 	typs := map[string]types.Type{}
 	for n, path := range binder {
 		if t.pt != nil {
 			typs[n] = t.pt.objs[strings.TrimPrefix(path, "@")].typ
 		}
 	}
-	var out [][2]string
-	t.eachRead(clause, binder, typs, map[string]bool{}, func(path, spelled string) {
-		if o := [2]string{path, spelled}; !slices.Contains(out, o) {
-			out = append(out, o)
+	var out []clauseRead
+	seen := map[[2]string]bool{}
+	t.eachRead(clause, binder, typs, map[string]bool{}, func(path, spelled string, typ types.Type) {
+		if k := [2]string{path, spelled}; !seen[k] {
+			seen[k] = true
+			out = append(out, clauseRead{path, spelled, typ})
 		}
 	})
 	return out
 }
 
-func (t *translator) eachRead(clause string, binder map[string]string, typs map[string]types.Type, in map[string]bool, found func(path, spelled string)) {
+// clauseRead is an object a clause reads: its path, its spelling, and the type
+// of the expression (nil when unknown).
+type clauseRead struct {
+	path, spelled string
+	typ           types.Type
+}
+
+func (t *translator) eachRead(clause string, binder map[string]string, typs map[string]types.Type, in map[string]bool, found func(path, spelled string, typ types.Type)) {
 	sc := &specScope{names: map[string]types.Type{}}
 	if t.ti != nil {
 		sc.pkg = t.ti.pkg
@@ -154,7 +162,7 @@ func (t *translator) eachRead(clause string, binder map[string]string, typs map[
 	r := &clauseReads{t: t, binder: binder, types: &specTrans{t: t, sc: sc}, in: in}
 	read := func(paths []string, e ast.Expr) {
 		for _, p := range paths {
-			found(p, types.ExprString(e))
+			found(p, types.ExprString(e), r.types.typeOfSpec(e))
 		}
 	}
 	src := clause
@@ -211,7 +219,7 @@ func (t *translator) eachRead(clause string, binder map[string]string, typs map[
 		for _, g := range slices.Sorted(maps.Keys(readPromise(clause).names)) {
 			if t.pkgVarNames[gnolang.Name(g)] {
 				for _, p := range r.reach(g) {
-					found(p, g)
+					found(p, g, nil)
 				}
 			}
 		}
@@ -220,7 +228,7 @@ func (t *translator) eachRead(clause string, binder map[string]string, typs map[
 
 // open reads the predicate a clause names: its body is part of the rule, with
 // each parameter standing for what the call hands it (FP-193).
-func (r *clauseReads) open(name string, call *ast.CallExpr, at func(ast.Expr) []string, found func(path, spelled string)) {
+func (r *clauseReads) open(name string, call *ast.CallExpr, at func(ast.Expr) []string, found func(path, spelled string, typ types.Type)) {
 	body, ok := r.t.predBodies[name]
 	if !ok || r.t.pt == nil {
 		return
@@ -229,7 +237,7 @@ func (r *clauseReads) open(name string, call *ast.CallExpr, at func(ast.Expr) []
 	for i, f := range body.formals {
 		typs[f] = body.types[i]
 	}
-	as := func(path, _ string) { found(path, types.ExprString(call)) }
+	as := func(path, _ string, typ types.Type) { found(path, types.ExprString(call), typ) }
 	enter := func(formal, path string) {
 		key := name + " " + formal + " " + strings.Join(r.t.pt.objectsAt(path), " ")
 		if !r.in[key] {
@@ -347,6 +355,10 @@ func (r *clauseReads) paths(e ast.Expr, bound map[string]bool) []string {
 		id, ok := x.Fun.(*ast.Ident)
 		switch {
 		case !ok || len(x.Args) == 0:
+		case id.Name == "any" && len(x.Args) == 1:
+			if _, flat := typeUnder(r.types.typeOfSpec(x.Args[0])).(*types.Basic); flat {
+				return nil // a number or string in an interface is no object
+			}
 		case id.Name == "object" || id.Name == "obj" || id.Name == "stored" || id.Name == "bstored":
 			return then(r.paths(x.Args[0], bound), "[*]")
 		case id.Name == "old" || id.Name == "view": // view(s)[k] is s[k]
@@ -538,6 +550,7 @@ func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, 
 	p := newPointsTo()
 	p.named, p.pkg = t.ti.codeIndexOf().named, t.ti.pkg
 	p.own = func(pk *types.Package) bool { return t.isLocalPkg(pk) || t.ti != nil && pk == t.ti.pkg }
+	p.forged = t.forgeable
 	p.foreign = t.foreignTypesOf(p)
 	t.pt, t.ptFuncs, t.ptTi = p, map[string]*gnolang.FuncDecl{}, map[string]*typeIndex{}
 	t.ownSitePrefixes = map[string]bool{}
@@ -635,10 +648,8 @@ func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, 
 	}) {
 		p.solve()
 	}
-	t.tb = t.typeExits(files, srcs, tis) // measured beside the flow (typebound.go)
-	if v := os.Getenv("GNOPROVE_TYPEBOUND"); v == "1" || v == "2" {
-		t.applyTypeBound(p, t.tb) // the measurement of the type bound as the rule (oracle/T104_TYPEBOUND)
-	}
+	t.typeOut = t.typeOutOf(p)
+	t.applyTypeOut(p, t.typeOut)
 	seen := map[string]bool{}
 	for _, o := range sortedKeys(p.exposed) {
 		e := p.exposed[o]
@@ -696,10 +707,10 @@ func (t *translator) ptOutside(p *pointsTo, fd *gnolang.FuncDecl, how string) {
 		p.exits = append(p.exits, ptExit{fmt.Sprintf("fx:%s:result:%d", name, j), how, false})
 	}
 	for _, q := range fd.Type.Params {
-		p.add("fx:"+name+":"+string(q.Name), extFresh)
+		p.handed("fx:" + name + ":" + string(q.Name))
 	}
 	if fd.IsMethod {
-		p.add("fx:"+name+":"+string(fd.Recv.Name), extFresh)
+		p.handed("fx:" + name + ":" + string(fd.Recv.Name))
 	}
 	t.ptFrameExits(p, fd, x)
 }
@@ -739,7 +750,7 @@ func (t *translator) ptHeld(p *pointsTo, decl func(string) (*gnolang.FuncDecl, [
 	for _, cb := range p.callbacks { // a library calls a callback with what it likes
 		for _, o := range sortedKeys(p.pts[cb.fn]) {
 			for _, q := range p.heldParams(o) {
-				changed = p.add(q, p.libObj(q)) || changed
+				changed = p.add(q, p.givenObj(extLib, q)) || changed
 			}
 		}
 	}
@@ -769,7 +780,7 @@ func (t *translator) ptHeld(p *pointsTo, decl func(string) (*gnolang.FuncDecl, [
 			}
 		case p.lits[o]:
 			for _, q := range p.litParams[o] { // its holder calls it with anything
-				changed = p.add(q, extFresh) || changed
+				changed = p.handed(q) || changed
 				if p.lent[o] { // another realm runs it now, on what it stored
 					changed = p.add(q, extObj) || changed
 				}
@@ -907,6 +918,11 @@ func (t *translator) ewObj(o string) (string, bool) {
 	if typ == nil {
 		return "", false
 	}
+	return t.ewType(typ)
+}
+
+// ewType: a holder may write an object of type typ, or what a typ points to.
+func (t *translator) ewType(typ types.Type) (string, bool) {
 	if ptr, ok := typ.Underlying().(*types.Pointer); ok {
 		typ = ptr.Elem()
 	}
@@ -949,6 +965,92 @@ func (t *translator) outWrites(o string) (string, bool) {
 	return t.shortType(typ), ok && t.nameable(sl.Elem())
 }
 
+// callerWrites: a caller that holds what a typ points to can change it.
+func (t *translator) callerWrites(typ types.Type) bool {
+	if types.IsInterface(typ) {
+		return true
+	}
+	if ptr, ok := typeUnder(typ).(*types.Pointer); ok {
+		if _, basic := ptr.Elem().Underlying().(*types.Basic); basic {
+			return true
+		}
+	}
+	if valueAgg(typ) {
+		return false // a value is its own copy; what it holds is read on its own
+	}
+	_, ew := t.ewType(typ)
+	return ew || t.forgeable(typ)
+}
+
+// forgeable: outside code can make an object of our type typ, and keep it: it
+// converts a pointer to a struct of its own with the same fields, or hands a
+// plain []T where a list type of ours is asked for.
+func (t *translator) forgeable(typ types.Type) bool {
+	if ptr, ok := typeUnder(typ).(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	return t.spelledOutside(typeUnder(typ), map[types.Type]bool{})
+}
+
+// spelledOutside: code outside this package can write the type typ down.
+func (t *translator) spelledOutside(typ types.Type, seen map[types.Type]bool) bool {
+	if typ == nil || seen[typ] {
+		return true
+	}
+	seen[typ] = true
+	switch u := types.Unalias(typ).(type) {
+	case *types.Named:
+		pk := u.Obj().Pkg()
+		return pk == nil || pk != t.ti.pkg && !t.isLocalPkg(pk) || u.Obj().Exported()
+	case *types.Pointer:
+		return t.spelledOutside(u.Elem(), seen)
+	case *types.Slice:
+		return t.spelledOutside(u.Elem(), seen)
+	case *types.Array:
+		return t.spelledOutside(u.Elem(), seen)
+	case *types.Map:
+		return t.spelledOutside(u.Key(), seen) && t.spelledOutside(u.Elem(), seen)
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if f := u.Field(i); !f.Exported() || !t.spelledOutside(f.Type(), seen) {
+				return false
+			}
+		}
+	case *types.Interface:
+		for i := range u.NumMethods() {
+			if !u.Method(i).Exported() {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// keptByCaller: the path may hold an object an outsider passed in and can
+// still write (borrow rule #2), or, by its type, one that left where the flow
+// knows no object at all.
+func (t *translator) keptByCaller(c clauseRead) string {
+	if c.typ != nil && (!isRefKind(c.typ) || !t.callerWrites(c.typ)) {
+		return ""
+	}
+	objs := t.pt.objectsAt(c.path)
+	for _, o := range objs {
+		if typ := t.pt.objs[o].typ; isExt(o) && o != extObj {
+			if typ != nil && !t.callerWrites(typ) {
+				continue
+			}
+			return "which may hold an object a caller passed in; the caller keeps its reference and may change it between transactions (borrow rule #2): store a copy, or drop it"
+		}
+	}
+	if len(objs) == 0 && isRefKind(c.typ) {
+		root, _ := t.pt.pathRoot(c.path)
+		if how := t.typeOut.object(c.typ); how != "" && !t.typeOut.confined(root) {
+			return "whose objects are not known, and its type leads out of the realm (" + how + "); keep the type inside the package, or drop it"
+		}
+	}
+	return ""
+}
+
 // refuseEwInvariants refuses each realm invariant, type invariant, or rule
 // (whether written inline, indented, in `/*@ ... @*/`, or in a sidecar `-spec`
 // file) whose terms reach an exposed object of a /p/ or unnamed type.
@@ -956,7 +1058,6 @@ func (t *translator) refuseEwInvariants(fn *gnolang.FileNode) {
 	if t.pt == nil {
 		return
 	}
-	premised := map[string]bool{} // the fresh-argument premise, once per variable
 	seenClause := map[string]bool{}
 	checkClause := func(lineNo int, clause string) {
 		clause = strings.TrimSpace(clause)
@@ -981,39 +1082,36 @@ func (t *translator) refuseEwInvariants(fn *gnolang.FileNode) {
 			}
 		}
 		for _, b := range bounds {
+			lentOnly := false // an object handed back: what a call lends it gives back
+			for _, o := range b {
+				lentOnly = isExt(strings.TrimPrefix(o, "@"))
+			}
 			for _, c := range t.clauseObjects(body, b) {
-				for _, o := range t.pt.objectsAt(c[0]) {
+				if why := t.keptByCaller(c); why != "" {
+					t.errorf(gnolang.Span{Pos: gnolang.Pos{Line: lineNo}}, "unsupported: invariant %s names %s, %s", clause, c.spelled, why)
+					return
+				}
+				for _, o := range t.pt.objectsAt(c.path) {
 					if o == extObj {
 						t.errorf(gnolang.Span{Pos: gnolang.Pos{Line: lineNo}},
 							"unsupported: invariant %s names %s, which may hold an object from another realm (a library result, a realm call's result or a holder's write) that changes between transactions; drop it or restate it over what this realm allocates",
-							clause, c[1])
+							clause, c.spelled)
 						return
 					}
 					if isExt(o) {
-						if !premised[c[1]] {
-							premised[c[1]] = true
-							p := fmt.Sprintf("%s: %s holds only objects passed to this realm's entries: unreal at entry and this realm's once stored (fresh-argument premise, gno-interrealm-v2 §3.2); a caller realm passing a persisted object of its own is outside this certificate", t.pkg, c[1])
-							if freshOracleSrc != "" {
-								if !slices.Contains(t.oracleChecked, p) {
-									t.oracleChecked = append(t.oracleChecked, p)
-								}
-							} else if !slices.Contains(t.premises, p) {
-								t.premises = append(t.premises, p)
-							}
-						}
 						continue
 					}
 					typ, ew := t.outWrites(o)
-					if !ew {
+					if !ew || lentOnly && !t.pt.held[o] && !t.pt.typeHeld[o] {
 						continue
 					}
 					e := t.pt.exposed[o]
 					how := e[0]
-					if e[1] != "" && e[1] != c[1] && !strings.HasPrefix(e[0], "stored into") {
+					if e[1] != "" && e[1] != c.spelled && !strings.HasPrefix(e[0], "stored into") {
 						how += " (as " + e[1] + ")"
 					}
 					t.errorf(gnolang.Span{Pos: gnolang.Pos{Line: lineNo}}, "unsupported: invariant %s names %s, which left the realm by %s and may change between transactions (borrow rule #2); state it as a type invariant of %s (T105+) or drop it",
-						clause, c[1], how, typ)
+						clause, c.spelled, how, typ)
 					return
 				}
 			}

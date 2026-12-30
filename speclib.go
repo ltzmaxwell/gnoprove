@@ -625,12 +625,6 @@ func composeSpecBinding(modSrc string) (importPath, pkgName string) {
 //go:embed oracle/*/*_test.gno
 var oracleFS embed.FS
 
-// freshOracleSrc is the c115-fresh oracle's filetest: when it exists, the
-// fresh-argument premise is VM-tested (check-premises.sh), not untested.
-//
-//go:embed oracle/realms/chalfresh/z_fresh_filetest.gno
-var freshOracleSrc string
-
 // oracleSrc is every oracle test file, joined; a variable so tests can edit it.
 var oracleSrc = func() string {
 	files, _ := fs.Glob(oracleFS, "oracle/*/*_test.gno")

@@ -314,9 +314,6 @@ domain RealmClass {
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
 }
 
-// rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/crossrealm.
-function rlm(o: Ref): Int
-
 // ---- declared outside this package ----
 // *tests_TestRealmObject2, declared outside this file: its heap fields
 field tests_TestRealmObject2_Field: Seq[Int]
@@ -343,7 +340,6 @@ method main(cur: Ref)
   var held2: Perm
   inhale frameOf(cur) == top1
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 99, 114, 111, 115, 115, 114, 101, 97, 108, 109) // the crossing entry runs in its own realm
-  assert rlm(globals().glob_somevalue) == 1 // write check: a /p/ call may write its argument receiver: the VM rejects a write to another realm's object
   tests_TestRealmObject2_Modify(globals().glob_somevalue)
   if (perm(globals().glob_somevalue) > none) {
     tmp0 := globals().glob_somevalue

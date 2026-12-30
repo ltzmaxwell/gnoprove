@@ -693,14 +693,6 @@ method overflow_Sub64p(a: Int, b: Int) returns (res0: Int)
 method errors_New(text: Seq[Int]) returns (res0: Ref)
   ensures res0 != null
 
-method Votes_DelegateOf(v: Ref, account: Seq[Int]) returns (res0: Seq[Int])
-  requires acc(v.Votes_delegates, 1/4)
-  ensures acc(v.Votes_delegates, 1/4)
-
-method Votes_movePower(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount: Int) returns (res0: Ref)
-  requires acc(v.Votes_delegates, 1/4) && acc(v.Votes_power, 1/4) && acc(v.Votes_total, 1/4)
-  ensures acc(v.Votes_delegates, 1/4) && acc(v.Votes_power, 1/4) && acc(v.Votes_total, 1/4)
-
 // a held object is a *game: what Get's result is asserted to be
 function isT_game(r: Ref): Bool { typeOf(r) == 2 }
 
@@ -930,6 +922,22 @@ method PrivateLedger_Mint(led: Ref, addr: Seq[Int], amount: Int) returns (res0: 
   label ret_end
 }
 
+method Votes_DelegateOf(v: Ref, account: Seq[Int]) returns (res0: Seq[Int])
+  requires acc(v.Votes_delegates, 1/4)
+  ensures acc(v.Votes_delegates, 1/4)
+{
+  res0 := account
+}
+
+method Votes_movePower(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount: Int) returns (res0: Ref)
+  requires acc(v.Votes_delegates, 1/4) && acc(v.Votes_power, 1/4) && acc(v.Votes_total, 1/4)
+  ensures acc(v.Votes_delegates, 1/4) && acc(v.Votes_power, 1/4) && acc(v.Votes_total, 1/4)
+{
+  inhale inI64(height)
+  inhale inI64(amount)
+  res0 := null
+}
+
 method Votes_Balance(v: Ref, account: Seq[Int]) returns (res0: Int)
   requires acc(v.Votes_balances, 1/4) && acc(Tree(v.Votes_balances), 1/2)
   ensures acc(v.Votes_balances, 1/4) && acc(Tree(v.Votes_balances), 1/2)
@@ -1005,7 +1013,7 @@ method Votes_Transfer(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount:
   var ok: Bool
   var tmp14: Int
   var tmp15: Seq[Int]
-  var pg1: Ref
+  var pg1: Seq[Int]
   var tmp16: Seq[Int]
   var tmp17: Ref
   var err: Ref

@@ -2790,7 +2790,7 @@ func (t *translator) inlineInV(e gnolang.Expr, r string) bool {
 	}
 	if t.pt != nil {
 		for _, o := range t.launderObjects(e) {
-			if o == extObj || o == "ext:fresh" {
+			if o == extObj || isFreshObj(o) {
 				continue
 			}
 			if strings.HasPrefix(o, "ref:var:") {

@@ -54,6 +54,9 @@ var gets = []struct{ name, stmt, decl string }{
 	{"start", "v0 := gs", "var gs, gsOK = oth.D[1]"},
 	{"startassert", "v0 := ga", "var ga, gaOK = oth.V.(*num.Box)"},
 	{"copyof", "v0 := oth.H.Same().B", ""},
+	{"literal", "o := []*kept3{{b: oth.B}}[0]\n\tv0 := o.b", "type kept3 struct{ b *num.Box }"},
+	{"entrylit", "o := map[int]*kept4{1: {oth.B}}[1]\n\tv0 := o.b", "type kept4 struct{ b *num.Box }"},
+	{"embedded", "o := struct{ *kept5 }{&kept5{oth.B}}\n\tv0 := o.b", "type kept5 struct{ b *num.Box }"},
 	{"param", "pick := func(b *num.Box) *num.Box { return b }\n\tv0 := pick(oth.B)", ""},
 }
 

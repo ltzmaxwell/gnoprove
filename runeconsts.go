@@ -74,6 +74,16 @@ func (m *mixedRune) kind(e ast.Expr) int {
 	return notUntyped
 }
 
+// wraps: e is arithmetic of runes with a value past 32 bits. The VM computes
+// it in an int32 and wraps, go/types does not.
+func (m *mixedRune) wraps(e ast.Expr, v constant.Value) bool {
+	if m.kind(e) != untypedRune {
+		return false
+	}
+	n, exact := constant.Int64Val(constant.ToInt(v))
+	return !exact || n != int64(int32(n))
+}
+
 // mark adds the constants gofs declares with no type from a mixed value.
 func (m *mixedRune) mark(gofs []*ast.File) {
 	for changed := true; changed; {

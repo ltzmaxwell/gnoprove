@@ -1,4 +1,4 @@
-// Package chalfresh runs the c115-fresh premise on the VM: an object an
-// entry stores into a variable is unreal at entry and becomes this realm's
-// on storage; a caller's already-persisted object is outside the premise.
+// Package chalfresh shows on the VM that a caller keeps what it passes: an
+// object an entry stores becomes this realm's, and a method the caller runs on
+// it later still writes it. So no invariant may name it.
 package chalfresh

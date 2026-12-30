@@ -261,6 +261,7 @@ type translator struct {
 	specCalls         map[string]map[string]bool // ghost declaration -> ghost names its text calls
 	pureAssumed       []string                   // bodiless pure functions whose ensures are assumed
 	pureTested        []string                   // oracle-tested pure functions, listed only if reached
+	ownHelpers        map[string]bool            // see noteOwnHelper
 	top               string                     // the current frame id in scope: a ghost param or a fresh local
 	topEntry          string                     // a crossing function's realm parameter, which mints that frame
 	ghostNames        map[string]bool            // every ghost callable the package declares, registered before any ghost text
@@ -510,7 +511,7 @@ type translator struct {
 	ptFiles []*gnolang.FileNode          // the walked files, for the completeness test
 	pkgFiles []*gnolang.FileNode         // all parsed files of the package, for confinedGlobal analysis
 	pkgTIs   []*typeIndex                // matching typeIndex per file in pkgFiles
-	tb      *typeBound                   // the type bound over the same package (typebound.go)
+	typeOut *typeOut                     // what may leave the realm by its type (typeout.go)
 	shared  []sharedCell
 
 	// Flagged speclib stubs (T307b): Viper name -> C ("" when plain), and
@@ -3444,4 +3445,4 @@ func (t *translator) floatOperand(e gnolang.Expr) bool {
 
 // go/constant rounds past 4096 bits where the VM still computes exactly, so
 // a value taken from go/types could name the wrong number.
-const inexactConstMsg = "constant too large to evaluate exactly (over 4096 bits) is unsupported: go/types rounds it, the VM does not"
+const inexactConstMsg = "a constant the VM and go/types compute differently is unsupported: over 4096 bits go/types rounds it, and past 32 bits the VM wraps arithmetic of runes, so write int(...) around each rune"

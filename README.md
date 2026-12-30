@@ -233,7 +233,7 @@ Some golden cases also keep a copy that gnoprove says it *cannot* prove, to show
 ## Notes
 
 - **Cross-package mutation soundness:** when a pointer, slice, or map is passed to a contract-less foreign function, gnoprove forgets reachable facts (or refuses unbounded reaches) rather than assuming no mutation.
-- **VM-tested specification library:** all **62** shipped modules under `speclib/` are tested on the real GnoVM via `scripts/check-premises.sh`, alongside **20** realm-soundness challenge oracles under `oracle/realms/`.
+- **VM-tested specification library:** all **62** shipped modules under `speclib/` are tested on the real GnoVM via `scripts/check-premises.sh`, alongside **21** realm-soundness challenge oracles under `oracle/realms/`.
 - The full list of limits: [What it does not promise](docs/details.md#what-it-does-not-promise).
 
 ## Quickstart (Audit, CI & AI Loop)

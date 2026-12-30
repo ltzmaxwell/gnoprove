@@ -292,7 +292,7 @@ func eachPut(n ast.Node, info *types.Info, f func(to, from types.Type, at ast.No
 				if keyed {
 					e = kv.Value
 				}
-				switch u := typeUnder(info.TypeOf(x)).(type) {
+				switch u := typeUnder(litType(info.TypeOf(x))).(type) {
 				case *types.Struct:
 					if !keyed {
 						give(u.Field(i).Type(), info.TypeOf(e), e)
@@ -335,6 +335,14 @@ func eachPut(n ast.Node, info *types.Info, f func(to, from types.Type, at ast.No
 
 // retype is a value put where another type goes with no conversion written.
 type retype struct{ to, from types.Type }
+
+// litType is what a literal noted with typ makes: `{...}` in a []*T is &T{...}.
+func litType(typ types.Type) types.Type {
+	if p, ok := typeUnder(typ).(*types.Pointer); ok {
+		return p.Elem()
+	}
+	return typ
+}
 
 // noteRetypes notes in out each value of n, by where it is written, that becomes
 // one of another type and refers to an object: the VM converts it there.

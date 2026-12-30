@@ -2334,6 +2334,7 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 				if t == nil {
 					return true
 				}
+				t = litType(t)
 				owner := foreignOf(t)
 				for idx, el := range x.Elts {
 					v := el
@@ -2498,15 +2499,16 @@ func inexactVal(v constant.Value) bool {
 }
 
 // taintedBy reports whether constant expression e holds, or is built from, a
-// rounded value or a constant in bad.
+// rounded value, a rune past 32 bits or a constant in bad.
 func taintedBy(e ast.Expr, info *types.Info, bad map[*types.Const]bool) bool {
 	hit := false
+	runes := &mixedRune{info: info}
 	ast.Inspect(e, func(n ast.Node) bool {
 		if hit {
 			return false
 		}
 		if x, ok := n.(ast.Expr); ok {
-			if tv, ok := info.Types[x]; ok && tv.Value != nil && inexactVal(tv.Value) {
+			if tv, ok := info.Types[x]; ok && tv.Value != nil && (inexactVal(tv.Value) || runes.wraps(x, tv.Value)) {
 				hit = true
 			}
 		}

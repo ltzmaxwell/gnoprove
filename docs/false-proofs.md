@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**346 of 357 closed, 11 open.**
+**351 of 362 closed, 11 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -449,6 +449,11 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`order_of_two_equal_maps`](../fp/order_of_two_equal_maps) | Closed | `FAILS` | The first key of two maps with the same content is the same is asserted, the VM gives 1 and 2: it walks in the order of insertion |
 | [`local_function_breaks_a_promise`](../fp/local_function_breaks_a_promise) | Closed | `FAILS` | C calls its own local function, which sets g to 4, against the invariant g != 4; result != 4 is asserted, the VM gives 4 |
 | [`handed_function_breaks_a_promise`](../fp/handed_function_breaks_a_promise) | Closed | `FAILS` | C hands its own helper a function that sets g to 4, against the invariant g != 4; result != 4 is asserted, the VM gives 4 |
+| [`object_handed_out_by_a_kept_holder`](../fp/object_handed_out_by_a_kept_holder) | Closed | `REFUSED` | X hands our b out in a struct of ours, Open gives back what is in it; result==0 is asserted, VM 5 after Open(X()).Set() |
+| [`object_handed_out_by_a_list_element`](../fp/object_handed_out_by_a_list_element) | Closed | `REFUSED` | X returns our b read from an element of a list written out on the spot; result==0 is asserted, VM 5 after X().Set() |
+| [`object_handed_out_by_an_embedded_interface`](../fp/object_handed_out_by_an_embedded_interface) | Closed | `REFUSED` | X returns our b from a method its struct gets from an interface in it; result==0 is asserted, VM 5 after X().Set() |
+| [`foreign_object_from_a_list_literal`](../fp/foreign_object_from_a_list_literal) | Closed | `FAILS` | A library writes oth.B, read from an element of a list written out on the spot; result==5 is asserted, the VM always panics |
+| [`rune_constant_past_32_bits`](../fp/rune_constant_past_32_bits) | Closed | `REFUSED` | A product of two rune constants is past 32 bits; result==4294836225 is asserted, the VM wraps to -131071 |
 <!-- fp-list:end -->
 
 ---

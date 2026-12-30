@@ -1028,6 +1028,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	all := declarations + generated.String() + methods
 	all = t.unifyShapeFields(splitPredicateDecls(t.fillPredForgers(all)))
 	t.refuseTransitiveExportedInvReads(all)
+	t.listReachedInText(all)
 	return strings.Replace(all, intPreludeMark, intPrelude(all), 1)
 }
 
@@ -4429,7 +4430,7 @@ func (t *translator) scanNeedsNilSlice(files []*gnolang.FileNode, srcs [][]strin
 						}
 					}
 				case *gnolang.CompositeLitExpr:
-					ct := nonNil(ti.at(x.GetSpan()))
+					ct := nonNil(litType(ti.at(x.GetSpan())))
 					hasIfaceSlot := false
 					switch u := ct.(type) {
 					case *types.Slice:
