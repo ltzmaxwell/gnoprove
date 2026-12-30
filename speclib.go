@@ -481,7 +481,7 @@ func expandSpec(src *translator, names []string, seen map[string]bool, pkgHasVal
 		seen[name], seen[module] = true, true
 		if arg != "" {
 			for _, d := range splitGhostDecls(strings.TrimSpace(body)) {
-				if n := normClause(d); strings.HasPrefix(n, "assume ") || strings.HasPrefix(n, "pure func ") {
+				if n := normClause(d); strings.HasPrefix(n, "assume ") || strings.HasPrefix(n, "pure func ") || strings.HasPrefix(n, "predicate ") {
 					instances[normClause(instantiate(d, arg))] = n
 				}
 			}

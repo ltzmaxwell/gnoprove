@@ -55,6 +55,8 @@ func F(a address) address {
 		{"through a rule", head + strings.Replace(owner, "%s", "  ensures result != \"\"", 1), "ownable_NewWithAddress ownerOf"},
 		{"own body", head + strings.Replace(owner, "%s", "{ \"y\" }", 1), "ownable_NewWithAddress"},
 		{"through raw text", "package p\n\n/*@\npure func pos(n int) bool\n  ensures result && n != 4\nfunction low(n: Int): Bool { pos(n) }\n@*/\n\n// @ ensures result != 4\nfunc F(n int) int {\n\t// @ assert low(n)\n\treturn n\n}\n", "pos"},
+		{"a module for a type of ours", "package p\n\nimport \"gno.land/p/nt/avl/v0\"\n\n// @ use \"avl/objects\" item\n\ntype item struct{ n int }\n\n// @ requires t != nil && owns(t)\n// @ ensures result == size(t)\nfunc F(t *avl.Tree) int { return t.Size() }\n",
+			"separation: t assumed disjoint from package state and from the other permissions of F"},
 	} {
 		_, tr := translateSrcWithTranslator(t, c.src)
 		untested, _ := splitPremises(tr.premises, tr.oracleChecked)
