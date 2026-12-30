@@ -23,7 +23,7 @@ prove() {
 		grep -oE 'in F_[A-Za-z0-9_]*' "$1/log" | cut -c4- || true
 		# a closure or method of a case, by the line that fails
 		sed -n 's,^[^ ]*witness\.gno:\([0-9][0-9]*\): in .*,\1,p' "$1/log" | sort -nu >"$1/lines"
-		awk 'NR == FNR { bad[$1] = 1; next } /^func F_/ { n = $2; sub(/\(.*/, "", n) } /^func \(T_F_/ { n = $2; gsub(/^\(T_|\)$/, "", n) } /^}/ { n = "" } bad[FNR] && n != "" { print n }' "$1/lines" "$1/realms/witness.gno"
+		awk 'NR == FNR { bad[$1] = 1; next } /^func F_/ { n = $2; sub(/\(.*/, "", n) } /^func \([GT]_F_/ { n = $2; gsub(/^\([GT]_|\)$/, "", n) } /^func init\(\) .*Keep_F_/ { n = $0; sub(/.*Keep_/, "", n); sub(/\(.*/, "", n) } /^}/ { n = "" } bad[FNR] && n != "" { print n }' "$1/lines" "$1/realms/witness.gno"
 	} | sort -u >"$1/failed"
 	comm -23 "$1/all" "$1/failed" >"$1/missing"
 }
