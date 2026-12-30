@@ -1398,9 +1398,6 @@ func (w *ptWalk) library(f *types.Func, args []string, res string, x *gnolang.Ca
 			back = append(back, a)
 		}
 	}
-	if len(back) == 0 && i > 0 {
-		o = fmt.Sprintf("%s~%d", o, i) // not what another result holds
-	}
 	p.alloc(res, o, w.t.ti.at(x.GetSpan()))
 	made := &writeKinds{any: true}
 	if f != nil {
