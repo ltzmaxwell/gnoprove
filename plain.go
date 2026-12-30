@@ -314,6 +314,12 @@ func (p *plain) blocks(n ast.Node) {
 	for _, list := range slices.Backward(lists) {
 		for _, s := range list {
 			p.stmt(s)
+			for l, ok := s.(*ast.LabeledStmt); ok; l, ok = s.(*ast.LabeledStmt) {
+				s = l.Stmt
+			}
+			if x, ok := s.(*ast.RangeStmt); ok && x.Tok == token.ASSIGN {
+				p.loopVars(x)
+			}
 		}
 	}
 	if f, ok := n.(*ast.File); ok {
@@ -387,6 +393,44 @@ func (p *plain) stmt(s ast.Stmt) {
 	default:
 		p.try(s, "", func() { p.simple(s) })
 	}
+}
+
+// loopVars gives a range loop that assigns variables new ones of its own, so
+// that each write of a variable is an assignment:
+//
+//	for i, v = range xs {   =>   for pg1, pg2 := range xs { i, v = pg1, pg2;
+func (p *plain) loopVars(x *ast.RangeStmt) {
+	var made, vars []string
+	names := []string{"_", "_"}
+	for i, e := range []ast.Expr{x.Key, x.Value} {
+		if e == nil {
+			names = names[:i]
+			break
+		}
+		id, ok := ast.Unparen(e).(*ast.Ident)
+		if !ok {
+			return // a place, not a name
+		}
+		if id.Name == "_" {
+			continue
+		}
+		p.n++
+		names[i] = fmt.Sprintf("%s%d", p.name, p.n)
+		p.stands[names[i]] = id.Name
+		made, vars = append(made, names[i]), append(vars, id.Name)
+	}
+	if len(made) == 0 {
+		return
+	}
+	last := x.Key
+	if x.Value != nil {
+		last = x.Value
+	}
+	body := p.at(x.Body.Lbrace) + 1
+	p.edits = append(p.edits,
+		edit{p.at(x.Key.Pos()), p.at(last.End()), strings.Join(names, ", ")},
+		edit{p.at(x.TokPos), p.at(x.TokPos) + 1, ":="},
+		edit{body, body, " " + strings.Join(vars, ", ") + " = " + strings.Join(made, ", ") + ";"})
 }
 
 // first: s runs init and then reads cond, once.

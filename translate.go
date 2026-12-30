@@ -230,6 +230,7 @@ type translator struct {
 	// write through, so the call asserts the object is this realm's.
 	launderWrites []string
 	launderSeen   map[string]bool // the pointer types on the way to a check inside a receiver another may own
+	aroundLine    int             // the line of the statement around the one at hand
 	// A call whose callee is decided at runtime -- a method on an
 	// interface a gno.land package declares. A static cross-package
 	// call cannot re-enter, because import cycles are forbidden; an

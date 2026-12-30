@@ -10,6 +10,7 @@ import (
 	"go/types"
 	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -225,8 +226,9 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 		// A one-line body puts its first statement on the declaration line,
 		// where the lines above are the function's own contract, not
 		// annotations on that statement.
-		if fd == nil || s.GetSpan().Pos.Line > fd.GetSpan().Pos.Line {
-			if line := s.GetSpan().Pos.Line; i == 0 || stmts[i-1].GetSpan().Pos.Line != line {
+		// Those above `for ... { s` are the loop's.
+		if line := s.GetSpan().Pos.Line; line != t.aroundLine && (fd == nil || line > fd.GetSpan().Pos.Line) {
+			if i == 0 || stmts[i-1].GetSpan().Pos.Line != line {
 				ofLine = shareLine(t.annotationsAbove(line), stmts[i:])
 			}
 			ghosts = ofLine[s]
@@ -289,7 +291,10 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 		for _, ghost := range ghosts {
 			fmt.Fprintf(&b, "%s%s\n", indent, ghost)
 		}
+		around := t.aroundLine
+		t.aroundLine = s.GetSpan().Pos.Line
 		b.WriteString(t.stmt(s, indent, fd))
+		t.aroundLine = around
 		if len(t.retGhosts) > 0 {
 			t.errorf(s.GetSpan(), "`// @ after` is unsupported above this return")
 			t.retGhosts = nil
@@ -1610,7 +1615,8 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 			// If the loop body mutates or takes the address of the range index
 			// variable, keep a separate hidden counter so `i = 100` cannot
 			// corrupt iteration count (Go binds a fresh `i` each turn).
-			if rangeBodyWritesName(x.Body, kname) || t.boxed[kname] != "" {
+			// One the layer below made is no name to state a promise with.
+			if rangeBodyWritesName(x.Body, kname) || t.boxed[kname] != "" || t.ti.stands[kname] != "" {
 				mutatedKey = kname
 			} else {
 				index = ident(kname)
@@ -2045,6 +2051,10 @@ func (t *translator) rangeMap(x *gnolang.RangeStmt, indent string, fd *gnolang.F
 		t.errorf(x.GetSpan(), "changing a map while ranging over it is unsupported: the keys are listed once, at entry")
 		return ""
 	}
+	if bodyReassignsPath(x.Body, x.X) {
+		t.errorf(x.GetSpan(), "unsupported: %s gets a new value inside the loop that ranges over it, and the VM keeps walking the old map: range over a copy of the variable (old := %[1]s)", namePath(x.X))
+		return ""
+	}
 	m := t.expr(x.X, &pre, indent)
 	// Go evaluates the range subject once at loop entry; snapshot non-local
 	// map expressions (e.g. `c.N.M`) so an indirect rebind in the body cannot
@@ -2197,11 +2207,7 @@ func (t *translator) writesTo(body gnolang.Body, target gnolang.Expr) bool {
 				}
 				return n, gnolang.TRANS_CONTINUE
 			}
-			as, ok := n.(*gnolang.AssignStmt)
-			if !ok {
-				return n, gnolang.TRANS_CONTINUE
-			}
-			for _, l := range as.Lhs {
+			for _, l := range assignedIn(n) {
 				ix, isIndex := l.(*gnolang.IndexExpr)
 				if !isIndex {
 					continue
@@ -3185,6 +3191,21 @@ func (t *translator) boxLoopInvariants(b *strings.Builder, indent string) []stri
 	return inv
 }
 
+// assignedIn is what the statement n gives a value; `:=` makes new variables.
+func assignedIn(n gnolang.Node) []gnolang.Expr {
+	switch x := n.(type) {
+	case *gnolang.AssignStmt:
+		if x.Op != gnolang.DEFINE {
+			return x.Lhs
+		}
+	case *gnolang.RangeStmt:
+		if x.Op == gnolang.ASSIGN {
+			return slices.DeleteFunc([]gnolang.Expr{x.Key, x.Value}, func(e gnolang.Expr) bool { return e == nil })
+		}
+	}
+	return nil
+}
+
 // bodyReassignsPath reports whether body directly assigns to the path named by
 // target (e.g. `rs.Roles = ...` or `s = ...`), used to guard tying a range
 // snapshot temp back to its source expression under an explicit loop invariant.
@@ -3200,11 +3221,7 @@ func bodyReassignsPath(body gnolang.Body, target gnolang.Expr) bool {
 			if stage != gnolang.TRANS_ENTER {
 				return n, gnolang.TRANS_CONTINUE
 			}
-			as, ok := n.(*gnolang.AssignStmt)
-			if !ok {
-				return n, gnolang.TRANS_CONTINUE
-			}
-			for _, l := range as.Lhs {
+			for _, l := range assignedIn(n) {
 				if namePath(l) == want {
 					found = true
 				}
@@ -3425,6 +3442,8 @@ func (t *translator) carriedRangeUnsafe(body gnolang.Body, subj string) bool {
 						}
 					}
 				}
+			case *gnolang.RangeStmt: // into places: the layer rewrites one into names
+				unsafe = unsafe || len(assignedIn(x)) > 0
 			case *gnolang.IncDecStmt:
 				switch x.X.(type) {
 				case *gnolang.IndexExpr, *gnolang.StarExpr, *gnolang.SelectorExpr:
