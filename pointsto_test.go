@@ -243,7 +243,7 @@ func solvedUnwired(p *pointsTo) string {
 					continue
 				}
 				for o2 := range p.pts[cv.args[k]] {
-					if !p.pts[q][o2] {
+					if p.holds(q, o2) && !p.pts[q][o2] {
 						return fmt.Sprintf("%s: argument %d of a call through %s reaches no parameter %s", cv.res, k, o, q)
 					}
 				}
@@ -271,16 +271,16 @@ func heldUnwired(tr *translator, p *pointsTo) string {
 	}
 	for _, o := range sortedKeys(p.exposed) {
 		// a holder writes an Ew object's fields and calls a held literal with anything (c110d)
-		if p.ewHeld(o) {
+		if p.held[o] && !isExt(o) && p.ewHeld(o) {
 			for _, f := range p.allFields(o) {
-				if !p.pts[o+"."+f][extObj] {
+				if c := p.fieldCell(o, f); p.holds(c, extObj) && !p.pts[c][extObj] {
 					return "the held /p/ object " + o + " has no ext in ." + f + " (a holder may write it)"
 				}
 			}
 		}
 		if p.lits[o] {
 			for _, q := range p.litParams[o] {
-				if !slices.ContainsFunc(sortedKeys(p.pts[q]), isExt) {
+				if p.holds(q, extObj) && !slices.ContainsFunc(sortedKeys(p.pts[q]), isExt) {
 					return "the held literal " + o + " has no ext in its parameter " + q
 				}
 			}
@@ -315,7 +315,7 @@ func heldUnwired(tr *translator, p *pointsTo) string {
 					if !m.Exported() || fd == nil || fd.Recv.Name == "" || fd.Recv.Name == "_" {
 						continue
 					}
-					if !p.pts["fx:"+tr.declName(fd)+":"+string(fd.Recv.Name)][r] {
+					if q := "fx:" + tr.declName(fd) + ":" + string(fd.Recv.Name); p.holds(q, r) && !p.pts[q][r] {
 						return "the held object " + r + " is not the receiver of its exported method " + m.Name()
 					}
 				}

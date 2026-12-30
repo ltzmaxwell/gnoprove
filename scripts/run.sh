@@ -799,7 +799,7 @@ refuses testdata/opq/q253loop.gno 'inside a loop with a quantified invariant: th
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/dfr1.gno
 # T256: a contract-less sibling call that re-enters is not given the invariant back.
 refuses testdata/opq/sib1/a.gno 'because b.gno may break it'
-# T256 fix: C is refused only in the final pass; its caller B loses g's invariant.
+# T256: C, called by B, reaches an opaque call, so B cannot keep its promise about g.X.
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/fpr1.gno
 echo "--- real upstream code, verbatim:"
 prove -partial -verify -vacuity $Z3FLAG corpus/gno.land/p/nt/avl/v0/avl_iterate.gno

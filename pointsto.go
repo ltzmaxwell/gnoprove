@@ -61,6 +61,10 @@ type pointsTo struct {
 	objs   map[string]ptObj
 	pts    map[string]map[string]bool
 	copies map[string][]string // dst <- src
+	into   map[string][]ptEdge // the edges from a cell, nil when they must be built again
+	linked map[ptLink]bool     // the rules flow already has edges for
+	queue  [][2]string         // what a cell gained and flow has not carried on
+	grew   bool                // solve must look again
 	loads  []ptLoad
 	stores []ptStore
 	exits  []ptExit
@@ -119,24 +123,23 @@ func newPointsTo() *pointsTo {
 func (p *pointsTo) fresh() string { p.n++; return fmt.Sprintf("t%d", p.n) }
 
 func (p *pointsTo) add(cell, obj string) bool {
-	if cell == "" || obj == "" || !p.holds(cell, obj) {
+	s := p.pts[cell]
+	if cell == "" || obj == "" || s[obj] || !p.holds(cell, obj) {
 		return false
 	}
-	s := p.pts[cell]
 	if s == nil {
 		s = map[string]bool{}
 		p.pts[cell] = s
 	}
-	if s[obj] {
-		return false
-	}
-	s[obj] = true
+	s[obj], p.grew = true, true
+	p.queue = append(p.queue, [2]string{cell, obj})
 	return true
 }
 
 func (p *pointsTo) copyTo(dst, src string) {
 	if dst != "" && src != "" && dst != src {
 		p.copies[dst] = append(p.copies[dst], src)
+		p.into, p.grew = nil, true
 	}
 }
 
@@ -166,7 +169,7 @@ func (p *pointsTo) fieldCell(obj, field string) string {
 		if _, ok := p.objs[sub]; !ok {
 			p.objs[sub] = ptObj{typ: ft, site: sub}
 			if field != "[*]" && field != "[k]" {
-				p.inline = append(p.inline, [2]string{obj, sub})
+				p.inline, p.grew = append(p.inline, [2]string{obj, sub}), true
 			}
 		}
 		p.add(c, sub)
@@ -364,19 +367,77 @@ func valueAgg(typ types.Type) bool {
 	return false
 }
 
-// solve runs the constraints to a fixpoint.
-func (p *pointsTo) solve() {
-	for changed := true; changed; {
-		changed = false
+// ptEdge: what one cell holds, dst holds too, when keep (nil: always) says so.
+type ptEdge struct {
+	dst, fn string // fn: the function whose store this is
+	keep    func(o string) bool
+}
+
+// isLinked reports whether rule i of this kind was already applied to o, and notes it.
+func (p *pointsTo) isLinked(kind string, i int, o string) bool {
+	key := ptLink{kind, o, i}
+	was := p.linked[key]
+	p.linked[key] = true
+	return was
+}
+
+type ptLink struct {
+	kind, obj string
+	i         int
+}
+
+// link adds an edge from src and carries what src holds already.
+func (p *pointsTo) link(src string, e ptEdge) {
+	p.into[src] = append(p.into[src], e)
+	for o := range p.pts[src] {
+		p.carry(e, o)
+	}
+}
+
+func (p *pointsTo) carry(e ptEdge, o string) {
+	if p.pts[e.dst][o] || e.keep != nil && !e.keep(o) || !p.add(e.dst, o) || e.fn == "" {
+		return
+	}
+	if _, seen := p.storeFn[e.dst]; !seen {
+		p.storeFn[e.dst] = e.fn
+	}
+}
+
+// flow carries what each cell gained along the edges from it.
+func (p *pointsTo) flow() {
+	if p.into == nil {
+		p.into, p.linked, p.queue = map[string][]ptEdge{}, map[ptLink]bool{}, nil
 		for dst, srcs := range p.copies {
-			for _, s := range srcs {
-				for o := range p.pts[s] {
-					changed = p.add(dst, o) || changed
-				}
+			for _, src := range srcs {
+				p.into[src] = append(p.into[src], ptEdge{dst: dst})
 			}
 		}
-		for _, l := range p.loads {
+		for src := range p.into {
+			for o := range p.pts[src] {
+				p.queue = append(p.queue, [2]string{src, o})
+			}
+		}
+	}
+	for len(p.queue) > 0 {
+		q := p.queue[len(p.queue)-1]
+		p.queue = p.queue[:len(p.queue)-1]
+		for _, e := range p.into[q[0]] {
+			p.carry(e, q[1])
+		}
+	}
+}
+
+// solve runs the constraints to a fixpoint.
+func (p *pointsTo) solve() {
+	p.into = nil
+	for p.grew = true; p.grew; {
+		p.grew = false
+		p.flow()
+		for i, l := range p.loads {
 			for o := range p.pts[l.src] {
+				if p.isLinked("load", i, o) {
+					continue
+				}
 				fields := []string{l.field}
 				if l.lib {
 					fields = p.libFields(o)
@@ -385,21 +446,18 @@ func (p *pointsTo) solve() {
 					fields = append(fields, "[*]") // where /p/ code stores: it may be this field
 				}
 				for _, f := range fields {
-					for o2 := range p.pts[p.fieldCell(o, f)] {
+					p.link(p.fieldCell(o, f), ptEdge{dst: l.dst, keep: func(o2 string) bool {
 						if o2 == extObj && l.only != nil && o != extObj && !l.only.leads(p.fieldType(o, f)) {
-							continue
+							return false
 						}
-						if !l.lib && (f != l.field && !p.fits(o2, p.fieldType(o, l.field)) || p.inner(o, o2, l.field)) {
-							continue
-						}
-						changed = p.add(l.dst, o2) || changed
-					}
+						return l.lib || (f == l.field || p.fits(o2, p.fieldType(o, l.field))) && !p.inner(o, o2, l.field)
+					}})
 				}
 			}
 		}
 		for _, in := range p.inline { // what /p/ code stores in an object may land in a struct it holds by value
 			for o2 := range p.pts[in[0]+".[*]"] {
-				changed = p.add(in[1]+".[*]", o2) || changed
+				p.add(in[1]+".[*]", o2)
 			}
 		}
 		for _, cv := range p.callvals {
@@ -408,19 +466,19 @@ func (p *pointsTo) solve() {
 				switch {
 				case strings.HasPrefix(o, "fnval:"):
 					from = fmt.Sprintf("fn:%s:result:%d", fnvalName(o), cv.i)
-					changed = p.wireReceiver(o) || changed
+					p.wireReceiver(o)
 				case p.lits[o]:
 					from = fmt.Sprintf("lit:%s:%d", o, cv.i)
 				default:
 					continue
 				}
 				for o2 := range p.pts[from] {
-					changed = p.add(cv.res, o2) || changed
+					p.add(cv.res, o2)
 				}
 				for k, q := range p.heldParams(o) {
 					if k < len(cv.args) {
 						for o2 := range p.pts[cv.args[k]] {
-							changed = p.add(q, o2) || changed
+							p.add(q, o2)
 						}
 					}
 				}
@@ -435,14 +493,14 @@ func (p *pointsTo) solve() {
 				for o2 := range p.pts[p.fieldCell(o, "[*]")] {
 					srcs = append(srcs, o2)
 				}
-				changed = p.add(ic.res, o) || changed
+				p.add(ic.res, o)
 				for _, o2 := range srcs {
-					changed = p.add(ic.res, o2) || changed
+					p.add(ic.res, o2)
 				}
 				for _, a := range ic.args {
 					for o2 := range p.pts[a] {
-						changed = p.add(p.fieldCell(o, "[*]"), o2) || changed
-						changed = p.add(ic.res, o2) || changed
+						p.add(p.fieldCell(o, "[*]"), o2)
+						p.add(ic.res, o2)
 					}
 				}
 				if p.ifaceLib != nil {
@@ -462,7 +520,7 @@ func (p *pointsTo) solve() {
 					}
 				case strings.HasPrefix(o, "fnval:"):
 					name := fnvalName(o)
-					changed = p.wireReceiver(o) || changed
+					p.wireReceiver(o)
 					if fd := p.funcs[name]; fd != nil {
 						for _, q := range fd.Type.Params {
 							params = append(params, "fn:"+name+":"+string(q.Name))
@@ -475,14 +533,14 @@ func (p *pointsTo) solve() {
 				for _, q := range params {
 					for _, src := range cb.shown {
 						for o2 := range p.pts[src] {
-							changed = p.add(q, o2) || changed
+							p.add(q, o2)
 						}
 					}
 				}
 				for _, r := range results {
 					for _, dst := range cb.res {
 						for o2 := range p.pts[r] {
-							changed = p.add(dst, o2) || changed
+							p.add(dst, o2)
 						}
 					}
 					for _, dst := range cb.back {
@@ -492,16 +550,16 @@ func (p *pointsTo) solve() {
 							}
 							fc := p.fieldCell(d, "[*]")
 							for o2 := range p.pts[r] {
-								changed = p.add(fc, o2) || changed
+								p.add(fc, o2)
 							}
 						}
 					}
 				}
 			}
 		}
-		for _, s := range p.stores {
+		for i, s := range p.stores {
 			for o := range p.pts[s.dst] {
-				if p.isFn(o) {
+				if p.isFn(o) || p.isLinked("store", i, o) {
 					continue // no code stores in a function value
 				}
 				if s.around != nil && !s.around.leads(p.memory(o)) || s.only != nil && (!s.only.has(p.memory(o)) || s.field == "[k]" && !p.mayBeMap(o)) {
@@ -514,15 +572,7 @@ func (p *pointsTo) solve() {
 					fields = []string{"[*]", "*"} // the variable or field an address names
 				}
 				for _, f := range fields {
-					fc := p.fieldCell(o, f)
-					for o2 := range p.pts[s.src] {
-						if p.add(fc, o2) {
-							changed = true
-							if _, seen := p.storeFn[fc]; !seen && s.fn != "" {
-								p.storeFn[fc] = s.fn
-							}
-						}
-					}
+					p.link(s.src, ptEdge{dst: p.fieldCell(o, f), fn: s.fn})
 				}
 			}
 		}
@@ -2076,7 +2126,7 @@ func (p *pointsTo) wireReceiver(o string) bool {
 	if fd == nil {
 		// A method value on an interface dispatches to the receiver's own
 		// method; the bound pair carries only the method's name.
-		changed := false
+		changed, found := false, false
 		for o2 := range p.pts[recv] {
 			named := p.namedOf(o2)
 			if named == nil {
@@ -2084,10 +2134,12 @@ func (p *pointsTo) wireReceiver(o string) bool {
 			}
 			key := ownMethod(named.Obj().Name(), p.mvName[o])
 			if fd2 := p.funcs[key]; fd2 != nil && fd2.IsMethod && fd2.Recv.Name != "" {
-				changed = p.add("fn:"+key+":"+string(fd2.Recv.Name), o2) || changed
+				q := "fn:" + key + ":" + string(fd2.Recv.Name)
+				changed = p.add(q, o2) || changed
+				found = found || p.pts[q][o2] || !p.holds(q, o2)
 			}
 		}
-		if p.mvWired != nil && changed {
+		if p.mvWired != nil && found {
 			p.mvWired[o] = true
 		}
 		return changed
