@@ -123,7 +123,7 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`owns_struct_value_separation`](../fp/owns_struct_value_separation) | Closed | `REFUSED` | owns(v) on a struct value grants full perms on its pointer fields; result==1 asserted, VM 2 |
 | [`cyclic_type_four_hops`](../fp/cyclic_type_four_hops) | Closed | `FAILS` | A write four L hops down a cyclic type is forgotten; result==1 asserted, VM 99 |
 | [`fnvalue_map_of_map`](../fp/fnvalue_map_of_map) | Closed | `FAILS` | A callback writing a map-of-map value is not forgotten; result==0 asserted, VM 1 |
-| [`fnvalue_slice_depth_three`](../fp/fnvalue_slice_depth_three) | **Open** | `ERROR` | Slice reach is one level deep; a [][][]int write leaks; result==0 asserted, VM 1 |
+| [`fnvalue_slice_depth_three`](../fp/fnvalue_slice_depth_three) | **Open** | `REFUSED` | Slice reach is one level deep; a [][][]int write leaks; result==0 asserted, VM 1 |
 | [`fnvalue_slice_pointer_slice_field`](../fp/fnvalue_slice_pointer_slice_field) | **Open** | `ERROR` | A []*S element's slice field reach is not forgotten; result==0 asserted, VM 1 |
 | [`fnvalue_slice_struct_pointer`](../fp/fnvalue_slice_struct_pointer) | Closed | `FAILS` | A []S element's pointer field is not forgotten; result==0 asserted, VM 1 |
 | [`wrapped_realm_invariant`](../fp/wrapped_realm_invariant) | Closed | `FAILS` | A realm invariant wrapped over two lines used to lose its second line; total==7 asserted, VM 1 |

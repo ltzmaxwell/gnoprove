@@ -51,3 +51,16 @@ func funcNamed(ti *typeIndex, name string) *types.Func {
 }
 
 func nilSeen() map[types.Type]bool { return map[types.Type]bool{} }
+
+// TestResultsOfOneCallShare: one result of a library call may hold another, so
+// what leaves the realm by the first takes the second with it.
+func TestResultsOfOneCallShare(t *testing.T) {
+	_, tr := runTempRealms(t, map[string]string{
+		"p/gno.land/p/demo/num/gnomod.toml": "module = \"gno.land/p/demo/num\"\ngno = \"0.9\"\n",
+		"p/gno.land/p/demo/num/num.gno":     "package num\n\ntype Box struct{ N int }\n\ntype T struct{ in *Box }\n\nfunc New() (*T, *Box) {\n\tb := &Box{}\n\treturn &T{b}, b\n}\n\nfunc (t *T) Inc() { t.in.N++ }\n",
+		"w.gno":                             "// PKGPATH: gno.land/r/demo/share\npackage share\n\nimport \"gno.land/p/demo/num\"\n\n// @ invariant priv != nil ==> owns(priv.N) && priv.N == 0\n\nvar (\n\tTok  *num.T\n\tpriv *num.Box\n)\n\nfunc init() { Tok, priv = num.New() }\n",
+	}, "w.gno")
+	if got := strings.Join(tr.errs, "\n"); !strings.Contains(got, "names priv, which left the realm by an exported package variable (as Tok)") {
+		t.Errorf("Tok holds priv: %q", got)
+	}
+}
