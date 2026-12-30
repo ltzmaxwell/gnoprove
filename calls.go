@@ -1030,6 +1030,26 @@ func holdsAccShare(lines []string, kind, loc, share string) bool {
 	return false
 }
 
+// untoldWrite is a place of the package's state, or the coins, that a callback
+// bound to contract may change and that a call running it does not give up.
+func (t *translator) untoldWrite(contract string, lit []string) string {
+	if contract == "" {
+		return ""
+	}
+	for _, l := range lit {
+		if kind, body, ok := splitClauseLine(l); ok && kind == "requires" {
+			accs, _ := splitAccBody(body)
+			for _, a := range accs {
+				if (a.share == "" || a.share == "write") && (strings.Contains(a.loc, "globals()") || a.loc == "Bank()") &&
+					!holdsAccShare(t.contractRan[contract], "requires", a.loc, "") {
+					return strings.ReplaceAll(a.loc, "globals().glob_", "")
+				}
+			}
+		}
+	}
+	return ""
+}
+
 // beforeCall and afterCall frame every emitted call line, so no call site
 // can skip a step: the multi-value form once skipped the forget. A deferred
 // call is the one exception (deferStmt): it runs at the exit, not here.

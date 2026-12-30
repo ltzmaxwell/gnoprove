@@ -2071,7 +2071,8 @@ func (t *translator) rangeMap(x *gnolang.RangeStmt, indent string, fd *gnolang.F
 	writeAll(&b, pre)
 
 	keys, i := t.fresh("Seq["+ktype+"]"), t.fresh("Int")
-	fmt.Fprintf(&b, "%svar %s: Seq[%s]\n%s%s := enum(%s.%s)\n", indent, keys, ktype, indent, keys, m, field)
+	walk := keys + "_walk" // never set: any order
+	fmt.Fprintf(&b, "%svar %s: Int\n%svar %s: Seq[%s]\n%s%s := enum(%s.%s, %s)\n", indent, walk, indent, keys, ktype, indent, keys, m, field, walk)
 	fmt.Fprintf(&b, "%svar %s: Int\n%s%s := 0\n", indent, i, indent, i)
 	envInv := t.envLoopInvariants(&b, indent)
 	t.pushLoop(snap)
@@ -2086,7 +2087,7 @@ func (t *translator) rangeMap(x *gnolang.RangeStmt, indent string, fd *gnolang.F
 		fmt.Fprintf(&b, "%s  %s\n", indent, inv)
 	}
 	fmt.Fprintf(&b, "%s  invariant 0 <= %s\n", indent, i)
-	fmt.Fprintf(&b, "%s  invariant %s == enum(%s.%s)\n", indent, keys, m, field)
+	fmt.Fprintf(&b, "%s  invariant %s == enum(%s.%s, %s)\n", indent, keys, m, field, walk)
 	fmt.Fprintf(&b, "%s{\n", indent)
 
 	// The key and the value are copies, as they are in Go.

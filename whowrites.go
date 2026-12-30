@@ -48,6 +48,8 @@ type codeIndex struct {
 	unitKinds map[string]*writeKinds
 	unitKept  map[string]bool
 
+	unnamedEmbeds bool // some struct type with no name embeds a type with methods
+
 	caught   map[*types.Func]bool // functions whose panic others may recover
 	recovers bool                 // this package, or what it defers, recovers
 }
@@ -218,6 +220,7 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 			}
 		}
 		recvOf := map[*ast.Ident]ast.Expr{}
+		namedAs := map[ast.Expr]bool{}
 		for _, f := range files {
 			for _, d := range f.Decls {
 				if gd, ok := d.(*ast.GenDecl); ok && own && gd.Tok == token.VAR {
@@ -238,6 +241,12 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 								ix.addr[ti.direct(x.X)] = true
 							}
 						}
+					}
+				case *ast.TypeSpec:
+					namedAs[x.Type] = true
+				case *ast.StructType:
+					for _, fl := range x.Fields.List {
+						ix.unnamedEmbeds = ix.unnamedEmbeds || !namedAs[x] && len(fl.Names) == 0
 					}
 				case *ast.SliceExpr:
 					ix.addr[ti.direct(x.X)] = true

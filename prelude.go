@@ -1022,6 +1022,9 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	for _, c := range dedupClauses(dedupAccLocations(orderContract(t.addTreeFieldReads(lit)))) {
 		fmt.Fprintf(&b, "\n  %s", c)
 	}
+	if loc := t.untoldWrite(contract, lit); loc != "" {
+		t.errorf(x.GetSpan(), "unsupported: a callback bound to %s changes %s, which the call that runs it is not told", contract, loc)
+	}
 	b.WriteString("\n{\n")
 	if len(results) > 0 {
 		body += "  label ret_end\n"

@@ -102,11 +102,11 @@ type pointsTo struct {
 	// inline: an object and a struct or array it holds by value
 	inline  [][2]string
 	held    map[string]bool // objects someone outside may keep
+	foreign *foreignTypes
 	libs    []ptLib
 	cellTyp map[string]types.Type  // of a parameter's or result's cell; nil when not known
 	hidden  map[string]*writeKinds // the objects of hide
 	pkg     *types.Package
-	same    *sameFields
 	impl    map[[2]types.Type]bool // implements' answers
 	named   []*types.Named         // every type of the checked packages
 	refTyp  map[string]types.Type  // of the place an address object names; nil when not known
@@ -286,24 +286,6 @@ func (p *pointsTo) holds(cell, o string) bool {
 // isFn: o is a function value.
 func (p *pointsTo) isFn(o string) bool { return p.lits[o] || strings.HasPrefix(o, "fnval:") }
 
-// inner: o2 cannot be what field f of o leads to: such memory has o's owner.
-func (p *pointsTo) inner(o, o2, f string) bool {
-	if !isExt(o2) || isExt(o) || p.same == nil {
-		return false
-	}
-	typ := p.objs[o].typ
-	if ptr, ok := typeUnder(typ).(*types.Pointer); ok {
-		typ = ptr.Elem()
-	}
-	st, ok := typeUnder(typ).(*types.Struct)
-	for i := 0; ok && i < st.NumFields(); i++ {
-		if st.Field(i).Name() == f {
-			return p.same.sameOwner(st.Field(i))
-		}
-	}
-	return false
-}
-
 // isExt: o stands for an object code outside this package made.
 func isExt(o string) bool { return o == extObj || o == extFresh || isLibObj(o) }
 
@@ -450,7 +432,7 @@ func (p *pointsTo) solve() {
 						if o2 == extObj && l.only != nil && o != extObj && !l.only.leads(p.fieldType(o, f)) {
 							return false
 						}
-						return l.lib || (f == l.field || p.fits(o2, p.fieldType(o, l.field))) && !p.inner(o, o2, l.field)
+						return l.lib || (f == l.field || p.fits(o2, p.fieldType(o, l.field)))
 					}})
 				}
 			}
@@ -1512,8 +1494,32 @@ func (w *ptWalk) assign(l gnolang.Expr, src string) {
 		px := w.eval(x.X)
 		p.copyTo(px, src)                                                          // the pointee is the pointer's object
 		p.stores = append(p.stores, ptStore{px, "*", src, w.gno, false, nil, nil}) // or the cell an &x points to
+		w.copyParts(px, src, w.t.ti.at(x.GetSpan()))
 	default:
 		p.copyTo(topCell, src)
+	}
+}
+
+// copyParts: `*p = v` for a struct or array v changes the object itself, so
+// its other names see what v's parts hold too.
+func (w *ptWalk) copyParts(px, src string, typ types.Type) {
+	if typ == nil || px == "" || src == "" {
+		return
+	}
+	part := func(field string) {
+		c := w.p.fresh()
+		w.p.loads = append(w.p.loads, ptLoad{c, src, field, false, nil})
+		w.p.stores = append(w.p.stores, ptStore{px, field, c, w.gno, false, nil, nil})
+	}
+	switch u := nonNil(typ).Underlying().(type) {
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if f := u.Field(i); refType(f.Type()) || valueAgg(f.Type()) {
+				part(f.Name())
+			}
+		}
+	case *types.Array:
+		part("[*]")
 	}
 }
 

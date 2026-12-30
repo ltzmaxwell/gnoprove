@@ -537,8 +537,8 @@ func (t *translator) locObject(loc string) string {
 func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
 	p := newPointsTo()
 	p.named, p.pkg = t.ti.codeIndexOf().named, t.ti.pkg
-	p.same = t.ti.sameFieldsOf()
 	p.own = func(pk *types.Package) bool { return t.isLocalPkg(pk) || t.ti != nil && pk == t.ti.pkg }
+	p.foreign = t.foreignTypesOf(p)
 	t.pt, t.ptFuncs, t.ptTi = p, map[string]*gnolang.FuncDecl{}, map[string]*typeIndex{}
 	t.ownSitePrefixes = map[string]bool{}
 	for _, ti := range tis {
@@ -613,6 +613,11 @@ func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, 
 			if call, ok := vd.Values[0].(*gnolang.CallExpr); ok {
 				for i := range vd.NameExprs {
 					p.copyTo("var:"+string(vd.NameExprs[i].Name), w.call(call, i))
+				}
+			} else { // v, ok = m[k] / x.(T)
+				src := w.eval(vd.Values[0])
+				for i := range vd.NameExprs {
+					p.copyTo("var:"+string(vd.NameExprs[i].Name), src)
 				}
 			}
 		}

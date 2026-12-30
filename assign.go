@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"go/types"
+	"slices"
 	"strings"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
@@ -15,6 +16,9 @@ import (
 // assign covers single assignment, define, and the multi-value forms, which
 // Viper only allows when the right-hand side is a single call.
 func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
+	if t.refuseNarrowShift(x) {
+		return ""
+	}
 	for _, l := range x.Lhs {
 		if t.refusePromoted(l) {
 			return ""
@@ -1184,6 +1188,21 @@ func (t *translator) parallelAssign(x *gnolang.AssignStmt, indent string) string
 		t.noteRefAlias(x.Lhs[i], x.Rhs[i])
 	}
 	return b.String()
+}
+
+// refuseNarrowShift refuses `x <<= n` for a count n of fewer than 64 bits: the
+// VM reads the count's whole 8-byte slot, and what is left in the rest of it
+// is no part of n. The plain `x << n` converts the count first.
+func (t *translator) refuseNarrowShift(x *gnolang.AssignStmt) bool {
+	if x.Op != gnolang.SHL_ASSIGN && x.Op != gnolang.SHR_ASSIGN || len(x.Rhs) != 1 || t.ti.constantAt(x.Rhs[0].GetSpan()) != nil {
+		return false
+	}
+	typ := t.ti.at(x.Rhs[0].GetSpan())
+	if b, ok := typeUnder(typ).(*types.Basic); ok && (b.Info()&types.IsUntyped != 0 || slices.Contains([]types.BasicKind{types.Int, types.Int64, types.Uint, types.Uint64}, b.Kind())) {
+		return false
+	}
+	t.errorf(x.GetSpan(), "unsupported: %s with a count that is not 64 bits wide: the VM reads memory beside the count; write it out, as in `x = x << n (or >>)`", x.Op.TokenString())
+	return true
 }
 
 // compoundOp is the arithmetic in `a += b` and its siblings, or "" for a

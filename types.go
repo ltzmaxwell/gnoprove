@@ -200,7 +200,6 @@ type typeIndex struct {
 	putAs        map[ast.Node][]retype // the imports' (noteRetypes)
 	ownPutAs     map[ast.Node][]retype // see retypesOf
 	code         *codeIndex
-	same         *sameFields
 	// Uses of locals holding a /p/ package variable's pointer, and names of
 	// /p/ packages: a method call that writes through one writes frozen
 	// state (frozen.go).

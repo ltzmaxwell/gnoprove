@@ -527,6 +527,7 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 	for _, e := range t.ti.embedPath(sel.GetSpan(), string(sel.Sel)) {
 		recv = t.launderFieldObjects(recv, e.Name())
 	}
+	recv = t.promotedOn(recv, m)
 	callee := callText(call.Func)
 	owners := &ownerRuns{}
 	for i, a := range call.Args {
@@ -536,6 +537,8 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 	done := map[int]bool{}
 	for _, lm := range t.libMethods(m) {
 		borrows := t.launderBorrows(lm.fn, recv)
+		_, elsewhere := promotedPath(lm.typ, m) // the receiver is not what the interface holds
+		elsewhere = elsewhere || t.ti.codeIndexOf().unnamedEmbeds
 		if t.refuseKeptWrite(call, lm.fn, -1, false, nil, callee, "its receiver") {
 			return
 		}
@@ -561,7 +564,7 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 			owners.join(pidx, kinds)
 			owner := ""
 			if borrows { // it runs as the receiver's owner
-				if argBase == 0 || !isPointer(lm.fn.Type().(*types.Signature).Recv().Type()) {
+				if elsewhere || argBase == 0 || !isPointer(lm.fn.Type().(*types.Signature).Recv().Type()) {
 					if !done[i] {
 						done[i] = true
 						t.errorf(call.GetSpan(), "unsupported: %s may run a method of %s that writes through %s as the owner of its receiver, which may be another realm: the VM rejects that write", callee, types.TypeString(lm.typ, nil), launderArgName(a, i))
@@ -577,6 +580,47 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 			t.launderCheckValue(arg, t.ti.at(a.GetSpan()), t.launderObjects(a), a, callee, launderArgName(a, i), owner, borrows, false, false, kinds, pre, indent, 0)
 		}
 	}
+}
+
+// promotedPath: the embedded fields that lead from a value of type typ to the
+// receiver of its method m, and whether one of them is a pointer.
+func promotedPath(typ types.Type, m *types.Func) (names []string, pointer bool) {
+	if !isPointer(typ) && !types.IsInterface(typ) {
+		typ = types.NewPointer(typ)
+	}
+	_, index, _ := types.LookupFieldOrMethod(typ, true, m.Pkg(), m.Name())
+	for i := 0; i < len(index)-1; i++ {
+		if ptr, ok := typeUnder(typ).(*types.Pointer); ok {
+			typ = ptr.Elem()
+		}
+		st, ok := typeUnder(typ).(*types.Struct)
+		if !ok {
+			return names, true
+		}
+		f := st.Field(index[i])
+		names, typ = append(names, f.Name()), f.Type()
+		pointer = pointer || refType(typ) && !valueAgg(typ)
+	}
+	return names, pointer
+}
+
+// promotedOn: the objects the method m really runs on, for objs in an interface.
+func (t *translator) promotedOn(objs []string, m *types.Func) (out []string) {
+	for _, o := range objs {
+		in := []string{o}
+		if typ := t.pt.objs[o].typ; o != extObj && typ != nil {
+			names, _ := promotedPath(typ, m)
+			for _, name := range names {
+				in = t.launderFieldObjects(in, name)
+			}
+		}
+		for _, i := range in {
+			if !slices.Contains(out, i) {
+				out = append(out, i)
+			}
+		}
+	}
+	return out
 }
 
 // launderMayReachForeign reports whether objs, of type typ, or anything they
@@ -596,7 +640,6 @@ type foreignWalk struct {
 	kinds *writeKinds
 	done  map[string]bool // nil: no place has a check
 	force bool            // every object counts as another realm's
-	once  bool            // a type met again on the way is not looked into
 	seen  map[string]bool // what is being looked into: a type and its objects
 }
 
@@ -615,12 +658,9 @@ func (w *foreignWalk) from(objs []string, typ types.Type, path string) string {
 
 // inside is from for what objs hold.
 func (w *foreignWalk) inside(objs []string, typ types.Type, path string) string {
-	key := types.TypeString(typ, nil)
-	if !w.once {
-		key += " " + strings.Join(objs, " ")
-	}
+	key := types.TypeString(typ, nil) + " " + strings.Join(objs, " ")
 	if w.seen[key] {
-		if w.done == nil || w.once {
+		if w.done == nil {
 			return ""
 		}
 		// A cycle: a check for each turn of it would never end.
@@ -629,6 +669,11 @@ func (w *foreignWalk) inside(objs []string, typ types.Type, path string) string 
 	}
 	w.seen[key] = true
 	if w.done != nil {
+		// Every way through is a path of its own: first ask if any leads to such a place.
+		if whole := (&foreignWalk{t: w.t, kinds: w.kinds, force: w.force, seen: map[string]bool{}}); whole.inside(objs, typ, path) == "" {
+			delete(w.seen, key)
+			return ""
+		}
 		defer delete(w.seen, key)
 	}
 	at := func(field string, ft types.Type, fv *types.Var, path string) string {
@@ -637,7 +682,7 @@ func (w *foreignWalk) inside(objs []string, typ types.Type, path string) string 
 			in = w.t.pointees(objs)
 		}
 		in = slices.DeleteFunc(in, func(o string) bool {
-			return !w.t.pt.fits(o, ft) || isExt(o) && !w.force && !mayBeForeign(objs) && w.t.pt.same.sameOwner(fv)
+			return !w.t.pt.fits(o, ft)
 		})
 		if len(in) == 0 && (w.force || mayBeForeign(objs)) {
 			in = []string{extObj}
@@ -708,7 +753,7 @@ func (t *translator) launderCheckValue(argExpr string, typ types.Type, objs []st
 	}
 	t.launderDone = map[string]bool{what: t.launderSeen != nil}
 	t.launderCheckValueGuarded(argExpr, "", typ, objs, expr, callee, what, expectedRealm, forceCheck, isClosure, guardNull, kinds, pre, indent, depth)
-	w := &foreignWalk{t: t, kinds: kinds, done: t.launderDone, force: forceCheck, once: t.launderSeen != nil, seen: map[string]bool{}}
+	w := &foreignWalk{t: t, kinds: kinds, done: t.launderDone, force: forceCheck, seen: map[string]bool{}}
 	if at := w.from(objs, typ, what); at != "" {
 		t.errorf(t.launderAt, "unsupported: %s may write %s, which may be another realm's object and has no form a check can take: the VM rejects that write", callee, strings.TrimSuffix(at, "?"))
 	}
@@ -756,7 +801,8 @@ func (t *translator) launderCheckValueGuarded(argExpr, pathGuard string, typ typ
 		} else {
 			vtype = t.viperOf(typ)
 		}
-		if (forceCheck || mayBeForeign(objs)) && (depth == 0 && t.launderSeen == nil || depth > 0 && kinds.hits(typ)) {
+		// The flow only saves the check where the type says no such object can be.
+		if (forceCheck || mayBeForeign(objs) || t.stampMode() != "p" && t.pt.foreign.may(typ)) && (depth == 0 && t.launderSeen == nil || depth > 0 && kinds.hits(typ)) {
 			if isSliceType(typ) || vtype == "Ref" {
 				t.launderDone[what] = true
 				if pathGuard == "" {
