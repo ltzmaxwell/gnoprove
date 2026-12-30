@@ -1,8 +1,7 @@
 // PKGPATH: gno.land/r/gnoprove/realms/c104dlibfillv
 
-// Fill hands the realm's own Holder and its tree to a /p/ function with no
-// contract: under the realm's context it may set h.Pub = tree (an exported
-// field), and Ledger returns h, so the tree left the realm.
+// Fill hands the realm's own Holder and its tree to a /p/ function, which has
+// no name for Holder and cannot set h.Pub = tree: the tree stays in the realm.
 // @ invariant sum(tree) == total
 package c104dlibfillv
 

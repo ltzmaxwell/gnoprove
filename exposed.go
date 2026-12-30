@@ -26,6 +26,7 @@ type escCell struct {
 // escapeScan finds, in fd's body, each function literal and &local whose
 // value may leave the frame, with how it left ("" when it stays).
 func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
+	t.inCall = map[string]bool{}
 	t.litEsc, t.refEsc = map[*gnolang.FuncLitExpr]string{}, map[*gnolang.RefExpr]string{}
 	t.mvEsc = map[*gnolang.SelectorExpr]string{}
 	t.stmtOf, t.straight = map[gnolang.Expr]gnolang.Span{}, true
@@ -87,7 +88,8 @@ func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
 							}
 							if escapes {
 								if root := refRootName(x.X); root != nil && !t.ti.isGlobal(root.GetSpan()) {
-									t.mvEsc[x] = "the receiver of " + callText(x)
+									call, ok := ns[len(ns)-1].(*gnolang.CallExpr)
+									t.mvEsc[x] = t.callWay("the receiver of "+callText(x), ok && (m.Pkg() == t.ti.pkg || t.libraryCall(call)))
 								}
 							}
 						}
@@ -202,16 +204,13 @@ func (t *translator) valueFlow(ns []gnolang.Node, ftype gnolang.TransField, idx 
 			return ""
 		}
 		if t.ownStaticCallee(p) {
-			if ptr && t.ownCalleeMayEscapePtr(p) {
-				return "handed to " + callText(p.Func)
-			}
-			if !ptr && t.ownCalleeMayEscapeFunc(p, idx) {
-				return "handed to " + callText(p.Func)
+			if ptr && t.ownCalleeMayEscapePtr(p) || !ptr && t.ownCalleeMayEscapeFunc(p, idx) {
+				return t.callWay("handed to "+callText(p.Func), true)
 			}
 			return "" // its contract carries what it is handed
 		}
 		// a library function may store it in an object a holder reaches
-		return "handed to " + callText(p.Func)
+		return t.callWay("handed to "+callText(p.Func), t.libraryCall(p))
 	case *gnolang.StarExpr:
 		if ptr {
 			return ""
@@ -220,12 +219,17 @@ func (t *translator) valueFlow(ns []gnolang.Node, ftype gnolang.TransField, idx 
 		if ptr && ftype == gnolang.TRANS_SELECTOR_X {
 			if m := t.ti.methodOf(p.GetSpan(), string(p.Sel)); m != nil {
 				if m.Pkg() != t.ti.pkg {
-					return "the receiver of " + callText(p)
+					lib := false
+					if len(ns) >= 2 {
+						call, ok := ns[len(ns)-2].(*gnolang.CallExpr)
+						lib = ok && call.Func == p && t.libraryCall(call)
+					}
+					return t.callWay("the receiver of "+callText(p), lib)
 				}
 				if len(ns) >= 2 {
 					if call, ok := ns[len(ns)-2].(*gnolang.CallExpr); ok && call.Func == p {
 						if t.ownCalleeMayEscapeRecv(call) {
-							return "the receiver of " + callText(p)
+							return t.callWay("the receiver of "+callText(p), true)
 						}
 						return ""
 					}
@@ -255,6 +259,28 @@ func (t *translator) valueFlow(ns []gnolang.Node, ftype gnolang.TransField, idx 
 	return "used as a value at " + at(ns[len(ns)-1])
 }
 
+// libraryCall: call runs the code of one /p/ function or method, known here.
+func (t *translator) libraryCall(call *gnolang.CallExpr) bool {
+	sel, ok := call.Func.(*gnolang.SelectorExpr)
+	if !ok || t.handsOver(call) != "" {
+		return false
+	}
+	fn := t.ti.methodOf(sel.GetSpan(), string(sel.Sel))
+	if t.ti.isPackage(sel.X.GetSpan()) {
+		fn = t.ti.externFuncAt(sel.GetSpan(), string(sel.Sel))
+	}
+	return fn != nil && fn.Pkg() != nil && fn.Pkg() != t.ti.pkg && !isRealmPath(fn.Pkg().Path())
+}
+
+// callWay is why; it notes whether every value that left so went into a call the
+// flow follows: of our own function, whose exits are looked at in its body, or
+// of a library, which keeps nothing (ptLib).
+func (t *translator) callWay(why string, followed bool) string {
+	was, seen := t.inCall[why]
+	t.inCall[why] = followed && (was || !seen)
+	return why
+}
+
 // localFlow is valueFlow for a value bound to the local name: the first use
 // of it that lets the value go.
 func (t *translator) localFlow(name string, def *gnolang.NameExpr, body gnolang.Body, fname string, ptr bool, depth int) string {
@@ -264,14 +290,14 @@ func (t *translator) localFlow(name string, def *gnolang.NameExpr, body gnolang.
 	why := ""
 	gnolang.Transcribe(&gnolang.BlockStmt{Body: body}, func(ns []gnolang.Node, ftype gnolang.TransField, idx int,
 		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
-		if why != "" || stage != gnolang.TRANS_ENTER {
+		if why != "" && !t.inCall[why] || stage != gnolang.TRANS_ENTER {
 			return n, gnolang.TRANS_CONTINUE
 		}
 		x, ok := n.(*gnolang.NameExpr)
 		if !ok || string(x.Name) != name || x.GetSpan() == def.GetSpan() || ftype == gnolang.TRANS_ASSIGN_LHS {
 			return n, gnolang.TRANS_CONTINUE
 		}
-		if w := t.valueFlow(ns, ftype, idx, body, fname, ptr, depth+1); w != "" {
+		if w := t.valueFlow(ns, ftype, idx, body, fname, ptr, depth+1); w != "" && (why == "" || !t.inCall[w]) {
 			why = w
 		}
 		return n, gnolang.TRANS_CONTINUE

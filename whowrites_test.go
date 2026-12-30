@@ -345,7 +345,7 @@ func TestLibraryMethodMixedOwners(t *testing.T) {
 		t.Fatalf("%d shapes, want 86", len(shapes))
 	}
 	// Who owns the inner object is not known here, so the check is asked too.
-	cautious := " R16 R21 R40 R41 R51 R53 R55 "
+	cautious := " R16 R21 R40 R41 R51 R53 "
 	for _, s := range shapes {
 		body := s[0] + "\n"
 		for _, l := range append(gets, vars...) {

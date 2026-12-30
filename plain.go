@@ -342,7 +342,7 @@ func (p *plain) pure(fd *ast.FuncDecl) bool {
 	}
 	name := ident(fd.Name.Name)
 	if fd.Recv != nil && len(fd.Recv.List) == 1 {
-		name = methodName(strings.TrimPrefix(types.ExprString(fd.Recv.List[0].Type), "*"), fd.Name.Name)
+		name = ownMethod(strings.TrimPrefix(types.ExprString(fd.Recv.List[0].Type), "*"), fd.Name.Name)
 	}
 	for _, path := range splitSpecList(sidecarSpecFlag) {
 		if side, err := parseSidecarFile(path); err == nil && slices.Contains(side.funcs[name], "pure") {

@@ -21,6 +21,8 @@ type writeKinds struct {
 	// owners are the receivers, by what they point to, whose owner does such a
 	// write: one of another argument of the call must be this realm's too.
 	owners []types.Type
+	made   bool           // the code puts a watched value in a new struct
+	gave   bool           // code behind the parameter was handed, or returned, a reference
 	wide   bool           // the code asks a watched value for another interface
 	named  []*types.Named // every type of the checked packages
 }
@@ -349,8 +351,16 @@ func (t *translator) unitKindsVia(u *codeUnit, i int, byExpr bool, how int) *wri
 	if k.named, k.wide = ix.named, how != direct && s.widens(); how != direct && !s.gave {
 		k = &writeKinds{}
 	}
+	k.gave = s.gave
 	ix.kinds[key] = k
 	return k
+}
+
+// lendsToCode: fn may hand an object to code its i-th parameter leads to, -1
+// being the receiver.
+func (t *translator) lendsToCode(fn *types.Func, i int) bool {
+	k := t.writeKindsVia(fn, i, false, lentOut)
+	return k == nil || k.gave
 }
 
 // movesOf is the types of the memory fn may store a reference in, when each
@@ -364,7 +374,7 @@ func (t *translator) movesOf(fn *types.Func) *writeKinds {
 	var k *writeKinds
 	if u := ix.decls[fn]; u != nil {
 		s := newWriteScan(t.ti, ix, false, true)
-		s.moves = &writeKinds{}
+		s.moves, s.apart = &writeKinds{}, true
 		s.reach(u, false)
 		for _, o := range append(paramObjs(t.ti, u.recv), paramObjs(t.ti, u.typ.Params)...) {
 			s.hold(o)
@@ -395,6 +405,7 @@ func (t *translator) mayThrow(fn *types.Func, i int) bool {
 	k, ok := ix.answers[key]
 	if !ok {
 		s := newWriteScan(t.ti, ix, false, true)
+		s.lending = true // what code it is handed returns counts too
 		s.reach(u, false)
 		s.hold(ps[min(i, len(ps)-1)])
 		s.run(false)
@@ -402,6 +413,39 @@ func (t *translator) mayThrow(fn *types.Func, i int) bool {
 		ix.answers[key] = k
 	}
 	return k
+}
+
+// mayReturn: the given result of fn may be what its i-th parameter leads to, -1
+// being the receiver, or what code behind that returns; inside: or a new object
+// that leads there.
+func (t *translator) mayReturn(fn *types.Func, i, result int) (self, inside bool) {
+	ix := t.ti.codeIndexOf()
+	u := ix.decls[fn]
+	if fn == nil || u == nil {
+		return true, true
+	}
+	ps := paramObjs(t.ti, u.typ.Params)
+	if i < 0 {
+		ps, i = paramObjs(t.ti, u.recv), 0
+	}
+	if len(ps) == 0 || ps[min(i, len(ps)-1)] == nil {
+		return false, false // it has no name
+	}
+	key := fmt.Sprintf("%p %v %d returns", fn, ps[min(i, len(ps)-1)].Pos(), result)
+	self, ok := ix.answers[key]
+	inside = ix.answers[key+" inside"]
+	if !ok {
+		s := newWriteScan(t.ti, ix, false, true)
+		s.lending = true
+		s.reach(u, false)
+		s.hold(ps[min(i, len(ps)-1)])
+		s.run(false)
+		sig := fn.Type().(*types.Signature)
+		self = result >= sig.Results().Len() || s.results[u.node][result]
+		inside = self || s.reachesStored(sig.Results().At(result).Type(), map[types.Type]bool{})
+		ix.answers[key], ix.answers[key+" inside"] = self, inside
+	}
+	return self, inside
 }
 
 // caught: code of others may recover a panic of fd and so hold what it threw.

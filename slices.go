@@ -519,7 +519,7 @@ func (t *translator) allocStruct(target, name string, values []string, indent st
 
 // bareStruct is the unqualified name heapArray is keyed by.
 func (t *translator) bareStruct(name string) string {
-	if bare := structNameOfGo(t.structType[name]); bare != "" {
+	if bare := t.structOwner(t.structType[name]); bare != "" {
 		return bare
 	}
 	return name
@@ -953,7 +953,7 @@ func constIndex(e gnolang.Expr) (int, bool) {
 func (t *translator) structLit(x *gnolang.CompositeLitExpr, pre *[]string, indent string) string {
 	name := strings.TrimSuffix(t.adtFor(t.ti.at(x.GetSpan())), "_v")
 	if name == "" {
-		name = gnoTypeString(x.Type)
+		name = dblUnderscore(gnoTypeString(x.Type))
 	}
 	fields, ok := t.fields[name]
 	if !ok {

@@ -1042,7 +1042,7 @@ func (t *translator) interfaceDecl(name string, it *gnolang.InterfaceTypeExpr) {
 		if !ok {
 			continue
 		}
-		method := methodName(name, string(m.Name))
+		method := ownMethod(name, string(m.Name))
 		t.localIface[method] = true // a call of it is opaque (T229)
 		if t.declared[method] {
 			continue
@@ -1084,7 +1084,7 @@ func (t *translator) typeDecl(td *gnolang.TypeDecl) {
 	if !ok {
 		return
 	}
-	name := string(td.Name)
+	name := dblUnderscore(string(td.Name))
 	t.structs[name] = true
 	// The value encoding is named T_v, so a field called v would declare the
 	// same identifier twice. Say so here rather than let the backend report
@@ -2030,7 +2030,7 @@ func (t *translator) noteNameCollisions(files []*gnolang.FileNode, tis []*typeIn
 				note(t.declName(d), what, d.GetSpan())
 			case *gnolang.TypeDecl:
 				if _, isStruct := d.Type.(*gnolang.StructTypeExpr); isStruct {
-					note(ctorName(string(d.Name)), "ADT constructor of struct "+string(d.Name), d.GetSpan())
+					note(ctorName(dblUnderscore(string(d.Name))), "ADT constructor of struct "+string(d.Name), d.GetSpan())
 					continue
 				}
 				it, ok := d.Type.(*gnolang.InterfaceTypeExpr)
@@ -2038,7 +2038,7 @@ func (t *translator) noteNameCollisions(files []*gnolang.FileNode, tis []*typeIn
 					continue
 				}
 				for _, m := range it.Methods {
-					note(methodName(string(d.Name), string(m.Name)),
+					note(ownMethod(string(d.Name), string(m.Name)),
 						fmt.Sprintf("interface method (%s).%s", d.Name, m.Name), m.GetSpan())
 				}
 			case *gnolang.ValueDecl:
@@ -2072,7 +2072,7 @@ func (t *translator) declName(fd *gnolang.FuncDecl) string {
 		}
 		return ident(string(fd.Name))
 	}
-	return methodName(strings.TrimPrefix(gnoTypeString(fd.Recv.Type), "*"), string(fd.Name))
+	return ownMethod(strings.TrimPrefix(gnoTypeString(fd.Recv.Type), "*"), string(fd.Name))
 }
 
 // lastInit: fd is the init function that runs last.

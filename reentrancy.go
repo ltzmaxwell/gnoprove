@@ -3480,8 +3480,11 @@ func (t *translator) reenteringContracts() map[string]bool {
 		}
 	}
 	for sf, c := range t.slotFields {
-		if _, field, ok := strings.Cut(sf, "_"); ok && token.IsExported(field) {
-			out[c] = true
+		// Either part may hold underscores: one exported ending is enough.
+		for i := range sf {
+			if sf[i] == '_' && token.IsExported(sf[i+1:]) {
+				out[c] = true
+			}
 		}
 	}
 	// reach: methods reaching a re-entering call, through own calls and
@@ -3575,16 +3578,15 @@ func (t *translator) invKeepers() map[string]bool {
 func (t *translator) ifaceCallees(called []string) []string {
 	var out []string
 	for _, c := range called {
-		typ, m, ok := strings.Cut(c, "_")
-		if !ok || !t.dynamic[c] || t.ti == nil || t.ti.pkg == nil {
+		if !t.dynamic[c] || t.ti == nil || t.ti.pkg == nil {
 			continue
 		}
-		tn, ok := t.ti.pkg.Scope().Lookup(typ).(*types.TypeName)
-		if !ok || !types.IsInterface(tn.Type()) {
-			continue
-		}
-		if h := typ + "." + m; !slices.Contains(out, h) {
-			out = append(out, h)
+		for _, name := range t.ti.pkg.Scope().Names() {
+			tn, ok := t.ti.pkg.Scope().Lookup(name).(*types.TypeName)
+			m, mine := strings.CutPrefix(c, dblUnderscore(name)+"_")
+			if h := name + "." + m; ok && mine && types.IsInterface(tn.Type()) && !slices.Contains(out, h) {
+				out = append(out, h)
+			}
 		}
 	}
 	sort.Strings(out)

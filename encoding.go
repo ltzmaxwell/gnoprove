@@ -216,6 +216,10 @@ func escPath(path string) string {
 	return b.String()
 }
 
+// ownMethod is methodName for a type of this package, by its name in Gno. Any
+// other spelling misses the declaration of a type with an underscore.
+func ownMethod(recv, method string) string { return methodName(dblUnderscore(recv), method) }
+
 // methodName is the flat Viper name of a method on a named receiver type.
 func methodName(recv, method string) string {
 	if recv == "" {
@@ -235,6 +239,29 @@ func structFieldName(name string, blankCount *int) string {
 		return "_"
 	}
 	return mangleNonASCII(name)
+}
+
+// structOwner is structKeyOf through one pointer: the struct a selector reads.
+func (t *translator) structOwner(typ types.Type) string {
+	if typ == nil {
+		return ""
+	}
+	if ptr, ok := typ.Underlying().(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	return t.structKeyOf(typ)
+}
+
+// ownStruct is structOwner for a struct of this package only: how a library's
+// fields are held is not this package's to change.
+func (t *translator) ownStruct(typ types.Type) string {
+	if ptr, ok := nonNil(typ).(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	if n, ok := types.Unalias(typ).(*types.Named); ok && !t.isLocalPkg(n.Obj().Pkg()) {
+		return ""
+	}
+	return t.structOwner(typ)
 }
 
 func (t *translator) structKeyOf(typ types.Type) string {
@@ -330,7 +357,7 @@ func (t *translator) adtFor(typ types.Type) string {
 
 	// Addressed fields are recorded under the bare type name, which is what
 	// the heap-field path uses too; the ADT's own key may be qualified.
-	bare := structNameOfGo(typ)
+	bare := t.structOwner(typ)
 	// Remembered so that naming this struct's heap fields later can declare
 	// them: an imported struct used by value gets an ADT here and nothing
 	// else, and the first &x or copy then names fields nobody declared.
@@ -374,12 +401,12 @@ func (t *translator) ownerOf(x *gnolang.SelectorExpr) string {
 	}
 	// A struct behind a pointer: its heap fields are named by the QUALIFIED
 	// type name, the one allocation uses too. The bare name is not unique.
-	if name := t.typeNameOf(t.ti.at(x.X.GetSpan())); name != "" && structNameOfGo(t.ti.at(x.X.GetSpan())) != "" {
+	if name := t.typeNameOf(t.ti.at(x.X.GetSpan())); name != "" && t.structOwner(t.ti.at(x.X.GetSpan())) != "" {
 		t.heapFieldsFor(name, t.ti.at(x.X.GetSpan()), x.GetSpan())
 		return name
 	}
-	if typ := strings.TrimPrefix(t.gnoTypeOf(x.X), "*"); typ != "" && t.structs[typ] {
-		return typ
+	if typ := strings.TrimPrefix(t.gnoTypeOf(x.X), "*"); typ != "" && t.structs[dblUnderscore(typ)] {
+		return dblUnderscore(typ)
 	}
 	if len(t.structs) == 1 {
 		for name := range t.structs {
@@ -404,9 +431,9 @@ func (t *translator) viperType(expr gnolang.Expr) string {
 			// here: the field is a header, and copying the value would
 			// share the buffer where Go copies it. Refused rather than
 			// aliased, because aliasing is the one error that verifies.
-			if name := structNameOfGo(typ); t.hasHeapArray(name) {
+			if name := t.structOwner(typ); t.hasHeapArray(name) {
 				t.errorf(expr.GetSpan(),
-					"%s holds an array this package slices, so it cannot be used by value: a copy would share the buffer that Go copies", name)
+					"%s holds an array this package slices, so it cannot be used by value: a copy would share the buffer that Go copies", structNameOfGo(typ))
 				return "Ref"
 			}
 			// A value receiver is exempt here only: checkValueRecv refuses
@@ -431,9 +458,9 @@ func (t *translator) viperType(expr gnolang.Expr) string {
 			}
 			for e := arr.Elem(); ; {
 				if isStructValue(e) {
-					if name := structNameOfGo(e); t.hasHeapArray(name) {
+					if name := t.structOwner(e); t.hasHeapArray(name) {
 						t.errorf(expr.GetSpan(),
-							"%s holds an array this package slices, so it cannot be used by value: a copy would share the buffer that Go copies", name)
+							"%s holds an array this package slices, so it cannot be used by value: a copy would share the buffer that Go copies", structNameOfGo(e))
 						return "Ref"
 					}
 					break
@@ -475,7 +502,7 @@ func (t *translator) viperType(expr gnolang.Expr) string {
 			// Gno's address is a named string
 			return "Seq[Int]"
 		default:
-			if t.structs[string(e.Name)] {
+			if t.structs[dblUnderscore(string(e.Name))] {
 				return "Ref"
 			}
 			t.errorf(e.GetSpan(), "unsupported type %s", e.Name)
@@ -933,7 +960,7 @@ func (t *translator) heapArrayOf(e gnolang.Expr) (int64, bool) {
 	if !ok {
 		return 0, false
 	}
-	owner := structNameOfGo(t.ti.at(sel.X.GetSpan()))
+	owner := t.structOwner(t.ti.at(sel.X.GetSpan()))
 	if owner == "" {
 		return 0, false
 	}
@@ -1074,7 +1101,7 @@ func (t *translator) tagFor(typ gnolang.Expr) int {
 	// No recorded type: the spelling, pointers kept apart from values.
 	name := gnoTypeString(typ)
 	ptr := strings.HasPrefix(name, "*")
-	name = strings.ReplaceAll(strings.TrimPrefix(name, "*"), ".", "_")
+	name = strings.ReplaceAll(dblUnderscore(strings.TrimPrefix(name, "*")), ".", "_")
 	if name == "" {
 		return 0
 	}
@@ -1194,7 +1221,7 @@ func (t *translator) sharedFieldRec(typ types.Type, seen map[types.Type]bool) (f
 	}
 	seen[typ] = true
 	st, ok := nonNil(typ).(*types.Struct)
-	bare := structNameOfGo(typ)
+	bare := t.structOwner(typ)
 	if !ok || bare == "" {
 		return "", "", false
 	}

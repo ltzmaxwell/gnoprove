@@ -5,6 +5,7 @@ import (
 	"go/types"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -251,7 +252,7 @@ func solvedUnwired(p *pointsTo) string {
 	}
 	for _, ic := range p.ifaces {
 		for o := range p.pts[ic.recv] {
-			if o != extObj && o != extFresh && !p.ownTyped(o) && !strings.HasPrefix(o, "fnval:") && !p.lits[o] && !p.ifaceLib[ic.call] {
+			if !isExt(o) && !p.ownTyped(o) && !strings.HasPrefix(o, "fnval:") && !p.lits[o] && !p.ifaceLib[ic.call] {
 				return ic.call.GetSpan().String() + ": an interface call over the /p/ object " + o + " returns none of it"
 			}
 		}
@@ -279,13 +280,13 @@ func heldUnwired(tr *translator, p *pointsTo) string {
 		}
 		if p.lits[o] {
 			for _, q := range p.litParams[o] {
-				if !p.pts[q][extObj] && !p.pts[q][extFresh] {
+				if !slices.ContainsFunc(sortedKeys(p.pts[q]), isExt) {
 					return "the held literal " + o + " has no ext in its parameter " + q
 				}
 			}
 		}
 		switch {
-		case o == extObj, o == extFresh:
+		case isExt(o):
 		case strings.HasPrefix(o, "fnval:"):
 			fd := p.funcs[fnvalName(o)]
 			if fd != nil && len(fd.Type.Results) > 0 && !exit["fx:"+fnvalName(o)+":result:0"] {

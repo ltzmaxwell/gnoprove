@@ -12,10 +12,15 @@ import (
 // realmRun translates one realm of a fixture, with its translator.
 func realmRun(t *testing.T, dir, file string) (string, *translator) {
 	t.Helper()
-	if _, err := loadRealms(filepath.Join("testdata/realms", dir)); err != nil {
+	return realmRunAt(t, filepath.Join("testdata/realms", dir), file)
+}
+
+func realmRunAt(t *testing.T, dir, file string) (string, *translator) {
+	t.Helper()
+	if _, err := loadRealms(dir); err != nil {
 		t.Fatal(err)
 	}
-	vpr, tr, err := translatePackage([]string{filepath.Join("testdata/realms", dir, file)}, false)
+	vpr, tr, err := translatePackage([]string{filepath.Join(dir, file)}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

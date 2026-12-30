@@ -438,7 +438,7 @@ func (p *pointsTo) gives(t *translator, objs []string, typ types.Type) (out, par
 			fn := set.At(i).Obj().(*types.Func)
 			sig := fn.Type().(*types.Signature)
 			if n := namedRecv(sig); n != nil && p.own != nil && p.own(fn.Pkg()) {
-				if name := methodName(n.Obj().Name(), fn.Name()); p.funcs[name] != nil {
+				if name := ownMethod(n.Obj().Name(), fn.Name()); p.funcs[name] != nil {
 					results("fn:"+name+":result", p.heldParams("fnval:"+name), sig)
 				}
 			}
@@ -469,7 +469,7 @@ func (p *pointsTo) gives(t *translator, objs []string, typ types.Type) (out, par
 	for len(objs) > 0 {
 		o := objs[0]
 		objs = objs[1:]
-		if seen[o] || o == extObj || o == extFresh {
+		if seen[o] || isExt(o) {
 			continue
 		}
 		seen[o] = true
@@ -631,12 +631,14 @@ func (w *foreignWalk) inside(objs []string, typ types.Type, path string) string 
 	if w.done != nil {
 		defer delete(w.seen, key)
 	}
-	at := func(field string, ft types.Type, path string) string {
+	at := func(field string, ft types.Type, fv *types.Var, path string) string {
 		in := w.t.launderFieldObjects(objs, field)
 		if field == "*" {
 			in = w.t.pointees(objs)
 		}
-		in = slices.DeleteFunc(in, func(o string) bool { return !w.t.pt.fits(o, ft) })
+		in = slices.DeleteFunc(in, func(o string) bool {
+			return !w.t.pt.fits(o, ft) || isExt(o) && !w.force && !mayBeForeign(objs) && w.t.pt.same.sameOwner(fv)
+		})
 		if len(in) == 0 && (w.force || mayBeForeign(objs)) {
 			in = []string{extObj}
 		}
@@ -645,26 +647,26 @@ func (w *foreignWalk) inside(objs []string, typ types.Type, path string) string 
 	u := typeUnder(typ)
 	if ptr, ok := u.(*types.Pointer); ok {
 		if _, isStruct := typeUnder(ptr.Elem()).(*types.Struct); !isStruct {
-			return at("*", ptr.Elem(), "*"+path)
+			return at("*", ptr.Elem(), nil, "*"+path)
 		}
 		u = typeUnder(ptr.Elem())
 	}
 	switch u := u.(type) {
 	case *types.Struct:
 		for i := 0; i < u.NumFields(); i++ {
-			if p := at(u.Field(i).Name(), u.Field(i).Type(), path+"."+u.Field(i).Name()); p != "" {
+			if p := at(u.Field(i).Name(), u.Field(i).Type(), u.Field(i), path+"."+u.Field(i).Name()); p != "" {
 				return p
 			}
 		}
 	case *types.Slice:
-		return at("[*]", u.Elem(), path+"[*]")
+		return at("[*]", u.Elem(), nil, path+"[*]")
 	case *types.Array:
-		return at("[*]", u.Elem(), path+"[*]")
+		return at("[*]", u.Elem(), nil, path+"[*]")
 	case *types.Map:
-		if p := at("[k]", u.Key(), path+"[k]"); p != "" {
+		if p := at("[k]", u.Key(), nil, path+"[k]"); p != "" {
 			return p
 		}
-		return at("[*]", u.Elem(), path+"[*]")
+		return at("[*]", u.Elem(), nil, path+"[*]")
 	case *types.Interface:
 		for _, o := range objs {
 			if ot := w.t.pt.objs[o].typ; o != extObj && ot != nil && !types.IsInterface(ot) {
@@ -805,6 +807,7 @@ func (t *translator) launderCheckValueGuarded(argExpr, pathGuard string, typ typ
 						continue
 					}
 					t.heapFieldsFor(owner, st, noSpan)
+					t.noteWholeRead(uu.Elem())
 					fldExpr := fmt.Sprintf("%s.%s_%s", argExpr, owner, names[i])
 					subGuard := t.readGuard(argExpr+" != null", guardHole, fldExpr)
 					if pathGuard != "" {
@@ -864,6 +867,7 @@ func (t *translator) launderCheckValueGuarded(argExpr, pathGuard string, typ typ
 									continue
 								}
 								t.launderDone[what+"[*]."+gf.Name()] = true
+								t.noteWholeRead(ep.Elem())
 								fExpr := fmt.Sprintf("%s.%s_%s", elemExpr, owner, names[i])
 								innerPreds = append(innerPreds, t.readGuard(elemExpr+" != null", fmt.Sprintf("(%s != null ==> rlm(%s) == %s)", fExpr, fExpr, realmExpr), fExpr))
 							}
@@ -922,6 +926,7 @@ func (t *translator) launderCheckValueGuarded(argExpr, pathGuard string, typ typ
 									continue
 								}
 								t.launderDone[what+"[*]."+gf.Name()] = true
+								t.noteWholeRead(vp.Elem())
 								fExpr := fmt.Sprintf("%s.%s_%s", valExpr, owner, names[i])
 								innerPreds = append(innerPreds, t.readGuard(valExpr+" != null", fmt.Sprintf("(%s != null ==> rlm(%s) == %s)", fExpr, fExpr, realmExpr), fExpr))
 							}
@@ -960,6 +965,7 @@ func (t *translator) launderCheckValueGuarded(argExpr, pathGuard string, typ typ
 			if !forceCheck && !t.launderMayReachForeign(fobjs, gf.Type()) {
 				continue
 			}
+			t.noteWholeRead(typ)
 			subExpr := fmt.Sprintf("%s.%s", argExpr, destructor(key, sf.name))
 			t.launderCheckValueGuarded(subExpr, pathGuard, gf.Type(), fobjs, nil, callee, what+"."+gf.Name(), expectedRealm, forceCheck, isClosure, true, kinds, pre, indent, depth+1)
 		}
@@ -1086,6 +1092,7 @@ func (t *translator) launderElemPreds(expr, path string, typ types.Type, objs []
 			if !forceCheck && len(fobjs) == 0 && len(objs) > 0 && !mayBeForeign(objs) {
 				continue
 			}
+			t.noteWholeRead(typ)
 			subExpr := fmt.Sprintf("%s.%s", expr, destructor(key, sf.name))
 			out = append(out, t.launderElemPreds(subExpr, path+"."+gf.Name(), gf.Type(), fobjs, expectedRealm, forceCheck, kinds, depth+1)...)
 		}

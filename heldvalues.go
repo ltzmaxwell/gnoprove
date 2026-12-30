@@ -63,7 +63,7 @@ func (t *translator) arrayView(typ types.Type, v string) string {
 func (t *translator) heldField(typ types.Type) string {
 	key := t.structKeyOf(typ)
 	for _, f := range t.fields[key] {
-		for _, owner := range []string{key, structNameOfGo(typ)} {
+		for _, owner := range []string{key, t.structOwner(typ)} {
 			if _, heap := t.heapArray[owner+"_"+f.name]; heap || t.refStruct[owner+"_"+f.name] != "" {
 				return f.name
 			}
