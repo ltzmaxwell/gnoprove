@@ -587,6 +587,10 @@ func (s *writeScan) holds(e ast.Expr) bool {
 	case *ast.CallExpr:
 		return s.callHolds(x, -1)
 	case *ast.FuncLit:
+		if s.kinds != nil && !s.whole || s.kinds == nil && s.moves == nil && !s.lending {
+			// What is written: its body is walked, so only what it returns matters.
+			return len(s.results[x]) > 0
+		}
 		return s.captures(x)
 	case *ast.BasicLit, *ast.BinaryExpr:
 		return false
