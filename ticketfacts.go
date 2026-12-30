@@ -84,7 +84,7 @@ func (t *translator) noteTicketFacts(fd *gnolang.FuncDecl, contract, author []st
 				path = names[root] + path[len(root):]
 				when, guard := "", ""
 				for _, g := range guards {
-					when += gnoNil(t.grantRecvText(g)) + " ==> "
+					when += t.guardText(g)
 				}
 				if len(guards) == 1 {
 					guard = names[guards[0]]
@@ -97,6 +97,35 @@ func (t *translator) noteTicketFacts(fd *gnolang.FuncDecl, contract, author []st
 			})
 		}
 	}
+}
+
+const forEachGuard = "forall "
+
+// guardText is a guard as the reader's Gno has it, with what follows it said.
+func (t *translator) guardText(g string) string {
+	if vars, ok := strings.CutPrefix(g, forEachGuard); ok {
+		var names []string
+		for _, v := range strings.Split(vars, ",") {
+			n, _, _ := strings.Cut(v, ":")
+			names = append(names, strings.TrimSpace(n))
+		}
+		return "for each " + strings.Join(names, ", ") + ": "
+	}
+	g = gnoNil(t.grantRecvText(g))
+	for _, part := range [][2]string{{".slice_len", "len"}, {".slice_cap", "cap"}} {
+		for {
+			i := strings.Index(g, part[0])
+			if i < 0 {
+				break
+			}
+			from := i
+			for from > 0 && (g[from-1] == '.' || g[from-1] == '_' || g[from-1] >= '0' && g[from-1] <= '9' || g[from-1]|32 >= 'a' && g[from-1]|32 <= 'z') {
+				from--
+			}
+			g = g[:from] + part[1] + "(" + g[from:i] + ")" + g[i+len(part[0]):]
+		}
+	}
+	return g + " ==> "
 }
 
 // gnoNil is Viper text with its null written as Gno's.
@@ -123,12 +152,12 @@ func cutIndex(p string) (s, i string, ok bool) {
 func (t *translator) ticketFacts(clause string, guards, in []string, found func(recv, field string, guards []string)) {
 	c := stripParens(clause)
 	if rest, ok := strings.CutPrefix(c, "forall "); ok {
-		if _, body, ok := strings.Cut(rest, "::"); ok {
+		if vars, body, ok := strings.Cut(rest, "::"); ok {
 			body = strings.TrimSpace(body)
 			for strings.HasPrefix(body, "{") && strings.Contains(body, "}") { // a trigger
 				body = strings.TrimSpace(body[strings.Index(body, "}")+1:])
 			}
-			t.ticketFacts(body, append(slices.Clone(guards), ""), in, found)
+			t.ticketFacts(body, append(slices.Clone(guards), forEachGuard+vars), in, found)
 		}
 		return
 	}

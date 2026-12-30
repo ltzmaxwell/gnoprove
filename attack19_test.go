@@ -122,6 +122,9 @@ func TestOwedInWords(t *testing.T) {
 	if !slices.ContainsFunc(each.premises, func(p string) bool { return strings.HasPrefix(p, "separation: no two of ps[i] one object") }) {
 		t.Errorf("the grant for each element tells of no separation: %q", each.premises)
 	}
+	if want := "for each i: 0 <= i && i < len(ps) ==> ps[i] != nil"; !slices.ContainsFunc(each.factReqs["F"], func(f ticketFact) bool { return f.text == want }) {
+		t.Errorf("the grant for each element: %v, want %q", each.factReqs["F"], want)
+	}
 }
 
 // TestOctalPlaces: 010 is eight wherever a number may stand.
