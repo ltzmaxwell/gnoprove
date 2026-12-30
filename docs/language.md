@@ -62,6 +62,13 @@ package-level name is spelled like one of these, a postcondition that uses it is
 refused: rename that, or name the result. A clause that mentions a parameter means the value
 passed in; the body may rename it freely.
 
+A call that names the function checks each `requires` where it stands. Where no
+call can check it, the function is refused: it is used as a value, run through
+an interface, or run by the first value of a package variable. Test the
+condition inside the function instead. What outside callers owe an entry,
+another realm of the same run included, is printed on the `REQUIRES` line, with
+what a ticket says beside itself: `owns(t.n)` says `t != nil`.
+
 <!-- gnoprove: translates -->
 ```go
 package clauses
@@ -76,7 +83,7 @@ func Next(n int) int {
 ### `invariant`
 
 Inside a body, above a `for`, it is the loop invariant: it holds on entry and
-is preserved by every iteration. At the margin of the file, with a type name
+is preserved by every iteration; above anything else it is refused. At the margin of the file, with a type name
 followed by `:`, it is a **type invariant**:
 
 ```text
@@ -575,7 +582,7 @@ permission it never had, which is what lets an imported realm's foreign write be
 `rlm(o) == ctx` with `rlm(o)` fixed to that realm, so it fails by construction. Only where the assertion sits and
 which reference it names changed; the condition it asserts did not.
 
-**Writes through a `/p/` call** (T107c). A contract-less `/p/` or stdlib function or method runs under the caller's ctx, so it may write the object it is handed, and the VM refuses a write to another realm's object. At such a call, every pointer, slice, map or tree argument whose cell may hold a foreign object (`ext`: a realm call's result, a value read from another realm's variable, a `/p/` object a holder may have written, a non-crossing parameter from another realm) asserts `rlm(arg) == 1` (`a /p/ call may write its argument <arg>: the VM rejects a write to another realm's object`), and so does the receiver when its type is not the one that borrows the receiver (a `/p/` method on another realm's object borrows it and owes nothing). The assertion is emitted only when the Viper encoding holds the argument as a Ref (a pointer, slice, map or tree), never for a struct value, a basic value, a string or an interface holding a value, and never for `ext:fresh`: an entry's argument is unreal until the realm persists it, and then it is the realm's own (T115). A library result (a fresh, unreal object), an own allocation (even one handed out: it still carries this realm's stamp) and an empty cell are not foreign and are never asserted. The assertion carries a `// write check:` comment, so a failing one is reported as the VM's panic at that write. The same is asked, field by field and element by element, of each object held inside a receiver or an argument, for the kinds of object the callee may write (`writekinds.go`). A dot call on another realm's object asks it against that realm, `rlm(x.f) == rlm(x)`. Contents the caller has no permission to read fail the check, since they may be anyone's (FP-57). A place that may hold another realm's object and that no check can name is refused (`... which may be another realm's object and has no form a check can take`): a silent pass is never the default. What another realm hands to a function literal of ours counts as foreign, and so does what a library lends to one (`ext:lib`). `scripts/check-foreign-grid.sh` generates every way to hold, reach and write such an object, up to a depth, and requires a refusal or a check for each case the VM panics on. A callee with a spec-module contract, and a standard-library function the hand-written stubs model (`strings.Join`, `strings.Split`, `strconv.*`), is governed by that contract and gets no assertion. A write-through scanner (`writes.go`, shared with T107b) proves that a `/p/` callee whose body, transitively, never writes through the parameter needs none, so a read-only `/p/` function handed a foreign pointer verifies. The same scanner also proves when a `/p/` callee returns a closure (or a local function value holding one, transitively) whose body writes through a captured parameter: the closure carries the authority of the realm whose call created it, not the realm that stores or runs it, so the creating call owes the same assertion, `rlm(arg) == 1` (`the closure returned by <callee> may write its argument <arg> with this realm's authority: the VM rejects a write to another realm's object`). The certificate carries a WRITES-THROUGH line naming the callee and the argument. Pinned by `testdata/realms/c107c-launder-direct`, `c107c-launder-recv`, `c107c-launder_ok`, `c107c-readonly_ok`, `c107c-libresult_ok` and `c121-closureauth*`.
+**Writes through a `/p/` call** (T107c). A contract-less `/p/` or stdlib function or method runs under the caller's ctx, so it may write the object it is handed, and the VM refuses a write to another realm's object. At such a call, every pointer, slice, map or tree argument whose cell may hold a foreign object (`ext`: a realm call's result, a value read from another realm's variable, a `/p/` object a holder may have written, a non-crossing parameter from another realm) asserts `rlm(arg) == 1` (`a /p/ call may write its argument <arg>: the VM rejects a write to another realm's object`), and so does the receiver when its type is not the one that borrows the receiver (a `/p/` method on another realm's object borrows it and owes nothing). The assertion is emitted only when the Viper encoding holds the argument as a Ref (a pointer, slice, map or tree), never for a struct value, a basic value, a string or an interface holding a value, and never for `ext:fresh`, an entry's argument (T115): the realm that stores a new one owns it, and a stored one of another realm makes the write panic, which the reading "if it returns" allows. A library result (a fresh, unreal object), an own allocation (even one handed out: it still carries this realm's stamp) and an empty cell are not foreign and are never asserted. The assertion carries a `// write check:` comment, so a failing one is reported as the VM's panic at that write. The same is asked, field by field and element by element, of each object held inside a receiver or an argument, for the kinds of object the callee may write (`writekinds.go`). A dot call on another realm's object asks it against that realm, `rlm(x.f) == rlm(x)`. Contents the caller has no permission to read fail the check, since they may be anyone's (FP-57). A place that may hold another realm's object and that no check can name is refused (`... which may be another realm's object and has no form a check can take`): a silent pass is never the default. What another realm hands to a function literal of ours counts as foreign, and so does what a library lends to one (`ext:lib`). `scripts/check-foreign-grid.sh` generates every way to hold, reach and write such an object, up to a depth, and requires a refusal or a check for each case the VM panics on. A callee with a spec-module contract, and a standard-library function the hand-written stubs model (`strings.Join`, `strings.Split`, `strconv.*`), is governed by that contract and gets no assertion. A write-through scanner (`writes.go`, shared with T107b) proves that a `/p/` callee whose body, transitively, never writes through the parameter needs none, so a read-only `/p/` function handed a foreign pointer verifies. The same scanner also proves when a `/p/` callee returns a closure (or a local function value holding one, transitively) whose body writes through a captured parameter: the closure carries the authority of the realm whose call created it, not the realm that stores or runs it, so the creating call owes the same assertion, `rlm(arg) == 1` (`the closure returned by <callee> may write its argument <arg> with this realm's authority: the VM rejects a write to another realm's object`). The certificate carries a WRITES-THROUGH line naming the callee and the argument. Pinned by `testdata/realms/c107c-launder-direct`, `c107c-launder-recv`, `c107c-launder_ok`, `c107c-readonly_ok`, `c107c-libresult_ok` and `c121-closureauth*`.
 
 **Frames** (T120). In realm code the translator tracks realm identity as an uninterpreted
 `frameOf(r): Int` (gnoprove-realms.md §2). Every crossing function (first parameter `cur realm`)
@@ -690,7 +697,9 @@ func N(s string) int {
 The escape hatch: `// @ raw <Viper>` passes the rest of the line through
 verbatim, and a `/*@raw ... @*/` block passes a whole block. A raw assume is
 still reported as a premise, named by the `// reason` after it. A clause that
-fails to translate is reported, never silently passed through.
+fails to translate is reported, never silently passed through. Above a
+function a raw line is a whole `requires`, `ensures`, `invariant` or
+`decreases`: text that would go on with the line above it is refused.
 
 ## Expressions
 
@@ -801,6 +810,8 @@ sugar       = "owns" "(" loc {"," loc} ")" | "reads" "(" loc {"," loc} ["," perm
   premise naming them (`s.p != s.q`, `p != p.next`, `s[i] != s[j]`, three or more
   as `p, q, r not all one object`), including the automatic `*int` grants of a
   function with no contract and such a grant beside a global's (`p != g`).
+  A grant for each element (`forall i int :: ... ==> owns(ps[i].n)`) prints
+  `separation: no two of ps[i] one object, nor any other object granted n`.
   A recursive predicate's unfoldings print once: `Tree(n) assumed to have no
   cycle and no shared node`. Grants under a guard (`b ==> owns(p.n) && owns(q.n)`)
   get no separation premise yet. A file writing `acc` outside `raw` gets
@@ -3153,6 +3164,7 @@ reason about.
 | `unsupported: %s may write what %s returns to it, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write what %s stores in an object it is lent, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write what it is handed in a method it calls on %s, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s requires %s, and %s, where no call checks that: test it inside the function instead, and ask for its tickets where it holds` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s takes any number of arguments (...), which a specification cannot gather into a slice: pass it one, as %s(xs...)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` unsupported: %s with a count that is not 64 bits wide: the VM reads memory beside the count; write it out, as in `x = x << n (or >>)` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s writes the frozen state of %s (a /p/ package variable after init; §3.3, §6 row 3)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3174,6 +3186,7 @@ reason about.
 | `unsupported: a callback supplied where %s is required must be a function literal, a package function, or a parameter bound to %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a contract-less call may write through its %s argument, whose reach the model cannot bound` | supply a function literal, package function or method value that fits the contract |
 | `unsupported: a contract-less call may write through its %s argument, whose reach the model cannot bound: %s` | supply a function literal, package function or method value that fits the contract |
+| `unsupported: a package variable's first value calls %s, which requires %s, and no call checks that there: give the variable its value in init()` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a package variable's start value shares %s, by its address or a slice of it, because %s is a value here that has no address` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a quantifier put in an interface` | keep the dynamic type known where the clause reads it |
 | `` unsupported: a result is `result` or `result2` onwards, not `%s` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3189,6 +3202,7 @@ reason about.
 | `unsupported: cannot cur-call %s: a crossing function of %s called with the caller's cur from %s; use cross(cur)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: cannot tell what type `%s` has, and it goes into an interface`` | keep the dynamic type known where the clause reads it |
 | ``unsupported: cannot tell what type `%s` has, and it is compared with nil`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: changing a map while ranging over it: %s may delete a key and put it back, and the VM then visits it again; delete after the loop` | use a map key and value type the ghost language carries |
 | `unsupported: constructing a value of %s, a type of another realm (%s): the VM rejects foreign realm construction (§6 row 6)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: copying the realm value %s into %s: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: handing the coins in %s to a call that may change them: AmountOf and validCoins are read off the slice, not its elements` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3198,6 +3212,7 @@ reason about.
 | ``unsupported: nothing reads `%s` inside a pure function: put what it promises above the function`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: passing the realm value %s to %s alongside package storage: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: passing the realm value %s to %s, which may store it in package state: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: rule %s names cur, but non-crossing entry %s may write %s through %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: storing the realm value %s as a map key in %s: realm values are ephemeral ("cannot persist realm value")` | use a map key and value type the ghost language carries |
 | `unsupported: storing the realm value %s in %s: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: storing the realm value %s in the closure capture: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |

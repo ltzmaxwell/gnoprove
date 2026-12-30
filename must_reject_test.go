@@ -2926,7 +2926,7 @@ func TestSmallRecheckSpeclibContent(t *testing.T) {
 	makeCase := func(t *testing.T, dir string) (string, string) {
 		t.Helper()
 		gnoPath := filepath.Join(dir, "s.gno")
-		src := "// PKGPATH: gno.land/p/s\npackage s\n\n// @ use mylib/x\n// @ ensures res0 == x\nfunc F(x int) int { return x }\n"
+		src := "// PKGPATH: gno.land/p/s\npackage s\n\n// @ use \"mylib/x\"\n// @ ensures res0 == x\nfunc F(x int) int { return x }\n"
 		if err := os.WriteFile(gnoPath, []byte(src), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -2935,7 +2935,7 @@ func TestSmallRecheckSpeclibContent(t *testing.T) {
 			t.Fatal(err)
 		}
 		specFile := filepath.Join(libDir, "mylib", "x.spec")
-		if err := os.WriteFile(specFile, []byte("pure func helper(a int) int { return a }\n"), 0o644); err != nil {
+		if err := os.WriteFile(specFile, []byte("pure func helper(a int) int\n{ a }\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return gnoPath, libDir
@@ -2971,7 +2971,7 @@ func TestSmallRecheckSpeclibContent(t *testing.T) {
 			t.Errorf("recheckCert with matching abs -speclib returned %d, want 0", rc)
 		}
 		// Mutating .spec inside -speclib must fail.
-		if err := os.WriteFile(filepath.Join(libDir, "mylib", "x.spec"), []byte("pure func helper(a int) int { return a + 1 }\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(libDir, "mylib", "x.spec"), []byte("pure func helper(a int) int\n{ a + 1 }\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		userSpeclib = libDir

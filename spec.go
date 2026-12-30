@@ -265,6 +265,11 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 			t.specClauseErr(fd, line, "unclosed block comment in raw clause")
 			return ""
 		}
+		if why := goesOn(rest, true); why != "" {
+			t.specClauseErr(fd, line, why)
+			return ""
+		}
+		t.rawTexts = append(t.rawTexts, rest)
 		t.noteUserRawViper("raw clause: " + rest)
 		t.noteEmittedRawClause(rest, fd)
 		return rest // verbatim Viper, the escape hatch
@@ -287,6 +292,10 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 		// about every caller, so it is also reported as a premise.
 		if param, binding, bound := strings.Cut(strings.TrimSpace(rest), " is "); bound {
 			param, binding = strings.TrimSpace(param), strings.TrimSpace(binding)
+			if kw != "requires" && token.IsIdentifier(param) {
+				t.specClauseErr(fd, line, "unsupported: only a requires binds a callback, for only that makes each caller's function checked: write requires "+rest)
+				return ""
+			}
 			if !token.IsIdentifier(param) {
 				t.specClauseErr(fd, line, fmt.Sprintf("callback binding subject %q must be a parameter identifier", param))
 				return ""
@@ -400,6 +409,11 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 		t.specClauseErr(fd, line, "unclosed block comment in ghost clause")
 		return ""
 	}
+	if why := goesOn(line, true); why != "" {
+		t.specClauseErr(fd, line, why)
+		return ""
+	}
+	t.rawTexts = append(t.rawTexts, line)
 	t.noteUserRawViper("raw clause: " + line)
 	t.noteEmittedRawClause(line, fd)
 	return line
@@ -3019,6 +3033,13 @@ func (t *translator) entryRequires(paths []string, vpr string) []certRequire {
 		for _, c := range cls {
 			if !slices.Contains(out, certRequire{Func: fn, Clause: c}) {
 				out = append(out, certRequire{Func: fn, Clause: c})
+			}
+		}
+	}
+	for _, fn := range slices.Sorted(maps.Keys(t.factReqs)) {
+		for _, f := range t.factReqs[fn] {
+			if cr := (certRequire{Func: fn, Clause: f.text}); entries[fn] && !slices.Contains(out, cr) && !t.panicsFirst(t.declNamed(fn), f) {
+				out = append(out, cr)
 			}
 		}
 	}

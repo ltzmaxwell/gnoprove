@@ -624,8 +624,8 @@ prove -partial -verify -vacuity $Z3FLAG testdata/opq/iface6.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/latch4.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/latch5.gno
 refuses testdata/opq/latch6.gno '`noreentry busy` is not upheld: the function literal at latch6.gno:19'
-prove -partial -verify -vacuity $Z3FLAG testdata/opq/latch9.gno
-prove -partial -verify -vacuity $Z3FLAG testdata/opq/latchpre.gno
+refuses testdata/opq/latch9.gno 'Credit requires !busy, and it is used as a value, where no call checks that'
+refuses testdata/opq/latchpre.gno '(*Ctr).Set requires !busy, and i.Set may run it, where no call checks that'
 refuses testdata/opq/latchsib3/a.gno '`noreentry busy` is not upheld: a file not checked in this run (b.gno)'
 refuses testdata/opq/latchsib5/a.gno '`noreentry busy` is not upheld: a file not checked in this run (b.gno)'
 refuses testdata/opq/latchsib10/a.gno '`noreentry busy` is not upheld: a file not checked in this run (b.gno)'
@@ -973,12 +973,12 @@ else
 fi
 smokedir=$(mktemp -d)
 acquire
-smokeout=$(./gnoprove -partial -verify -vacuity $Z3FLAG -o "$smokedir/rawsib.vpr" testdata/nopanic/n2-rawsib.gno 2>&1 || true)
+smokeout=$(./gnoprove -partial -verify -vacuity $Z3FLAG -o "$smokedir/rawsib.vpr" testdata/nopanic/n2-smoke.gno 2>&1 || true)
 release
 if printf '%s\n' "$smokeout" | grep -F -- 'NOPANIC: none (encoding proves false)' > /dev/null; then
-	echo "run.sh: testdata/nopanic/n2-rawsib.gno: smoke backstop fired"
+	echo "run.sh: testdata/nopanic/n2-smoke.gno: smoke backstop fired"
 else
-	bad "testdata/nopanic/n2-rawsib.gno: the smoke backstop did not fire"
+	bad "testdata/nopanic/n2-smoke.gno: the smoke backstop did not fire"
 fi
 rm -rf "$smokedir"
 # -cert needs the Docker image's digest, so LOCAL=1 cannot write one.
@@ -1196,6 +1196,8 @@ premise testdata/c7/paramalias_three/paramalias_three.gno 'separation: p, q, r n
 premise testdata/c7/paramalias_glob/paramalias_glob.gno 'separation: p != h assumed by Div'
 premise testdata/c7/paramalias_pq/paramalias_pq.gno 'separation: p != q assumed by Bump'
 premise testdata/c7/paramalias_esc/paramalias_esc.gno 'separation: p != q assumed by bump'
+premise testdata/c7/paramalias_each/paramalias_each.gno 'separation: no two of m[k] one object'
+premise testdata/c7/paramalias_eachglob/paramalias_eachglob.gno 'separation: no two of ps[i] one object'
 premise testdata/c7/paramalias_cond_sval/paramalias_cond_sval.gno 'separation: s.p != s.q assumed by Bump'
 premise testdata/c7/paramalias_cond_link/paramalias_cond_link.gno 'separation: p != p.next assumed by Bump'
 premise testdata/c7/paramalias_cond_esc/paramalias_cond_esc.gno 'separation: p != q assumed by bump'

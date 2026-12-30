@@ -939,11 +939,11 @@ func litIndices(x *gnolang.CompositeLitExpr) ([]int, bool) {
 func constIndex(e gnolang.Expr) (int, bool) {
 	switch k := e.(type) {
 	case *gnolang.BasicLitExpr:
-		n, err := strconv.Atoi(strings.TrimSpace(k.Value))
-		return n, err == nil
+		n, err := strconv.ParseInt(strings.TrimSpace(k.Value), 0, 0) // 010 is eight
+		return int(n), err == nil
 	case *gnolang.ConstExpr:
-		n, err := strconv.Atoi(strings.TrimSpace(k.Source.String()))
-		return n, err == nil
+		n, err := strconv.ParseInt(strings.TrimSpace(k.Source.String()), 0, 0)
+		return int(n), err == nil
 	}
 	return 0, false
 }

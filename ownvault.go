@@ -116,7 +116,7 @@ func (t *translator) vaultHandedOut() string {
 			}
 			up = append(up, n)
 			e, ok := n.(ast.Expr)
-			if !ok || why != "" || len(up) < 2 || ti.isTypeAST(e) {
+			if _, paren := e.(*ast.ParenExpr); !ok || paren || why != "" || len(up) < 2 || ti.isTypeAST(e) {
 				return true
 			}
 			typ := ti.typeOfAST(e)
@@ -136,8 +136,16 @@ func (t *translator) vaultHandedOut() string {
 				why = file + " uses a banker and is not checked in this run"
 				return true
 			}
-			switch p := up[len(up)-2].(type) {
-			case *ast.ParenExpr, *ast.Field:
+			at := len(up) - 2
+			for ; at > 0; at-- { // out of its brackets
+				paren, ok := up[at].(*ast.ParenExpr)
+				if !ok {
+					break
+				}
+				e = paren
+			}
+			switch p := up[at].(type) {
+			case *ast.Field:
 				return true
 			case *ast.SelectorExpr:
 				return true // its method, or the name of what is judged one step out

@@ -86,6 +86,11 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 				}
 				return ""
 			}
+			for _, a := range call.Args {
+				if t.callsOwn(a) { // that call still owes what it requires
+					t.expr(a, pre, indent)
+				}
+			}
 			// Execution stops here, so nothing after it has to be proved.
 			*pre = append(*pre, indent+"assume false // panic")
 			return ""
@@ -163,9 +168,8 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 					s := t.fresh("Ref")
 					t.locals[s] = true
 					t.noteLocal(s, t.ti.at(call.GetSpan()), nil) // a realm the builtin derives
-					*pre = append(*pre,
-						fmt.Sprintf("%svar %s: Ref", indent, s),
-						fmt.Sprintf("%sinhale frameOf(%s) == frameOf(%s)", indent, s, recv))
+					*pre = append(append(*pre, fmt.Sprintf("%svar %s: Ref", indent, s)), t.another(s, "Ref", indent)...)
+					*pre = append(*pre, fmt.Sprintf("%sinhale frameOf(%s) == frameOf(%s)", indent, s, recv))
 					if t.pure["bpkgaddr"] {
 						t.declareFrameHelp("frameIsSub")
 						*pre = append(*pre, fmt.Sprintf("%sinhale frameIsSub(%s)", indent, s))
@@ -476,7 +480,9 @@ func (t *translator) crossCall(call *gnolang.CallExpr, pre *[]string, indent str
 	t.noteLocal(newcur, t.ti.at(call.Args[0].GetSpan()), nil) // the realm the callee runs in
 	*pre = append(*pre,
 		fmt.Sprintf("%svar %s: Int", indent, f),
-		fmt.Sprintf("%svar %s: Ref", indent, newcur),
+		fmt.Sprintf("%svar %s: Ref", indent, newcur))
+	*pre = append(append(*pre, t.another(f, "Int", indent)...), t.another(newcur, "Ref", indent)...)
+	*pre = append(*pre,
 		fmt.Sprintf("%sinhale frameOf(%s) == %s", indent, newcur, f),
 		fmt.Sprintf("%sinhale framePrev(%s) == %s // cross: %s's previous realm is r", indent, f, arg, newcur),
 	)
@@ -1785,14 +1791,16 @@ func (t *translator) foreignObject(typ types.Type) bool {
 }
 
 // foreignValue: e is, or refers to, an object that may be another realm's, of a
-// type not this package's. string(b) only reads it, which the VM allows.
+// type not this package's; an entry's argument counts, its caller may be one.
+// string(b) only reads it, which the VM allows.
 func (t *translator) foreignValue(e gnolang.Expr, to types.Type) bool {
 	return t.foreignPart(t.ti.at(e.GetSpan()), to, t.launderObjects(e))
 }
 
 // foreignPart is foreignValue for a value of type typ that is one of objs.
 func (t *translator) foreignPart(typ, to types.Type, objs []string) bool {
-	if _, basic := typeUnder(typ).(*types.Basic); typ == nil || basic || t.typeRealm(typ) == t.ownPath() || !mayBeForeign(objs) {
+	unseen := len(objs) == 0 && t.stampMode() != "p" && t.pt != nil && t.pt.foreign.may(typ)
+	if _, basic := typeUnder(typ).(*types.Basic); typ == nil || basic || t.typeRealm(typ) == t.ownPath() || !unseen && !mayBeForeign(objs) && !slices.ContainsFunc(objs, isFreshObj) {
 		return false
 	}
 	b, ok := typeUnder(to).(*types.Basic)

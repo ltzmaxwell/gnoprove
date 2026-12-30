@@ -7,6 +7,9 @@ type B struct{ n string }
 // @ requires owns(a.n) && owns(b.n)
 // @ ensures res0 == 7
 func bump(a *A, b *B) int {
+	if a == nil || b == nil {
+		panic("nil")
+	}
 	a.n = 7
 	b.n = ""
 	return a.n

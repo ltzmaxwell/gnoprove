@@ -1679,7 +1679,6 @@ method NewCoinSwap(cur: Ref, recipient: Seq[Int], hashlock: Seq[Int]) returns (r
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  inhale (forall k: Seq[Int] :: {obj(globals().glob_swaps, k)} (has(globals().glob_swaps, k) ==> !((obj(globals().glob_swaps, k).Swap_claimed && obj(globals().glob_swaps, k).Swap_refunded)))) // every entry re-establishes it
   timelock := tmp1
   assert (forall k: Seq[Int] :: {obj(globals().glob_swaps, k)} (has(globals().glob_swaps, k) ==> !((obj(globals().glob_swaps, k).Swap_claimed && obj(globals().glob_swaps, k).Swap_refunded)))) // a call that may re-enter owes the invariant
   res0, res1 := NewCustomCoinSwap(cur, recipient, hashlock, timelock)

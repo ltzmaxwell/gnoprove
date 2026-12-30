@@ -30,6 +30,7 @@ func boxedTypes(ti *typeIndex) []boxed {
 	info := ti.goInfo
 	var in *ast.FuncDecl
 	arg, loc := false, false
+	called := map[ast.Expr]bool{}
 	put := func(dst types.Type, e ast.Expr) {
 		if dst == nil || e == nil {
 			return
@@ -89,7 +90,12 @@ func boxedTypes(ti *typeIndex) []boxed {
 				}
 			case *ast.CompositeLit:
 				putElems(info, x, put)
+			case *ast.SelectorExpr: // x.M as a value keeps x, and its call shows nobody that
+				if s := info.Selections[x]; s != nil && s.Kind() == types.MethodVal && !called[x] {
+					out = append(out, boxed{typ: info.TypeOf(x.X), at: x})
+				}
 			case *ast.CallExpr:
+				called[ast.Unparen(x.Fun)] = true
 				if len(x.Args) == 0 {
 					return true
 				}

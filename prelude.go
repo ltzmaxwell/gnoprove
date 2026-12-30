@@ -28,7 +28,7 @@ func (t *translator) findCallbackParams(files []*gnolang.FileNode, srcs [][]stri
 				continue
 			}
 			for _, line := range t.annotationsAbove(fd.GetSpan().Pos.Line) {
-				rest, ok := strings.CutPrefix(line, "requires ")
+				rest, ok := cutSpecKW(line, "requires")
 				if !ok {
 					continue
 				}

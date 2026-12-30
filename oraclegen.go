@@ -970,7 +970,8 @@ func ogenLenHints(e ast.Expr, hint map[string]int) {
 		return
 	}
 	const maxOgenSliceLen = 64
-	n, err := strconv.Atoi(lit.Value)
+	n64, err := strconv.ParseInt(lit.Value, 0, 0)
+	n := int(n64)
 	if err != nil || n < 0 || n > maxOgenSliceLen {
 		return
 	}

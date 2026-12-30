@@ -67,6 +67,17 @@ func (k *writeKinds) hits(typ types.Type) bool {
 	return false
 }
 
+// hitsObject: hits, for an object whose own type is typ.
+func (k *writeKinds) hitsObject(typ types.Type) bool {
+	if typ != nil {
+		switch typeUnder(typ).(type) {
+		case *types.Struct, *types.Array, *types.Basic:
+			typ = types.NewPointer(typ)
+		}
+	}
+	return k.hits(typ)
+}
+
 // reachedBy: something a value of type typ leads to is of one of these types.
 func (k *writeKinds) reachedBy(typ types.Type) bool {
 	return k.any || typeReaches(typ, nil, func(h types.Type) bool {
@@ -309,6 +320,8 @@ const (
 	direct = iota
 	returned
 	lentOut
+	whole      // direct with what a receiver's owner writes, and without this package's own code
+	everything // whole with this package's own code
 )
 
 func (t *translator) writeKindsVia(fn *types.Func, i int, byExpr bool, how int) *writeKinds {
@@ -336,7 +349,9 @@ func (t *translator) unitKindsVia(u *codeUnit, i int, byExpr bool, how int) *wri
 	if len(ps) > 0 {
 		s.hold(ps[min(i, len(ps)-1)])
 	}
-	if how != direct {
+	if how == whole || how == everything {
+		s.whole, s.apart = true, how == whole
+	} else if how != direct {
 		s.run(false)
 		via := s
 		s = newWriteScan(t.ti, ix, false, true)
@@ -348,7 +363,7 @@ func (t *translator) unitKindsVia(u *codeUnit, i int, byExpr bool, how int) *wri
 	s.run(false)
 	s.ownersRun()
 	k := s.kinds
-	if k.named, k.wide = ix.named, how != direct && s.widens(); how != direct && !s.gave {
+	if k.named, k.wide = ix.named, s.given != nil && s.widens(); s.given != nil && !s.gave {
 		k = &writeKinds{}
 	}
 	k.gave = s.gave
@@ -443,9 +458,17 @@ func (t *translator) mayReturn(fn *types.Func, i, result int) (self, inside bool
 		sig := fn.Type().(*types.Signature)
 		self = result >= sig.Results().Len() || s.results[u.node][result]
 		inside = self || s.reachesStored(sig.Results().At(result).Type(), map[types.Type]bool{})
+		if self && result < sig.Results().Len() && isFuncType(sig.Results().At(result).Type()) && !typeReaches(ps[min(i, len(ps)-1)].Type(), nil, func(h types.Type) bool { return isFuncType(h) || types.IsInterface(h) }) {
+			self = false // a new function that captured it
+		}
 		ix.answers[key], ix.answers[key+" inside"] = self, inside
 	}
 	return self, inside
+}
+
+func isFuncType(typ types.Type) bool {
+	_, ok := typeUnder(typ).(*types.Signature)
+	return ok
 }
 
 // caught: code of others may recover a panic of fd and so hold what it threw.

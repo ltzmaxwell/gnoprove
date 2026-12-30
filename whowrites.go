@@ -41,6 +41,7 @@ type codeIndex struct {
 	answers  map[string]bool             // mayWrite's answers
 	kinds    map[string]*writeKinds      // writeKindsOf's answers
 	valued   map[string]bool             // functions whose value left (leaves), shared by the passes
+	handed   map[string]bool             // of those, the ones no fitted contract covers
 	kept     *writeScan                  // what this package's own code may keep of the fixed state
 
 	libKeeps  map[ast.Node]bool          // keptLits' answer
@@ -79,6 +80,7 @@ type writeScan struct {
 	every   bool              // every reference is watched: what is written at all
 
 	apart    bool                           // code handed over and not known here is another's part (runsForeign)
+	whole    bool                           // with kinds: every write of the library's own code, whoever it runs as
 	moves    *writeKinds                    // when set, the types of the memory a watched reference is stored in
 	kinds    *writeKinds                    // when set, what is written is collected here (writekinds.go)
 	at       *codeUnit                      // the body being walked
@@ -122,7 +124,7 @@ func (s *writeScan) write(place ast.Expr, typ types.Type) {
 		return
 	}
 	if place != nil {
-		if s.ownReceiver(place) {
+		if !s.whole && s.ownReceiver(place) {
 			return
 		}
 		typ = s.written(place)
@@ -194,7 +196,7 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 	if ti.code != nil {
 		return ti.code
 	}
-	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, answers: map[string]bool{}, kinds: map[string]*writeKinds{}, valued: map[string]bool{}, unitKinds: map[string]*writeKinds{}, unitKept: map[string]bool{}}
+	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, answers: map[string]bool{}, kinds: map[string]*writeKinds{}, valued: map[string]bool{}, handed: map[string]bool{}, unitKinds: map[string]*writeKinds{}, unitKept: map[string]bool{}}
 	ti.code = ix
 	seen := map[*types.Named]bool{}
 	index := func(files []*ast.File, own bool) {
@@ -584,10 +586,26 @@ func (s *writeScan) holds(e ast.Expr) bool {
 		return false
 	case *ast.CallExpr:
 		return s.callHolds(x, -1)
-	case *ast.BasicLit, *ast.FuncLit, *ast.BinaryExpr:
+	case *ast.FuncLit:
+		return s.captures(x)
+	case *ast.BasicLit, *ast.BinaryExpr:
 		return false
 	}
 	return true
+}
+
+// captures: the literal lit uses a variable from around it that is watched.
+func (s *writeScan) captures(lit *ast.FuncLit) bool {
+	found := false
+	ast.Inspect(lit.Body, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && !found {
+			if v, ok := s.ti.objectOf(id).(*types.Var); ok && !isPkgLevel(v) && (v.Pos() < lit.Pos() || v.Pos() >= lit.End()) {
+				found = s.held[v] || s.ix.addr[v] && s.reads(v.Type())
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 // newStruct is the literal of &T{...}: new memory, which holds what is stored in
@@ -745,7 +763,7 @@ func (s *writeScan) moved(in types.Type) {
 }
 
 func (s *writeScan) reach(u *codeUnit, asOwner bool) {
-	if u == nil {
+	if u == nil || s.whole && s.apart && slices.Contains(s.ix.own, u) {
 		return
 	}
 	if s.units[u.node] == nil {
@@ -1096,10 +1114,21 @@ func (s *writeScan) call(x *ast.CallExpr) {
 			return
 		}
 	}
-	if !all && s.handed(x) && !((s.given != nil || s.apart) && s.dynamic(x)) {
+	if !all && s.handed(x) && !((s.given != nil || s.apart) && s.dynamic(x)) || s.whole && s.heldValue(x) {
 		s.moved(nil)
 		s.note(nil) // code not known here may run as anyone
 	}
+}
+
+// heldValue: x runs a function value that is watched, with all it captured.
+func (s *writeScan) heldValue(x *ast.CallExpr) bool {
+	fun := ast.Unparen(x.Fun)
+	if sel, ok := fun.(*ast.SelectorExpr); ok {
+		if _, isFn := s.ti.objectOf(sel.Sel).(*types.Func); isFn {
+			return false
+		}
+	}
+	return s.holds(fun)
 }
 
 // dynamic: x runs a function value or an interface's method. One not known here

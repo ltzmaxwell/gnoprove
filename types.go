@@ -209,8 +209,8 @@ type typeIndex struct {
 	hits, misses int
 	// This package's functions and methods used as values in its OTHER
 	// files: each escapes, and is proved as an entry where it is declared.
-	escapesElsewhere []*types.Func
-	siblings         []string // the package's other files, by base name (T110)
+	escapesElsewhere map[*types.Func]map[string]bool // and the files that use each
+	siblings         []string                        // the package's other files, by base name (T110)
 	// Imported packages one of this package's function values escapes into
 	// (handed to, or stored in one of their types), by path, to the site.
 	escapedInto map[string]string
@@ -2083,17 +2083,20 @@ func selectedName(e ast.Expr) string {
 
 // funcValuesIn lists the package's own functions and methods that files
 // other than self use as values rather than call.
-func funcValuesIn(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, self string) []*types.Func {
-	var out []*types.Func
-	seen := map[*types.Func]bool{}
+func funcValuesIn(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, self string) map[*types.Func]map[string]bool {
+	out := map[*types.Func]map[string]bool{}
+	in := ""
 	add := func(f *types.Func) {
-		if f != nil && f.Pkg() == pkg && !seen[f] {
-			seen[f] = true
-			out = append(out, f)
+		if f == nil || f.Pkg() != pkg {
+			return
 		}
+		if out[f] == nil {
+			out[f] = map[string]bool{}
+		}
+		out[f][in] = true
 	}
 	for _, f := range gofs {
-		if filepath.Base(fset.Position(f.Pos()).Filename) == self {
+		if in = filepath.Base(fset.Position(f.Pos()).Filename); in == self {
 			continue
 		}
 		callee, sel := map[ast.Expr]bool{}, map[*ast.Ident]bool{}

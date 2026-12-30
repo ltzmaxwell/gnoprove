@@ -30,6 +30,7 @@ type globalGrant struct {
 	cond            bool     // under a guard the caller picks: it still earns a premise
 	guard           string   // the guarded clause, read for a stated `a != b`
 	quant           bool     // receiver references a forall-bound variable (e.g. ownsAll)
+	slot            bool     // with quant: one slice's own cells, one for each index
 }
 
 // refuseAliasedGlobalGrants refuses an entry whose requires holds two grants
@@ -442,6 +443,9 @@ func (t *translator) globalGrants(clause string, depth int, scale *big.Rat) []gl
 		g.amt = mulShare(scale, grantAmount(as))
 		g.recv, g.key, g.vkey = arg[:dot], t.grantField(arg[dot+1:]), t.viperFieldKey(arg[dot+1:])
 		g.quant = usesQuantVar(g.recv)
+		if in, ok := strings.CutPrefix(g.recv, "aloc("); ok && parenClose(g.recv, 4) == len(g.recv)-1 {
+			g.slot = !usesQuantVar(splitClauseAt(in, ",")[0])
+		}
 		if t.rootGrant(&g) {
 			out = append(out, g)
 		}
@@ -684,7 +688,11 @@ func (t *translator) paramAliasPremises(fd *gnolang.FuncDecl, gs []globalGrant, 
 		case !g.param || strings.HasSuffix(g.key, "()"):
 			continue // a bodiless predicate holds no field
 		case g.quant:
-			continue // an ownsAll element: the slices' own premise covers it
+			if !g.slot && (g.amt == nil || g.amt.Cmp(big.NewRat(1, 2)) > 0) {
+				t.notePremise(fmt.Sprintf("separation: no two of %s one object, nor any other object granted %s, assumed by %s (a grant for each)",
+					t.grantRecvText(g.recv), strings.TrimPrefix(g.key, "."), who))
+			}
+			continue
 		case g.opaque && g.rec != "":
 			continue // a recursion cut off: its fields are the ones already unfolded
 		case g.opaque:
@@ -865,6 +873,11 @@ var (
 // aloc(s.slice_arr, s.slice_off + i).elem_Ref is s[i], glob_g() is g.
 func (t *translator) grantRecvText(r string) string {
 	r = nilBoxRe.ReplaceAllString(r, "$1")
+	if k, rest, ok := strings.Cut(strings.TrimPrefix(r, "("), " in domain("); ok { // (k in domain(M) ? M[k] : null)
+		if m, rest, ok := strings.Cut(rest, ") ? "); ok && rest == m+"["+k+"] : null)" {
+			r = m[:max(strings.LastIndex(m, ".map_"), 0)] + "[" + k + "]"
+		}
+	}
 	r = alocRe.ReplaceAllString(r, "$1[$3]")
 	r = globTxtRe.ReplaceAllString(r, "$1$2")
 	return fieldTxRe.ReplaceAllStringFunc(r, func(m string) string {

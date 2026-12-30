@@ -24,7 +24,6 @@ func TestSelfCheckKeywordName(t *testing.T) {
 		}
 	}
 	sort.Strings(kws)
-	dir := t.TempDir()
 	// A type and its field; a function and its parameter; a local. Go lets
 	// no two package-level names agree, so each shape is its own package.
 	shapes := []string{`package demo
@@ -52,7 +51,7 @@ func f(a int) (res int) {
 `}
 	for _, k := range kws {
 		for i, shape := range shapes {
-			path := filepath.Join(dir, fmt.Sprintf("%s%d.gno", k, i))
+			path := filepath.Join(t.TempDir(), fmt.Sprintf("%s%d.gno", k, i))
 			if err := os.WriteFile(path, []byte(fmt.Sprintf(shape, k)), 0o644); err != nil {
 				t.Fatal(err)
 			}

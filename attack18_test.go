@@ -53,7 +53,8 @@ func F(a address) address {
 	setGnoRoot(t)
 	head := "package p\n\nimport \"gno.land/p/nt/ownable/v0\"\n"
 	for _, c := range []struct{ name, src, untested string }{
-		{"shipped", head + strings.Replace(owner, "%s\n", "", 1), ""},
+		{"shipped", head + "\n// @ use \"ownable/owner\"\n\nfunc F(a address) address {\n\townable.NewWithAddress(a)\n\treturn a\n}\n", "gno0p9_realm_IsCurrent"},
+		{"a copy of the shipped", head + strings.Replace(owner, "%s\n", "", 1), "ownable_NewWithAddress"},
 		{"through a rule", head + strings.Replace(owner, "%s", "  ensures result != \"\"", 1), "ownable_NewWithAddress ownerOf"},
 		{"own body", head + strings.Replace(owner, "%s", "{ \"y\" }", 1), "ownable_NewWithAddress"},
 		{"through raw text", "package p\n\n/*@\npure func pos(n int) bool\n  ensures result && n != 4\nfunction low(n: Int): Bool { pos(n) }\n@*/\n\n// @ ensures result != 4\nfunc F(n int) int {\n\t// @ assert low(n)\n\treturn n\n}\n", "pos"},

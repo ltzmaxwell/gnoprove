@@ -87,6 +87,7 @@ type pointsTo struct {
 	litResults  map[string]int
 	funcs       map[string]*gnolang.FuncDecl // own functions, for callbacks
 	callbacks   []ptCallback
+	inside      map[string][]string // leadTo: the cells of each object
 	mvRecv      map[string]string   // a method value object -> the cell of its receiver
 	mvName      map[string]string   // a method value object -> its method's Gno name
 	flowExposed map[string]bool     // what the flow alone exposed (TestTypeBoundSuperset)
@@ -496,6 +497,10 @@ func (p *pointsTo) solve() {
 				}
 				if l.field != "[*]" && l.field != "[k]" && !p.ownTyped(o) {
 					fields = append(fields, "[*]") // where /p/ code stores: it may be this field
+					if ft := p.fieldType(o, l.field); !isExt(o) && !p.isFn(o) && ft != nil && typeReaches(ft, nil, isFuncType) {
+						p.add(p.fieldCell(o, "[*]"), o) // a function it made there may have captured o
+						p.add(l.dst, o)
+					}
 				}
 				for _, f := range fields {
 					p.link(p.fieldCell(o, f), ptEdge{dst: l.dst, keep: func(o2 string) bool {
@@ -894,6 +899,33 @@ func (p *pointsTo) objectsAt(path string) []string {
 		cur = next
 	}
 	return cur
+}
+
+// leadTo is objs and every object they lead to, what is kept hidden included.
+func (p *pointsTo) leadTo(objs []string) []string {
+	if p.inside == nil {
+		p.inside = map[string][]string{}
+		for c := range p.pts {
+			if i := strings.LastIndex(c, "."); i >= 0 {
+				p.inside[c[:i]] = append(p.inside[c[:i]], c)
+			}
+		}
+	}
+	todo, seen := slices.Clone(objs), map[string]bool{}
+	for len(todo) > 0 {
+		o := todo[0]
+		if todo = todo[1:]; seen[o] {
+			continue
+		}
+		seen[o] = true
+		for _, c := range p.inside[o] {
+			todo = append(todo, sortedKeys(p.pts[c])...)
+		}
+		if recv := p.mvRecv[o]; recv != "" {
+			todo = append(todo, sortedKeys(p.pts[recv])...)
+		}
+	}
+	return sortedKeys(seen)
 }
 
 // pathRoot splits a path after its variable or its "@object", whose name may
@@ -1351,7 +1383,9 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 						p.loads = append(p.loads, ptLoad{c, recv, "[*]", false, nil})
 						p.copyTo(res, c)
 					}
-					if givesReceiver(sig) && !isPointer(t.ti.at(sel.X.GetSpan())) {
+					// a function it returns may hold that address, which no type shows
+					heldByFunc := inside && isPointer(sig.Recv().Type()) && i < sig.Results().Len() && typeReaches(sig.Results().At(i).Type(), nil, isFuncType)
+					if (givesReceiver(sig) || heldByFunc) && !isPointer(t.ti.at(sel.X.GetSpan())) {
 						ref := "fref:" + w.site(x)
 						p.alloc(res, ref, nil)
 						w.give(ref, sel.X)

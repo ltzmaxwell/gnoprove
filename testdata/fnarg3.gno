@@ -6,9 +6,13 @@ import "x/fnlib"
 
 type Inner struct{ n int }
 
-// @ requires acc(s.n) && s.n < 100
-// @ ensures  acc(s.n) && s.n == old(s.n) + 1
-func (s *Inner) bump() { s.n++ }
+// @ requires acc(s.n)
+// @ ensures  acc(s.n) && (old(s.n) < 100 ==> s.n == old(s.n) + 1)
+func (s *Inner) bump() {
+	if s.n < 100 {
+		s.n++
+	}
+}
 
 type Outer struct{ in *Inner }
 
@@ -24,9 +28,13 @@ type Leaf struct{ n int }
 
 type Node struct{ child *Leaf }
 
-// @ requires acc(p.child) && acc(p.child.n) && p.child.n < 100
-// @ ensures  acc(p.child) && acc(p.child.n) && p.child.n == old(p.child.n) + 1
-func (p *Node) deep() { p.child.n++ }
+// @ requires acc(p.child) && acc(p.child.n)
+// @ ensures  acc(p.child) && acc(p.child.n) && (old(p.child.n) < 100 ==> p.child.n == old(p.child.n) + 1)
+func (p *Node) deep() {
+	if p.child.n < 100 {
+		p.child.n++
+	}
+}
 
 // 3b: a local receiver whose method writes one level deeper.
 // @ ensures res0 == 0

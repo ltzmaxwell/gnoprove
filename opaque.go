@@ -868,7 +868,7 @@ func (t *translator) opaqueReach(files []*gnolang.FileNode, tis []*typeIndex) ma
 				case *gnolang.FuncLitExpr:
 					edge(owner, t.litKey(x)) // created here: it may run while this frame does
 				case *gnolang.CallExpr:
-					if n, ok := x.Func.(*gnolang.NameExpr); ok && n.Name == "panic" && t.ti.isBuiltin(n.GetSpan()) {
+					if n, ok := x.Func.(*gnolang.NameExpr); ok && n.Name == "panic" && t.ti.isBuiltin(n.GetSpan()) && !slices.ContainsFunc(x.Args, t.callsOwn) {
 						return x, gnolang.TRANS_SKIP // calls.go emits `assume false // panic` without evaluating args
 					}
 					callee, why := t.classifyCall(x, own, refused)
