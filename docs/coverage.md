@@ -236,7 +236,7 @@ EXPOSURE_DYN     over-approximation 96
 EXPOSURE_DYN     misses 0
 loopholes        5 files
 certificates     30
-refusals         449 templates
+refusals         451 templates
 modules          62
 allowlist        213 premises
 replay           5 realms qualified
