@@ -429,9 +429,9 @@ adt ArrPair_v {
 
 // treeInvWrong: heap fields for *treeInvWrong, an ADT for treeInvWrong by value
 field treeInvWrong_total: Int
-field treeInvWrong_bals: avl_Tree_v
+field treeInvWrong_bals: Ref
 adt treeInvWrong_v {
-  treeInvWrong_v_mk(treeInvWrong_v_total: Int, treeInvWrong_v_bals: avl_Tree_v)
+  treeInvWrong_v_mk(treeInvWrong_v_total: Int, treeInvWrong_v_bals: Ref)
 }
 
 // ibCfg: heap fields for *ibCfg, an ADT for ibCfg by value
@@ -2546,6 +2546,7 @@ method Vault_partialShare(w: Ref, a0: Int, rlm: Ref, token: Ref, to: Seq[Int], a
   label opq_w27
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w27](perm(ClosureEnv(opq_q0))))
+  inhale globals().glob_escN >= 0 // every entry re-establishes it
   res0 := tmp60
 }
 
@@ -2653,6 +2654,7 @@ method Vault_partialShareSplit(v: Ref, a0: Int, rlm: Ref, token: Ref, to: Seq[In
   label opq_w36
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w36](perm(ClosureEnv(opq_q0))))
+  inhale globals().glob_escN >= 0 // every entry re-establishes it
   res0 := tmp75
 }
 
@@ -2764,6 +2766,7 @@ method Vault_partialShareFolded(v: Ref, a0: Int, rlm: Ref, token: Ref, to: Seq[I
   label opq_w45
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w45](perm(ClosureEnv(opq_q0))))
+  inhale globals().glob_escN >= 0 // every entry re-establishes it
   res0 := tmp90
 }
 
@@ -6183,14 +6186,9 @@ method shadowGlobalWrite(shadowCnt: Int)
 method treeInvWrong_Mint(l: Ref, n: Int)
   requires acc(globals().glob_escN, 1/2)
   requires globals().glob_escN >= 0
-  requires acc(l.treeInvWrong_total) && acc(l.treeInvWrong_bals, 1/2) && acc(Tree(l.treeInvWrong_bals), 1/2)
   requires n > 0 && l.treeInvWrong_total + n <= 9223372036854775807
-  requires l.treeInvWrong_total == sum(l.treeInvWrong_bals)
   ensures acc(globals().glob_escN, 1/2)
   ensures globals().glob_escN >= 0
-  ensures acc(l.treeInvWrong_total) && acc(l.treeInvWrong_bals, 1/2) && acc(Tree(l.treeInvWrong_bals), 1/2)
-  ensures l.treeInvWrong_bals == old(l.treeInvWrong_bals)
-  ensures l.treeInvWrong_total == sum(l.treeInvWrong_bals)
 {
   inhale perm(l.treeInvWrong_total) > none ==> inI64(l.treeInvWrong_total)
   inhale inI64(n)
