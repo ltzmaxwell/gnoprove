@@ -481,7 +481,7 @@ func expandSpec(src *translator, names []string, seen map[string]bool, pkgHasVal
 		seen[name], seen[module] = true, true
 		if arg != "" {
 			for _, d := range splitGhostDecls(strings.TrimSpace(body)) {
-				if n := normClause(d); strings.HasPrefix(n, "assume ") || strings.HasPrefix(n, "pure func ") {
+				if n := normClause(d); strings.HasPrefix(n, "assume ") || strings.HasPrefix(n, "pure func ") || strings.HasPrefix(n, "predicate ") {
 					instances[normClause(instantiate(d, arg))] = n
 				}
 			}
@@ -624,12 +624,6 @@ func composeSpecBinding(modSrc string) (importPath, pkgName string) {
 //
 //go:embed oracle/*/*_test.gno
 var oracleFS embed.FS
-
-// freshOracleSrc is the c115-fresh oracle's filetest: when it exists, the
-// fresh-argument premise is VM-tested (check-premises.sh), not untested.
-//
-//go:embed oracle/realms/chalfresh/z_fresh_filetest.gno
-var freshOracleSrc string
 
 // oracleSrc is every oracle test file, joined; a variable so tests can edit it.
 var oracleSrc = func() string {

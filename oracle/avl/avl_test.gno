@@ -274,3 +274,60 @@ func sum128(tr *avl.Tree) (uint64, uint64) {
 	})
 	return hi, lo
 }
+
+// keyCount is how many keys a walk visits.
+func keyCount(t *avl.Tree) int {
+	n := 0
+	t.Iterate("", "", func(string, any) bool {
+		n++
+		return false
+	})
+	return n
+}
+
+// keyRank is how many held keys a walk visits before key, 0 for an absent one.
+func keyRank(t *avl.Tree, key string) int {
+	n, at := 0, 0
+	t.Iterate("", "", func(k string, _ any) bool {
+		if k == key {
+			at = n
+		}
+		n++
+		return false
+	})
+	return at
+}
+
+// pure func keyCount(t *avl.Tree) int
+//   ensures  result >= 0
+// and it is what Size answers.
+func TestKeyCount(t *testing.T) {
+	if n := keyCount(trees()[0]); n != 0 {
+		t.Errorf("an empty tree counts %d keys", n)
+	}
+	for _, tr := range trees() {
+		if n := keyCount(tr); n < 0 || n != tr.Size() {
+			t.Errorf("a walk visits %d keys, Size() = %d", n, tr.Size())
+		}
+	}
+}
+
+// pure func keyRank(t *avl.Tree, key string) int
+//   ensures  result >= 0
+// and GetByIndex finds the key at its rank.
+func TestKeyRank(t *testing.T) {
+	if r := keyRank(trees()[2], "zz"); r != 2 {
+		t.Errorf("zz is visited at %d", r)
+	}
+	for _, tr := range trees() {
+		for _, k := range keys {
+			if !tr.Has(k) {
+				continue
+			}
+			r := keyRank(tr, k)
+			if at, _ := tr.GetByIndex(r); r < 0 || at != k {
+				t.Errorf("%q has rank %d, where %q is", k, r, at)
+			}
+		}
+	}
+}

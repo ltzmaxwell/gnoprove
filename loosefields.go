@@ -157,7 +157,7 @@ func (t *translator) looseFields() []loosePart {
 			continue
 		}
 		typ := t.pt.objs[o].typ
-		if typ == nil {
+		if typ == nil || isFreshObj(o) { // keptByCaller refuses a caller's object
 			continue
 		}
 		if ptr, ok := typeUnder(typ).(*types.Pointer); ok {

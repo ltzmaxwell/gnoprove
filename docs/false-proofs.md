@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**333 of 344 closed, 11 open.**
+**351 of 362 closed, 11 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -436,6 +436,24 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`foreign_object_in_a_hidden_field`](../fp/foreign_object_in_a_hidden_field) | Closed | `FAILS` | Put stores oth.B in a field only the library can name, a second call writes it; result==5 is asserted, the VM always panics |
 | [`foreign_object_in_a_hidden_field_of_an_element`](../fp/foreign_object_in_a_hidden_field_of_an_element) | Closed | `REFUSED` | Set writes oth.B, which Put stored in a hidden field of a struct our slice holds; result==5 is asserted, the VM always panics |
 | [`foreign_object_deep_in_a_library_list`](../fp/foreign_object_deep_in_a_library_list) | Closed | `REFUSED` | Push stores oth.B in a list whose links only the library can name, Set writes it; result==5 is asserted, the VM always panics |
+| [`foreign_object_in_an_unnamed_struct`](../fp/foreign_object_in_an_unnamed_struct) | Closed | `REFUSED` | Put stores oth.B in a hidden field through a struct type with no name, Set writes it; result==5 is asserted, the VM always panics |
+| [`foreign_object_next_to_its_owner`](../fp/foreign_object_next_to_its_owner) | Closed | `REFUSED` | A library makes a struct here that holds the hidden part of one of oth, Set writes it; result==5 is asserted, the VM always panics |
+| [`object_handed_out_through_a_struct_store`](../fp/object_handed_out_through_a_struct_store) | Closed | `REFUSED` | X returns our b read back after *a = T{b: b} wrote it through a second name; result==0 is asserted, VM 5 after X().Set() |
+| [`foreign_object_in_a_struct_store`](../fp/foreign_object_in_a_struct_store) | Closed | `FAILS` | A helper stores oth.B with *p = H{B: oth.B}, a library writes x.B; result==5 is asserted, the VM always panics |
+| [`object_handed_out_by_a_two_value_start`](../fp/object_handed_out_by_a_two_value_start) | Closed | `REFUSED` | var y, ok = m[1] holds our x0, which X returns; result==0 is asserted, VM 5 after X().Set() |
+| [`foreign_object_from_a_two_value_start`](../fp/foreign_object_from_a_two_value_start) | Closed | `FAILS` | var g, ok = x.(*Box) holds oth.B, a library writes it; result==5 is asserted, the VM always panics |
+| [`promoted_method_of_a_foreign_object`](../fp/promoted_method_of_a_foreign_object) | Closed | `REFUSED` | A method our struct gets from the oth.B inside it runs as the owner of oth.B and keeps our g; result==5 is asserted, the VM always panics |
+| [`foreign_object_in_a_list_of_the_receiver`](../fp/foreign_object_in_a_list_of_the_receiver) | Closed | `REFUSED` | A method writes B of every link and the second link holds oth.B; result==5 is asserted, the VM always panics |
+| [`callback_method_writes_a_package_variable`](../fp/callback_method_writes_a_package_variable) | Closed | `REFUSED` | The function literal a tree walk runs calls gt.Inc(); gt.n unchanged is asserted, the VM has 5 |
+| [`shift_assignment_by_a_narrow_count`](../fp/shift_assignment_by_a_narrow_count) | Closed | `REFUSED` | a <<= uint8(n) and a >>= uint8(n) equal the plain shifts is asserted, the VM gives 0 and 2 for L(257), 0 and 4 for R(257) |
+| [`order_of_two_equal_maps`](../fp/order_of_two_equal_maps) | Closed | `FAILS` | The first key of two maps with the same content is the same is asserted, the VM gives 1 and 2: it walks in the order of insertion |
+| [`local_function_breaks_a_promise`](../fp/local_function_breaks_a_promise) | Closed | `FAILS` | C calls its own local function, which sets g to 4, against the invariant g != 4; result != 4 is asserted, the VM gives 4 |
+| [`handed_function_breaks_a_promise`](../fp/handed_function_breaks_a_promise) | Closed | `FAILS` | C hands its own helper a function that sets g to 4, against the invariant g != 4; result != 4 is asserted, the VM gives 4 |
+| [`object_handed_out_by_a_kept_holder`](../fp/object_handed_out_by_a_kept_holder) | Closed | `REFUSED` | X hands our b out in a struct of ours, Open gives back what is in it; result==0 is asserted, VM 5 after Open(X()).Set() |
+| [`object_handed_out_by_a_list_element`](../fp/object_handed_out_by_a_list_element) | Closed | `REFUSED` | X returns our b read from an element of a list written out on the spot; result==0 is asserted, VM 5 after X().Set() |
+| [`object_handed_out_by_an_embedded_interface`](../fp/object_handed_out_by_an_embedded_interface) | Closed | `REFUSED` | X returns our b from a method its struct gets from an interface in it; result==0 is asserted, VM 5 after X().Set() |
+| [`foreign_object_from_a_list_literal`](../fp/foreign_object_from_a_list_literal) | Closed | `FAILS` | A library writes oth.B, read from an element of a list written out on the spot; result==5 is asserted, the VM always panics |
+| [`rune_constant_past_32_bits`](../fp/rune_constant_past_32_bits) | Closed | `REFUSED` | A product of two rune constants is past 32 bits; result==4294836225 is asserted, the VM wraps to -131071 |
 <!-- fp-list:end -->
 
 ---

@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -3472,6 +3473,7 @@ method renderSortLink(req: Ref, field_g: Seq[Int], label_g: Seq[Int]) returns (r
   var tmp1415: Ref
   var query: Ref
   var tmp1416: Ref
+  var tmp1417_walk: Int
   var tmp1417: Seq[Seq[Int]]
   var tmp1418: Int
   var k: Seq[Int]
@@ -3736,11 +3738,11 @@ method renderSortLink(req: Ref, field_g: Seq[Int], label_g: Seq[Int]) returns (r
   tmp1415.map_Str_Ref := Map[Seq[Int], Ref]()
   query := tmp1415
   tmp1416 := req.mux_Request_Query
-  tmp1417 := enum(tmp1416.map_Str_Ref)
+  tmp1417 := enum(tmp1416.map_Str_Ref, tmp1417_walk)
   tmp1418 := 0
   while (tmp1418 < |tmp1417|)
     invariant 0 <= tmp1418
-    invariant tmp1417 == enum(tmp1416.map_Str_Ref)
+    invariant tmp1417 == enum(tmp1416.map_Str_Ref, tmp1417_walk)
   {
     k := tmp1417[tmp1418]
     vs := tmp1416.map_Str_Ref[k]

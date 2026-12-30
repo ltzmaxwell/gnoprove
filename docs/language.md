@@ -85,7 +85,7 @@ type-invariant = "// @ invariant" Type ["(" binder ")"] ":" expr
 
 Every exported entry that receives or returns a `*Type` owes it on exit; a
 margin `invariant` with no type name is a realm invariant, owed by every
-exported entry and established by package initialization: the initializers
+exported entry and every function literal, and established by package initialization: the initializers
 of the globals it names run at the head of the last `init` (one is
 synthesized when there is none), whose exit owes it. A predicate conjunct
 `init` does not `fold` is assumed there and listed on PREMISES as `assumed
@@ -519,14 +519,16 @@ else is kept, and the invariant is assumed again. A realm invariant whose terms 
 (`unsupported: invariant ... names ..., which left the realm by ...`): a holder may change it between
 transactions with no entry running (borrow rule #2). An `ensures` of an entry may name one: at its return it
 holds, and the next re-entry forgets it. A `/p/` method with a spec-module contract stores and returns only
-what its contract says: a premise, which the module's oracle tests on the VM. An outside object reached only as an
-argument (a parameter or receiver of an entry, a held literal's or library callback's parameter) is `ext:fresh`
-instead of `ext`: an invariant naming a variable that holds only such objects is not refused but premised
-(`holds only objects passed to this realm's entries: unreal at entry and this realm's once stored (fresh-argument
-premise, gno-interrealm-v2 §3.2)`; a caller realm passing a persisted object of its own is outside this
-certificate), and the chalfresh oracle tests it; a variable that may also hold `ext` from a library result, a
-realm call's result or a holder's write is refused (`unsupported: invariant ... names ..., which may hold an object
-from another realm ...`). Known limit: the analysis is context-insensitive (one cell per
+what its contract says: a premise, which the module's oracle tests on the VM. An object a caller passed in stays the
+caller's to write: a direct `m[0] = 1` on an unnamed slice, map or pointer, a method of a `/p/` type, or, for a type
+of ours whose fields are all exported, a write through the caller's own struct it was converted from. An invariant
+naming a variable that may hold one is refused (`unsupported: invariant ... names ..., which may hold an object a
+caller passed in ...`; `oracle/realms/chalfresh` shows it on the VM): store a copy. A variable that may hold `ext` from
+a library result, a realm call's result or a holder's write is refused too (`..., which may hold an object from another
+realm ...`). Besides the values it follows, the rule asks the types alone (`typeout.go`): an object of a `/p/` or
+unnamed type is out when an outsider can reach that type from an exported signature, an exported variable, another
+realm's name or a call that may run another realm's code. A private variable whose every use is a harmless shape is
+exempt (`confined.go`). Known limit: the analysis is context-insensitive (one cell per
 parameter and allocation site) except that an entry called from outside is its own copy. A permission-only `requires` of an entry over package state is an
 assumption no caller can establish: REQUIRES lists it with its `// assumed at entry:` reason, or `(no reason given)`.
 
@@ -3152,6 +3154,7 @@ reason about.
 | `unsupported: %s may write what %s stores in an object it is lent, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write what it is handed in a method it calls on %s, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s takes any number of arguments (...), which a specification cannot gather into a slice: pass it one, as %s(xs...)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` unsupported: %s with a count that is not 64 bits wide: the VM reads memory beside the count; write it out, as in `x = x << n (or >>)` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s writes the frozen state of %s (a /p/ package variable after init; §3.3, §6 row 3)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: /p/ method %s on a potentially foreign value receiver writes through argument %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` goes into an interface, and the VM may hold it as an int or an int32: write int(...) or int32(...) around it`` | keep the dynamic type known where the clause reads it |
@@ -3167,6 +3170,7 @@ reason about.
 | ``unsupported: `use "avl/pkgmap"` needs a package-level *avl.Tree variable, and this package declares none`` | use a map key and value type the ghost language carries |
 | `unsupported: a %s held in the %s operand reaches an invariant that cannot be checked at a call that may re-enter` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: a call that may run code of others beside the coins in %s, which that code may hold and change: AmountOf and validCoins are read off the slice, not its elements` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: a callback bound to %s changes %s, which the call that runs it is not told` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a callback supplied where %s is required must be a function literal, a package function, or a parameter bound to %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a contract-less call may write through its %s argument, whose reach the model cannot bound` | supply a function literal, package function or method value that fits the contract |
 | `unsupported: a contract-less call may write through its %s argument, whose reach the model cannot bound: %s` | supply a function literal, package function or method value that fits the contract |
@@ -3188,6 +3192,7 @@ reason about.
 | `unsupported: constructing a value of %s, a type of another realm (%s): the VM rejects foreign realm construction (§6 row 6)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: copying the realm value %s into %s: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: handing the coins in %s to a call that may change them: AmountOf and validCoins are read off the slice, not its elements` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: invariant %s names %s, %s` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: invariant %s names %s, which left the realm by %s and may change between transactions (borrow rule #2); state it as a type invariant of %s (T105+) or drop it` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: invariant %s names %s, which may hold an object from another realm (a library result, a realm call's result or a holder's write) that changes between transactions; drop it or restate it over what this realm allocates` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported: nothing reads `%s` inside a pure function: put what it promises above the function`` | rewrite the Gno so the construct is expressible; the message names the model's limit |

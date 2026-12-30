@@ -102,8 +102,8 @@ func TestRuleOnHandedOutObject(t *testing.T) {
 		"box.N == 0", "(*box).N == 0", "(box).N == 0", "box . N == 0", "out.In.N == 0", "out.N == 0", "held.(*In).N == 0",
 	} {
 		_, tr := translateSrcWithTranslator(t, head+"// @ invariant "+rule+"\n")
-		if !slices.ContainsFunc(tr.clauseObjects(rule, nil), func(o [2]string) bool {
-			return slices.Contains(tr.pt.objectsAt(o[0]), tr.pt.objectsAt("box")[0])
+		if !slices.ContainsFunc(tr.clauseObjects(rule, nil), func(o clauseRead) bool {
+			return slices.Contains(tr.pt.objectsAt(o.path), tr.pt.objectsAt("box")[0])
 		}) {
 			t.Errorf("%s: the object of box is not found: %v", rule, tr.clauseObjects(rule, nil))
 		}

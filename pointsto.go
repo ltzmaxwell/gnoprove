@@ -74,7 +74,13 @@ type pointsTo struct {
 	// solved: each exposed object with how it left and a witness path
 	exposed     map[string][2]string
 	storeFn     map[string]string // field cell -> the function that first stored into it
+	typeHeld    map[string]bool   // applyTypeOut: what outside code may keep, by its type
+	stays       map[string]bool   // function literals their frame only calls: no type lets them out
 	own         func(*types.Package) bool
+	forged      func(types.Type) bool  // outside code can make an object of that type of ours
+	sharing     map[string]bool        // shareField: the cells done,
+	handedBack  map[string]bool        // the types a caller hands back to us,
+	sameField   map[string][][2]string // and by type, each object's field with the type's
 	callvals    []ptCallVal
 	lits        map[string]bool // the objects that are function literals
 	litParams   map[string][]string
@@ -102,11 +108,11 @@ type pointsTo struct {
 	// inline: an object and a struct or array it holds by value
 	inline  [][2]string
 	held    map[string]bool // objects someone outside may keep
+	foreign *foreignTypes
 	libs    []ptLib
 	cellTyp map[string]types.Type  // of a parameter's or result's cell; nil when not known
 	hidden  map[string]*writeKinds // the objects of hide
 	pkg     *types.Package
-	same    *sameFields
 	impl    map[[2]types.Type]bool // implements' answers
 	named   []*types.Named         // every type of the checked packages
 	refTyp  map[string]types.Type  // of the place an address object names; nil when not known
@@ -143,6 +149,14 @@ func (p *pointsTo) copyTo(dst, src string) {
 	}
 }
 
+// edge is copyTo, also while solve runs.
+func (p *pointsTo) edge(dst, src string) {
+	p.copies[dst] = append(p.copies[dst], src)
+	if p.grew = true; p.into != nil {
+		p.link(src, ptEdge{dst: dst})
+	}
+}
+
 func (p *pointsTo) alloc(cell, site string, typ types.Type) {
 	if _, ok := p.objs[site]; !ok {
 		p.objs[site] = ptObj{typ: typ, site: site}
@@ -157,7 +171,10 @@ func (p *pointsTo) fieldCell(obj, field string) string {
 	if obj == extObj {
 		p.add(c, extObj)
 	}
-	if obj == extFresh {
+	if typ := p.objs[obj].typ; typ != nil && p.ownStruct(typ) {
+		p.shareField(typ, obj, field, c)
+	}
+	if typ := p.objs[obj].typ; isFreshObj(obj) && (typ == nil || !p.ownStruct(typ) || p.forged(typ)) {
 		p.add(c, extFresh)
 	}
 	if isLibObj(obj) {
@@ -175,6 +192,47 @@ func (p *pointsTo) fieldCell(obj, field string) string {
 		p.add(c, sub)
 	}
 	return c
+}
+
+// ownStruct: typ is a struct type of this package, or a pointer to one.
+func (p *pointsTo) ownStruct(typ types.Type) bool {
+	if ptr, ok := typeUnder(typ).(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	n, ok := types.Unalias(typ).(*types.Named)
+	if !ok || n.Obj().Pkg() == nil || p.own == nil || !p.own(n.Obj().Pkg()) {
+		return false
+	}
+	_, ok = n.Underlying().(*types.Struct)
+	return ok
+}
+
+// shareField: an object of our struct type that a caller hands back is one of
+// those we made, so its field and theirs hold the same things.
+func (p *pointsTo) shareField(typ types.Type, obj, field, cell string) {
+	if ptr, ok := typeUnder(typ).(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	of := typeKey(typ)
+	all := "type:" + of + ":" + field
+	if p.sharing[cell] {
+		return
+	}
+	if p.sharing == nil {
+		p.sharing, p.handedBack, p.sameField = map[string]bool{}, map[string]bool{}, map[string][][2]string{}
+	}
+	p.sharing[cell] = true
+	p.sameField[of] = append(p.sameField[of], [2]string{cell, all})
+	p.edge(all, cell)
+	switch {
+	case p.handedBack[of]:
+		p.edge(cell, all)
+	case isFreshObj(obj):
+		p.handedBack[of] = true
+		for _, f := range p.sameField[of] {
+			p.edge(f[0], f[1])
+		}
+	}
 }
 
 // isRefObj: o is an address, whose "*" cell is the place it names.
@@ -286,42 +344,36 @@ func (p *pointsTo) holds(cell, o string) bool {
 // isFn: o is a function value.
 func (p *pointsTo) isFn(o string) bool { return p.lits[o] || strings.HasPrefix(o, "fnval:") }
 
-// inner: o2 cannot be what field f of o leads to: such memory has o's owner.
-func (p *pointsTo) inner(o, o2, f string) bool {
-	if !isExt(o2) || isExt(o) || p.same == nil {
-		return false
-	}
-	typ := p.objs[o].typ
-	if ptr, ok := typeUnder(typ).(*types.Pointer); ok {
-		typ = ptr.Elem()
-	}
-	st, ok := typeUnder(typ).(*types.Struct)
-	for i := 0; ok && i < st.NumFields(); i++ {
-		if st.Field(i).Name() == f {
-			return p.same.sameOwner(st.Field(i))
-		}
-	}
-	return false
-}
-
 // isExt: o stands for an object code outside this package made.
-func isExt(o string) bool { return o == extObj || o == extFresh || isLibObj(o) }
+func isExt(o string) bool { return o == extObj || isFreshObj(o) || isLibObj(o) }
 
-func isLibObj(o string) bool { return strings.HasPrefix(o, extLib) }
+func isLibObj(o string) bool   { return strings.HasPrefix(o, extLib) }
+func isFreshObj(o string) bool { return strings.HasPrefix(o, extFresh) }
 
-// libObj is the object a library hands to a callback in the parameter cell: one
-// for each type, when that is known.
-func (p *pointsTo) libObj(cell string) string {
+// givenObj is the object of kind extLib or extFresh handed to us in the
+// parameter cell: one for each type, when that is known.
+func (p *pointsTo) givenObj(kind, cell string) string {
 	typ := p.cellTyp[cell]
 	if typ == nil || types.IsInterface(typ) {
-		return extLib
+		return kind
 	}
-	o := extLib + " " + types.TypeString(typ, nil)
+	o := kind + " " + types.TypeString(typ, nil)
 	if _, ok := p.objs[o]; !ok {
 		p.objs[o] = ptObj{typ: typ, site: o}
-		p.exposed[o] = p.exposed[extLib]
+		if p.exposed != nil {
+			p.exposed[o] = p.exposed[kind]
+		}
 	}
 	return o
+}
+
+// handed: an outsider hands us something in the parameter cell. A number, a
+// string or a struct of them is a copy.
+func (p *pointsTo) handed(cell string) bool {
+	if typ := p.cellTyp[cell]; typ != nil && !refType(typ) {
+		return false
+	}
+	return p.add(cell, p.givenObj(extFresh, cell))
 }
 
 func (p *pointsTo) fieldType(obj, field string) types.Type {
@@ -450,7 +502,7 @@ func (p *pointsTo) solve() {
 						if o2 == extObj && l.only != nil && o != extObj && !l.only.leads(p.fieldType(o, f)) {
 							return false
 						}
-						return l.lib || (f == l.field || p.fits(o2, p.fieldType(o, l.field))) && !p.inner(o, o2, l.field)
+						return l.lib || (f == l.field || p.fits(o2, p.fieldType(o, l.field)))
 					}})
 				}
 			}
@@ -584,9 +636,9 @@ func (p *pointsTo) solve() {
 // object reached through another's field was stored there.
 func (p *pointsTo) expose() {
 	p.exposed = map[string][2]string{extObj: {"came from outside", ""}, extFresh: {"an argument from outside", ""}, extLib: {"an argument from outside", ""}}
-	queue := []string{extObj, extFresh} // what is stored into an outside object leaves with it
+	queue := []string{extObj} // what is stored into an outside object leaves with it
 	for _, o := range sortedKeys(p.objs) {
-		if isLibObj(o) {
+		if o != extObj && isExt(o) {
 			p.exposed[o] = p.exposed[extLib]
 			queue = append(queue, o)
 		}
@@ -632,9 +684,8 @@ func (p *pointsTo) expose() {
 		}
 	}
 	p.held = map[string]bool{} // what someone outside may still hold when its call is over
-	queue = append(queue, extObj, extFresh)
 	for _, o := range sortedKeys(p.objs) {
-		if isLibObj(o) {
+		if isExt(o) {
 			queue = append(queue, o)
 		}
 	}
@@ -680,7 +731,7 @@ func (p *pointsTo) runsForeign(l ptLib) bool {
 	var in func(objs map[string]bool, typ types.Type) bool
 	in = func(objs map[string]bool, typ types.Type) bool {
 		for _, o := range sortedKeys(objs) {
-			if o == extObj || o == extFresh {
+			if o == extObj || isFreshObj(o) {
 				if typ == nil || typeReaches(typ, nil, mayBeCode) {
 					return true
 				}
@@ -819,10 +870,7 @@ func sortedKeys[V any](m map[string]V) []string {
 // objectsAt are the objects a path from a package variable reaches:
 // "tree", "instances[*].token", "h.X".
 func (p *pointsTo) objectsAt(path string) []string {
-	root, rest := path, ""
-	if i := strings.IndexAny(path, ".["); i >= 0 {
-		root, rest = path[:i], path[i:]
-	}
+	root, rest := p.pathRoot(path)
 	cur := sortedKeys(p.pts["var:"+root])
 	if o, ok := strings.CutPrefix(root, "@"); ok {
 		cur = []string{o} // an object bound by a type invariant
@@ -846,6 +894,26 @@ func (p *pointsTo) objectsAt(path string) []string {
 		cur = next
 	}
 	return cur
+}
+
+// pathRoot splits a path after its variable or its "@object", whose name may
+// hold a type, dots and brackets included: the longest known one.
+func (p *pointsTo) pathRoot(path string) (root, rest string) {
+	at, o := 0, ""
+	if name, ok := strings.CutPrefix(path, "@"); ok {
+		for k := range p.objs {
+			if after, ok := strings.CutPrefix(name, k); ok && len(k) > len(o) && (after == "" || after[0] == '.' || after[0] == '[') {
+				o = k
+			}
+		}
+		at = len("@") + len(o)
+	}
+	if o == "" {
+		if at = strings.IndexAny(path, ".["); at < 0 {
+			at = len(path)
+		}
+	}
+	return path[:at], path[at:]
 }
 
 // ---------- the walker ----------
@@ -1115,7 +1183,8 @@ func (w *ptWalk) composite(x *gnolang.CompositeLitExpr) string {
 	p := w.p
 	c := p.fresh()
 	o := w.site(x)
-	p.alloc(c, o, w.t.ti.at(x.GetSpan()))
+	typ := litType(w.t.ti.at(x.GetSpan()))
+	p.alloc(c, o, typ)
 	for i, kv := range x.Elts {
 		if p.visited != nil {
 			p.visited[&x.Elts[i]]++
@@ -1123,14 +1192,14 @@ func (w *ptWalk) composite(x *gnolang.CompositeLitExpr) string {
 		if kv.Key != nil && p.visited != nil {
 			p.visited[kv.Key]++ // a field name or a key
 		}
-		if _, isMap := nonNil(w.t.ti.at(x.GetSpan())).Underlying().(*types.Map); isMap && kv.Key != nil {
+		if _, isMap := nonNil(typ).(*types.Map); isMap && kv.Key != nil {
 			p.copyTo(p.fieldCell(o, "[k]"), w.eval(kv.Key)) // a map's keys are its objects too
 			w.markKey(kv.Key)
 		} else {
 			w.eval(kv.Key)
 		}
 		field := "[*]"
-		if st, isStruct := nonNil(w.t.ti.at(x.GetSpan())).Underlying().(*types.Struct); isStruct {
+		if st, isStruct := nonNil(typ).(*types.Struct); isStruct {
 			if k, ok := kv.Key.(*gnolang.NameExpr); ok && kv.Key != nil {
 				field = string(k.Name)
 			} else if kv.Key == nil && i < st.NumFields() {
@@ -1509,8 +1578,32 @@ func (w *ptWalk) assign(l gnolang.Expr, src string) {
 		px := w.eval(x.X)
 		p.copyTo(px, src)                                                          // the pointee is the pointer's object
 		p.stores = append(p.stores, ptStore{px, "*", src, w.gno, false, nil, nil}) // or the cell an &x points to
+		w.copyParts(px, src, w.t.ti.at(x.GetSpan()))
 	default:
 		p.copyTo(topCell, src)
+	}
+}
+
+// copyParts: `*p = v` for a struct or array v changes the object itself, so
+// its other names see what v's parts hold too.
+func (w *ptWalk) copyParts(px, src string, typ types.Type) {
+	if typ == nil || px == "" || src == "" {
+		return
+	}
+	part := func(field string) {
+		c := w.p.fresh()
+		w.p.loads = append(w.p.loads, ptLoad{c, src, field, false, nil})
+		w.p.stores = append(w.p.stores, ptStore{px, field, c, w.gno, false, nil, nil})
+	}
+	switch u := nonNil(typ).Underlying().(type) {
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if f := u.Field(i); refType(f.Type()) || valueAgg(f.Type()) {
+				part(f.Name())
+			}
+		}
+	case *types.Array:
+		part("[*]")
 	}
 }
 
@@ -1674,11 +1767,8 @@ func (w *ptWalk) declIface(declType gnolang.Expr) bool {
 // /p/ or unnamed object, only an exported field of the realm's own struct
 // (its methods are the realm's code, and their results are exits).
 func (p *pointsTo) readable(o, f string) bool {
-	if f == "[*]" || f == "[k]" || isExt(o) {
-		return true
-	}
 	typ := p.objs[o].typ
-	if typ == nil {
+	if f == "[*]" || f == "[k]" || typ == nil || isExt(o) && !p.ownStruct(typ) {
 		return true
 	}
 	if ptr, ok := typ.Underlying().(*types.Pointer); ok {

@@ -527,6 +527,7 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 	for _, e := range t.ti.embedPath(sel.GetSpan(), string(sel.Sel)) {
 		recv = t.launderFieldObjects(recv, e.Name())
 	}
+	recv = t.promotedOn(recv, m)
 	callee := callText(call.Func)
 	owners := &ownerRuns{}
 	for i, a := range call.Args {
@@ -536,6 +537,8 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 	done := map[int]bool{}
 	for _, lm := range t.libMethods(m) {
 		borrows := t.launderBorrows(lm.fn, recv)
+		_, elsewhere := promotedPath(lm.typ, m) // the receiver is not what the interface holds
+		elsewhere = elsewhere || t.ti.codeIndexOf().unnamedEmbeds
 		if t.refuseKeptWrite(call, lm.fn, -1, false, nil, callee, "its receiver") {
 			return
 		}
@@ -561,7 +564,7 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 			owners.join(pidx, kinds)
 			owner := ""
 			if borrows { // it runs as the receiver's owner
-				if argBase == 0 || !isPointer(lm.fn.Type().(*types.Signature).Recv().Type()) {
+				if elsewhere || argBase == 0 || !isPointer(lm.fn.Type().(*types.Signature).Recv().Type()) {
 					if !done[i] {
 						done[i] = true
 						t.errorf(call.GetSpan(), "unsupported: %s may run a method of %s that writes through %s as the owner of its receiver, which may be another realm: the VM rejects that write", callee, types.TypeString(lm.typ, nil), launderArgName(a, i))
@@ -577,6 +580,47 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 			t.launderCheckValue(arg, t.ti.at(a.GetSpan()), t.launderObjects(a), a, callee, launderArgName(a, i), owner, borrows, false, false, kinds, pre, indent, 0)
 		}
 	}
+}
+
+// promotedPath: the embedded fields that lead from a value of type typ to the
+// receiver of its method m, and whether one of them is a pointer.
+func promotedPath(typ types.Type, m *types.Func) (names []string, pointer bool) {
+	if !isPointer(typ) && !types.IsInterface(typ) {
+		typ = types.NewPointer(typ)
+	}
+	_, index, _ := types.LookupFieldOrMethod(typ, true, m.Pkg(), m.Name())
+	for i := 0; i < len(index)-1; i++ {
+		if ptr, ok := typeUnder(typ).(*types.Pointer); ok {
+			typ = ptr.Elem()
+		}
+		st, ok := typeUnder(typ).(*types.Struct)
+		if !ok {
+			return names, true
+		}
+		f := st.Field(index[i])
+		names, typ = append(names, f.Name()), f.Type()
+		pointer = pointer || refType(typ) && !valueAgg(typ)
+	}
+	return names, pointer
+}
+
+// promotedOn: the objects the method m really runs on, for objs in an interface.
+func (t *translator) promotedOn(objs []string, m *types.Func) (out []string) {
+	for _, o := range objs {
+		in := []string{o}
+		if typ := t.pt.objs[o].typ; o != extObj && typ != nil {
+			names, _ := promotedPath(typ, m)
+			for _, name := range names {
+				in = t.launderFieldObjects(in, name)
+			}
+		}
+		for _, i := range in {
+			if !slices.Contains(out, i) {
+				out = append(out, i)
+			}
+		}
+	}
+	return out
 }
 
 // launderMayReachForeign reports whether objs, of type typ, or anything they
@@ -596,14 +640,13 @@ type foreignWalk struct {
 	kinds *writeKinds
 	done  map[string]bool // nil: no place has a check
 	force bool            // every object counts as another realm's
-	once  bool            // a type met again on the way is not looked into
 	seen  map[string]bool // what is being looked into: a type and its objects
 }
 
 // from is the first such place in objs, of type typ, or "". path names it as
 // launderCheckValue does; a value no place names is "?".
 func (w *foreignWalk) from(objs []string, typ types.Type, path string) string {
-	if typ == nil || !refType(typ) || isRealmValueType(typ) || w.t.frameMode() && isRuntimeRealmType(typ) || len(objs) == 0 && !w.force {
+	if typ == nil || !refType(typ) || isRealmValueType(typ) || w.t.frameMode() && isRuntimeRealmType(typ) || len(objs) == 0 && !w.force && !w.t.leadsForeign(typ) {
 		return ""
 	}
 	_, isFn := typeUnder(typ).(*types.Signature)
@@ -615,12 +658,9 @@ func (w *foreignWalk) from(objs []string, typ types.Type, path string) string {
 
 // inside is from for what objs hold.
 func (w *foreignWalk) inside(objs []string, typ types.Type, path string) string {
-	key := types.TypeString(typ, nil)
-	if !w.once {
-		key += " " + strings.Join(objs, " ")
-	}
+	key := types.TypeString(typ, nil) + " " + strings.Join(objs, " ")
 	if w.seen[key] {
-		if w.done == nil || w.once {
+		if w.done == nil {
 			return ""
 		}
 		// A cycle: a check for each turn of it would never end.
@@ -629,6 +669,11 @@ func (w *foreignWalk) inside(objs []string, typ types.Type, path string) string 
 	}
 	w.seen[key] = true
 	if w.done != nil {
+		// Every way through is a path of its own: first ask if any leads to such a place.
+		if whole := (&foreignWalk{t: w.t, kinds: w.kinds, force: w.force, seen: map[string]bool{}}); whole.inside(objs, typ, path) == "" {
+			delete(w.seen, key)
+			return ""
+		}
 		defer delete(w.seen, key)
 	}
 	at := func(field string, ft types.Type, fv *types.Var, path string) string {
@@ -637,10 +682,13 @@ func (w *foreignWalk) inside(objs []string, typ types.Type, path string) string 
 			in = w.t.pointees(objs)
 		}
 		in = slices.DeleteFunc(in, func(o string) bool {
-			return !w.t.pt.fits(o, ft) || isExt(o) && !w.force && !mayBeForeign(objs) && w.t.pt.same.sameOwner(fv)
+			return !w.t.pt.fits(o, ft)
 		})
 		if len(in) == 0 && (w.force || mayBeForeign(objs)) {
 			in = []string{extObj}
+		}
+		if fv == nil || w.t.weFill(fv) {
+			in = w.t.orForeign(in, ft)
 		}
 		return w.from(in, ft, path)
 	}
@@ -708,7 +756,7 @@ func (t *translator) launderCheckValue(argExpr string, typ types.Type, objs []st
 	}
 	t.launderDone = map[string]bool{what: t.launderSeen != nil}
 	t.launderCheckValueGuarded(argExpr, "", typ, objs, expr, callee, what, expectedRealm, forceCheck, isClosure, guardNull, kinds, pre, indent, depth)
-	w := &foreignWalk{t: t, kinds: kinds, done: t.launderDone, force: forceCheck, once: t.launderSeen != nil, seen: map[string]bool{}}
+	w := &foreignWalk{t: t, kinds: kinds, done: t.launderDone, force: forceCheck, seen: map[string]bool{}}
 	if at := w.from(objs, typ, what); at != "" {
 		t.errorf(t.launderAt, "unsupported: %s may write %s, which may be another realm's object and has no form a check can take: the VM rejects that write", callee, strings.TrimSuffix(at, "?"))
 	}
@@ -756,7 +804,8 @@ func (t *translator) launderCheckValueGuarded(argExpr, pathGuard string, typ typ
 		} else {
 			vtype = t.viperOf(typ)
 		}
-		if (forceCheck || mayBeForeign(objs)) && (depth == 0 && t.launderSeen == nil || depth > 0 && kinds.hits(typ)) {
+		// The flow only saves the check where the type says no such object can be.
+		if (forceCheck || mayBeForeign(objs) || t.stampMode() != "p" && t.pt.foreign.may(typ)) && (depth == 0 && t.launderSeen == nil || depth > 0 && kinds.hits(typ)) {
 			if isSliceType(typ) || vtype == "Ref" {
 				t.launderDone[what] = true
 				if pathGuard == "" {
@@ -799,7 +848,7 @@ func (t *translator) launderCheckValueGuarded(argExpr, pathGuard string, typ typ
 					if !writableArgType(gf.Type()) && !isIfaceType(gf.Type()) && !structHasWritable(gf.Type(), 0) {
 						continue
 					}
-					fobjs := t.launderFieldObjects(objs, gf.Name())
+					fobjs := t.fieldMay(objs, gf)
 					if len(fobjs) == 0 && mayBeForeign(objs) {
 						fobjs = []string{extObj}
 					}
@@ -828,7 +877,7 @@ func (t *translator) launderCheckValueGuarded(argExpr, pathGuard string, typ typ
 			if !writableArgType(elemTyp) && !isIfaceType(elemTyp) && !structHasWritable(elemTyp, 0) {
 				return
 			}
-			elemObjs := t.launderFieldObjects(objs, "[*]")
+			elemObjs := t.heldMay(objs, "[*]", elemTyp)
 			if len(elemObjs) == 0 && mayBeForeign(objs) {
 				elemObjs = []string{extObj}
 			}
@@ -862,7 +911,7 @@ func (t *translator) launderCheckValueGuarded(argExpr, pathGuard string, typ typ
 								if !writableArgType(gf.Type()) && !isIfaceType(gf.Type()) || !kinds.hits(gf.Type()) {
 									continue
 								}
-								fobjs := t.launderFieldObjects(elemObjs, gf.Name())
+								fobjs := t.fieldMay(elemObjs, gf)
 								if !forceCheck && !mayBeForeign(fobjs) {
 									continue
 								}
@@ -887,7 +936,7 @@ func (t *translator) launderCheckValueGuarded(argExpr, pathGuard string, typ typ
 			if !writableArgType(valTyp) && !isIfaceType(valTyp) && !structHasWritable(valTyp, 0) {
 				return
 			}
-			valObjs := t.launderFieldObjects(objs, "[*]")
+			valObjs := t.heldMay(objs, "[*]", valTyp)
 			if len(valObjs) == 0 && mayBeForeign(objs) {
 				valObjs = []string{extObj}
 			}
@@ -921,7 +970,7 @@ func (t *translator) launderCheckValueGuarded(argExpr, pathGuard string, typ typ
 								if !writableArgType(gf.Type()) && !isIfaceType(gf.Type()) || !kinds.hits(gf.Type()) {
 									continue
 								}
-								fobjs := t.launderFieldObjects(valObjs, gf.Name())
+								fobjs := t.fieldMay(valObjs, gf)
 								if !forceCheck && !mayBeForeign(fobjs) {
 									continue
 								}
@@ -961,7 +1010,7 @@ func (t *translator) launderCheckValueGuarded(argExpr, pathGuard string, typ typ
 				continue // addressed field cell holds a heap Ref, not the field value directly
 			}
 			gf := st.Field(i)
-			fobjs := t.launderFieldObjects(objs, gf.Name())
+			fobjs := t.fieldMay(objs, gf)
 			if !forceCheck && !t.launderMayReachForeign(fobjs, gf.Type()) {
 				continue
 			}
@@ -972,7 +1021,7 @@ func (t *translator) launderCheckValueGuarded(argExpr, pathGuard string, typ typ
 		return
 	}
 	if arr, isArr := u.(*types.Array); isArr {
-		elemObjs := t.launderFieldObjects(objs, "[*]")
+		elemObjs := t.heldMay(objs, "[*]", arr.Elem())
 		if len(elemObjs) == 0 && mayBeForeign(objs) {
 			elemObjs = []string{extObj}
 		}
@@ -1088,7 +1137,7 @@ func (t *translator) launderElemPreds(expr, path string, typ types.Type, objs []
 				continue
 			}
 			gf := st.Field(i)
-			fobjs := t.launderFieldObjects(objs, gf.Name())
+			fobjs := t.fieldMay(objs, gf)
 			if !forceCheck && len(fobjs) == 0 && len(objs) > 0 && !mayBeForeign(objs) {
 				continue
 			}
@@ -1099,7 +1148,7 @@ func (t *translator) launderElemPreds(expr, path string, typ types.Type, objs []
 		return out
 	}
 	if arr, ok := u.(*types.Array); ok {
-		subObjs := t.launderFieldObjects(objs, "[*]")
+		subObjs := t.heldMay(objs, "[*]", arr.Elem())
 		if len(subObjs) == 0 && mayBeForeign(objs) {
 			subObjs = []string{extObj}
 		}
@@ -1130,6 +1179,38 @@ func structHasWritable(typ types.Type, depth int) bool {
 		return structHasWritable(arr.Elem(), depth+1)
 	}
 	return false
+}
+
+// heldMay is what the elements of objs, of type typ, may hold: what the flow
+// says, and where it says nothing, another realm's object if the type lets one in.
+func (t *translator) heldMay(objs []string, field string, typ types.Type) []string {
+	return t.orForeign(t.launderFieldObjects(objs, field), typ)
+}
+
+// fieldMay is heldMay for a field. Only a library's own code fills its hidden
+// fields, and there the flow alone decides.
+func (t *translator) fieldMay(objs []string, f *types.Var) []string {
+	in := t.launderFieldObjects(objs, f.Name())
+	if !t.weFill(f) {
+		return in
+	}
+	return t.orForeign(in, f.Type())
+}
+
+func (t *translator) weFill(f *types.Var) bool {
+	return f.Exported() || f.Pkg() == nil || t.pt != nil && t.pt.own(f.Pkg())
+}
+
+func (t *translator) orForeign(objs []string, typ types.Type) []string {
+	if t.stampMode() != "p" && t.pt != nil && len(objs) == 0 && t.pt.foreign.may(typ) {
+		return []string{extObj}
+	}
+	return objs
+}
+
+// leadsForeign: a value of type typ may lead to another realm's object.
+func (t *translator) leadsForeign(typ types.Type) bool {
+	return t.stampMode() != "p" && t.pt != nil && typeReaches(typ, nil, t.pt.foreign.may)
 }
 
 func (t *translator) launderFieldObjects(objs []string, field string) []string {
@@ -1346,6 +1427,9 @@ func mayBeForeign(cell []string) bool {
 func (t *translator) foreignObj(o string) bool {
 	if o == extObj {
 		return true
+	}
+	if isFreshObj(o) {
+		return false
 	}
 	if _, out := t.pt.exposed[o]; out {
 		if _, ew := t.ewObj(o); ew {

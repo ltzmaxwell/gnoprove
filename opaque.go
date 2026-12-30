@@ -269,7 +269,7 @@ func (t *translator) structKey(o occ) bool {
 	if !ok {
 		return false
 	}
-	typ := t.ti.at(cl.GetSpan())
+	typ := litType(t.ti.at(cl.GetSpan()))
 	if typ == nil {
 		return false
 	}

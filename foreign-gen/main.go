@@ -16,7 +16,7 @@ import (
 
 // kinds are the ways to keep a value: the type around x, how it is made in the
 // realm from v, and how the library gets v back from e.
-var kinds = []string{"ptr", "slice", "arr", "mapv", "mapk", "field", "hid", "put", "iface", "fn", "own"}
+var kinds = []string{"ptr", "slice", "arr", "mapv", "mapk", "field", "hid", "put", "iface", "fn", "own", "anon", "next", "star"}
 
 // a leaf is what oth owns and the library writes.
 var leaves = []struct{ name, typ, from, write string }{
@@ -51,6 +51,12 @@ var gets = []struct{ name, stmt, decl string }{
 	{"ownfield", "o := &kept{}\n\to.b = oth.B\n\tv0 := o.b", "type kept struct{ b *num.Box }"},
 	{"ownmethod", "o := &kept2{oth.B}\n\tv0 := o.get()", "type kept2 struct{ b *num.Box }\n\nfunc (k *kept2) get() *num.Box { return k.b }"},
 	{"byvalue", "o := oth.W\n\tv0 := o.B", ""},
+	{"start", "v0 := gs", "var gs, gsOK = oth.D[1]"},
+	{"startassert", "v0 := ga", "var ga, gaOK = oth.V.(*num.Box)"},
+	{"copyof", "v0 := oth.H.Same().B", ""},
+	{"literal", "o := []*kept3{{b: oth.B}}[0]\n\tv0 := o.b", "type kept3 struct{ b *num.Box }"},
+	{"entrylit", "o := map[int]*kept4{1: {oth.B}}[1]\n\tv0 := o.b", "type kept4 struct{ b *num.Box }"},
+	{"embedded", "o := struct{ *kept5 }{&kept5{oth.B}}\n\tv0 := o.b", "type kept5 struct{ b *num.Box }"},
 	{"param", "pick := func(b *num.Box) *num.Box { return b }\n\tv0 := pick(oth.B)", ""},
 }
 
@@ -76,6 +82,8 @@ type Hold struct {
 func (h *Hold) Get() *Box { return h.B }
 
 func (h *Hold) Take(v any) { h.V = v }
+
+func (h *Hold) Same() *Hold { return &Hold{B: h.B} }
 
 type Getter interface{ Get() *Box }
 
@@ -108,7 +116,7 @@ func mangle(typ string) string {
 func comparable(leaf string, shape []string) bool {
 	for i := len(shape) - 1; i >= 0; i-- {
 		switch shape[i] {
-		case "ptr", "put", "hid":
+		case "ptr", "put", "hid", "anon", "next", "star":
 			return true
 		case "slice", "mapv", "mapk", "fn":
 			return false
@@ -161,6 +169,15 @@ func (b *batch) wrap(kind, typ, v, w string) (string, string, func(e string) str
 	case "put":
 		b.lib["P"+id] = fmt.Sprintf("type P%s struct{ in %s }\n\nfunc (p *P%s) Put(v %s) { p.in = v }\n\nfunc (p *P%s) Get() %s { return p.in }", id, typ, id, typ, id, typ)
 		return "*P" + id, fmt.Sprintf("%s := &num.P%s{}\n\t%s.Put(%s)", w, id, w, v), func(e string) string { return e + ".in" }
+	case "anon":
+		b.lib["N"+id] = fmt.Sprintf("type N%s struct{ in %s }\n\nfunc (p *N%s) Put(v %s) {\n\tx := struct{ in %s }{v}\n\t*p = x\n}", id, typ, id, typ, typ)
+		return "*N" + id, fmt.Sprintf("%s := &num.N%s{}\n\t%s.Put(%s)", w, id, w, v), func(e string) string { return e + ".in" }
+	case "next":
+		b.lib["L"+id] = fmt.Sprintf("type L%s struct {\n\tV    %s\n\tNext *L%s\n}", id, typ, id)
+		return "*L" + id, fmt.Sprintf("%s := &num.L%s{Next: &num.L%s{V: %s}}", w, id, id, v), func(e string) string { return e + ".Next.V" }
+	case "star":
+		b.lib["E"+id] = fmt.Sprintf("type E%s struct{ V %s }", id, typ)
+		return "*E" + id, fmt.Sprintf("%s := &num.E%s{}\n\ta%s := %s\n\t*a%s = num.E%s{%s}", w, id, w, w, w, id, v), func(e string) string { return e + ".V" }
 	case "iface":
 		return "any", fmt.Sprintf("var %s any = %s", w, v), func(e string) string { return e + ".(" + typ + ")" }
 	case "fn":
@@ -187,7 +204,11 @@ var writers = []struct{ name, lib, call string }{
 	{"result", "func PassID(x TYPE) TYPE { return x }", "num.SetID(num.PassID(x))"},
 	{"direct", "", ""}, // the realm opens x and writes
 	{"theirs", "func (q *Q) SetID(x TYPE) {\nBODY}", "oth.Q.SetID(x)"},
+	{"promoted", "type JID interface{ SetPID(x TYPE) }\n\nfunc (q *Q) SetPID(x TYPE) {\nBODY}", "var j num.JID = emb{oth.Q}\n\tj.SetPID(x)"},
 }
+
+// ours: another realm's object does the writing, so what it writes is ours.
+func ours(w int) bool { return writers[w].name == "theirs" || writers[w].name == "promoted" }
 
 // asserted applies f to the type of each assertion x.(T) of code.
 func asserted(code string, f func(string) string) string {
@@ -209,7 +230,7 @@ func asserted(code string, f func(string) string) string {
 
 // direct: the realm itself can open every kind of the shape.
 func direct(shape []string) bool {
-	return !slices.ContainsFunc(shape, func(k string) bool { return k == "hid" || k == "put" || k == "mapk" })
+	return !slices.ContainsFunc(shape, func(k string) bool { return k == "hid" || k == "put" || k == "mapk" || k == "anon" })
 }
 
 // keep wraps v0, of type typ, in every kind of shape: the last type and
@@ -336,7 +357,7 @@ func (b *batch) write(dir string) error {
 		return err
 	}
 	wit := "// PKGPATH: gno.land/r/demo/wit\npackage wit\n\nimport (\n\t\"gno.land/p/demo/num\"\n\t\"gno.land/r/demo/oth\"\n)\n\n" +
-		"var (\n\tourB = &num.Box{}\n\tourM = map[int]int{}\n\tourS = []int{1}\n)\n\nvar _ = oth.B\n\n" + sorted(b.wit) + strings.Join(b.cases, "\n\n") + "\n"
+		"var (\n\tourB = &num.Box{}\n\tourM = map[int]int{}\n\tourS = []int{1}\n)\n\nvar _ = oth.B\n\ntype emb struct{ *num.Q }\n\n" + sorted(b.wit) + strings.Join(b.cases, "\n\n") + "\n"
 	for name, text := range map[string]string{
 		filepath.Join(lib, "num.gno"):               "package num\n\n" + boxLib + sorted(b.lib),
 		filepath.Join(lib, "gnomod.toml"):           "module = \"gno.land/p/demo/num\"\ngno = \"0.9\"\n",
@@ -421,7 +442,7 @@ func main() {
 					continue
 				}
 				from := l.from
-				if writers[w].name == "theirs" {
+				if ours(w) {
 					from = "our" + l.from[len("oth."):]
 				}
 				put(strings.Join(append([]string{"F", l.name, writers[w].name}, s...), "_"), func(name string) { b.add(name, li, "v0 := "+from, s, w) })
@@ -432,7 +453,7 @@ func main() {
 		if len(s) < 2 {
 			for _, g := range gets {
 				for w := range writers {
-					if writers[w].name == "theirs" || writers[w].name == "direct" && !direct(s) {
+					if ours(w) || writers[w].name == "direct" && !direct(s) {
 						continue
 					}
 					put(strings.Join(append([]string{"F", "get" + g.name, writers[w].name}, s...), "_"), func(name string) {

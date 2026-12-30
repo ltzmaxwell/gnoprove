@@ -325,6 +325,9 @@ func (t *translator) ghostDecl(src string) string {
 		return strings.Join(lead, "\n") + "\n" + out
 	}
 	body = strings.TrimSpace(body)
+	if headAfter(body, "predicate") || headAfter(body, "pure func") {
+		t.noteOwnHelper(body)
+	}
 	switch {
 	case headAfter(body, "predicate"):
 		return keep(t.ghostPredicate(body))

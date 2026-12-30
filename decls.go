@@ -250,13 +250,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -1027,6 +1028,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	all := declarations + generated.String() + methods
 	all = t.unifyShapeFields(splitPredicateDecls(t.fillPredForgers(all)))
 	t.refuseTransitiveExportedInvReads(all)
+	t.listReachedInText(all)
 	return strings.Replace(all, intPreludeMark, intPrelude(all), 1)
 }
 
@@ -4428,7 +4430,7 @@ func (t *translator) scanNeedsNilSlice(files []*gnolang.FileNode, srcs [][]strin
 						}
 					}
 				case *gnolang.CompositeLitExpr:
-					ct := nonNil(ti.at(x.GetSpan()))
+					ct := nonNil(litType(ti.at(x.GetSpan())))
 					hasIfaceSlot := false
 					switch u := ct.(type) {
 					case *types.Slice:

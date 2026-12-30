@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -365,7 +366,7 @@ field lit3_env_entries: Ref
 predicate ClosureEnv(fval: Ref) {
   (closureTag(fval) == 1 ==> acc(fval.lit1_env_cb, 1/2) && acc(fval.lit1_env_wrapperReturned, 1/2) && acc(fval.lit1_env_wrapperReturned.ptr_Bool) && acc(fval.lit1_env_remaining, 1/2) && acc(fval.lit1_env_remaining.ptr_Int)) &&
   (closureTag(fval) == 2 ==> acc(fval.lit2_env_entries, 1/2) && acc(fval.lit2_env_entries.ptr_Ref) && fval.lit2_env_entries.ptr_Ref != null && acc(fval.lit2_env_entries.ptr_Ref.slice_arr) && acc(fval.lit2_env_entries.ptr_Ref.slice_off) && acc(fval.lit2_env_entries.ptr_Ref.slice_len) && acc(fval.lit2_env_entries.ptr_Ref.slice_cap) && fval.lit2_env_entries.ptr_Ref.slice_off >= 0 && 0 <= fval.lit2_env_entries.ptr_Ref.slice_len && fval.lit2_env_entries.ptr_Ref.slice_len <= fval.lit2_env_entries.ptr_Ref.slice_cap && (forall q86: Int :: { aloc(fval.lit2_env_entries.ptr_Ref.slice_arr, q86) } fval.lit2_env_entries.ptr_Ref.slice_off <= q86 && q86 < fval.lit2_env_entries.ptr_Ref.slice_off + fval.lit2_env_entries.ptr_Ref.slice_cap ==> acc(aloc(fval.lit2_env_entries.ptr_Ref.slice_arr, q86).elem_Entry_v))) &&
-  (closureTag(fval) == 3 ==> acc(fval.lit3_env_entries, 1/2) && acc(fval.lit3_env_entries.ptr_Ref) && fval.lit3_env_entries.ptr_Ref != null && acc(fval.lit3_env_entries.ptr_Ref.slice_arr) && acc(fval.lit3_env_entries.ptr_Ref.slice_off) && acc(fval.lit3_env_entries.ptr_Ref.slice_len) && acc(fval.lit3_env_entries.ptr_Ref.slice_cap) && fval.lit3_env_entries.ptr_Ref.slice_off >= 0 && 0 <= fval.lit3_env_entries.ptr_Ref.slice_len && fval.lit3_env_entries.ptr_Ref.slice_len <= fval.lit3_env_entries.ptr_Ref.slice_cap && (forall q146: Int :: { aloc(fval.lit3_env_entries.ptr_Ref.slice_arr, q146) } fval.lit3_env_entries.ptr_Ref.slice_off <= q146 && q146 < fval.lit3_env_entries.ptr_Ref.slice_off + fval.lit3_env_entries.ptr_Ref.slice_cap ==> acc(aloc(fval.lit3_env_entries.ptr_Ref.slice_arr, q146).elem_Entry_v)))
+  (closureTag(fval) == 3 ==> acc(fval.lit3_env_entries, 1/2) && acc(fval.lit3_env_entries.ptr_Ref) && fval.lit3_env_entries.ptr_Ref != null && acc(fval.lit3_env_entries.ptr_Ref.slice_arr) && acc(fval.lit3_env_entries.ptr_Ref.slice_off) && acc(fval.lit3_env_entries.ptr_Ref.slice_len) && acc(fval.lit3_env_entries.ptr_Ref.slice_cap) && fval.lit3_env_entries.ptr_Ref.slice_off >= 0 && 0 <= fval.lit3_env_entries.ptr_Ref.slice_len && fval.lit3_env_entries.ptr_Ref.slice_len <= fval.lit3_env_entries.ptr_Ref.slice_cap && (forall q148: Int :: { aloc(fval.lit3_env_entries.ptr_Ref.slice_arr, q148) } fval.lit3_env_entries.ptr_Ref.slice_off <= q148 && q148 < fval.lit3_env_entries.ptr_Ref.slice_off + fval.lit3_env_entries.ptr_Ref.slice_cap ==> acc(aloc(fval.lit3_env_entries.ptr_Ref.slice_arr, q148).elem_Entry_v)))
 }
 
 // ---- Gno builtins, modelled ----

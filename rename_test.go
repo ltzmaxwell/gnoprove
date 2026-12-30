@@ -11,6 +11,7 @@ import (
 
 var (
 	reTypeDecl = regexp.MustCompile(`(?m)^(?:type |\t)([A-Za-z][A-Za-z0-9]*) (?:struct|interface|func|map|\[|\*|[a-z.A-Z]+$)`)
+	reAnonHash = regexp.MustCompile(`anon[0-9a-f]{16}`)
 	reTempPath = regexp.MustCompile(`/\S*/`)
 	rePathWord = regexp.MustCompile(`"[^"\n]*"|[\pL_][\pL\d_]*(?:\.[\pL_][\pL\d_]*)*`)
 )
@@ -69,6 +70,7 @@ func TestTypeNameWithUnderscore(t *testing.T) {
 			lines := strings.Split(vpr+"\n"+strings.Join(errs, "\n"), "\n")
 			for i, l := range lines {
 				l = reTempPath.ReplaceAllString(l, "")
+				l = reAnonHash.ReplaceAllString(l, "anon") // hashed from its field names
 				for n := range own {
 					l = strings.ReplaceAll(strings.ReplaceAll(l, n+"__q", n), n+"_q", n)
 				}

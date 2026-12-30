@@ -152,15 +152,13 @@ type Votes struct {
 }
 
 // from examples/checkpoint_votes.gno:47
-/*@
-assume func (v *Votes) DelegateOf(account address) address
-requires acc(v.delegates, 1/4)
-ensures acc(v.delegates, 1/4)
+// @ requires acc(v.delegates, 1/4)
+// @ ensures acc(v.delegates, 1/4)
+func (v *Votes) DelegateOf(account address) address { return account }
 
-assume func (v *Votes) movePower(height int64, from address, to address, amount int64) error
-requires acc(v.delegates, 1/4) && acc(v.power, 1/4) && acc(v.total, 1/4)
-ensures acc(v.delegates, 1/4) && acc(v.power, 1/4) && acc(v.total, 1/4)
-@*/
+// @ requires acc(v.delegates, 1/4) && acc(v.power, 1/4) && acc(v.total, 1/4)
+// @ ensures acc(v.delegates, 1/4) && acc(v.power, 1/4) && acc(v.total, 1/4)
+func (v *Votes) movePower(height int64, from address, to address, amount int64) error { return nil }
 
 // from examples/checkpoint_votes.gno:59
 // @ requires acc(v.balances, 1/4) && acc(Tree(v.balances), 1/2)

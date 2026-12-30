@@ -1,7 +1,8 @@
 // PKGPATH: gno.land/r/gnoprove/realms/c104dlibfillv
 
 // Fill hands the realm's own Holder and its tree to a /p/ function, which has
-// no name for Holder and cannot set h.Pub = tree: the tree stays in the realm.
+// no name for Holder and cannot set h.Pub = tree. The invariant is refused by
+// type alone: Ledger hands out a Holder, and a *avl.Tree may be in its Pub.
 // @ invariant sum(tree) == total
 package c104dlibfillv
 

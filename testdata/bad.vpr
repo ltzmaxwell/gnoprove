@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -8917,7 +8918,11 @@ method lit1(fval: Ref, c: Ref) returns (res0: Bool)
 // a function literal, lifted out of bad
 method lit2(fval: Ref, d: Int) returns (res0: Int)
   requires ClosureEnv(fval) && closureTag(fval) == 2
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   var d_l: Int
   unfold ClosureEnv(fval)
@@ -8937,7 +8942,11 @@ method lit2(fval: Ref, d: Int) returns (res0: Int)
 // a function literal, lifted out of bad
 method lit3(fval: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 3
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   unfold ClosureEnv(fval)
   fval.lit3_env_n.ptr_Int := wrapI64(fval.lit3_env_n.ptr_Int + 1)
@@ -8947,7 +8956,11 @@ method lit3(fval: Ref)
 // a function literal, lifted out of bad
 method lit4(fval: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 4
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   unfold ClosureEnv(fval)
   fval.lit4_env_c.Guarded_n := 1
@@ -8957,7 +8970,11 @@ method lit4(fval: Ref)
 // a function literal, lifted out of bad
 method lit5(fval: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 5
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   unfold ClosureEnv(fval)
   fval.lit5_env_c.Guarded_n := 5
@@ -8967,7 +8984,11 @@ method lit5(fval: Ref)
 // a function literal, lifted out of bad
 method lit7(fval: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 7
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   unfold ClosureEnv(fval)
   fval.lit7_env_d.ptr_Int := wrapI64(fval.lit7_env_d.ptr_Int + 1)
@@ -9114,7 +9135,11 @@ method lit6(fval: Ref, d: Int) returns (res0: Int)
 // a function literal, lifted out of bad
 method lit8(fval: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 8
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   unfold ClosureEnv(fval)
   fval.lit8_env_n.ptr_Int := wrapI64(fval.lit8_env_n.ptr_Int + 1)
@@ -9124,7 +9149,11 @@ method lit8(fval: Ref)
 // a function literal, lifted out of bad
 method lit9(fval: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 9
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   unfold ClosureEnv(fval)
   fval.lit9_env_n.ptr_Int := wrapI64(fval.lit9_env_n.ptr_Int + 1)
@@ -9254,7 +9283,11 @@ method lit10(fval: Ref)
 // a function literal, lifted out of bad
 method lit11(fval: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 11
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   var n_s: Int
   unfold ClosureEnv(fval)
@@ -9268,7 +9301,11 @@ method lit11(fval: Ref)
 // a function literal, lifted out of bad
 method lit12(fval: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 12
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   unfold ClosureEnv(fval)
   inhale acc(fval.lit12_env_n.ptr_Int, 1/2)
@@ -9297,7 +9334,11 @@ method lit13(fval: Ref, x: Int) returns (res0: Int)
 // a function literal, lifted out of bad
 method lit14(fval: Ref) returns (res0: Int)
   requires ClosureEnv(fval) && closureTag(fval) == 14
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   var n_s: Int
   var n_s2: Int
@@ -9319,7 +9360,11 @@ method lit14(fval: Ref) returns (res0: Int)
 // a function literal, lifted out of bad
 method lit15(fval: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 15
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   var n_s: Int
   unfold ClosureEnv(fval)
@@ -9334,7 +9379,11 @@ method lit15(fval: Ref)
 // a function literal, lifted out of bad
 method lit16(fval: Ref) returns (res0: Int, res1: Int)
   requires ClosureEnv(fval) && closureTag(fval) == 16
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   unfold ClosureEnv(fval)
   fval.lit16_env_n.ptr_Int := wrapI64(fval.lit16_env_n.ptr_Int + 1)
@@ -9347,7 +9396,11 @@ method lit16(fval: Ref) returns (res0: Int, res1: Int)
 // a function literal, lifted out of bad
 method lit26(fval: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 26
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   unfold ClosureEnv(fval)
   fval.lit26_env_n.ptr_Int := wrapI64(fval.lit26_env_n.ptr_Int + 1)
@@ -9357,7 +9410,11 @@ method lit26(fval: Ref)
 // a function literal, lifted out of bad
 method lit27(fval: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 27
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   unfold ClosureEnv(fval)
   fval.lit27_env_n.ptr_Int := wrapI64(fval.lit27_env_n.ptr_Int + 1)
@@ -9367,7 +9424,11 @@ method lit27(fval: Ref)
 // a function literal, lifted out of bad
 method lit28(fval: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 28
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   unfold ClosureEnv(fval)
   fval.lit28_env_r.ptr_Int := wrapI64(fval.lit28_env_r.ptr_Int + 1)
@@ -9377,7 +9438,11 @@ method lit28(fval: Ref)
 // a function literal, lifted out of bad
 method lit29(fval: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 29
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   unfold ClosureEnv(fval)
   fval.lit29_env_p.ptr_ArrPair_v := ArrPair_v_mk(fval.lit29_env_p.ptr_ArrPair_v.ArrPair_v_arr[1 := 3], fval.lit29_env_p.ptr_ArrPair_v.ArrPair_v_k)
@@ -9766,7 +9831,11 @@ method lit35(fval: Ref)
 // a function literal, lifted out of bad
 method lit38(fval: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 38
+  requires acc(globals().glob_escN)
+  requires globals().glob_escN >= 0
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_escN)
+  ensures  globals().glob_escN >= 0
 {
   unfold ClosureEnv(fval)
   fval.lit38_env_st.Guarded_n := 3

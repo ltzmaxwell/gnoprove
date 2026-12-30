@@ -10,8 +10,7 @@ import (
 
 // C passes a tree it already persisted to V's entry; V stores it; C then
 // mutates it with no entry of V running. V's invariant over it is false on
-// the VM: exactly what the premise excludes (a caller realm that passes one
-// of its own persisted objects is outside this certificate).
+// the VM.
 func main(cur realm) {
 	c.Make(cross(cur))
 	c.Give(cross(cur))

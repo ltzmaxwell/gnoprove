@@ -20,14 +20,14 @@ defaults:
     working-directory: tools/gnoprove
 
 jobs:
-  # The tests are near the 30-minute limit in one run: each part takes every
-  # second one, and part 1 does the rest of the checks.
+  # The tests take near an hour in one run: each part takes every fourth one,
+  # and part 1 does the rest of the checks.
   checks:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,7 +49,7 @@ jobs:
           PART: ${{ matrix.part }}
         run: |
           names=$(go test -tags corpus -list . .) # alone, so that a build error fails here
-          mine=$(printf '%s\n' "$names" | grep '^Test' | awk -v p="$PART" 'NR % 2 == p % 2' | paste -sd'|' -)
+          mine=$(printf '%s\n' "$names" | grep '^Test' | awk -v p="$PART" 'NR % 4 == p % 4' | paste -sd'|' -)
           test -n "$mine"
           go test -tags corpus -timeout 30m -run "^($mine)\$" .
           if [ "$PART" = 1 ]; then go test -tags corpus ./cmd/gnoprove-mcp ./prog-gen; fi

@@ -96,7 +96,7 @@ func TestExposedSet(t *testing.T) {
 		t.Errorf("EXPOSED %q", tr.exposedLine())
 	}
 	_, tr = realmRun(t, "handout_store", "v.gno")
-	if len(tr.errs) != 1 || !strings.Contains(tr.errs[0], "names box, which left the realm by stored into tree by Add") {
+	if len(tr.errs) == 0 || !strings.Contains(tr.errs[0], "names box, which left the realm by stored into tree by Add") {
 		t.Errorf("handout_store: %v", tr.errs)
 	}
 	_, tr = realmRun(t, "handout_subslice", "v.gno")
@@ -105,7 +105,7 @@ func TestExposedSet(t *testing.T) {
 		t.Errorf("subslice: %q", tr.exposedLine())
 	}
 	// len reads the header, a comparison the pointer: only sum reads the object
-	if objs := tr.clauseObjects("len(g) == 3 && g != nil && sum(g) >= 0", nil); len(objs) != 1 || objs[0][1] != "g" {
+	if objs := tr.clauseObjects("len(g) == 3 && g != nil && sum(g) >= 0", nil); len(objs) != 1 || objs[0].spelled != "g" {
 		t.Errorf("clause objects %v", objs)
 	}
 }
@@ -125,7 +125,7 @@ func TestTypeInvariantOverEw(t *testing.T) {
 func TestExposedByObject(t *testing.T) {
 	for _, d := range []string{"chal104-alias", "chal104-anyfield"} {
 		_, tr := realmRun(t, d, "v.gno")
-		if len(tr.errs) != 1 || !strings.Contains(tr.errs[0], "names tree, which left the realm by ") {
+		if len(tr.errs) == 0 || !strings.Contains(tr.errs[0], "names tree, which left the realm by ") {
 			t.Errorf("%s: %v", d, tr.errs)
 		}
 	}

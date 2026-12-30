@@ -1,7 +1,6 @@
 // PKGPATH: gno.land/r/gnoprove/realms/c115freshbad
 
-// Set stores a tree a caller passes, on the T115 premise; Reset stores one
-// another realm hands back, which the premise does not cover.
+// Set stores a tree a caller passes; Reset stores one another realm hands back.
 // @ invariant sum(tree) == total
 package c115freshbad
 

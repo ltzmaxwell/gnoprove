@@ -7,13 +7,12 @@ import (
 	v "gno.land/r/gnoprove/realms/c115freshv"
 )
 
-// A user realm passes a fresh tree to V's entry, which stores it; V's later
-// entry writes it. The object was unreal at entry and became V's on storage,
-// so the write does not panic: the T115 fresh-argument premise.
+// A user realm passes a fresh tree to V's entry, which stores it; the caller
+// then writes the tree it still holds. V's invariant over it is false.
 func main(cur realm) {
 	fresh := avl.NewTree()
 	v.Set(cross(cur), fresh)
-	v.Add(cross(cur), "x", 5)
+	fresh.Set("x", int64(5))
 	held := v.Ledger()
 	println("total", v.Total(), "sum", sum(held), "invariant", v.Total() == sum(held))
 }
@@ -28,4 +27,4 @@ func sum(t *avl.Tree) int64 {
 }
 
 // Output:
-// total 5 sum 5 invariant true
+// total 0 sum 5 invariant false

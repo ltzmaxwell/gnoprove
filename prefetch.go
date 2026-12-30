@@ -42,7 +42,6 @@ var runSettings = map[string]bool{
 var prefetchAllowedEnv = map[string]bool{
 	"GNOPROVE_TIMEOUT":           true,
 	"GNOPROVE_TRANSLATE_TIMEOUT": true,
-	"GNOPROVE_TYPEBOUND":         true,
 	"GNOPROVE_EXPERIMENTAL":      true,
 }
 

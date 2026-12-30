@@ -891,6 +891,8 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 		lit = append(lit, t.litInvClausesShare("")...)
 	} else if dyn {
 		lit = append(lit, t.litInvClauses()...)
+	} else if contract == "" { // a call of its value assumes the invariant again
+		lit = append(lit, t.litInvClausesShare("")...)
 	}
 	// A call inside the literal on a package-variable actual owes the callee's
 	// field permissions, as an ordinary method's entry permissions do (T119).
@@ -1021,6 +1023,9 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	}
 	for _, c := range dedupClauses(dedupAccLocations(orderContract(t.addTreeFieldReads(lit)))) {
 		fmt.Fprintf(&b, "\n  %s", c)
+	}
+	if loc := t.untoldWrite(contract, lit); loc != "" {
+		t.errorf(x.GetSpan(), "unsupported: a callback bound to %s changes %s, which the call that runs it is not told", contract, loc)
 	}
 	b.WriteString("\n{\n")
 	if len(results) > 0 {

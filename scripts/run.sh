@@ -1025,17 +1025,17 @@ refuses testdata/c7/nanbig_n/nanbig_n.gno 'fEq cannot encode'
 prove -verify -vacuity $Z3FLAG testdata/c7/f32cmp_n/f32cmp_n.gno
 prove -verify -vacuity $Z3FLAG testdata/c7/flitcoll_n/flitcoll_n.gno
 # A constant past 4096 bits is rounded by go/types, not by the VM: refused.
-refuses testdata/c7/bigconst/bigconst.gno 'constant too large to evaluate exactly'
-refuses testdata/c7/bigints/bigints.gno 'constant too large to evaluate exactly'
+refuses testdata/c7/bigconst/bigconst.gno 'a constant the VM and go/types compute differently'
+refuses testdata/c7/bigints/bigints.gno 'a constant the VM and go/types compute differently'
 # A rounded constant imported from another realm is refused where it is used.
 out=$(./gnoprove -realms testdata/c7/bigimport -o "$(mktemp -d)" 2>&1 || true)
-if printf '%s\n' "$out" | grep -F -- 'use.gno:8: constant too large to evaluate exactly' > /dev/null; then
+if printf '%s\n' "$out" | grep -F -- 'use.gno:8: a constant the VM and go/types compute differently' > /dev/null; then
 	echo "run.sh: testdata/c7/bigimport: refused"
 else
 	bad "testdata/c7/bigimport: no refusal"
 fi
-refuses testdata/c7/bigspec/bigspec.gno 'in `ensures res0 != N`: constant too large to evaluate exactly'
-refuses testdata/c7/bigarr/bigarr.gno 'array length: constant too large to evaluate exactly'
+refuses testdata/c7/bigspec/bigspec.gno 'in `ensures res0 != N`: a constant the VM and go/types compute differently'
+refuses testdata/c7/bigarr/bigarr.gno 'array length: a constant the VM and go/types compute differently'
 # T295 (A159): interface ==/!= on a boxed float or float struct is fEq.
 provemsg -verify -vacuity $Z3FLAG testdata/c7/ifacenan/ifacenan.gno 'ensures res == 1'
 provemsg -verify -vacuity $Z3FLAG testdata/c7/ifacenan_st/ifacenan_st.gno 'ensures res == 1'

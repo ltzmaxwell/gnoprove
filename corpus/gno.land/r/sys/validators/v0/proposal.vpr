@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -1153,6 +1154,7 @@ method lit1(fval: Ref, cur: Ref) returns (res0: Ref)
   var pg2: Seq[Int]
   var tmp398: Ref
   var entries: Ref
+  var tmp400_walk: Int
   var tmp400: Seq[Seq[Int]]
   var tmp401: Int
   var tmp402: Perm
@@ -1532,7 +1534,7 @@ method lit1(fval: Ref, cur: Ref) returns (res0: Ref)
   inhale forall q399: Int :: { aloc(tmp398.slice_arr, q399) } 0 <= q399 && q399 < |set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v| ==> acc(aloc(tmp398.slice_arr, q399).elem_Str)
   inhale !isNilSlice(tmp398)
   entries := tmp398
-  tmp400 := enum(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
+  tmp400 := enum(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, tmp400_walk)
   tmp401 := 0
   tmp402 := perm(ClosureEnv(fval))
   tmp403 := perm(fval.lit1_env_changes)
@@ -1544,7 +1546,7 @@ method lit1(fval: Ref, cur: Ref) returns (res0: Ref)
     invariant tmp403 >= none && acc(fval.lit1_env_changes, tmp403)
     invariant tmp403 > none ==> fval.lit1_env_changes == tmp404
     invariant 0 <= tmp401
-    invariant tmp400 == enum(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
+    invariant tmp400 == enum(set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v, tmp400_walk)
   {
     v_s := set_g.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v[tmp400[tmp401]]
     inhale inU64(v_s.gno__X2Eland__p__sys__validators__v0_Validator_v_VotingPower)
