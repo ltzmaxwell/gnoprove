@@ -73,8 +73,10 @@ type writeScan struct {
 	lent    *writeScan        // what the caller handed to a body that runs as the owner
 	lending bool              // this scan is another's lent
 	given   *writeScan        // when set, the scan that knows the code the caller handed over: what that returns is watched
-	gave    bool              // such code returned a reference
+	gave    bool              // such code returned a reference, or, with every, was handed one
+	every   bool              // every reference is watched: what is written at all
 
+	apart    bool                           // code handed over and not known here is another's part (runsForeign)
 	moves    *writeKinds                    // when set, the types of the memory a watched reference is stored in
 	kinds    *writeKinds                    // when set, what is written is collected here (writekinds.go)
 	at       *codeUnit                      // the body being walked
@@ -532,6 +534,9 @@ func (s *writeScan) holds(e ast.Expr) bool {
 	if e == nil || !s.ti.isTypeAST(e) && !holdsRef(s.ti.typeOfAST(e)) {
 		return false
 	}
+	if s.every {
+		return true
+	}
 	switch x := e.(type) {
 	case *ast.ParenExpr:
 		return s.holds(x.X)
@@ -607,6 +612,10 @@ func (s *writeScan) storeNew(lit *ast.CompositeLit) {
 			f = st.Field(i).Type()
 		}
 		if s.holds(e) {
+			s.moved(s.ti.typeOfAST(lit))
+			if s.moves != nil && !s.moves.made {
+				s.moves.made, s.changed = true, true
+			}
 			s.store(f)
 		}
 	}
@@ -1065,6 +1074,11 @@ func (s *writeScan) call(x *ast.CallExpr) {
 		}
 		return
 	}
+	if s.every && s.given.lentCode(x) {
+		for _, a := range x.Args {
+			s.gave = s.gave || holdsRef(s.ti.typeOfAST(a))
+		}
+	}
 	cs, all := s.callees(x)
 	for _, c := range cs {
 		s.bind(c)
@@ -1073,14 +1087,14 @@ func (s *writeScan) call(x *ast.CallExpr) {
 			return
 		}
 	}
-	if !all && s.handed(x) && !(s.given != nil && s.dynamic(x)) {
+	if !all && s.handed(x) && !((s.given != nil || s.apart) && s.dynamic(x)) {
 		s.moved(nil)
 		s.note(nil) // code not known here may run as anyone
 	}
 }
 
 // dynamic: x runs a function value or an interface's method. One not known here
-// is this package's, checked where it is written, or another's.
+// is this package's, followed where it is written, or another's (runsForeign).
 func (s *writeScan) dynamic(x *ast.CallExpr) bool {
 	fun := ast.Unparen(x.Fun)
 	if sel, ok := fun.(*ast.SelectorExpr); ok {

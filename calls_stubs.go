@@ -720,7 +720,7 @@ func (t *translator) checkValueRecv(fd *gnolang.FuncDecl) {
 		return
 	}
 	st, isStruct := nonNil(typ).(*types.Struct)
-	bare := structNameOfGo(typ)
+	bare := t.structOwner(typ)
 	refused := false
 	refuse := func(span gnolang.Span, ft string) {
 		if ft == "" {

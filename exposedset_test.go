@@ -73,10 +73,9 @@ func TestPackageStateRequiresListed(t *testing.T) {
 	}
 }
 
-// TestLibStoreExportedOnly: /p/ code runs under the realm's context, so a
-// call handed an own-type object and the tree may store the tree into the
-// object's exported field, never into an unexported one.
-func TestLibStoreExportedOnly(t *testing.T) {
+// TestLibStoresNoOwnField: /p/ code cannot name the realm's own types, so a
+// call handed an own-type object and the tree stores the tree in no field of it.
+func TestLibStoresNoOwnField(t *testing.T) {
 	_, tr := realmRun(t, "c104d-libfill", "v.gno")
 	trees := tr.pt.objectsAt("tree")
 	if len(trees) == 0 {
@@ -84,9 +83,8 @@ func TestLibStoreExportedOnly(t *testing.T) {
 	}
 	for _, path := range []string{"h.Pub", "h.priv"} {
 		got := tr.pt.objectsAt(path)
-		want := path == "h.Pub"
-		if slices.Contains(got, trees[0]) != want {
-			t.Errorf("%s holds %v; tree %s, want reached %v", path, got, trees[0], want)
+		if slices.Contains(got, trees[0]) {
+			t.Errorf("%s holds %v, the tree %s too", path, got, trees[0])
 		}
 	}
 }

@@ -35,12 +35,12 @@ func TestOwnedThroughContracts(t *testing.T) {
 // TestOwnedNotInferred: a way in nothing asserts (a value held outside, a
 // library callback, an exported function) or a result that may be ext.
 func TestOwnedNotInferred(t *testing.T) {
-	head := "// PKGPATH: gno.land/r/x/oi\n\npackage oi\n\nimport (\n\t\"gno.land/p/nt/grc721/royalty/v0\"\n\t\"gno.land/p/nt/ufmt/v0\"\n)\n\nvar _ = ufmt.Sprintf\n\n"
+	head := "// PKGPATH: gno.land/r/x/oi\n\npackage oi\n\nimport (\n\t\"gno.land/p/nt/grc721/royalty/v0\"\n\t\"gno.land/p/nt/avl/v0\"\n)\n\nvar _ = avl.NewTree()\n\n"
 	for name, src := range map[string]string{
 		"held outside": "func helper(p *royalty.RoyaltyInfo) { p.Bps = 1 }\n\nfunc H() func(*royalty.RoyaltyInfo) { return helper }\n",
 		"exported":     "func Helper(p *royalty.RoyaltyInfo) { p.Bps = 1 }\n",
 		"reassigned":   "func helper(p *royalty.RoyaltyInfo) { p = &royalty.RoyaltyInfo{}; p.Bps = 1 }\n\nfunc F(cur realm) { helper(nil) }\n",
-		"lib handed":   "type H struct{ R *royalty.RoyaltyInfo }\n\nvar h = &H{R: &royalty.RoyaltyInfo{}}\n\nfunc get() *royalty.RoyaltyInfo { return h.R }\n\nfunc F(cur realm) {\n\t_ = ufmt.Sprintf(\"%v\", h)\n\tr := get()\n\tr.Bps = 1\n}\n",
+		"lib handed":   "var tr = avl.NewTree()\n\nfunc Put(cur realm, q *royalty.RoyaltyInfo) { tr.Set(\"r\", q) }\n\nfunc get() *royalty.RoyaltyInfo { return tr.Get(\"r\").(*royalty.RoyaltyInfo) }\n\nfunc F(cur realm) {\n\tr := get()\n\tr.Bps = 1\n}\n",
 		"ext result":   "var box = &royalty.RoyaltyInfo{}\n\nfunc get(b bool, q *royalty.RoyaltyInfo) *royalty.RoyaltyInfo {\n\tif b {\n\t\treturn q\n\t}\n\treturn box\n}\n\nfunc F(cur realm, q *royalty.RoyaltyInfo) {\n\tr := get(true, q)\n\tr.Bps = 1\n}\n",
 	} {
 		dir, err := os.MkdirTemp("testdata", "oi-") // imports resolve from the tree
@@ -202,8 +202,7 @@ func TestOwnedHeldByHolder(t *testing.T) {
 // TestOwnedShadowing: a parameter or local named like a package variable or
 // function is that local (c110e): get infers nothing, and the call in
 // c110e-shadow's get goes through the hook value, not to mk.
-func TestOwnedShadowing_T223(t *testing.T) {
-	t.Skip("T235: still skipped: 18: an opaque call may write through res0: an opaque call may write through its boards_Board argument, a self-referring type, whose reach the model cannot bound")
+func TestOwnedShadowing(t *testing.T) {
 	for _, d := range []string{"c110e-param", "c110e-shadow"} {
 		if s := realmText(t, d, "v.gno"); strings.Contains(s, "ensures owned(result) of get") || strings.Contains(s, "inferred: ensures owned(result) of get") {
 			t.Errorf("%s: get inferred owned:\n%s", d, s)
@@ -215,13 +214,6 @@ func TestOwnedShadowing_T223(t *testing.T) {
 	if strings.Contains(body, ":= mk()") || !strings.Contains(body, "fnvalue_") {
 		t.Errorf("get calls mk, not the hook value:\n%s", body)
 	}
-}
-
-// TestOwnedShadowing: what is true under the opaque-call forget (T228); the old
-// property waits in TestOwnedShadowing_T223.
-func TestOwnedShadowing(t *testing.T) {
-	_, tr := realmRun(t, "c110e-shadow", "v.gno")
-	wantOpaqueRefusal(t, tr.errs, "self-referring type")
 }
 
 // TestResolverInnermost: over every fixture and corpus excerpt, a name

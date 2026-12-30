@@ -231,6 +231,8 @@ type translator struct {
 	launderWrites []string
 	launderSeen   map[string]bool // the pointer types on the way to a check inside a receiver another may own
 	aroundLine    int             // the line of the statement around the one at hand
+	launderDone   map[string]bool // the places of the argument at hand that have a check
+	launderAt     gnolang.Span    // the call at hand
 	// A call whose callee is decided at runtime -- a method on an
 	// interface a gno.land package declares. A static cross-package
 	// call cannot re-enter, because import cycles are forbidden; an
@@ -470,6 +472,7 @@ type translator struct {
 	lendKind    map[int]lendKind        // per lend marker: why it lends
 	// the exposed set's frame half (exposed.go)
 	litEsc     map[*gnolang.FuncLitExpr]string
+	inCall     map[string]bool // ways out that are calls the flow follows (callWay)
 	refEsc     map[*gnolang.RefExpr]string
 	mvEsc      map[*gnolang.SelectorExpr]string
 	escEnv     map[string]string // closure objects of this frame that left it
@@ -1553,7 +1556,7 @@ func (t *translator) ownerOfType(typ types.Type, enc string) string {
 	if enc != "Ref" && isStructValue(typ) {
 		return strings.TrimSuffix(t.adtFor(typ), "_v")
 	}
-	if structNameOfGo(typ) == "" {
+	if t.structOwner(typ) == "" {
 		return ""
 	}
 	return t.typeNameOf(typ)
@@ -1706,7 +1709,7 @@ func (t *translator) cellOf(sel *gnolang.SelectorExpr) string {
 		return t.promotedCell(t.ti.at(sel.X.GetSpan()), t.encodedType(sel.X), path, string(sel.Sel))
 	}
 	base := t.ti.at(sel.X.GetSpan())
-	owner := structNameOfGo(base)
+	owner := t.structOwner(base)
 	// go/types still calls a boxed local a value; in this encoding it is an
 	// object, and its fields are locations like any other object's.
 	if owner == "" || (isStructValue(base) && !t.boxedBase(sel)) {
@@ -2303,7 +2306,7 @@ func (t *translator) structLitAddr(lit *gnolang.CompositeLitExpr, span gnolang.S
 	}
 	name := strings.TrimSuffix(t.adtFor(typ), "_v")
 	if name == "" {
-		name = gnoTypeString(lit.Type)
+		name = dblUnderscore(gnoTypeString(lit.Type))
 	}
 	fields, ok := t.fields[name]
 	if !ok {
@@ -3192,7 +3195,7 @@ func (t *translator) projectEmbedded(base string, typ types.Type, enc string, pa
 			}
 		default:
 			owner := t.typeNameOf(typ)
-			if owner == "" || structNameOfGo(typ) == "" {
+			if owner == "" || t.structOwner(typ) == "" {
 				return base, typ, "", false
 			}
 			t.heapFieldsFor(owner, typ, noSpan)
@@ -3242,8 +3245,9 @@ func (t *translator) copiedOut(ref string, typ types.Type) (string, bool) {
 	return fmt.Sprintf("%s(%s)", ctorName(key), strings.Join(args, ", ")), true
 }
 
-// noteWholeRead: the package reads every field of typ at once, `*p == T{}`, so
-// the next pass forgets them where a call may write them (FP-206).
+// noteWholeRead: the package reads every field of typ at once, `*p == T{}`, or
+// a write check looks into one (FP-250), so the next pass forgets them where a
+// call may write them (FP-206).
 func (t *translator) noteWholeRead(typ types.Type) {
 	st, ok := nonNil(typ).(*types.Struct)
 	if !ok || t.ti == nil {

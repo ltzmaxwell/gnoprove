@@ -104,9 +104,10 @@ func extractReproCase(sc *cxScope, vpr, errLine string, after []string) (reproCa
 	// Detect receiver if method is Type_Method.
 	isMethod := false
 	recvName := ""
-	if typPrefix, fnShort, ok := strings.Cut(method, "_"); ok && len(paramNames) > 0 {
+	if len(paramNames) > 0 {
 		first := paramNames[0]
-		if strings.TrimPrefix(fn.typ[first], "*") == typPrefix {
+		typ := strings.TrimPrefix(fn.typ[first], "*")
+		if fnShort, ok := strings.CutPrefix(method, dblUnderscore(typ)+"_"); ok && typ != "" {
 			isMethod = true
 			recvName = first
 			rc.GnoFunc = fmt.Sprintf("(%s).%s", fn.typ[first], fnShort)
@@ -266,7 +267,7 @@ func renderReproTest(pkgName string, cases []reproCase) string {
 				flds = append(flds, fmt.Sprintf("%s: %s", f.Name, f.Value))
 			}
 			fmt.Fprintf(&b, "\t%s := %s%s{%s}\n", c.Receiver.Name, amp, baseType, strings.Join(flds, ", "))
-			if _, fnShort, ok := strings.Cut(c.Method, "_"); ok {
+			if fnShort, ok := strings.CutPrefix(c.Method, dblUnderscore(baseType)+"_"); ok {
 				callPrefix = c.Receiver.Name + "." + fnShort
 			}
 		}

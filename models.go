@@ -349,6 +349,14 @@ func noteRetypes(n ast.Node, info *types.Info, out map[ast.Node][]retype) {
 	}
 	eachPut(n, info, note)
 	ast.Inspect(n, func(n ast.Node) bool { // append(a, b...) takes b as a []T
+		if x, ok := n.(*ast.SwitchStmt); ok && x.Tag != nil { // a case is compared as the tag's type, or the tag as its
+			for _, c := range x.Body.List {
+				for _, e := range c.(*ast.CaseClause).List {
+					note(info.TypeOf(x.Tag), info.TypeOf(e), e)
+					note(info.TypeOf(e), info.TypeOf(x.Tag), x.Tag)
+				}
+			}
+		}
 		if x, ok := n.(*ast.CallExpr); ok && x.Ellipsis.IsValid() && len(x.Args) == 2 && info.Types[x.Fun].IsBuiltin() {
 			if sl, ok := typeUnder(info.TypeOf(x.Args[0])).(*types.Slice); ok {
 				note(types.NewSlice(sl.Elem()), info.TypeOf(x.Args[1]), x.Args[1])

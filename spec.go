@@ -1764,7 +1764,7 @@ func (t *translator) findSlots(files []*gnolang.FileNode, srcs [][]string, tis [
 				}
 				for _, f := range st.Fields {
 					if c := t.slotAbove(f.GetSpan().Pos.Line); c != "" {
-						t.slotFields[string(x.Name)+"_"+string(f.Name)] = c
+						t.slotFields[dblUnderscore(string(x.Name))+"_"+string(f.Name)] = c
 					}
 				}
 			case *gnolang.ValueDecl:
@@ -1791,14 +1791,14 @@ func (t *translator) findSlots(files []*gnolang.FileNode, srcs [][]string, tis [
 	}
 }
 
-// definedTypes maps each `type A B` of the package to B.
+// definedTypes maps each `type A B` of the package to B, as struct keys.
 func definedTypes(files []*gnolang.FileNode) map[string]string {
 	defined := map[string]string{}
 	for _, fn := range files {
 		for _, d := range fn.Decls {
 			if td, ok := d.(*gnolang.TypeDecl); ok {
 				if n, ok := td.Type.(*gnolang.NameExpr); ok {
-					defined[string(td.Name)] = string(n.Name)
+					defined[dblUnderscore(string(td.Name))] = dblUnderscore(string(n.Name))
 				}
 			}
 		}
@@ -1870,7 +1870,7 @@ func (t *translator) checkSlots(files []*gnolang.FileNode, srcs [][]string, tis 
 					styp, _ = obj.Type().Underlying().(*types.Struct)
 				}
 				for _, f := range st.Fields {
-					key := string(x.Name) + "_" + string(f.Name)
+					key := dblUnderscore(string(x.Name)) + "_" + string(f.Name)
 					if c := t.slotFields[key]; c != "" {
 						what := fmt.Sprintf("field %s.%s", x.Name, f.Name)
 						var ft types.Type

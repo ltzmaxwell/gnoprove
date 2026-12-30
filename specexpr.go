@@ -2279,7 +2279,7 @@ func (s *specTrans) structAt(x ast.Expr, ref string, elem types.Type) string {
 	}
 	key := s.t.structKeyOf(elem)
 	for _, f := range s.t.fields[key] {
-		if s.t.refStruct[key+"_"+f.name] != "" || s.t.refStruct[structNameOfGo(elem)+"_"+f.name] != "" {
+		if s.t.refStruct[key+"_"+f.name] != "" || s.t.refStruct[s.t.structOwner(elem)+"_"+f.name] != "" {
 			return s.fail("`%s` is not supported as a value: its field %s is held as an object; name its fields", name, f.name)
 		}
 	}
@@ -2799,7 +2799,7 @@ func (s *specTrans) heapArrayOf(e ast.Expr) (int64, bool) {
 	if base == nil {
 		return 0, false
 	}
-	owner := structNameOfGo(base)
+	owner := s.t.structOwner(base)
 	if owner == "" {
 		return 0, false
 	}
@@ -2818,7 +2818,7 @@ func (s *specTrans) refStructOf(sel *ast.SelectorExpr) string {
 	if path := s.pathTo(base, sel.Sel.Name); len(path) > 0 {
 		return s.t.promotedStruct(base, s.encOf(sel.X, base), path, sel.Sel.Name)
 	}
-	owner := structNameOfGo(base)
+	owner := s.t.structOwner(base)
 	if owner == "" {
 		return ""
 	}
@@ -2901,7 +2901,7 @@ func (s *specTrans) cellOf(sel *ast.SelectorExpr) string {
 	if isStructValue(base) && enc != "Ref" {
 		return ""
 	}
-	owner := structNameOfGo(base)
+	owner := s.t.structOwner(base)
 	if owner == "" {
 		return ""
 	}

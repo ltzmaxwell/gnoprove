@@ -450,8 +450,20 @@ func (r *clauseReads) mayBeMap(path string, e ast.Expr) bool {
 var reGlobLoc = regexp.MustCompile(`^(?:globals\(\)\.glob_(\w+)|glob_(\w+)\(\))$`)
 var reAlocBase = regexp.MustCompile(`aloc\(([^,]+)\.slice_arr`)
 
+// fieldOf is the Gno field a Viper field of a struct stands for, or "". Only
+// the struct table can split Owner_field: both parts may hold underscores,
+// and a type may be called ptr, slice or glob.
+func (t *translator) fieldOf(viper string) string {
+	for i := range viper {
+		if viper[i] == '_' && slices.ContainsFunc(t.fields[viper[:i]], func(f structField) bool { return f.name == viper[i+1:] }) {
+			return viper[i+1:]
+		}
+	}
+	return ""
+}
+
 // vprPath is the access path a Viper reference expression spells, or "".
-func vprPath(e string) string {
+func (t *translator) vprPath(e string) string {
 	e = strings.TrimSpace(e)
 	if m := reGlobLoc.FindStringSubmatch(e); m != nil {
 		return m[1] + m[2]
@@ -460,7 +472,10 @@ func vprPath(e string) string {
 	if i < 0 || strings.HasSuffix(e, ")") {
 		return ""
 	}
-	base, field := vprPath(e[:i]), e[i+1:]
+	base, field := t.vprPath(e[:i]), e[i+1:]
+	if f := t.fieldOf(field); base != "" && f != "" {
+		return base + "." + f
+	}
 	if base == "" || strings.HasPrefix(field, "slice_") || strings.HasPrefix(field, "map_") {
 		return ""
 	}
@@ -475,10 +490,10 @@ func vprPath(e string) string {
 
 // locObject is the path of the object a held location belongs to, or "": a
 // package variable's own slot or a slice header is the realm's, not an object.
-func locObject(loc string) string {
+func (t *translator) locObject(loc string) string {
 	if q, ok := strings.CutPrefix(loc, quantPrefix); ok {
 		if m := reAlocBase.FindStringSubmatch(q); m != nil {
-			return vprPath(m[1])
+			return t.vprPath(m[1])
 		}
 		return ""
 	}
@@ -495,29 +510,34 @@ func locObject(loc string) string {
 				break
 			}
 		}
-		return vprPath(arg[:cut])
+		return t.vprPath(arg[:cut])
 	}
 	i := strings.LastIndex(loc, ".")
 	if i < 0 {
 		return ""
 	}
 	field := loc[i+1:]
+	if t.fieldOf(field) != "" {
+		return t.vprPath(loc[:i])
+	}
 	if strings.HasPrefix(field, "slice_") || strings.HasPrefix(field, "glob_") {
 		return ""
 	}
 	if strings.HasPrefix(field, "map_") {
-		return vprPath(loc[:i])
+		return t.vprPath(loc[:i])
 	}
 	if strings.HasPrefix(field, "ptr_") {
 		return ""
 	}
-	return vprPath(loc[:i])
+	return t.vprPath(loc[:i])
 }
 
 // exposedObjects builds and solves the package's points-to system, and notes
 // one EXPOSED entry per exposed object a package variable reaches.
 func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
 	p := newPointsTo()
+	p.named, p.pkg = t.ti.codeIndexOf().named, t.ti.pkg
+	p.same = t.ti.sameFieldsOf()
 	p.own = func(pk *types.Package) bool { return t.isLocalPkg(pk) || t.ti != nil && pk == t.ti.pkg }
 	t.pt, t.ptFuncs, t.ptTi = p, map[string]*gnolang.FuncDecl{}, map[string]*typeIndex{}
 	t.ownSitePrefixes = map[string]bool{}
@@ -583,7 +603,7 @@ func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, 
 			p.vars = append(p.vars, name)
 			p.alloc("var:"+name, "gv:"+name, o.Type()) // the variable's own storage
 			if exported(name) {
-				p.exits = append(p.exits, ptExit{"var:" + name, "an exported package variable"})
+				p.exits = append(p.exits, ptExit{"var:" + name, "an exported package variable", false})
 			}
 			if i < len(vd.Values) && len(vd.Values) == len(vd.NameExprs) {
 				p.copyTo("var:"+name, w.eval(vd.Values[i]))
@@ -617,7 +637,7 @@ func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, 
 	seen := map[string]bool{}
 	for _, o := range sortedKeys(p.exposed) {
 		e := p.exposed[o]
-		if o == extObj || o == extFresh || e[1] == "" || seen[e[1]] {
+		if isExt(o) || e[1] == "" || seen[e[1]] {
 			continue
 		}
 		seen[e[1]] = true
@@ -631,11 +651,29 @@ func (t *translator) ptFunc(p *pointsTo, fd *gnolang.FuncDecl) {
 	name := t.declName(fd)
 	gno := gnoDisplayName(fd)
 	w := &ptWalk{t: t, p: p, fn: "fn:" + name, gno: gno, lost: !t.caught(fd)}
+	t.ptTyped(p, fd, w.fn)
 	w.stmts(fd.Body, "fn:"+name+":result", &fd.Type)
 	if exported(gno) || t.escapes[name] {
 		t.ptOutside(p, fd, "returned by "+gno)
 	}
 	t.ptFrameExits(p, fd, w)
+}
+
+// ptTyped gives the cells of fd's parameters and results, named after at, their types.
+func (t *translator) ptTyped(p *pointsTo, fd *gnolang.FuncDecl, at string) {
+	sig := t.signatureOf(fd)
+	if sig == nil {
+		return
+	}
+	var params []string
+	for _, q := range fd.Type.Params {
+		params = append(params, at+":"+string(q.Name))
+	}
+	p.typed(params, sig.Params())
+	p.typed(resultCells(at+":result", sig), sig.Results())
+	if fd.IsMethod && sig.Recv() != nil {
+		p.typed([]string{at + ":" + string(fd.Recv.Name)}, types.NewTuple(sig.Recv()))
+	}
 }
 
 // ptOutside wires fd's copy as called from outside, once: what it allocates
@@ -647,9 +685,10 @@ func (t *translator) ptOutside(p *pointsTo, fd *gnolang.FuncDecl, how string) {
 	}
 	p.outside[name] = true
 	x := &ptWalk{t: t, p: p, fn: "fx:" + name, gno: gnoDisplayName(fd), ctx: "@x", lost: !t.caught(fd)}
+	t.ptTyped(p, fd, x.fn)
 	x.stmts(fd.Body, "fx:"+name+":result", &fd.Type)
 	for j := 0; j < max(len(fd.Type.Results), 1); j++ {
-		p.exits = append(p.exits, ptExit{fmt.Sprintf("fx:%s:result:%d", name, j), how})
+		p.exits = append(p.exits, ptExit{fmt.Sprintf("fx:%s:result:%d", name, j), how, false})
 	}
 	for _, q := range fd.Type.Params {
 		p.add("fx:"+name+":"+string(q.Name), extFresh)
@@ -695,33 +734,49 @@ func (t *translator) ptHeld(p *pointsTo, decl func(string) (*gnolang.FuncDecl, [
 	for _, cb := range p.callbacks { // a library calls a callback with what it likes
 		for _, o := range sortedKeys(p.pts[cb.fn]) {
 			for _, q := range p.heldParams(o) {
-				changed = p.add(q, extFresh) || changed
+				changed = p.add(q, p.libObj(q)) || changed
+			}
+		}
+	}
+	for i, l := range p.libs { // what a library lends to another realm's code
+		if key := fmt.Sprintf("lib|%d", i); !p.live[key] && p.runsForeign(l) {
+			p.live[key], changed = true, true
+			for _, c := range l.all {
+				p.exits = append(p.exits, ptExit{c, "handed to " + l.how + ", which may run another realm's code", false})
 			}
 		}
 	}
 	for _, o := range sortedKeys(p.exposed) {
-		if o == extObj || o == extFresh {
+		if isExt(o) {
 			continue
 		}
 		how := p.exposed[o][0]
 		switch {
 		case strings.HasPrefix(o, "fnval:"):
 			fd := outside(fnvalName(o), "returned by "+fnvalName(o)+", a function value held outside")
+			if p.lent[o] && fd != nil {
+				for _, q := range fd.Type.Params {
+					changed = p.add("fx:"+t.declName(fd)+":"+string(q.Name), extObj) || changed
+				}
+			}
 			if recv, ok := p.mvRecv[o]; ok {
 				recvTo(fd, "mv|"+o, recv, false)
 			}
 		case p.lits[o]:
 			for _, q := range p.litParams[o] { // its holder calls it with anything
 				changed = p.add(q, extFresh) || changed
+				if p.lent[o] { // another realm runs it now, on what it stored
+					changed = p.add(q, extObj) || changed
+				}
 			}
 			if ex := p.litExits[o]; len(ex) > 0 && !p.live["lit|"+o] {
 				p.live["lit|"+o], changed = true, true
 				for _, e := range ex {
-					p.exits = append(p.exits, ptExit{e.cell, e.how + ", and it left the realm by " + how})
+					p.exits = append(p.exits, ptExit{e.cell, e.how + ", and it left the realm by " + how, false})
 				}
 			}
 		default:
-			if p.ewHeld(o) { // a holder may write any of its fields (borrow rule #2): the Ew havoc
+			if p.held[o] && p.ewHeld(o) { // a holder may write any of its fields (borrow rule #2): the Ew havoc
 				for _, f := range p.allFields(o) {
 					changed = p.add(p.fieldCell(o, f), extObj) || changed
 				}
@@ -787,18 +842,24 @@ func (t *translator) ptFrameExits(p *pointsTo, fd *gnolang.FuncDecl, w *ptWalk) 
 	t.escapeScan(fd)
 	exitOut := func(cell, how string) {
 		if cell != "" {
-			p.exits = append(p.exits, ptExit{cell, how})
+			p.exits = append(p.exits, ptExit{cell, how, false})
 		}
 	}
 	out := exitOut
 	for x, why := range t.litEsc {
-		held := why == ""
+		// kept by an own callee, or lent to a library: out when the flow exposes it
+		held, lent := why == "", t.inCall[why]
 		if held {
-			// kept by an own callee: its exits wait for the flow to expose it
 			why = "handed to an own function"
+		}
+		if held || lent {
 			out = func(cell, how string) {
-				if cell != "" {
-					p.litExits[w.site(x)] = append(p.litExits[w.site(x)], ptExit{cell, how})
+				if cell == "" {
+					return
+				}
+				p.litExits[w.site(x)] = append(p.litExits[w.site(x)], ptExit{cell, how, false})
+				if lent {
+					p.exits = append(p.exits, ptExit{cell, how, true})
 				}
 			}
 		}
@@ -814,18 +875,16 @@ func (t *translator) ptFrameExits(p *pointsTo, fd *gnolang.FuncDecl, w *ptWalk) 
 		for j := 0; j < 4; j++ {
 			out(fmt.Sprintf("lit:%s:%d", w.site(x), j), "returned by the literal at "+fmt.Sprintf("%s:%d, %s", t.ti.self, x.GetSpan().Pos.Line, why))
 		}
-		if held {
-			out = exitOut
-		}
+		out = exitOut
 	}
 	for x, why := range t.refEsc {
 		if why != "" {
-			out(w.eval(x.X), "its address "+why)
+			p.exits = append(p.exits, ptExit{w.eval(x.X), "its address " + why, t.inCall[why]})
 		}
 	}
 	for x, why := range t.mvEsc {
 		if why != "" {
-			out(w.eval(x.X), "the receiver of the method value ."+string(x.Sel)+", "+why)
+			p.exits = append(p.exits, ptExit{w.eval(x.X), "the receiver of the method value ." + string(x.Sel) + ", " + why, t.inCall[why]})
 		}
 	}
 }
@@ -925,7 +984,7 @@ func (t *translator) refuseEwInvariants(fn *gnolang.FileNode) {
 							clause, c[1])
 						return
 					}
-					if o == extFresh {
+					if isExt(o) {
 						if !premised[c[1]] {
 							premised[c[1]] = true
 							p := fmt.Sprintf("%s: %s holds only objects passed to this realm's entries: unreal at entry and this realm's once stored (fresh-argument premise, gno-interrealm-v2 §3.2); a caller realm passing a persisted object of its own is outside this certificate", t.pkg, c[1])
@@ -996,7 +1055,7 @@ func (t *translator) ewHeld(held []string) []string {
 	}
 	for _, h := range held {
 		loc := accLocation(h)
-		if path := locObject(loc); path != "" {
+		if path := t.locObject(loc); path != "" {
 			for _, o := range t.pt.objectsAt(path) {
 				if _, ew := t.outWrites(o); ew {
 					out = append(out, loc)

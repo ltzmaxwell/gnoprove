@@ -39,15 +39,16 @@ func TestAttack13Emits(t *testing.T) {
 		"variable_read_before_a_call":        "pg1 := globals().glob_X\n",
 		"embedded_field_set_by_an_interface": "may break what the predicate says, so it is not given back",
 		"function_type_that_writes":          "assert rlm(globals().glob_X) == (tmp0 != null ? rlm(tmp0) : 1)",
-		"receiver_holds_a_foreign_object":    "rlm(h.num_H_B) == (h != null ? rlm(h) : 1)",
 	} {
 		if vpr, _ := realmRun(t, "../../fp/"+name+"/realms", "witness.gno"); !strings.Contains(vpr, want) {
 			t.Errorf("%s: no %q in\n%s", name, want, vpr)
 		}
 	}
-	_, tr := realmRun(t, "../../fp/library_runs_a_foreign_method/realms", "witness.gno")
-	if got, want := strings.Join(tr.errs, "\n"), "in a method it calls on oth.S, which may be another realm's object"; !strings.Contains(got, want) {
-		t.Errorf("library_runs_a_foreign_method: want %q, got %q", want, got)
+	for name, what := range map[string]string{"library_runs_a_foreign_method": "oth.S", "receiver_holds_a_foreign_object": "receiver"} {
+		_, tr := realmRun(t, "../../fp/"+name+"/realms", "witness.gno")
+		if got, want := strings.Join(tr.errs, "\n"), "in a method it calls on "+what+", which may be another realm's object"; !strings.Contains(got, want) {
+			t.Errorf("%s: want %q, got %q", name, want, got)
+		}
 	}
 }
 

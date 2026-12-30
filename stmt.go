@@ -3527,7 +3527,7 @@ func (t *translator) detachesField(typ types.Type, seen map[types.Type]bool) boo
 	case *types.Array:
 		return t.detachesField(u.Elem(), seen)
 	case *types.Struct:
-		name := structNameOfGo(typ)
+		name := t.structOwner(typ)
 		for i := 0; i < u.NumFields(); i++ {
 			f := u.Field(i)
 			if name != "" {

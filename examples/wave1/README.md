@@ -5,7 +5,7 @@ in [`specs/`](./specs/), and [`gnoprove.toml`](./gnoprove.toml) runs them all wi
 `-vacuity` and `-auto-fold`. [`REPORT.md`](./REPORT.md) is the last measured run.
 
 <!-- wave-status:begin -->
-**8 of 10 prove today.** Not proved: `p/nt/ownable/exts/authorizable/v0` (`failed`), `p/moul/once/v0` (`failed`).
+**7 of 10 prove today.** Not proved: `p/nt/ownable/exts/authorizable/v0` (`failed`), `p/moul/once/v0` (`failed`), `r/gnoland/wugnot` (`strict_ai_rejected`).
 
 Why: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
 <!-- wave-status:end -->
@@ -25,7 +25,7 @@ The last column says what each rules file promises. The promise is proved only o
 | 7 | `p/moul/helplink/v0` | ✅ `experimental_pass` | Markdown & txlink URL formatting (`Func`, `FuncURL`, `Home`, `Realm.*`) with exact minimum output lengths and read-only `args` framing |
 | 8 | `r/demo/counter` | ✅ `experimental_pass` | Exact state transition `Increment()` (`count == old(count) + 1`, bounded against `int64` overflow) and `Render` |
 | 9 | `r/gnoland/home` | ✅ `experimental_pass` | Official `gno.land` homepage realm: admin-only `AdminSetOverride`, `AdminTransferOwnership`, and `quoteOfTheBlock` non-empty bound (`len(result) > 0`) |
-| 10 | `r/gnoland/wugnot` | ✅ `experimental_pass` | Official Wrapped GNOT (`wugnot`) DeFi realm: `Deposit` exact mint matching `sentUgnot() >= 1000` (assuming VM origin credit; `AssertOriginCall` uninterpreted), `Withdraw` **1-to-1 reserve conservation** (`ugnot(cur.Address()) - gsupply(adm)` preserved), exact caller delivery (`ugnot(callerOf(cur))` increases by `amount` and third-party `ugnot` untouched), `TotalSupply`, `BalanceOf`, `Allowance`, `Render` (`Transfer`/`Approve`/`TransferFrom` carry `ensures true` only) — zero `raw`, zero `assume`, zero manual `unfold` |
+| 10 | `r/gnoland/wugnot` | ❌ `strict_ai_rejected` | Official Wrapped GNOT (`wugnot`) DeFi realm: `Deposit` exact mint matching `sentUgnot() >= 1000` (assuming VM origin credit; `AssertOriginCall` uninterpreted), `Withdraw` **1-to-1 reserve conservation** (`ugnot(cur.Address()) - gsupply(adm)` preserved), exact caller delivery (`ugnot(callerOf(cur))` increases by `amount` and third-party `ugnot` untouched), `TotalSupply`, `BalanceOf`, `Allowance`, `Render` (`Transfer`/`Approve`/`TransferFrom` carry `ensures true` only) — zero `raw`, zero `assume`, zero manual `unfold` |
 
 ## How to Reproduce
 

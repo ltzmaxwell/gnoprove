@@ -65,6 +65,7 @@ func (t *translator) findCallbackParams(files []*gnolang.FileNode, srcs [][]stri
 // Only fields, and only when sliced: a local array keeps the sequence,
 // where a copy IS the semantics and the length comes with the type.
 func (t *translator) findSlicedArrays(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
+	owners := map[string]string{}
 	for i, fn := range files {
 		t.lines, t.ti = srcs[i], tis[i]
 		gnolang.Transcribe(fn, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
@@ -85,8 +86,9 @@ func (t *translator) findSlicedArrays(files []*gnolang.FileNode, srcs [][]string
 			if !isArray {
 				return n, gnolang.TRANS_CONTINUE
 			}
-			if owner := structNameOfGo(t.ti.at(sel.X.GetSpan())); owner != "" {
+			if owner := t.ownStruct(t.ti.at(sel.X.GetSpan())); owner != "" {
 				key := owner + "_" + string(sel.Sel)
+				owners[key] = owner
 				t.heapArray[key] = arr.Len()
 				t.heapArrayElem[key] = arr.Elem()
 			}
@@ -100,7 +102,7 @@ func (t *translator) findSlicedArrays(files []*gnolang.FileNode, srcs [][]string
 	// honest refusal for another helps nobody.
 	byValue := t.structsUsedByValue(files, srcs, tis)
 	for key := range t.heapArray {
-		if owner, _, ok := strings.Cut(key, "_"); ok && byValue[owner] {
+		if byValue[owners[key]] {
 			delete(t.heapArray, key)
 		}
 	}
@@ -115,7 +117,7 @@ func (t *translator) structsUsedByValue(files []*gnolang.FileNode, srcs [][]stri
 		if typ == nil || !isStructValue(typ) {
 			return
 		}
-		if name := structNameOfGo(typ); name != "" {
+		if name := t.structOwner(typ); name != "" {
 			out[name] = true
 		}
 	}
@@ -162,7 +164,7 @@ func (t *translator) findAddressedFields(files []*gnolang.FileNode, srcs [][]str
 		if !isStructValue(t.ti.at(sel.GetSpan())) {
 			return
 		}
-		if owner := structNameOfGo(t.ti.at(sel.X.GetSpan())); owner != "" {
+		if owner := t.ownStruct(t.ti.at(sel.X.GetSpan())); owner != "" {
 			t.refField[owner+"_"+string(sel.Sel)] = true
 		}
 	}
@@ -178,7 +180,7 @@ func (t *translator) findAddressedFields(files []*gnolang.FileNode, srcs [][]str
 		if _, isArray := typ.Underlying().(*types.Array); isArray {
 			return
 		}
-		if owner := structNameOfGo(t.ti.at(sel.X.GetSpan())); owner != "" {
+		if owner := t.ownStruct(t.ti.at(sel.X.GetSpan())); owner != "" {
 			t.refField[owner+"_"+string(sel.Sel)] = true
 		}
 	}

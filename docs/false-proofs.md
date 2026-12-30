@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**315 of 326 closed, 11 open.**
+**333 of 344 closed, 11 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -123,7 +123,7 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`owns_struct_value_separation`](../fp/owns_struct_value_separation) | Closed | `REFUSED` | owns(v) on a struct value grants full perms on its pointer fields; result==1 asserted, VM 2 |
 | [`cyclic_type_four_hops`](../fp/cyclic_type_four_hops) | Closed | `FAILS` | A write four L hops down a cyclic type is forgotten; result==1 asserted, VM 99 |
 | [`fnvalue_map_of_map`](../fp/fnvalue_map_of_map) | Closed | `FAILS` | A callback writing a map-of-map value is not forgotten; result==0 asserted, VM 1 |
-| [`fnvalue_slice_depth_three`](../fp/fnvalue_slice_depth_three) | **Open** | `ERROR` | Slice reach is one level deep; a [][][]int write leaks; result==0 asserted, VM 1 |
+| [`fnvalue_slice_depth_three`](../fp/fnvalue_slice_depth_three) | **Open** | `REFUSED` | Slice reach is one level deep; a [][][]int write leaks; result==0 asserted, VM 1 |
 | [`fnvalue_slice_pointer_slice_field`](../fp/fnvalue_slice_pointer_slice_field) | **Open** | `ERROR` | A []*S element's slice field reach is not forgotten; result==0 asserted, VM 1 |
 | [`fnvalue_slice_struct_pointer`](../fp/fnvalue_slice_struct_pointer) | Closed | `FAILS` | A []S element's pointer field is not forgotten; result==0 asserted, VM 1 |
 | [`wrapped_realm_invariant`](../fp/wrapped_realm_invariant) | Closed | `FAILS` | A realm invariant wrapped over two lines used to lose its second line; total==7 asserted, VM 1 |
@@ -384,7 +384,7 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`embedded_field_set_by_an_interface`](../fp/embedded_field_set_by_an_interface) | Closed | `FAILS` | A predicate says an embedded library number is 0 while its method, called through an interface, sets it; result==0 is asserted, VM 5 |
 | [`function_type_that_writes`](../fp/function_type_that_writes) | Closed | `FAILS` | A method of another realm's function value writes &X as that realm; proved, the VM always panics |
 | [`library_runs_a_foreign_method`](../fp/library_runs_a_foreign_method) | Closed | `REFUSED` | A library function calls a method of another realm's object with &X; proved, the VM always panics |
-| [`receiver_holds_a_foreign_object`](../fp/receiver_holds_a_foreign_object) | Closed | `FAILS` | A library method hands &X to a method of another realm's object its receiver holds; proved, the VM always panics |
+| [`receiver_holds_a_foreign_object`](../fp/receiver_holds_a_foreign_object) | Closed | `REFUSED` | A library method hands &X to a method of another realm's object its receiver holds; proved, the VM always panics |
 | [`field_named_result`](../fp/field_named_result) | Closed | `FAILS` | A field key named result in a promise was read as the result; z==P{result: 5} is asserted true, VM false |
 | [`field_named_result_2`](../fp/field_named_result_2) | Closed | `FAILS` | A field key named result2 in a promise was read as the second result; result==P{result2: 5} is asserted true, VM false |
 | [`decimal_beside_a_float32`](../fp/decimal_beside_a_float32) | Closed | `FAILS` | x == 0.1 in a promise took 0.1 as a float64 beside a float32; the result is asserted to be x == 0.1, VM not |
@@ -418,6 +418,24 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`same_with_a_float32`](../fp/same_with_a_float32) | Closed | `FAILS` | same(x, 0.1) compared a float32 with the float64 0.1; F(0.1)==true is asserted, VM false |
 | [`range_map_variable_reassigned`](../fp/range_map_variable_reassigned) | Closed | `REFUSED` | A range over the local m read each value from m, which its body had given another map; result<=2 is asserted, VM 9 |
 | [`range_subject_set_by_an_inner_range`](../fp/range_subject_set_by_an_inner_range) | Closed | `REFUSED` | for _, s = range inside a range over s was not seen as a write of s; result==0 is asserted, VM 1 |
+| [`object_handed_out_inside_a_library_struct`](../fp/object_handed_out_inside_a_library_struct) | Closed | `REFUSED` | X returns our b read back from a struct a library made; result==0 is asserted, VM 5 after X().Set() |
+| [`object_handed_out_after_a_library_keeps_it`](../fp/object_handed_out_after_a_library_keeps_it) | Closed | `REFUSED` | X returns our b read back from the struct Put stored it in; result==0 is asserted, VM 5 after X().Set() |
+| [`object_handed_out_through_a_field_address`](../fp/object_handed_out_through_a_field_address) | Closed | `REFUSED` | X returns our b read back from the field whose address Load wrote; result==0 is asserted, VM 5 after X().Set() |
+| [`foreign_object_stored_through_a_field_address`](../fp/foreign_object_stored_through_a_field_address) | Closed | `FAILS` | A library stores oth.B in the field whose address it gets, then writes it; result==5 is asserted, the VM always panics |
+| [`library_writes_a_foreign_map_key`](../fp/library_writes_a_foreign_map_key) | Closed | `REFUSED` | A library writes oth.B, a key of the map it is handed; result==5 is asserted, the VM always panics |
+| [`library_writes_through_a_pointer_to_a_pointer`](../fp/library_writes_through_a_pointer_to_a_pointer) | Closed | `FAILS` | A library writes oth.B through the address of our variable; result==5 is asserted, the VM always panics |
+| [`library_writes_a_foreign_map_by_address`](../fp/library_writes_a_foreign_map_by_address) | Closed | `REFUSED` | A library writes oth.M through a slice of addresses of maps; result==5 is asserted, the VM always panics |
+| [`library_writes_a_foreign_object_in_an_array`](../fp/library_writes_a_foreign_object_in_an_array) | Closed | `REFUSED` | A library writes oth.B two steps into an array it is handed; result==5 is asserted, the VM always panics |
+| [`foreign_object_writes_our_object_in_an_array`](../fp/foreign_object_writes_our_object_in_an_array) | Closed | `REFUSED` | A method of oth.Q, run as its owner, writes our b two steps into an array; result==5 is asserted, the VM always panics |
+| [`library_writes_a_foreign_object_eight_deep`](../fp/library_writes_a_foreign_object_eight_deep) | Closed | `REFUSED` | A library writes oth.B eight structs down, past the depth that was looked at; result==5 is asserted, the VM always panics |
+| [`library_switches_on_a_named_pointer`](../fp/library_switches_on_a_named_pointer) | Closed | `FAILS` | case b of a switch on a named pointer converts oth.B in a library; result==5 is asserted, the VM always panics |
+| [`foreign_realm_calls_our_function_with_its_object`](../fp/foreign_realm_calls_our_function_with_its_object) | Closed | `FAILS` | oth.Each hands its own B to our function literal, which has it written; result==5 is asserted, the VM always panics |
+| [`callback_stores_a_foreign_object`](../fp/callback_stores_a_foreign_object) | Closed | `REFUSED` | Our function literal puts oth.B in the struct a library lends it; result==5 is asserted, the VM always panics |
+| [`method_stores_a_foreign_object`](../fp/method_stores_a_foreign_object) | Closed | `REFUSED` | Our method puts oth.B in the map a library lends it; result==5 is asserted, the VM always panics |
+| [`type_name_with_an_underscore`](../fp/type_name_with_an_underscore) | Closed | `REFUSED` | X returns our b inside a struct whose type name holds an underscore, and G hands it on; result==0 is asserted, VM 5 after X().G().Set() |
+| [`foreign_object_in_a_hidden_field`](../fp/foreign_object_in_a_hidden_field) | Closed | `FAILS` | Put stores oth.B in a field only the library can name, a second call writes it; result==5 is asserted, the VM always panics |
+| [`foreign_object_in_a_hidden_field_of_an_element`](../fp/foreign_object_in_a_hidden_field_of_an_element) | Closed | `REFUSED` | Set writes oth.B, which Put stored in a hidden field of a struct our slice holds; result==5 is asserted, the VM always panics |
+| [`foreign_object_deep_in_a_library_list`](../fp/foreign_object_deep_in_a_library_list) | Closed | `REFUSED` | Push stores oth.B in a list whose links only the library can name, Set writes it; result==5 is asserted, the VM always panics |
 <!-- fp-list:end -->
 
 ---

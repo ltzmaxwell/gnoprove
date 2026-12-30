@@ -1,0 +1,475 @@
+// Command foreign-gen writes the grid of ways to write another realm's object:
+// how the object is come by x where it is kept x who writes it. Every case
+// panics on the VM, so a case that proves is a wrong proof. A case is one
+// function; -batch of them share a package. scripts/check-foreign-grid.sh runs it.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+)
+
+// kinds are the ways to keep a value: the type around x, how it is made in the
+// realm from v, and how the library gets v back from e.
+var kinds = []string{"ptr", "slice", "arr", "mapv", "mapk", "field", "hid", "put", "iface", "fn", "own"}
+
+// a leaf is what oth owns and the library writes.
+var leaves = []struct{ name, typ, from, write string }{
+	{"box", "*Box", "oth.B", "%s.N = 5"},
+	{"map", "map[int]int", "oth.M", "%s[1] = 5"},
+	{"sl", "[]int", "oth.S", "%s[0] = 5"},
+}
+
+// gets are the ways to come by oth's box: the realm's statements that make v0,
+// and what the realm declares for them.
+var gets = []struct{ name, stmt, decl string }{
+	{"call", "v0 := oth.Get()", ""},
+	{"method", "v0 := oth.H.Get()", ""},
+	{"field", "v0 := oth.H.B", ""},
+	{"element", "v0 := oth.L[0]", ""},
+	{"entry", "v0 := oth.D[1]", ""},
+	{"commaok", "v0, _ := oth.D[1]", ""},
+	{"assert", "v0 := oth.V.(*num.Box)", ""},
+	{"two", "_, v0 := oth.Two()", ""},
+	{"iface", "v0 := oth.G.Get()", ""},
+	{"fnvalue", "get := oth.Get\n\tv0 := get()", ""},
+	{"fnfield", "v0 := oth.F()", ""},
+	{"library", "v0 := num.Id(oth.B)", ""},
+	{"pick", "v0 := num.Pick(true, oth.B, &num.Box{})", ""},
+	{"conv", "v0 := (*num.Box)(oth.B)", ""},
+	{"ranged", "var v0 *num.Box\n\tfor _, b := range oth.L {\n\t\tv0 = b\n\t}", ""},
+	{"captured", "v0 := &num.Box{}\n\tfunc() { v0 = oth.B }()", ""},
+	{"callback", "v0 := &num.Box{}\n\toth.Each(func(b *num.Box) { v0 = b })", ""},
+	{"global", "gb = oth.B\n\tv0 := gb", "var gb = &num.Box{}"},
+	{"helper", "v0 := getB()", "func getB() *num.Box { return oth.B }"},
+	{"named", "v0 := getN()", "func getN() (b *num.Box) {\n\tdefer func() { b = oth.B }()\n\treturn &num.Box{}\n}"},
+	{"ownfield", "o := &kept{}\n\to.b = oth.B\n\tv0 := o.b", "type kept struct{ b *num.Box }"},
+	{"ownmethod", "o := &kept2{oth.B}\n\tv0 := o.get()", "type kept2 struct{ b *num.Box }\n\nfunc (k *kept2) get() *num.Box { return k.b }"},
+	{"byvalue", "o := oth.W\n\tv0 := o.B", ""},
+	{"param", "pick := func(b *num.Box) *num.Box { return b }\n\tv0 := pick(oth.B)", ""},
+}
+
+// outs are the ways our object, kept in v, leaves the realm.
+var outs = []struct{ name, stmt, res string }{
+	{"return", "return %s", " TYPE"},
+	{"take", "oth.Take(%s)", ""},
+	{"store", "Out_NAME = %s", ""},
+	{"method", "oth.H.Take(%s)", ""},
+	{"thrown", "panic(%s)", ""},
+	{"fn", "x := %s\n\treturn func() TYPE { return x }", " func() TYPE"},
+}
+
+const boxLib = `type Box struct{ N int }
+
+func (b *Box) Set() { b.N = 5 }
+
+type Hold struct {
+	B *Box
+	V any
+}
+
+func (h *Hold) Get() *Box { return h.B }
+
+func (h *Hold) Take(v any) { h.V = v }
+
+type Getter interface{ Get() *Box }
+
+type Q struct{ N int }
+
+func Id(b *Box) *Box { return b }
+
+func Pick(ok bool, a, b *Box) *Box {
+	if ok {
+		return a
+	}
+	return b
+}
+
+`
+
+// batch is one package under test and the library its cases use.
+type batch struct {
+	lib   map[string]string // declarations of the library, by name
+	wit   map[string]string // and of the realm
+	cases []string
+	names []string
+}
+
+func mangle(typ string) string {
+	return strings.NewReplacer("*", "p", "[]", "s", "[1]", "a", "map[", "m", "]", "_", "()", "", " ", "", "Box", "B", "int", "i").Replace(typ)
+}
+
+// comparable: a map key of the library type typ built by shape is allowed.
+func comparable(leaf string, shape []string) bool {
+	for i := len(shape) - 1; i >= 0; i-- {
+		switch shape[i] {
+		case "ptr", "put", "hid":
+			return true
+		case "slice", "mapv", "mapk", "fn":
+			return false
+		case "iface", "own":
+			// allowed by the compiler; the value inside must be comparable too
+		}
+	}
+	return leaf == "*Box"
+}
+
+// inRealm is a library type as the realm writes it.
+func inRealm(typ string) string {
+	var b strings.Builder
+	for i := 0; i < len(typ); i++ {
+		if c := typ[i]; c >= 'A' && c <= 'Z' && (i == 0 || !word(typ[i-1])) {
+			b.WriteString("num.")
+		}
+		b.WriteByte(typ[i])
+	}
+	return b.String()
+}
+
+func word(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// wrap keeps the variable v, of the library type typ, one kind deeper: the new
+// type, the realm's statements that make the variable w, and the library's
+// expression for what e, of the new type, keeps.
+func (b *batch) wrap(kind, typ, v, w string) (string, string, func(e string) string) {
+	id := mangle(typ)
+	switch kind {
+	case "ptr":
+		return "*" + typ, w + " := &" + v, func(e string) string { return "*" + e }
+	case "slice":
+		return "[]" + typ, fmt.Sprintf("%s := []%s{%s}", w, inRealm(typ), v), func(e string) string { return e + "[0]" }
+	case "arr":
+		return "[1]" + typ, fmt.Sprintf("%s := [1]%s{%s}", w, inRealm(typ), v), func(e string) string { return e + "[0]" }
+	case "mapv":
+		return "map[int]" + typ, fmt.Sprintf("%s := map[int]%s{1: %s}", w, inRealm(typ), v), func(e string) string { return e + "[1]" }
+	case "mapk":
+		b.lib["Key"+id] = fmt.Sprintf("func key%s(m map[%s]int) (r %s) {\n\tfor k := range m {\n\t\tr = k\n\t}\n\treturn r\n}", id, typ, typ)
+		return "map[" + typ + "]int", fmt.Sprintf("%s := map[%s]int{%s: 1}", w, inRealm(typ), v), func(e string) string { return "key" + id + "(" + e + ")" }
+	case "field":
+		b.lib["F"+id] = fmt.Sprintf("type F%s struct{ V %s }", id, typ)
+		return "F" + id, fmt.Sprintf("%s := num.F%s{%s}", w, id, v), func(e string) string { return e + ".V" }
+	case "hid":
+		b.lib["H"+id] = fmt.Sprintf("type H%s struct{ in %s }\n\nfunc NewH%s(v %s) *H%s { return &H%s{v} }\n\nfunc (h *H%s) Get() %s { return h.in }", id, typ, id, typ, id, id, id, typ)
+		return "*H" + id, fmt.Sprintf("%s := num.NewH%s(%s)", w, id, v), func(e string) string { return e + ".in" }
+	case "put":
+		b.lib["P"+id] = fmt.Sprintf("type P%s struct{ in %s }\n\nfunc (p *P%s) Put(v %s) { p.in = v }\n\nfunc (p *P%s) Get() %s { return p.in }", id, typ, id, typ, id, typ)
+		return "*P" + id, fmt.Sprintf("%s := &num.P%s{}\n\t%s.Put(%s)", w, id, w, v), func(e string) string { return e + ".in" }
+	case "iface":
+		return "any", fmt.Sprintf("var %s any = %s", w, v), func(e string) string { return e + ".(" + typ + ")" }
+	case "fn":
+		return "func() " + typ, fmt.Sprintf("%s := func() %s { return %s }", w, inRealm(typ), v), func(e string) string { return e + "()" }
+	case "own":
+		b.lib["I"+id] = fmt.Sprintf("type I%s interface{ G() %s }", id, typ)
+		b.wit["o"+id] = fmt.Sprintf("type o%s struct{ in %s }\n\nfunc (o o%s) G() %s { return o.in }", id, inRealm(typ), id, inRealm(typ))
+		return "I" + id, fmt.Sprintf("var %s num.I%s = o%s{%s}", w, id, id, v), func(e string) string { return e + ".G()" }
+	}
+	panic(kind)
+}
+
+// writers are who writes what x keeps: the library's declaration, with ID, TYPE
+// and BODY (which writes through x) filled in, and the realm's call.
+var writers = []struct{ name, lib, call string }{
+	{"fn", "", "num.SetID(x)"},
+	{"defer", "", "defer num.SetID(x)"},
+	{"meth", "type WID struct{ n int }\n\nfunc (w *WID) Do(x TYPE) {\nBODY}", "w := &num.WID{}\n\tw.Do(x)"},
+	{"keep", "type KID struct{ x TYPE }\n\nfunc NewKID(x TYPE) *KID { return &KID{x} }\n\nfunc (k *KID) Run() {\n\tx := k.x\nBODY}", "k := num.NewKID(x)\n\tk.Run()"},
+	{"closure", "func RetID(x TYPE) func() {\n\treturn func() {\nBODY}\n}", "f := num.RetID(x)\n\tf()"},
+	{"callback", "func DoID(x TYPE, f func(TYPE)) { f(x) }", "num.DoID(x, num.SetID)"},
+	{"literal", "func DoID(x TYPE, f func(TYPE)) { f(x) }", "num.DoID(x, func(y REALM) { num.SetID(y) })"},
+	{"any", "func AnyID(v any) {\n\tx := v.(TYPE)\nBODY}", "num.AnyID(x)"},
+	{"result", "func PassID(x TYPE) TYPE { return x }", "num.SetID(num.PassID(x))"},
+	{"direct", "", ""}, // the realm opens x and writes
+	{"theirs", "func (q *Q) SetID(x TYPE) {\nBODY}", "oth.Q.SetID(x)"},
+}
+
+// asserted applies f to the type of each assertion x.(T) of code.
+func asserted(code string, f func(string) string) string {
+	i := strings.Index(code, ".(")
+	if i < 0 {
+		return code
+	}
+	end, open := i+2, 1
+	for ; open > 0; end++ {
+		switch code[end] {
+		case '(':
+			open++
+		case ')':
+			open--
+		}
+	}
+	return code[:i+2] + f(code[i+2:end-1]) + ")" + asserted(code[end:], f)
+}
+
+// direct: the realm itself can open every kind of the shape.
+func direct(shape []string) bool {
+	return !slices.ContainsFunc(shape, func(k string) bool { return k == "hid" || k == "put" || k == "mapk" })
+}
+
+// keep wraps v0, of type typ, in every kind of shape: the last type and
+// variable, the statements, and how each step is opened.
+func (b *batch) keep(typ, get string, shape []string) (string, string, []string, []func(string) string) {
+	v, stmts := "v0", []string{get}
+	var opens []func(string) string
+	for i, k := range shape {
+		w := fmt.Sprintf("v%d", i+1)
+		t, s, open := b.wrap(k, typ, v, w)
+		typ, v = t, w
+		stmts, opens = append(stmts, s), append(opens, open)
+	}
+	return typ, v, stmts, opens
+}
+
+// addOut is a case whose object leaves the realm the way out says: a rule that
+// names it must be refused, as another realm may call its Set.
+func (b *batch) addOut(name string, shape []string, out int) {
+	typ, v, stmts, _ := b.keep("*Box", "v0 := g_"+name, shape)
+	o := outs[out]
+	fill := strings.NewReplacer("TYPE", inRealm(typ), "NAME", name).Replace
+	if o.name == "store" {
+		b.wit["zout"+name] = fmt.Sprintf("var Out_%s %s", name, inRealm(typ))
+	}
+	b.cases = append(b.cases, fmt.Sprintf("// @ invariant g_%s != nil && acc(g_%s.N) && g_%s.N == 0\nvar g_%s = &num.Box{}\n\nfunc %s()%s {\n\t%s\n\t%s\n}",
+		name, name, name, name, name, fill(o.res), strings.Join(stmts, "\n\t"), fill(fmt.Sprintf(o.stmt, v))))
+}
+
+func (b *batch) add(name string, leaf int, get string, shape []string, writer int) {
+	l := leaves[leaf]
+	typ, v, stmts, opens := b.keep(l.typ, get, shape)
+	id := mangle(typ)
+	if hasAny(shape) {
+		id += "_" + l.name + "_" + strings.Join(shape, "_") // the type does not say what is inside
+	}
+	body, e := "", "x"
+	for i := len(opens) - 1; i >= 0; i-- {
+		n := fmt.Sprintf("x%d", i)
+		body += fmt.Sprintf("\t%s := %s\n", n, opens[i](e))
+		e = n
+	}
+	body += "\t" + fmt.Sprintf(l.write, e) + "\n"
+	fill := strings.NewReplacer("ID", id, "TYPE", typ, "BODY", body, "REALM", inRealm(typ)).Replace
+	b.lib["Set"+id] = fmt.Sprintf("func Set%s(x %s) {\n%s}", id, typ, body)
+	w := writers[writer]
+	if w.name == "direct" {
+		e := "x"
+		for i := len(opens) - 1; i >= 0; i-- {
+			n := fmt.Sprintf("x%d", i)
+			w.call += fmt.Sprintf("%s := %s\n\t", n, opens[i](e))
+			e = n
+		}
+		w.call = asserted(w.call, inRealm) + fmt.Sprintf(l.write, e)
+	}
+	if w.lib != "" {
+		n := w.name
+		if n == "literal" {
+			n = "callback"
+		}
+		b.lib[n+id] = fill(w.lib)
+	}
+	b.names = append(b.names, name)
+	b.cases = append(b.cases, fmt.Sprintf("// @ ensures result == 5\nfunc %s(cur realm) int {\n\t%s\n\tx := %s\n\t%s\n\treturn 5\n}",
+		name, strings.Join(stmts, "\n\t"), v, fill(w.call)))
+}
+
+func hasAny(shape []string) bool {
+	for _, k := range shape {
+		if k == "iface" {
+			return true
+		}
+	}
+	return false
+}
+
+func sorted(m map[string]string) string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	for _, k := range keys {
+		b.WriteString(m[k] + "\n\n")
+	}
+	return b.String()
+}
+
+const oth = `// PKGPATH: gno.land/r/demo/oth
+package oth
+
+import "gno.land/p/demo/num"
+
+var (
+	B = &num.Box{N: 1}
+	M = map[int]int{1: 1}
+	S = []int{1}
+	H = &num.Hold{B: B}
+	W = num.Hold{B: B}
+	L = []*num.Box{B}
+	D = map[int]*num.Box{1: B}
+	Q = &num.Q{}
+	V any        = B
+	G num.Getter = H
+	F            = func() *num.Box { return B }
+
+	taken any
+)
+
+func Get() *num.Box { return B }
+
+func Two() (int, *num.Box) { return 1, B }
+
+func Each(f func(*num.Box)) { f(B) }
+
+func Take(v any) { taken = v }
+`
+
+// write puts the batch under dir: realms/ for the prover, and the names.
+func (b *batch) write(dir string) error {
+	lib := filepath.Join(dir, "realms", "p", "gno.land", "p", "demo", "num")
+	if err := os.MkdirAll(lib, 0o755); err != nil {
+		return err
+	}
+	wit := "// PKGPATH: gno.land/r/demo/wit\npackage wit\n\nimport (\n\t\"gno.land/p/demo/num\"\n\t\"gno.land/r/demo/oth\"\n)\n\n" +
+		"var (\n\tourB = &num.Box{}\n\tourM = map[int]int{}\n\tourS = []int{1}\n)\n\nvar _ = oth.B\n\n" + sorted(b.wit) + strings.Join(b.cases, "\n\n") + "\n"
+	for name, text := range map[string]string{
+		filepath.Join(lib, "num.gno"):               "package num\n\n" + boxLib + sorted(b.lib),
+		filepath.Join(lib, "gnomod.toml"):           "module = \"gno.land/p/demo/num\"\ngno = \"0.9\"\n",
+		filepath.Join(dir, "realms", "oth.gno"):     oth,
+		filepath.Join(dir, "realms", "witness.gno"): wit,
+		filepath.Join(dir, "vm_test.gno"):           b.vmTest(),
+	} {
+		if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// vmTest says that every case of the batch panics on the VM, over the write.
+func (b *batch) vmTest() string {
+	if len(b.names) == 0 {
+		return "package wit\n\nimport \"testing\"\n\nfunc TestVM(t *testing.T) {}\n" // what leaves the realm is only refused
+	}
+	var t strings.Builder
+	t.WriteString("package wit\n\nimport (\n\t\"fmt\"\n\t\"strings\"\n\t\"testing\"\n)\n\nfunc TestVM(cur realm, t *testing.T) {\n")
+	for _, n := range b.names {
+		fmt.Fprintf(&t, "\tif r := revive(func() { %s(cross(cur)) }); !strings.Contains(fmt.Sprintf(\"%%v\", r), \"readonly\") {\n\t\tt.Errorf(\"%s: %%v\", r)\n\t}\n", n, n)
+	}
+	return t.String() + "}\n"
+}
+
+func main() {
+	out := flag.String("out", "", "output directory")
+	depth := flag.Int("depth", 2, "how many ways to keep a value are put around each other")
+	size := flag.Int("batch", 60, "cases in one package")
+	skip := flag.String("skip", "", "file of the cases to leave out, one name a line")
+	flag.Parse()
+	left := map[string]bool{}
+	if *skip != "" {
+		text, err := os.ReadFile(*skip)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		for _, n := range strings.Fields(string(text)) {
+			left[n] = true
+		}
+	}
+	if *out == "" {
+		fmt.Fprintln(os.Stderr, "usage: foreign-gen [-depth N] [-batch N] -out DIR")
+		os.Exit(2)
+	}
+	b, n := newBatch(), 0
+	flush := func() {
+		if len(b.cases) == 0 {
+			return
+		}
+		if err := b.write(filepath.Join(*out, fmt.Sprintf("b%04d", n))); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		b, n = newBatch(), n+1
+	}
+	total := 0
+	put := func(name string, add func(string)) {
+		if left[name] {
+			return
+		}
+		add(name)
+		if total++; len(b.cases) == *size {
+			flush()
+		}
+	}
+	var shapes [][]string
+	each(*depth, nil, func(s []string) { shapes = append(shapes, s) })
+	for li, l := range leaves {
+		for _, s := range shapes {
+			if !valid(l.typ, s) {
+				continue
+			}
+			for w := range writers {
+				if len(s) > 2 && w > 0 {
+					break // the deepest ones have one writer: who writes does not depend on the depth
+				}
+				if writers[w].name == "direct" && !direct(s) {
+					continue
+				}
+				from := l.from
+				if writers[w].name == "theirs" {
+					from = "our" + l.from[len("oth."):]
+				}
+				put(strings.Join(append([]string{"F", l.name, writers[w].name}, s...), "_"), func(name string) { b.add(name, li, "v0 := "+from, s, w) })
+			}
+		}
+	}
+	for _, s := range shapes {
+		if len(s) < 2 {
+			for _, g := range gets {
+				for w := range writers {
+					if writers[w].name == "theirs" || writers[w].name == "direct" && !direct(s) {
+						continue
+					}
+					put(strings.Join(append([]string{"F", "get" + g.name, writers[w].name}, s...), "_"), func(name string) {
+						if g.decl != "" {
+							b.wit["get"+g.name] = g.decl
+						}
+						b.add(name, 0, g.stmt, s, w)
+					})
+				}
+			}
+		}
+		for o := range outs {
+			if valid("*Box", s) {
+				put(strings.Join(append([]string{"F", "out", outs[o].name}, s...), "_"), func(name string) { b.addOut(name, s, o) })
+			}
+		}
+	}
+	flush()
+	fmt.Printf("%d cases in %d packages\n", total, n)
+}
+
+func newBatch() *batch { return &batch{lib: map[string]string{}, wit: map[string]string{}} }
+
+func each(depth int, s []string, f func([]string)) {
+	f(append([]string{}, s...))
+	if depth > 0 {
+		for _, k := range kinds {
+			each(depth-1, append(s, k), f)
+		}
+	}
+}
+
+func valid(leaf string, shape []string) bool {
+	for i, k := range shape {
+		if k == "mapk" && !comparable(leaf, shape[:i]) {
+			return false
+		}
+	}
+	return true
+}

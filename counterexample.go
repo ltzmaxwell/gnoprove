@@ -51,7 +51,7 @@ func cxScopeOf(paths []string) *cxScope {
 				if fd.Recv != nil && len(fd.Recv.List) > 0 {
 					recv = cxRecvName(fd.Recv.List[0].Type)
 				}
-				sc.pos[methodName(recv, fd.Name.Name)] = fmt.Sprintf("%s:%d", filepath.Base(p), fset.Position(fd.Pos()).Line)
+				sc.pos[ownMethod(recv, fd.Name.Name)] = fmt.Sprintf("%s:%d", filepath.Base(p), fset.Position(fd.Pos()).Line)
 			}
 		}
 	}
@@ -77,14 +77,14 @@ func (sc *cxScope) addFile(f *ast.File) {
 					}
 					for _, fl := range st.Fields.List {
 						for _, n := range fl.Names {
-							sc.fields[s.Name.Name+"_"+n.Name] = [2]string{s.Name.Name, n.Name}
+							sc.fields[dblUnderscore(s.Name.Name)+"_"+n.Name] = [2]string{s.Name.Name, n.Name}
 						}
 						if len(fl.Names) == 0 {
 							name := strings.TrimPrefix(types2str(fl.Type), "*")
 							if i := strings.LastIndexByte(name, '.'); i >= 0 {
 								name = name[i+1:]
 							}
-							sc.fields[s.Name.Name+"_"+name] = [2]string{s.Name.Name, name}
+							sc.fields[dblUnderscore(s.Name.Name)+"_"+name] = [2]string{s.Name.Name, name}
 						}
 					}
 				}
@@ -164,7 +164,7 @@ func (sc *cxScope) addFile(f *ast.File) {
 					return true
 				})
 			}
-			sc.funcs[methodName(recv, d.Name.Name)] = fn
+			sc.funcs[ownMethod(recv, d.Name.Name)] = fn
 		}
 	}
 }

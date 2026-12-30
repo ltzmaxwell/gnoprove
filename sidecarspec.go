@@ -170,7 +170,7 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 							continue
 						}
 						for _, nm := range f.Names {
-							k := ts.Name.Name + "_" + nm.Name
+							k := dblUnderscore(ts.Name.Name) + "_" + nm.Name
 							ps.slotFields[k] = append(ps.slotFields[k], slots...)
 						}
 					}
@@ -297,7 +297,7 @@ func astFuncDeclKey(fd *ast.FuncDecl) string {
 		expr = star.X
 	}
 	if id, ok := expr.(*ast.Ident); ok {
-		return methodName(id.Name, name)
+		return ownMethod(id.Name, name)
 	}
 	return ident(name)
 }
@@ -394,7 +394,7 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 					for _, f := range st.Fields {
 						lno := f.GetSpan().Pos.Line
 						if lno >= 1 && lno-1 < len(srcs[i]) {
-							fieldLines[string(x.Name)+"_"+string(f.Name)] = &srcs[i][lno-1]
+							fieldLines[dblUnderscore(string(x.Name))+"_"+string(f.Name)] = &srcs[i][lno-1]
 						}
 					}
 				}

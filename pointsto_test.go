@@ -5,6 +5,7 @@ import (
 	"go/types"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -242,7 +243,7 @@ func solvedUnwired(p *pointsTo) string {
 					continue
 				}
 				for o2 := range p.pts[cv.args[k]] {
-					if !p.pts[q][o2] {
+					if p.holds(q, o2) && !p.pts[q][o2] {
 						return fmt.Sprintf("%s: argument %d of a call through %s reaches no parameter %s", cv.res, k, o, q)
 					}
 				}
@@ -251,7 +252,7 @@ func solvedUnwired(p *pointsTo) string {
 	}
 	for _, ic := range p.ifaces {
 		for o := range p.pts[ic.recv] {
-			if o != extObj && o != extFresh && !p.ownTyped(o) && !strings.HasPrefix(o, "fnval:") && !p.lits[o] && !p.ifaceLib[ic.call] {
+			if !isExt(o) && !p.ownTyped(o) && !strings.HasPrefix(o, "fnval:") && !p.lits[o] && !p.ifaceLib[ic.call] {
 				return ic.call.GetSpan().String() + ": an interface call over the /p/ object " + o + " returns none of it"
 			}
 		}
@@ -270,22 +271,22 @@ func heldUnwired(tr *translator, p *pointsTo) string {
 	}
 	for _, o := range sortedKeys(p.exposed) {
 		// a holder writes an Ew object's fields and calls a held literal with anything (c110d)
-		if p.ewHeld(o) {
+		if p.held[o] && !isExt(o) && p.ewHeld(o) {
 			for _, f := range p.allFields(o) {
-				if !p.pts[o+"."+f][extObj] {
+				if c := p.fieldCell(o, f); p.holds(c, extObj) && !p.pts[c][extObj] {
 					return "the held /p/ object " + o + " has no ext in ." + f + " (a holder may write it)"
 				}
 			}
 		}
 		if p.lits[o] {
 			for _, q := range p.litParams[o] {
-				if !p.pts[q][extObj] && !p.pts[q][extFresh] {
+				if p.holds(q, extObj) && !slices.ContainsFunc(sortedKeys(p.pts[q]), isExt) {
 					return "the held literal " + o + " has no ext in its parameter " + q
 				}
 			}
 		}
 		switch {
-		case o == extObj, o == extFresh:
+		case isExt(o):
 		case strings.HasPrefix(o, "fnval:"):
 			fd := p.funcs[fnvalName(o)]
 			if fd != nil && len(fd.Type.Results) > 0 && !exit["fx:"+fnvalName(o)+":result:0"] {
@@ -314,7 +315,7 @@ func heldUnwired(tr *translator, p *pointsTo) string {
 					if !m.Exported() || fd == nil || fd.Recv.Name == "" || fd.Recv.Name == "_" {
 						continue
 					}
-					if !p.pts["fx:"+tr.declName(fd)+":"+string(fd.Recv.Name)][r] {
+					if q := "fx:" + tr.declName(fd) + ":" + string(fd.Recv.Name); p.holds(q, r) && !p.pts[q][r] {
 						return "the held object " + r + " is not the receiver of its exported method " + m.Name()
 					}
 				}

@@ -538,7 +538,8 @@ prove -partial -verify -vacuity $Z3FLAG testdata/cyc4.gno
 # T246: an own self-referring type now translates and its false claim fails;
 # the sibling-file fixtures (cycsib_*) translate too, and their false claim fails.
 for f in testdata/cyc1.gno testdata/cyc2.gno testdata/cyc3.gno testdata/cyc9.gno testdata/cyc10.gno; do prove -partial -verify -vacuity $Z3FLAG "$f"; done
-for f in testdata/cyc5.gno testdata/cyc6.gno testdata/cyc7.gno testdata/cyc8.gno; do refuses $f 'a self-referring type, whose reach the model cannot bound'; done
+# So does a library's (FP-250).
+for f in testdata/cyc5.gno testdata/cyc6.gno testdata/cyc7.gno testdata/cyc8.gno; do prove -partial -verify -vacuity $Z3FLAG "$f"; done
 for f in testdata/cycsib_s/a.gno testdata/cycsib_m/a.gno testdata/cycsib_ab/a.gno; do prove -partial -verify -vacuity $Z3FLAG "$f"; done
 # fnv1-5: the T208 challenger's function-value shapes (A33); 1, 2, 4, 5 must fail
 # (run.want), 3 and 4 refuse (the run body is not translated).
@@ -712,7 +713,7 @@ prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal1.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal2.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal3.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal4.gno
-refuses testdata/opq/seal5.gno 'self-referring type'
+prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal5.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal6.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal7.gno
 prove -verify -vacuity $Z3FLAG testdata/opq/sealok.gno
@@ -795,11 +796,10 @@ prove -partial -verify -vacuity $Z3FLAG testdata/opq/q254loopok.gno
 # even though no quantified permission is in scope. A lost proof, not a crash.
 refuses testdata/opq/q253loop.gno 'inside a loop with a quantified invariant: this is unsupported'
 # T256: the exit rebuild of a deferred opaque forget covers locals declared after it.
-refuses testdata/opq/dfr1.gno 'whose reach the model cannot bound'
+prove -partial -verify -vacuity $Z3FLAG testdata/opq/dfr1.gno
 # T256: a contract-less sibling call that re-enters is not given the invariant back.
 refuses testdata/opq/sib1/a.gno 'because b.gno may break it'
-# T256 fix: C is refused only in the final pass; its caller B loses g's invariant.
-refuses testdata/opq/fpr1.gno 'whose reach the model cannot bound'
+# T256: C, called by B, reaches an opaque call, so B cannot keep its promise about g.X.
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/fpr1.gno
 echo "--- real upstream code, verbatim:"
 prove -partial -verify -vacuity $Z3FLAG corpus/gno.land/p/nt/avl/v0/avl_iterate.gno

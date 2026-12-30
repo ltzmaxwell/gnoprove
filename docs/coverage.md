@@ -231,12 +231,12 @@ EXPOSURE_GEN     vm-confirmed 267
 EXPOSURE_GEN     misses 0
 EXPOSURE_DYN     scenarios 59
 EXPOSURE_DYN     dynamic-units 69
-EXPOSURE_DYN     static-entries 107
-EXPOSURE_DYN     over-approximation 78
+EXPOSURE_DYN     static-entries 109
+EXPOSURE_DYN     over-approximation 80
 EXPOSURE_DYN     misses 0
 loopholes        5 files
 certificates     30
-refusals         438 templates
+refusals         442 templates
 modules          62
 allowlist        212 premises
 replay           5 realms qualified

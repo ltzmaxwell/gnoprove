@@ -820,18 +820,10 @@ function ifaceRefEq(l: Ref, r: Ref): Bool
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l100(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l100(sk, i) } opqP_opq_l100(sk, i) >= none }
-  function opqP_opq_l198(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l198(sk, i) } opqP_opq_l198(sk, i) >= none }
-  function opqP_opq_l274(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l274(sk, i) } opqP_opq_l274(sk, i) >= none }
-  function opqP_opq_l313(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l313(sk, i) } opqP_opq_l313(sk, i) >= none }
-  function opqP_opq_l319(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l319(sk, i) } opqP_opq_l319(sk, i) >= none }
-  function opqP_opq_l351(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l351(sk, i) } opqP_opq_l351(sk, i) >= none }
+  function opqP_opq_l301(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l301(sk, i) } opqP_opq_l301(sk, i) >= none }
+  function opqP_opq_l450(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l450(sk, i) } opqP_opq_l450(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1693,112 +1685,282 @@ method NewEncoderLower(w: Ref) returns (res0: Ref)
   res0 := (tmp79 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcford32_X2Eencoder() : tmp79)
 }
 
+method encoder_Close(e: Ref) returns (res0: Ref)
+{
+  var tmp175: Ref
+  var tmp176: Ref
+  var encodedLen: Int
+  var tmp177: Ref
+  var tmp179: Int
+  var tmp180: Ref
+  var tmp178: Ref
+  var tmp181: Ref
+  var tmp182: Ref
+  var tmp183: Ref
+  var tmp184: Ref
+  var tmp185: Ref
+  var tmp186: Ref
+  var held187: Perm
+  var held188: Perm
+  var held189: Perm
+  var held190: Perm
+  var held191: Perm
+  var held192: Perm
+  var held193: Perm
+  var held202: Perm
+  var held203: Perm
+  var held204: Perm
+  var held205: Perm
+  var held206: Perm
+  var held207: Perm
+  var held208: Perm
+  var held209: Perm
+  var held210: Perm
+  inhale perm(e.encoder_nbuf) > none ==> inI64(e.encoder_nbuf)
+  if (((e.encoder_err == null) && (e.encoder_nbuf > 0))) {
+    assert e.encoder_enc != null // calling a nil slot panics
+    tmp175 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp175.slice_arr := e.encoder_out.slice_arr
+    tmp175.slice_off := e.encoder_out.slice_off + 0
+    tmp175.slice_len := e.encoder_out.slice_len - 0
+    tmp175.slice_cap := e.encoder_out.slice_cap - 0
+    inhale isNilSlice(tmp175) == isNilSlice(e.encoder_out)
+    inhale inI64(e.encoder_nbuf)
+    tmp176 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp176.slice_arr := e.encoder_buf.slice_arr
+    tmp176.slice_off := e.encoder_buf.slice_off + 0
+    tmp176.slice_len := e.encoder_nbuf - 0
+    tmp176.slice_cap := e.encoder_buf.slice_cap - 0
+    inhale isNilSlice(tmp176) == isNilSlice(e.encoder_buf)
+    EncFn_call(e.encoder_enc, tmp175, tmp176)
+    inhale inI64(e.encoder_nbuf)
+    encodedLen := EncodedLen(e.encoder_nbuf)
+    e.encoder_nbuf := 0
+    tmp177 := e
+    tmp178 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp178.slice_arr := e.encoder_out.slice_arr
+    tmp178.slice_off := e.encoder_out.slice_off + 0
+    tmp178.slice_len := encodedLen - 0
+    tmp178.slice_cap := e.encoder_out.slice_cap - 0
+    inhale isNilSlice(tmp178) == isNilSlice(e.encoder_out)
+    if (perm(e.encoder_w.encoder_err) > none) {
+      tmp181 := e.encoder_w.encoder_err
+    } else {
+      tmp181 := null
+    }
+    if (perm(e.encoder_w.encoder_w) > none) {
+      tmp182 := e.encoder_w.encoder_w
+    } else {
+      tmp182 := null
+    }
+    if (perm(e.encoder_w.encoder_enc) > none) {
+      tmp183 := e.encoder_w.encoder_enc
+    } else {
+      tmp183 := null
+    }
+    if (perm(e.encoder_w.encoder_buf) > none) {
+      tmp184 := e.encoder_w.encoder_buf
+    } else {
+      tmp184 := null
+    }
+    if (perm(e.encoder_w.encoder_out) > none) {
+      tmp185 := e.encoder_w.encoder_out
+    } else {
+      tmp185 := null
+    }
+    tmp179, tmp180 := io_Writer_Write(e.encoder_w, tmp178)
+    if (perm(e.encoder_err) > none) {
+      tmp186 := e.encoder_err
+    } else {
+      tmp186 := null
+    }
+    slot_reentry()
+    held187 := perm(e.encoder_w.encoder_err)
+    exhale acc(e.encoder_w.encoder_err, held187) // a call with no contract can change this
+    inhale acc(e.encoder_w.encoder_err, held187)
+    held188 := perm(tmp181.ptr_Int)
+    exhale acc(tmp181.ptr_Int, held188) // a call with no contract can change this
+    inhale acc(tmp181.ptr_Int, held188)
+    held189 := perm(e.encoder_w.encoder_w)
+    exhale acc(e.encoder_w.encoder_w, held189) // a call with no contract can change this
+    inhale acc(e.encoder_w.encoder_w, held189)
+    held190 := perm(e.encoder_w.encoder_enc)
+    exhale acc(e.encoder_w.encoder_enc, held190) // a call with no contract can change this
+    inhale acc(e.encoder_w.encoder_enc, held190)
+    held191 := perm(e.encoder_w.encoder_buf)
+    exhale acc(e.encoder_w.encoder_buf, held191) // a call with no contract can change this
+    inhale acc(e.encoder_w.encoder_buf, held191)
+    held192 := perm(e.encoder_w.encoder_nbuf)
+    exhale acc(e.encoder_w.encoder_nbuf, held192) // a call with no contract can change this
+    inhale acc(e.encoder_w.encoder_nbuf, held192)
+    held193 := perm(e.encoder_w.encoder_out)
+    exhale acc(e.encoder_w.encoder_out, held193) // a call with no contract can change this
+    inhale acc(e.encoder_w.encoder_out, held193)
+    label opq_f194
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f194](perm(hr0.elem_Int)))
+    label opq_f195
+    exhale forall hr0: Ref :: { hr0.encoder_buf } acc(hr0.encoder_buf, perm(hr0.encoder_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.encoder_buf } acc(hr0.encoder_buf, old[opq_f195](perm(hr0.encoder_buf)))
+    label opq_f196
+    exhale forall hr0: Ref :: { hr0.encoder_enc } acc(hr0.encoder_enc, perm(hr0.encoder_enc)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.encoder_enc } acc(hr0.encoder_enc, old[opq_f196](perm(hr0.encoder_enc)))
+    label opq_f197
+    exhale forall hr0: Ref :: { hr0.encoder_err } acc(hr0.encoder_err, perm(hr0.encoder_err)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.encoder_err } acc(hr0.encoder_err, old[opq_f197](perm(hr0.encoder_err)))
+    label opq_f198
+    exhale forall hr0: Ref :: { hr0.encoder_nbuf } acc(hr0.encoder_nbuf, perm(hr0.encoder_nbuf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.encoder_nbuf } acc(hr0.encoder_nbuf, old[opq_f198](perm(hr0.encoder_nbuf)))
+    label opq_f199
+    exhale forall hr0: Ref :: { hr0.encoder_out } acc(hr0.encoder_out, perm(hr0.encoder_out)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.encoder_out } acc(hr0.encoder_out, old[opq_f199](perm(hr0.encoder_out)))
+    label opq_f200
+    exhale forall hr0: Ref :: { hr0.encoder_w } acc(hr0.encoder_w, perm(hr0.encoder_w)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.encoder_w } acc(hr0.encoder_w, old[opq_f200](perm(hr0.encoder_w)))
+    label opq_f201
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f201](perm(hr0.ptr_Int)))
+    held202 := perm(res0.ptr_Int)
+    exhale acc(res0.ptr_Int, held202) // opaque call: only private locals keep their facts
+    inhale acc(res0.ptr_Int, held202)
+    held203 := perm(tmp180.ptr_Int)
+    exhale acc(tmp180.ptr_Int, held203) // opaque call: only private locals keep their facts
+    inhale acc(tmp180.ptr_Int, held203)
+    held204 := perm(e.encoder_err)
+    exhale acc(e.encoder_err, held204) // opaque call: only private locals keep their facts
+    inhale acc(e.encoder_err, held204)
+    held205 := perm(tmp186.ptr_Int)
+    exhale acc(tmp186.ptr_Int, held205) // opaque call: only private locals keep their facts
+    inhale acc(tmp186.ptr_Int, held205)
+    held206 := perm(e.encoder_w)
+    exhale acc(e.encoder_w, held206) // opaque call: only private locals keep their facts
+    inhale acc(e.encoder_w, held206)
+    held207 := perm(e.encoder_enc)
+    exhale acc(e.encoder_enc, held207) // opaque call: only private locals keep their facts
+    inhale acc(e.encoder_enc, held207)
+    held208 := perm(e.encoder_buf)
+    exhale acc(e.encoder_buf, held208) // opaque call: only private locals keep their facts
+    inhale acc(e.encoder_buf, held208)
+    held209 := perm(e.encoder_nbuf)
+    exhale acc(e.encoder_nbuf, held209) // opaque call: only private locals keep their facts
+    inhale acc(e.encoder_nbuf, held209)
+    held210 := perm(e.encoder_out)
+    exhale acc(e.encoder_out, held210) // opaque call: only private locals keep their facts
+    inhale acc(e.encoder_out, held210)
+    label opq_w1
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+    tmp177.encoder_err := tmp180
+  }
+  res0 := e.encoder_err
+}
+
 method Decode(dst: Ref, src: Ref) returns (n: Int, err: Ref)
-  requires acc(dst.slice_arr) && acc(dst.slice_off) && acc(dst.slice_len) && acc(dst.slice_cap) && (forall q223: Int :: { aloc(dst.slice_arr, q223) } dst.slice_off <= q223 && q223 < dst.slice_off + dst.slice_cap ==> acc(aloc(dst.slice_arr, q223).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q224: Int :: { aloc(src.slice_arr, q224) } src.slice_off <= q224 && q224 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q224).elem_Int))
+  requires acc(dst.slice_arr) && acc(dst.slice_off) && acc(dst.slice_len) && acc(dst.slice_cap) && (forall q211: Int :: { aloc(dst.slice_arr, q211) } dst.slice_off <= q211 && q211 < dst.slice_off + dst.slice_cap ==> acc(aloc(dst.slice_arr, q211).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q212: Int :: { aloc(src.slice_arr, q212) } src.slice_off <= q212 && q212 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q212).elem_Int))
   requires dst.slice_len >= DecodedLen(src.slice_len)
   requires dst.slice_len >= 0 && dst.slice_off >= 0 && dst.slice_len <= dst.slice_cap
   requires src.slice_len >= 0 && src.slice_off >= 0 && src.slice_len <= src.slice_cap
-  ensures acc(dst.slice_arr) && acc(dst.slice_off) && acc(dst.slice_len) && acc(dst.slice_cap) && (forall q225: Int :: { aloc(dst.slice_arr, q225) } dst.slice_off <= q225 && q225 < dst.slice_off + dst.slice_cap ==> acc(aloc(dst.slice_arr, q225).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q226: Int :: { aloc(src.slice_arr, q226) } src.slice_off <= q226 && q226 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q226).elem_Int))
+  ensures acc(dst.slice_arr) && acc(dst.slice_off) && acc(dst.slice_len) && acc(dst.slice_cap) && (forall q213: Int :: { aloc(dst.slice_arr, q213) } dst.slice_off <= q213 && q213 < dst.slice_off + dst.slice_cap ==> acc(aloc(dst.slice_arr, q213).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q214: Int :: { aloc(src.slice_arr, q214) } src.slice_off <= q214 && q214 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q214).elem_Int))
   ensures 0 <= n && n <= DecodedLen(src.slice_len)
 {
-  var tmp227: Ref
+  var tmp215: Ref
   var buf: Ref
-  var tmp229: Int
+  var tmp217: Int
   var l: Int
-  var tmp230: Ref
+  var tmp218: Ref
   inhale 0 <= src.slice_len && src.slice_len <= 9223372036854775807
-  tmp227 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp227.slice_off := 0
-  tmp227.slice_len := src.slice_len
-  tmp227.slice_cap := src.slice_len
-  inhale 0 <= tmp227.slice_len && tmp227.slice_len <= tmp227.slice_cap
-  inhale forall q228: Int :: { aloc(tmp227.slice_arr, q228) } 0 <= q228 && q228 < src.slice_len ==> acc(aloc(tmp227.slice_arr, q228).elem_Int)
-  inhale !isNilSlice(tmp227)
-  buf := tmp227
-  tmp229 := stripNewlines(buf, src)
-  l := tmp229
-  tmp230 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp230.slice_arr := buf.slice_arr
-  tmp230.slice_off := buf.slice_off + 0
-  tmp230.slice_len := l - 0
-  tmp230.slice_cap := buf.slice_cap - 0
-  inhale isNilSlice(tmp230) == isNilSlice(buf)
-  n, err := decode(dst, tmp230)
+  tmp215 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp215.slice_off := 0
+  tmp215.slice_len := src.slice_len
+  tmp215.slice_cap := src.slice_len
+  inhale 0 <= tmp215.slice_len && tmp215.slice_len <= tmp215.slice_cap
+  inhale forall q216: Int :: { aloc(tmp215.slice_arr, q216) } 0 <= q216 && q216 < src.slice_len ==> acc(aloc(tmp215.slice_arr, q216).elem_Int)
+  inhale !isNilSlice(tmp215)
+  buf := tmp215
+  tmp217 := stripNewlines(buf, src)
+  l := tmp217
+  tmp218 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp218.slice_arr := buf.slice_arr
+  tmp218.slice_off := buf.slice_off + 0
+  tmp218.slice_len := l - 0
+  tmp218.slice_cap := buf.slice_cap - 0
+  inhale isNilSlice(tmp218) == isNilSlice(buf)
+  n, err := decode(dst, tmp218)
 }
 
 method AppendDecode(dst: Ref, src: Ref) returns (res0: Ref, res1: Ref)
-  requires acc(dst.slice_arr) && acc(dst.slice_off) && acc(dst.slice_len) && acc(dst.slice_cap) && (forall q231: Int :: { aloc(dst.slice_arr, q231) } dst.slice_off <= q231 && q231 < dst.slice_off + dst.slice_cap ==> acc(aloc(dst.slice_arr, q231).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q232: Int :: { aloc(src.slice_arr, q232) } src.slice_off <= q232 && q232 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q232).elem_Int))
+  requires acc(dst.slice_arr) && acc(dst.slice_off) && acc(dst.slice_len) && acc(dst.slice_cap) && (forall q219: Int :: { aloc(dst.slice_arr, q219) } dst.slice_off <= q219 && q219 < dst.slice_off + dst.slice_cap ==> acc(aloc(dst.slice_arr, q219).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q220: Int :: { aloc(src.slice_arr, q220) } src.slice_off <= q220 && q220 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q220).elem_Int))
   requires dst.slice_len >= 0 && dst.slice_off >= 0 && dst.slice_len <= dst.slice_cap
   requires src.slice_len >= 0 && src.slice_off >= 0 && src.slice_len <= src.slice_cap
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q233: Int :: { aloc(res0.slice_arr, q233) } res0.slice_off <= q233 && q233 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q233).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q234: Int :: { aloc(src.slice_arr, q234) } src.slice_off <= q234 && q234 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q234).elem_Int))
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q221: Int :: { aloc(res0.slice_arr, q221) } res0.slice_off <= q221 && q221 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q221).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q222: Int :: { aloc(src.slice_arr, q222) } src.slice_off <= q222 && q222 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q222).elem_Int))
   ensures old(dst.slice_len) <= res0.slice_len && res0.slice_len <= old(dst.slice_len) + DecodedLen(src.slice_len)
 {
   var dst_l: Ref
   var n: Int
-  var tmp235: Ref
-  var tmp236: Ref
+  var tmp223: Ref
+  var tmp224: Ref
   var dstsl: Ref
   var err: Ref
-  var tmp237: Ref
+  var tmp225: Ref
   dst_l := dst
   inhale 0 <= src.slice_len && src.slice_len <= 9223372036854775807
   n := DecodedLen(src.slice_len)
-  tmp235 := grow(dst_l, n)
-  dst_l := tmp235
+  tmp223 := grow(dst_l, n)
+  dst_l := tmp223
   inhale 0 <= dst_l.slice_len && dst_l.slice_len <= 9223372036854775807
-  tmp236 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp236.slice_arr := dst_l.slice_arr
-  tmp236.slice_off := dst_l.slice_off + dst_l.slice_len
-  tmp236.slice_len := wrapI64((dst_l.slice_len + n)) - dst_l.slice_len
-  tmp236.slice_cap := dst_l.slice_cap - dst_l.slice_len
-  inhale isNilSlice(tmp236) == isNilSlice(dst_l)
-  dstsl := tmp236
+  tmp224 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp224.slice_arr := dst_l.slice_arr
+  tmp224.slice_off := dst_l.slice_off + dst_l.slice_len
+  tmp224.slice_len := wrapI64((dst_l.slice_len + n)) - dst_l.slice_len
+  tmp224.slice_cap := dst_l.slice_cap - dst_l.slice_len
+  inhale isNilSlice(tmp224) == isNilSlice(dst_l)
+  dstsl := tmp224
   n, err := Decode(dstsl, src)
   inhale 0 <= dst_l.slice_len && dst_l.slice_len <= 9223372036854775807
-  tmp237 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp237.slice_arr := dst_l.slice_arr
-  tmp237.slice_off := dst_l.slice_off + 0
-  tmp237.slice_len := wrapI64((dst_l.slice_len + n)) - 0
-  tmp237.slice_cap := dst_l.slice_cap - 0
-  inhale isNilSlice(tmp237) == isNilSlice(dst_l)
-  res0 := tmp237
+  tmp225 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp225.slice_arr := dst_l.slice_arr
+  tmp225.slice_off := dst_l.slice_off + 0
+  tmp225.slice_len := wrapI64((dst_l.slice_len + n)) - 0
+  tmp225.slice_cap := dst_l.slice_cap - 0
+  inhale isNilSlice(tmp225) == isNilSlice(dst_l)
+  res0 := tmp225
   res1 := err
 }
 
 method DecodeString(s: Seq[Int]) returns (res0: Ref, res1: Ref)
   ensures 0 <= res0.slice_len && res0.slice_len <= DecodedLen(|s|)
 {
-  var tmp238: Ref
+  var tmp226: Ref
   var buf: Ref
-  var tmp240: Int
+  var tmp228: Int
   var l: Int
   var n: Int
   var err: Ref
-  var tmp241: Ref
-  var tmp242: Ref
-  tmp238 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp238.slice_off := 0
-  tmp238.slice_len := |s|
-  tmp238.slice_cap := |s|
-  inhale forall q239: Int :: { aloc(tmp238.slice_arr, q239) } 0 <= q239 && q239 < |s| ==> acc(aloc(tmp238.slice_arr, q239).elem_Int)
-  inhale forall q239: Int :: { aloc(tmp238.slice_arr, q239) } 0 <= q239 && q239 < |s| ==> aloc(tmp238.slice_arr, q239).elem_Int == s[q239]
-  buf := tmp238
-  tmp240 := stripNewlines(buf, buf)
-  l := tmp240
-  tmp241 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp241.slice_arr := buf.slice_arr
-  tmp241.slice_off := buf.slice_off + 0
-  tmp241.slice_len := l - 0
-  tmp241.slice_cap := buf.slice_cap - 0
-  inhale isNilSlice(tmp241) == isNilSlice(buf)
-  n, err := decode(buf, tmp241)
-  tmp242 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp242.slice_arr := buf.slice_arr
-  tmp242.slice_off := buf.slice_off + 0
-  tmp242.slice_len := n - 0
-  tmp242.slice_cap := buf.slice_cap - 0
-  inhale isNilSlice(tmp242) == isNilSlice(buf)
-  res0 := tmp242
+  var tmp229: Ref
+  var tmp230: Ref
+  tmp226 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp226.slice_off := 0
+  tmp226.slice_len := |s|
+  tmp226.slice_cap := |s|
+  inhale forall q227: Int :: { aloc(tmp226.slice_arr, q227) } 0 <= q227 && q227 < |s| ==> acc(aloc(tmp226.slice_arr, q227).elem_Int)
+  inhale forall q227: Int :: { aloc(tmp226.slice_arr, q227) } 0 <= q227 && q227 < |s| ==> aloc(tmp226.slice_arr, q227).elem_Int == s[q227]
+  buf := tmp226
+  tmp228 := stripNewlines(buf, buf)
+  l := tmp228
+  tmp229 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp229.slice_arr := buf.slice_arr
+  tmp229.slice_off := buf.slice_off + 0
+  tmp229.slice_len := l - 0
+  tmp229.slice_cap := buf.slice_cap - 0
+  inhale isNilSlice(tmp229) == isNilSlice(buf)
+  n, err := decode(buf, tmp229)
+  tmp230 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp230.slice_arr := buf.slice_arr
+  tmp230.slice_off := buf.slice_off + 0
+  tmp230.slice_len := n - 0
+  tmp230.slice_cap := buf.slice_cap - 0
+  inhale isNilSlice(tmp230) == isNilSlice(buf)
+  res0 := tmp230
   res1 := err
 }
 
@@ -1806,36 +1968,36 @@ method stripNewlines(dst: Ref, src: Ref) returns (res0: Int)
 {
   var dst_l: Ref
   var offset: Int
-  var tmp243: Ref
-  var tmp244: Int
+  var tmp231: Ref
+  var tmp232: Int
   var i_range: Int
-  var tmp245: Perm
-  var tmp246: Perm
-  var tmp247: Perm
-  var tmp248: Perm
+  var tmp233: Perm
+  var tmp234: Perm
+  var tmp235: Perm
+  var tmp236: Perm
   var b: Int
   dst_l := dst
   offset := 0
-  tmp243 := src
-  tmp244 := tmp243.slice_len
-  inhale 0 <= tmp244 && tmp244 <= 9223372036854775807
+  tmp231 := src
+  tmp232 := tmp231.slice_len
+  inhale 0 <= tmp232 && tmp232 <= 9223372036854775807
   i_range := 0
-  tmp245 := perm(tmp243.slice_arr)
-  tmp246 := perm(tmp243.slice_off)
-  tmp247 := perm(tmp243.slice_len)
-  tmp248 := perm(tmp243.slice_cap)
-  while (i_range < tmp244)
-    invariant tmp245 >= none && acc(tmp243.slice_arr, tmp245)
-    invariant tmp246 >= none && acc(tmp243.slice_off, tmp246)
-    invariant tmp247 >= none && acc(tmp243.slice_len, tmp247)
-    invariant tmp248 >= none && acc(tmp243.slice_cap, tmp248)
-    invariant tmp243.slice_off >= 0 && 0 <= tmp243.slice_len && tmp243.slice_len <= tmp243.slice_cap
-    invariant forall q249: Int :: { aloc(tmp243.slice_arr, q249) } tmp243.slice_off <= q249 && q249 < tmp243.slice_off + tmp243.slice_cap ==> acc(aloc(tmp243.slice_arr, q249).elem_Int, tmp245)
-    invariant tmp244 == tmp243.slice_len
+  tmp233 := perm(tmp231.slice_arr)
+  tmp234 := perm(tmp231.slice_off)
+  tmp235 := perm(tmp231.slice_len)
+  tmp236 := perm(tmp231.slice_cap)
+  while (i_range < tmp232)
+    invariant tmp233 >= none && acc(tmp231.slice_arr, tmp233)
+    invariant tmp234 >= none && acc(tmp231.slice_off, tmp234)
+    invariant tmp235 >= none && acc(tmp231.slice_len, tmp235)
+    invariant tmp236 >= none && acc(tmp231.slice_cap, tmp236)
+    invariant tmp231.slice_off >= 0 && 0 <= tmp231.slice_len && tmp231.slice_len <= tmp231.slice_cap
+    invariant forall q237: Int :: { aloc(tmp231.slice_arr, q237) } tmp231.slice_off <= q237 && q237 < tmp231.slice_off + tmp231.slice_cap ==> acc(aloc(tmp231.slice_arr, q237).elem_Int, tmp233)
+    invariant tmp232 == tmp231.slice_len
     invariant 0 <= i_range
   {
-    b := aloc(tmp243.slice_arr, tmp243.slice_off + i_range).elem_Int
-    inhale 0 <= tmp244 && tmp244 <= 9223372036854775807
+    b := aloc(tmp231.slice_arr, tmp231.slice_off + i_range).elem_Int
+    inhale 0 <= tmp232 && tmp232 <= 9223372036854775807
     if (((b == 13) || (b == 10))) {
       goto cont25
     }
@@ -1850,52 +2012,276 @@ method stripNewlines(dst: Ref, src: Ref) returns (res0: Int)
 method NewDecoder(r: Ref) returns (res0: Ref)
   ensures res0 != null
 {
-  var tmp250: Ref
-  var tmp251: Ref
-  var tmp253: Ref
-  tmp250 := new(newlineFilteringReader_wrapped)
-  inhale typeOf(tmp250) == 4
-  tmp250.newlineFilteringReader_wrapped := r
-  tmp251 := new(decoder_err, decoder_r, decoder_buf, decoder_nbuf, decoder_out, decoder_outbuf)
-  inhale typeOf(tmp251) == 6
-  tmp251.decoder_err := null
-  tmp251.decoder_r := (tmp250 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcford32_X2EnewlineFilteringReader() : tmp250)
-  tmp251.decoder_buf := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp251.decoder_buf.slice_off := 0
-  tmp251.decoder_buf.slice_len := 1024
-  tmp251.decoder_buf.slice_cap := 1024
-  inhale forall q252: Int :: { aloc(tmp251.decoder_buf.slice_arr, q252) } 0 <= q252 && q252 < 1024 ==> acc(aloc(tmp251.decoder_buf.slice_arr, q252).elem_Int)
-  inhale forall q252: Int :: { aloc(tmp251.decoder_buf.slice_arr, q252) } 0 <= q252 && q252 < 1024 ==> aloc(tmp251.decoder_buf.slice_arr, q252).elem_Int == 0
-  tmp251.decoder_nbuf := 0
-  tmp253 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp253.slice_off := 0
-  tmp253.slice_len := 0
-  tmp253.slice_cap := 0
-  inhale isNilSlice(tmp253)
-  tmp251.decoder_out := tmp253
-  tmp251.decoder_outbuf := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp251.decoder_outbuf.slice_off := 0
-  tmp251.decoder_outbuf.slice_len := 640
-  tmp251.decoder_outbuf.slice_cap := 640
-  inhale forall q254: Int :: { aloc(tmp251.decoder_outbuf.slice_arr, q254) } 0 <= q254 && q254 < 640 ==> acc(aloc(tmp251.decoder_outbuf.slice_arr, q254).elem_Int)
-  inhale forall q254: Int :: { aloc(tmp251.decoder_outbuf.slice_arr, q254) } 0 <= q254 && q254 < 640 ==> aloc(tmp251.decoder_outbuf.slice_arr, q254).elem_Int == 0
-  res0 := (tmp251 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcford32_X2Edecoder() : tmp251)
+  var tmp238: Ref
+  var tmp239: Ref
+  var tmp241: Ref
+  tmp238 := new(newlineFilteringReader_wrapped)
+  inhale typeOf(tmp238) == 4
+  tmp238.newlineFilteringReader_wrapped := r
+  tmp239 := new(decoder_err, decoder_r, decoder_buf, decoder_nbuf, decoder_out, decoder_outbuf)
+  inhale typeOf(tmp239) == 6
+  tmp239.decoder_err := null
+  tmp239.decoder_r := (tmp238 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcford32_X2EnewlineFilteringReader() : tmp238)
+  tmp239.decoder_buf := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp239.decoder_buf.slice_off := 0
+  tmp239.decoder_buf.slice_len := 1024
+  tmp239.decoder_buf.slice_cap := 1024
+  inhale forall q240: Int :: { aloc(tmp239.decoder_buf.slice_arr, q240) } 0 <= q240 && q240 < 1024 ==> acc(aloc(tmp239.decoder_buf.slice_arr, q240).elem_Int)
+  inhale forall q240: Int :: { aloc(tmp239.decoder_buf.slice_arr, q240) } 0 <= q240 && q240 < 1024 ==> aloc(tmp239.decoder_buf.slice_arr, q240).elem_Int == 0
+  tmp239.decoder_nbuf := 0
+  tmp241 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp241.slice_off := 0
+  tmp241.slice_len := 0
+  tmp241.slice_cap := 0
+  inhale isNilSlice(tmp241)
+  tmp239.decoder_out := tmp241
+  tmp239.decoder_outbuf := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp239.decoder_outbuf.slice_off := 0
+  tmp239.decoder_outbuf.slice_len := 640
+  tmp239.decoder_outbuf.slice_cap := 640
+  inhale forall q242: Int :: { aloc(tmp239.decoder_outbuf.slice_arr, q242) } 0 <= q242 && q242 < 640 ==> acc(aloc(tmp239.decoder_outbuf.slice_arr, q242).elem_Int)
+  inhale forall q242: Int :: { aloc(tmp239.decoder_outbuf.slice_arr, q242) } 0 <= q242 && q242 < 640 ==> aloc(tmp239.decoder_outbuf.slice_arr, q242).elem_Int == 0
+  res0 := (tmp239 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcford32_X2Edecoder() : tmp239)
+}
+
+method decoder_Read(d: Ref, p: Ref) returns (n: Int, err: Ref)
+{
+  var tmp311: Int
+  var tmp312: Ref
+  var nn: Int
+  var tmp313: Ref
+  var tmp315: Ref
+  var tmp316: Int
+  var tmp314: Ref
+  var tmp317: Ref
+  var tmp318: Ref
+  var held332: Perm
+  var held333: Perm
+  var held334: Perm
+  var held335: Perm
+  var held336: Perm
+  var held337: Perm
+  var held338: Perm
+  var held339: Perm
+  var held340: Perm
+  var held341: Perm
+  var nr: Int
+  var nw: Int
+  var tmp342: Ref
+  var tmp343: Ref
+  var tmp344: Ref
+  var tmp345: Int
+  var tmp346: Ref
+  var tmp347: Ref
+  var i: Int
+  inhale perm(d.decoder_nbuf) > none ==> inI64(d.decoder_nbuf)
+  inhale 0 <= d.decoder_out.slice_len && d.decoder_out.slice_len <= 9223372036854775807
+  if ((d.decoder_out.slice_len > 0)) {
+    tmp311 := copyInt(p, d.decoder_out)
+    n := tmp311
+    tmp312 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp312.slice_arr := d.decoder_out.slice_arr
+    tmp312.slice_off := d.decoder_out.slice_off + n
+    tmp312.slice_len := d.decoder_out.slice_len - n
+    tmp312.slice_cap := d.decoder_out.slice_cap - n
+    inhale isNilSlice(tmp312) == isNilSlice(d.decoder_out)
+    d.decoder_out := tmp312
+    inhale 0 <= d.decoder_out.slice_len && d.decoder_out.slice_len <= 9223372036854775807
+    if ((d.decoder_out.slice_len == 0)) {
+      err := d.decoder_err
+      goto ret_end
+    }
+    err := null
+    goto ret_end
+  }
+  if ((d.decoder_err != null)) {
+    n := 0
+    err := d.decoder_err
+    goto ret_end
+  }
+  inhale 0 <= p.slice_len && p.slice_len <= 9223372036854775807
+  nn := wrapI64((wrapI64(((5 == -1 ? wrapI64(-(p.slice_len)) : gnoQuo(p.slice_len, 5)) + 1)) * 8))
+  inhale 0 <= d.decoder_buf.slice_len && d.decoder_buf.slice_len <= 9223372036854775807
+  if ((nn > d.decoder_buf.slice_len)) {
+    inhale 0 <= d.decoder_buf.slice_len && d.decoder_buf.slice_len <= 9223372036854775807
+    nn := d.decoder_buf.slice_len
+  }
+  tmp313 := d
+  inhale inI64(d.decoder_nbuf)
+  tmp314 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp314.slice_arr := d.decoder_buf.slice_arr
+  tmp314.slice_off := d.decoder_buf.slice_off + d.decoder_nbuf
+  tmp314.slice_len := nn - d.decoder_nbuf
+  tmp314.slice_cap := d.decoder_buf.slice_cap - d.decoder_nbuf
+  inhale isNilSlice(tmp314) == isNilSlice(d.decoder_buf)
+  tmp316, tmp315 := readEncodedData(d.decoder_r, tmp314)
+  if (perm(d.decoder_err) > none) {
+    tmp317 := d.decoder_err
+  } else {
+    tmp317 := null
+  }
+  if (perm(d.decoder_r) > none) {
+    tmp318 := d.decoder_r
+  } else {
+    tmp318 := null
+  }
+  slot_reentry()
+  label opq_f319
+  exhale forall hr0: Ref :: { hr0.decoder_buf } acc(hr0.decoder_buf, perm(hr0.decoder_buf)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.decoder_buf } acc(hr0.decoder_buf, old[opq_f319](perm(hr0.decoder_buf)))
+  label opq_f320
+  exhale forall hr0: Ref :: { hr0.decoder_err } acc(hr0.decoder_err, perm(hr0.decoder_err)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.decoder_err } acc(hr0.decoder_err, old[opq_f320](perm(hr0.decoder_err)))
+  label opq_f321
+  exhale forall hr0: Ref :: { hr0.decoder_nbuf } acc(hr0.decoder_nbuf, perm(hr0.decoder_nbuf)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.decoder_nbuf } acc(hr0.decoder_nbuf, old[opq_f321](perm(hr0.decoder_nbuf)))
+  label opq_f322
+  exhale forall hr0: Ref :: { hr0.decoder_out } acc(hr0.decoder_out, perm(hr0.decoder_out)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.decoder_out } acc(hr0.decoder_out, old[opq_f322](perm(hr0.decoder_out)))
+  label opq_f323
+  exhale forall hr0: Ref :: { hr0.decoder_outbuf } acc(hr0.decoder_outbuf, perm(hr0.decoder_outbuf)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.decoder_outbuf } acc(hr0.decoder_outbuf, old[opq_f323](perm(hr0.decoder_outbuf)))
+  label opq_f324
+  exhale forall hr0: Ref :: { hr0.decoder_r } acc(hr0.decoder_r, perm(hr0.decoder_r)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.decoder_r } acc(hr0.decoder_r, old[opq_f324](perm(hr0.decoder_r)))
+  label opq_f325
+  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f325](perm(hr0.elem_Int)))
+  label opq_f326
+  exhale forall hr0: Ref :: { hr0.newlineFilteringReader_wrapped } acc(hr0.newlineFilteringReader_wrapped, perm(hr0.newlineFilteringReader_wrapped)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.newlineFilteringReader_wrapped } acc(hr0.newlineFilteringReader_wrapped, old[opq_f326](perm(hr0.newlineFilteringReader_wrapped)))
+  label opq_f327
+  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f327](perm(hr0.ptr_Int)))
+  label opq_f328
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f328](perm(hr0.slice_arr)))
+  label opq_f329
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f329](perm(hr0.slice_cap)))
+  label opq_f330
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f330](perm(hr0.slice_len)))
+  label opq_f331
+  exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f331](perm(hr0.slice_off)))
+  held332 := perm(err.ptr_Int)
+  exhale acc(err.ptr_Int, held332) // opaque call: only private locals keep their facts
+  inhale acc(err.ptr_Int, held332)
+  held333 := perm(tmp315.ptr_Int)
+  exhale acc(tmp315.ptr_Int, held333) // opaque call: only private locals keep their facts
+  inhale acc(tmp315.ptr_Int, held333)
+  held334 := perm(d.decoder_err)
+  exhale acc(d.decoder_err, held334) // opaque call: only private locals keep their facts
+  inhale acc(d.decoder_err, held334)
+  held335 := perm(tmp317.ptr_Int)
+  exhale acc(tmp317.ptr_Int, held335) // opaque call: only private locals keep their facts
+  inhale acc(tmp317.ptr_Int, held335)
+  held336 := perm(d.decoder_r)
+  exhale acc(d.decoder_r, held336) // opaque call: only private locals keep their facts
+  inhale acc(d.decoder_r, held336)
+  held337 := perm(tmp318.newlineFilteringReader_wrapped)
+  exhale acc(tmp318.newlineFilteringReader_wrapped, held337) // opaque call: only private locals keep their facts
+  inhale acc(tmp318.newlineFilteringReader_wrapped, held337)
+  held338 := perm(d.decoder_buf)
+  exhale acc(d.decoder_buf, held338) // opaque call: only private locals keep their facts
+  inhale acc(d.decoder_buf, held338)
+  held339 := perm(d.decoder_nbuf)
+  exhale acc(d.decoder_nbuf, held339) // opaque call: only private locals keep their facts
+  inhale acc(d.decoder_nbuf, held339)
+  held340 := perm(d.decoder_out)
+  exhale acc(d.decoder_out, held340) // opaque call: only private locals keep their facts
+  inhale acc(d.decoder_out, held340)
+  held341 := perm(d.decoder_outbuf)
+  exhale acc(d.decoder_outbuf, held341) // opaque call: only private locals keep their facts
+  inhale acc(d.decoder_outbuf, held341)
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  nn := tmp316
+  tmp313.decoder_err := tmp315
+  d.decoder_nbuf := wrapI64(d.decoder_nbuf + (nn))
+  inhale inI64(d.decoder_nbuf)
+  if ((d.decoder_nbuf < 1)) {
+    n := 0
+    err := d.decoder_err
+    goto ret_end
+  }
+  inhale inI64(d.decoder_nbuf)
+  nr := d.decoder_nbuf
+  if ((!(ifaceRefEq(d.decoder_err, io_EOF())) && (gnoRem(nr, 8) != 0))) {
+    nr := wrapI64(nr - (gnoRem(nr, 8)))
+  }
+  inhale inI64(d.decoder_nbuf)
+  nw := DecodedLen(d.decoder_nbuf)
+  inhale 0 <= p.slice_len && p.slice_len <= 9223372036854775807
+  if ((nw > p.slice_len)) {
+    tmp342 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp342.slice_arr := d.decoder_outbuf.slice_arr
+    tmp342.slice_off := d.decoder_outbuf.slice_off + 0
+    tmp342.slice_len := d.decoder_outbuf.slice_len - 0
+    tmp342.slice_cap := d.decoder_outbuf.slice_cap - 0
+    inhale isNilSlice(tmp342) == isNilSlice(d.decoder_outbuf)
+    tmp343 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp343.slice_arr := d.decoder_buf.slice_arr
+    tmp343.slice_off := d.decoder_buf.slice_off + 0
+    tmp343.slice_len := nr - 0
+    tmp343.slice_cap := d.decoder_buf.slice_cap - 0
+    inhale isNilSlice(tmp343) == isNilSlice(d.decoder_buf)
+    nw, err := decode(tmp342, tmp343)
+    tmp344 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp344.slice_arr := d.decoder_outbuf.slice_arr
+    tmp344.slice_off := d.decoder_outbuf.slice_off + 0
+    tmp344.slice_len := nw - 0
+    tmp344.slice_cap := d.decoder_outbuf.slice_cap - 0
+    inhale isNilSlice(tmp344) == isNilSlice(d.decoder_outbuf)
+    d.decoder_out := tmp344
+    tmp345 := copyInt(p, d.decoder_out)
+    n := tmp345
+    tmp346 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp346.slice_arr := d.decoder_out.slice_arr
+    tmp346.slice_off := d.decoder_out.slice_off + n
+    tmp346.slice_len := d.decoder_out.slice_len - n
+    tmp346.slice_cap := d.decoder_out.slice_cap - n
+    inhale isNilSlice(tmp346) == isNilSlice(d.decoder_out)
+    d.decoder_out := tmp346
+  } else {
+    tmp347 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp347.slice_arr := d.decoder_buf.slice_arr
+    tmp347.slice_off := d.decoder_buf.slice_off + 0
+    tmp347.slice_len := nr - 0
+    tmp347.slice_cap := d.decoder_buf.slice_cap - 0
+    inhale isNilSlice(tmp347) == isNilSlice(d.decoder_buf)
+    n, err := decode(p, tmp347)
+  }
+  d.decoder_nbuf := wrapI64(d.decoder_nbuf - (nr))
+  i := 0
+  while ((i < d.decoder_nbuf))
+    invariant 0 <= i
+  {
+    inhale inI64(d.decoder_nbuf)
+    inhale inU8(aloc(d.decoder_buf.slice_arr, d.decoder_buf.slice_off + wrapI64((i + nr))).elem_Int)
+    aloc(d.decoder_buf.slice_arr, d.decoder_buf.slice_off + i).elem_Int := aloc(d.decoder_buf.slice_arr, d.decoder_buf.slice_off + wrapI64((i + nr))).elem_Int
+    i := wrapI64(i + 1)
+  }
+  if (((err != null) && ((d.decoder_err == null) || ifaceRefEq(d.decoder_err, io_EOF())))) {
+    d.decoder_err := err
+  }
+  inhale 0 <= d.decoder_out.slice_len && d.decoder_out.slice_len <= 9223372036854775807
+  if ((d.decoder_out.slice_len > 0)) {
+    err := null
+    goto ret_end
+  }
+  err := d.decoder_err
+  label ret_end
 }
 
 // encoder_Write: not translated, so it promises nothing
 method encoder_Write(e: Ref, p: Ref)
   returns (n: Int, err: Ref)
 
-// encoder_Close: not translated, so it promises nothing
-method encoder_Close(e: Ref)
-  returns (res0: Ref)
-
 // readEncodedData: not translated, so it promises nothing
 method readEncodedData(r: Ref, buf: Ref)
-  returns (n: Int, err: Ref)
-
-// decoder_Read: not translated, so it promises nothing
-method decoder_Read(d: Ref, p: Ref)
   returns (n: Int, err: Ref)
 
 // newlineFilteringReader_Read: not translated, so it promises nothing

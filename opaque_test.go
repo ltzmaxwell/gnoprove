@@ -548,9 +548,11 @@ func TestRxT256SibDump(t *testing.T) {
 
 // TestRxT256Witnesses: the committed witnesses, at translation level.
 func TestRxT256Witnesses(t *testing.T) {
-	_, tr, _ := translatePackage([]string{"testdata/opq/dfr1.gno"}, false)
-	t.Logf("dfr1: %q", tr.refusals())
-	wantOpaqueRefusal(t, tr.refusals(), "whose reach the model cannot bound")
+	dfr, tr, _ := translatePackage([]string{"testdata/opq/dfr1.gno"}, false)
+	_, after, _ := strings.Cut(methodText(dfr, "F"), "lib_Fire()")
+	if len(tr.refusals()) != 0 || !strings.Contains(after, "exhale acc(res0.lib_T_X, held") {
+		t.Errorf("dfr1: the deferred call forgets nothing: %q\n%s", tr.refusals(), after)
+	}
 	vpr, tr2, _ := translatePackage([]string{"testdata/opq/sib1/a.gno"}, false)
 	t.Logf("sib1: %q\n%s", tr2.refusals(), methodText(vpr, "F"))
 	_, tr3, _ := translatePackage([]string{"testdata/opq/fpr1.gno"}, false)

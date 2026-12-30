@@ -99,6 +99,7 @@ oracle() {
 	step check-premises; sh scripts/check-premises.sh
 	step check-frame; sh scripts/check-frame.sh
 	step "fp-count -vm"; sh scripts/fp-count.sh -vm
+	step check-foreign-grid; sh scripts/check-foreign-grid.sh 1 # ways to write another realm's object: VM and translation
 }
 
 # Every assumption is tested, explained or in the backlog (no prover).

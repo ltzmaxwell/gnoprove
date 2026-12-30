@@ -21,6 +21,8 @@ type writeKinds struct {
 	// owners are the receivers, by what they point to, whose owner does such a
 	// write: one of another argument of the call must be this realm's too.
 	owners []types.Type
+	made   bool           // the code puts a watched value in a new struct
+	gave   bool           // code behind the parameter was handed, or returned, a reference
 	wide   bool           // the code asks a watched value for another interface
 	named  []*types.Named // every type of the checked packages
 }
@@ -297,50 +299,68 @@ func (s *writeScan) ownersRun() {
 // writeKindsOf is what fn may write through its i-th parameter, -1 being the
 // receiver. byExpr says the call is a method expression, which runs as its caller.
 func (t *translator) writeKindsOf(fn *types.Func, i int, byExpr bool) *writeKinds {
-	return t.writeKindsVia(fn, i, byExpr, false)
+	return t.writeKindsVia(fn, i, byExpr, direct)
 }
 
-// writeKindsVia is writeKindsOf; with given, not through the parameter itself
-// but through what a function or method of it returns to fn.
-func (t *translator) writeKindsVia(fn *types.Func, i int, byExpr, given bool) *writeKinds {
+// What a writeKinds is about: what a call writes through a parameter itself,
+// through what code behind the parameter returns to it, or, when it hands such
+// code an object, anything.
+const (
+	direct = iota
+	returned
+	lentOut
+)
+
+func (t *translator) writeKindsVia(fn *types.Func, i int, byExpr bool, how int) *writeKinds {
 	if fn == nil || t.ti == nil {
 		return nil
 	}
+	return t.unitKindsVia(t.ti.codeIndexOf().decls[fn], i, byExpr, how)
+}
+
+func (t *translator) unitKindsVia(u *codeUnit, i int, byExpr bool, how int) *writeKinds {
+	if u == nil {
+		return nil
+	}
 	ix := t.ti.codeIndexOf()
-	key := fmt.Sprintf("%p %d %v %v", fn, i, byExpr, given)
+	key := fmt.Sprintf("%p %d %v %d", u, i, byExpr, how)
 	if k, ok := ix.kinds[key]; ok {
 		return k
 	}
-	var k *writeKinds
-	u := ix.decls[fn]
-	if u != nil {
-		s := newWriteScan(t.ti, ix, false, true)
-		s.reach(u, false)
-		ps := paramObjs(t.ti, u.typ.Params)
-		if i < 0 {
-			ps, i = paramObjs(t.ti, u.recv), 0
-		}
-		if len(ps) > 0 {
-			s.hold(ps[min(i, len(ps)-1)])
-		}
-		if given {
-			s.run(false)
-			via := s
-			s = newWriteScan(t.ti, ix, false, true)
-			s.given = via
-			s.reach(u, false)
-		}
-		s.kinds = &writeKinds{}
-		s.asCaller[u.node] = byExpr || u.recv == nil
-		s.run(false)
-		s.ownersRun()
-		k = s.kinds
-		if k.named, k.wide = ix.named, given && s.widens(); given && !s.gave {
-			k = &writeKinds{}
-		}
+	s := newWriteScan(t.ti, ix, false, true)
+	s.reach(u, false)
+	ps := paramObjs(t.ti, u.typ.Params)
+	if i < 0 {
+		ps, i = paramObjs(t.ti, u.recv), 0
 	}
+	if len(ps) > 0 {
+		s.hold(ps[min(i, len(ps)-1)])
+	}
+	if how != direct {
+		s.run(false)
+		via := s
+		s = newWriteScan(t.ti, ix, false, true)
+		s.given, s.every = via, how == lentOut
+		s.reach(u, false)
+	}
+	s.kinds = &writeKinds{}
+	s.asCaller[u.node] = byExpr || u.recv == nil
+	s.run(false)
+	s.ownersRun()
+	k := s.kinds
+	if k.named, k.wide = ix.named, how != direct && s.widens(); how != direct && !s.gave {
+		k = &writeKinds{}
+	}
+	k.gave = s.gave
 	ix.kinds[key] = k
 	return k
+}
+
+// lendsToCode: fn may hand an object to code its i-th parameter leads to, -1
+// being the receiver.
+func (t *translator) lendsToCode(fn *types.Func, i int) bool {
+	k := t.writeKindsVia(fn, i, false, lentOut)
+	return k == nil || k.gave
 }
 
 // movesOf is the types of the memory fn may store a reference in, when each
@@ -354,7 +374,7 @@ func (t *translator) movesOf(fn *types.Func) *writeKinds {
 	var k *writeKinds
 	if u := ix.decls[fn]; u != nil {
 		s := newWriteScan(t.ti, ix, false, true)
-		s.moves = &writeKinds{}
+		s.moves, s.apart = &writeKinds{}, true
 		s.reach(u, false)
 		for _, o := range append(paramObjs(t.ti, u.recv), paramObjs(t.ti, u.typ.Params)...) {
 			s.hold(o)
@@ -385,6 +405,7 @@ func (t *translator) mayThrow(fn *types.Func, i int) bool {
 	k, ok := ix.answers[key]
 	if !ok {
 		s := newWriteScan(t.ti, ix, false, true)
+		s.lending = true // what code it is handed returns counts too
 		s.reach(u, false)
 		s.hold(ps[min(i, len(ps)-1)])
 		s.run(false)
@@ -392,6 +413,39 @@ func (t *translator) mayThrow(fn *types.Func, i int) bool {
 		ix.answers[key] = k
 	}
 	return k
+}
+
+// mayReturn: the given result of fn may be what its i-th parameter leads to, -1
+// being the receiver, or what code behind that returns; inside: or a new object
+// that leads there.
+func (t *translator) mayReturn(fn *types.Func, i, result int) (self, inside bool) {
+	ix := t.ti.codeIndexOf()
+	u := ix.decls[fn]
+	if fn == nil || u == nil {
+		return true, true
+	}
+	ps := paramObjs(t.ti, u.typ.Params)
+	if i < 0 {
+		ps, i = paramObjs(t.ti, u.recv), 0
+	}
+	if len(ps) == 0 || ps[min(i, len(ps)-1)] == nil {
+		return false, false // it has no name
+	}
+	key := fmt.Sprintf("%p %v %d returns", fn, ps[min(i, len(ps)-1)].Pos(), result)
+	self, ok := ix.answers[key]
+	inside = ix.answers[key+" inside"]
+	if !ok {
+		s := newWriteScan(t.ti, ix, false, true)
+		s.lending = true
+		s.reach(u, false)
+		s.hold(ps[min(i, len(ps)-1)])
+		s.run(false)
+		sig := fn.Type().(*types.Signature)
+		self = result >= sig.Results().Len() || s.results[u.node][result]
+		inside = self || s.reachesStored(sig.Results().At(result).Type(), map[types.Type]bool{})
+		ix.answers[key], ix.answers[key+" inside"] = self, inside
+	}
+	return self, inside
 }
 
 // caught: code of others may recover a panic of fd and so hold what it threw.

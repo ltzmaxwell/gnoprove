@@ -1249,7 +1249,7 @@ func (t *translator) refStructOf(sel *gnolang.SelectorExpr) string {
 	if path := t.ti.embedPath(sel.GetSpan(), string(sel.Sel)); len(path) > 0 {
 		return t.promotedStruct(t.ti.at(sel.X.GetSpan()), t.encodedType(sel.X), path, string(sel.Sel))
 	}
-	owner := structNameOfGo(t.ti.at(sel.X.GetSpan()))
+	owner := t.structOwner(t.ti.at(sel.X.GetSpan()))
 	if owner == "" {
 		return ""
 	}

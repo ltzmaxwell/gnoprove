@@ -141,7 +141,7 @@ func (t *translator) libCallSite(x *gnolang.CallExpr) (lib, unc bool) {
 // ownObj: o is an object V's own code allocated (§3.2: stamped V).
 func (t *translator) ownObj(o string) bool {
 	ob, known := t.pt.objs[o]
-	if !known || o == extObj || o == extFresh {
+	if !known || isExt(o) {
 		return false
 	}
 	if typ := ob.typ; typ != nil {
@@ -330,7 +330,7 @@ func (t *translator) libDirty() map[string]bool {
 	p := t.pt
 	objs, dirty := map[string]bool{}, map[string]bool{}
 	for c, set := range p.pts { // an outside argument is never this realm's own
-		if set[extFresh] {
+		if slices.ContainsFunc(sortedKeys(set), func(o string) bool { return isExt(o) && o != extObj }) {
 			dirty[c] = true
 		}
 	}

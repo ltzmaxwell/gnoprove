@@ -208,6 +208,9 @@ func (t *translator) launderValueCall(call *gnolang.CallExpr, args []string, arg
 				t.errorf(call.GetSpan(), keptWriteMsg, callee, what)
 				return
 			}
+			if t.refuseGiven(call, callee, what, objs, typ, func(how int) *writeKinds { return t.unitKindsVia(c.unit, i, false, how) }, false) {
+				return
+			}
 			kinds.any = kinds.any || k.any
 			owners.join(i, k)
 			for _, w := range k.list {

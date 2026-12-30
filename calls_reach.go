@@ -311,7 +311,7 @@ func (t *translator) refuseReach(typ types.Type) {
 	if name == "" && typ != nil {
 		name = typ.String()
 	}
-	t.errorf(t.reachSpan, "a contract-less call may write through its %s argument, whose reach the model cannot bound", name)
+	t.errorf(t.reachSpan, "unsupported: a contract-less call may write through its %s argument, whose reach the model cannot bound", name)
 }
 
 // sealedType reports whether typ names a foreign struct this output cannot

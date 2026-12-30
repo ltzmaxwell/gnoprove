@@ -740,10 +740,10 @@ func (t *translator) wideFields(typ types.Type) (fields []string, ok bool, reaso
 // opaque forget takes its closure's heap fields type-wide. A closure A2 cannot
 // enumerate refuses the function instead.
 func (t *translator) noteWide(typ types.Type) {
-	// T246 W1 is for OWN self-referring types; a foreign one is T235's stop
-	// (or a refusal when it is not sealed), never this rule.
+	// A foreign type that is not sealed is forgotten type-wide like an own one;
+	// the refusal of what cannot be enumerated names its argument.
 	if t.selfRefForeign(typ) {
-		t.refuseForeignCycle(typ)
+		t.noteNestedWide(typ)
 		return
 	}
 	fields, ok, why := t.wideFields(typ)
@@ -773,7 +773,7 @@ func (t *translator) noteNestedWide(typ types.Type) {
 		if name == "" && typ != nil {
 			name = typ.String()
 		}
-		t.errorf(t.reachSpan, "a contract-less call may write through its %s argument, whose reach the model cannot bound: %s", name, why)
+		t.errorf(t.reachSpan, "unsupported: a contract-less call may write through its %s argument, whose reach the model cannot bound: %s", name, why)
 		return
 	}
 	t.recordWide(fields)
@@ -783,16 +783,6 @@ func (t *translator) noteNestedWide(typ types.Type) {
 func (t *translator) selfRefForeign(typ types.Type) bool {
 	named, ok := types.Unalias(deref(typ)).(*types.Named)
 	return ok && !t.isLocalPkg(named.Obj().Pkg())
-}
-
-// refuseForeignCycle keeps T235's refusal for a self-referring foreign type
-// whose fields are nameable but whose reach still cannot be bounded here.
-func (t *translator) refuseForeignCycle(typ types.Type) {
-	name := t.typeNameOf(typ)
-	if name == "" && typ != nil {
-		name = typ.String()
-	}
-	t.errorf(t.reachSpan, "an opaque call may write through its %s argument, a self-referring type, whose reach the model cannot bound", name)
 }
 
 // wideBinder is W3's quantified name. It is a havoc spelling, which ident

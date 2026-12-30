@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"go/token"
 	"go/types"
+	"slices"
 	"sort"
 	"strings"
 
@@ -20,6 +21,7 @@ const (
 	topCell  = "top"       // what flows here has left the realm
 	extObj   = "ext"       // an object that came from outside: already out
 	extFresh = "ext:fresh" // an object a caller passed to an entry: fresh at entry
+	extLib   = "ext:lib"   // an object a library hands to a callback of ours
 )
 
 // ptObj is an abstract object: its type, and where it was made.
@@ -29,7 +31,18 @@ type ptObj struct {
 }
 
 // ptExit is a cell whose objects leave the realm, and how.
-type ptExit struct{ cell, how string }
+type ptExit struct {
+	cell, how string
+	inCall    bool // into a call the flow follows, which by itself keeps nothing
+}
+
+// ptLib: a call of /p/ code with the values it can reach.
+type ptLib struct {
+	all   []string
+	cells []string // those whose code it may hand an object to, and their types
+	typs  []types.Type
+	how   string
+}
 
 type ptLoad struct {
 	dst, src, field string
@@ -40,6 +53,7 @@ type ptStore struct {
 	dst, field, src, fn string
 	lib                 bool        // by /p/ code: it cannot write a field of the realm's own types
 	only                *writeKinds // when set, only into objects of these types
+	around              *writeKinds // when set, only into objects that lead to these types
 }
 
 // pointsTo is one package's constraint system and its solution.
@@ -47,6 +61,10 @@ type pointsTo struct {
 	objs   map[string]ptObj
 	pts    map[string]map[string]bool
 	copies map[string][]string // dst <- src
+	into   map[string][]ptEdge // the edges from a cell, nil when they must be built again
+	linked map[ptLink]bool     // the rules flow already has edges for
+	queue  [][2]string         // what a cell gained and flow has not carried on
+	grew   bool                // solve must look again
 	loads  []ptLoad
 	stores []ptStore
 	exits  []ptExit
@@ -81,36 +99,47 @@ type pointsTo struct {
 	n       int
 	// at: the cells eval gave each expression, one or more a context
 	at map[gnolang.Expr][]string
+	// inline: an object and a struct or array it holds by value
+	inline  [][2]string
+	held    map[string]bool // objects someone outside may keep
+	libs    []ptLib
+	cellTyp map[string]types.Type  // of a parameter's or result's cell; nil when not known
+	hidden  map[string]*writeKinds // the objects of hide
+	pkg     *types.Package
+	same    *sameFields
+	impl    map[[2]types.Type]bool // implements' answers
+	named   []*types.Named         // every type of the checked packages
+	refTyp  map[string]types.Type  // of the place an address object names; nil when not known
+	lent    map[string]bool        // objects another realm holds while a call of ours runs
 }
 
 func newPointsTo() *pointsTo {
-	return &pointsTo{objs: map[string]ptObj{extObj: {}, extFresh: {}}, pts: map[string]map[string]bool{},
+	return &pointsTo{cellTyp: map[string]types.Type{}, refTyp: map[string]types.Type{}, impl: map[[2]types.Type]bool{}, hidden: map[string]*writeKinds{}, objs: map[string]ptObj{extObj: {}, extFresh: {}, extLib: {}}, pts: map[string]map[string]bool{},
 		copies: map[string][]string{}, storeFn: map[string]string{},
 		at: map[gnolang.Expr][]string{}, outside: map[string]bool{}, litExits: map[string][]ptExit{}, live: map[string]bool{},
-		exits: []ptExit{{topCell, "used in an expression the analysis does not follow"}}}
+		exits: []ptExit{{topCell, "used in an expression the analysis does not follow", false}}}
 }
 
 func (p *pointsTo) fresh() string { p.n++; return fmt.Sprintf("t%d", p.n) }
 
 func (p *pointsTo) add(cell, obj string) bool {
-	if cell == "" || obj == "" {
+	s := p.pts[cell]
+	if cell == "" || obj == "" || s[obj] || !p.holds(cell, obj) {
 		return false
 	}
-	s := p.pts[cell]
 	if s == nil {
 		s = map[string]bool{}
 		p.pts[cell] = s
 	}
-	if s[obj] {
-		return false
-	}
-	s[obj] = true
+	s[obj], p.grew = true, true
+	p.queue = append(p.queue, [2]string{cell, obj})
 	return true
 }
 
 func (p *pointsTo) copyTo(dst, src string) {
 	if dst != "" && src != "" && dst != src {
 		p.copies[dst] = append(p.copies[dst], src)
+		p.into, p.grew = nil, true
 	}
 }
 
@@ -131,18 +160,170 @@ func (p *pointsTo) fieldCell(obj, field string) string {
 	if obj == extFresh {
 		p.add(c, extFresh)
 	}
+	if isLibObj(obj) {
+		p.add(c, extLib)
+	}
 	if ft := p.fieldType(obj, field); valueAgg(ft) {
 		// a struct or array held by value is part of obj: its own object, always there
 		sub := obj + "/" + field
 		if _, ok := p.objs[sub]; !ok {
 			p.objs[sub] = ptObj{typ: ft, site: sub}
+			if field != "[*]" && field != "[k]" {
+				p.inline, p.grew = append(p.inline, [2]string{obj, sub}), true
+			}
 		}
 		p.add(c, sub)
 	}
 	return c
 }
 
+// isRefObj: o is an address, whose "*" cell is the place it names.
+func isRefObj(o string) bool {
+	return strings.HasPrefix(o, "ref:") || strings.HasPrefix(o, "fref:")
+}
+
+// names notes that the address object ref names a place of type typ.
+func (p *pointsTo) names(ref string, typ types.Type) {
+	if was, ok := p.refTyp[ref]; ok && (was == nil || typ == nil || !types.Identical(was, typ)) {
+		typ = nil
+	}
+	p.refTyp[ref] = typ
+}
+
+// memory is a pointer to the type of the memory o is, nil when not known.
+func (p *pointsTo) memory(o string) types.Type {
+	if typ := p.refTyp[o]; typ != nil {
+		return types.NewPointer(typ)
+	}
+	return p.objs[o].typ
+}
+
+// fits: o may be what a place of type typ holds. Two structs, or a struct and
+// a map, of different forms are never one object, and an interface holds only
+// what has its methods, under any type of the same form.
+func (p *pointsTo) fits(o string, typ types.Type) bool {
+	form := func(typ types.Type) types.Type {
+		if typ == nil {
+			return nil
+		}
+		if ptr, ok := typ.Underlying().(*types.Pointer); ok {
+			typ = ptr.Elem()
+		}
+		switch u := typ.Underlying().(type) {
+		case *types.Struct, *types.Map:
+			return u
+		}
+		return nil
+	}
+	if into := p.hidden[o]; into != nil {
+		return p.madeByLib(typ, into)
+	}
+	if p.isFn(o) && typ != nil {
+		_, sig := typeUnder(typ).(*types.Signature)
+		return sig || types.IsInterface(typ)
+	}
+	ot := p.objs[o].typ
+	if it, ok := typeUnder(typ).(*types.Interface); ok && ot != nil && !types.IsInterface(ot) && it.NumMethods() > 0 {
+		return p.implements(ot, it)
+	}
+	a, b := form(ot), form(typ)
+	return a == nil || b == nil || types.IdenticalIgnoreTags(a, b)
+}
+
+// implements: an object of type typ, or a pointer to it, may be in an it.
+func (p *pointsTo) implements(typ types.Type, it *types.Interface) bool {
+	key := [2]types.Type{typ, it}
+	yes, ok := p.impl[key]
+	if ok {
+		return yes
+	}
+	if ptr, isPtr := typ.Underlying().(*types.Pointer); isPtr {
+		typ = ptr.Elem()
+	}
+	has := func(typ types.Type) bool {
+		return types.Implements(typ, it) || types.Implements(types.NewPointer(typ), it)
+	}
+	yes = has(typ) || slices.ContainsFunc(p.named, func(n *types.Named) bool {
+		return types.IdenticalIgnoreTags(n.Underlying(), typ.Underlying()) && has(n)
+	})
+	p.impl[key] = yes
+	return yes
+}
+
+// resultCells are the cells of the results of the function or literal at.
+func resultCells(at string, sig *types.Signature) (out []string) {
+	for j := 0; j < sig.Results().Len(); j++ {
+		out = append(out, fmt.Sprintf("%s:%d", at, j))
+	}
+	return out
+}
+
+// typed notes the types of the cells of a function's parameters or results; two
+// of one name have none.
+func (p *pointsTo) typed(cells []string, tup *types.Tuple) {
+	for i, c := range cells {
+		var typ types.Type
+		if tup != nil && len(cells) == tup.Len() {
+			typ = tup.At(i).Type()
+		}
+		if was, ok := p.cellTyp[c]; ok && (was == nil || typ == nil || !types.Identical(was, typ)) {
+			typ = nil
+		}
+		p.cellTyp[c] = typ
+	}
+}
+
+// holds: a value in cell can be the object o, going by their types.
+func (p *pointsTo) holds(cell, o string) bool {
+	typ := p.cellTyp[cell]
+	if typ == nil {
+		return true
+	}
+	return refType(typ) && !isRealmValueType(typ) && p.fits(o, typ)
+}
+
 // fieldType is the type of obj's field (or element, "[*]"), or nil.
+// isFn: o is a function value.
+func (p *pointsTo) isFn(o string) bool { return p.lits[o] || strings.HasPrefix(o, "fnval:") }
+
+// inner: o2 cannot be what field f of o leads to: such memory has o's owner.
+func (p *pointsTo) inner(o, o2, f string) bool {
+	if !isExt(o2) || isExt(o) || p.same == nil {
+		return false
+	}
+	typ := p.objs[o].typ
+	if ptr, ok := typeUnder(typ).(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	st, ok := typeUnder(typ).(*types.Struct)
+	for i := 0; ok && i < st.NumFields(); i++ {
+		if st.Field(i).Name() == f {
+			return p.same.sameOwner(st.Field(i))
+		}
+	}
+	return false
+}
+
+// isExt: o stands for an object code outside this package made.
+func isExt(o string) bool { return o == extObj || o == extFresh || isLibObj(o) }
+
+func isLibObj(o string) bool { return strings.HasPrefix(o, extLib) }
+
+// libObj is the object a library hands to a callback in the parameter cell: one
+// for each type, when that is known.
+func (p *pointsTo) libObj(cell string) string {
+	typ := p.cellTyp[cell]
+	if typ == nil || types.IsInterface(typ) {
+		return extLib
+	}
+	o := extLib + " " + types.TypeString(typ, nil)
+	if _, ok := p.objs[o]; !ok {
+		p.objs[o] = ptObj{typ: typ, site: o}
+		p.exposed[o] = p.exposed[extLib]
+	}
+	return o
+}
+
 func (p *pointsTo) fieldType(obj, field string) types.Type {
 	typ := p.objs[obj].typ
 	if typ == nil {
@@ -186,31 +367,97 @@ func valueAgg(typ types.Type) bool {
 	return false
 }
 
-// solve runs the constraints to a fixpoint.
-func (p *pointsTo) solve() {
-	for changed := true; changed; {
-		changed = false
+// ptEdge: what one cell holds, dst holds too, when keep (nil: always) says so.
+type ptEdge struct {
+	dst, fn string // fn: the function whose store this is
+	keep    func(o string) bool
+}
+
+// isLinked reports whether rule i of this kind was already applied to o, and notes it.
+func (p *pointsTo) isLinked(kind string, i int, o string) bool {
+	key := ptLink{kind, o, i}
+	was := p.linked[key]
+	p.linked[key] = true
+	return was
+}
+
+type ptLink struct {
+	kind, obj string
+	i         int
+}
+
+// link adds an edge from src and carries what src holds already.
+func (p *pointsTo) link(src string, e ptEdge) {
+	p.into[src] = append(p.into[src], e)
+	for o := range p.pts[src] {
+		p.carry(e, o)
+	}
+}
+
+func (p *pointsTo) carry(e ptEdge, o string) {
+	if p.pts[e.dst][o] || e.keep != nil && !e.keep(o) || !p.add(e.dst, o) || e.fn == "" {
+		return
+	}
+	if _, seen := p.storeFn[e.dst]; !seen {
+		p.storeFn[e.dst] = e.fn
+	}
+}
+
+// flow carries what each cell gained along the edges from it.
+func (p *pointsTo) flow() {
+	if p.into == nil {
+		p.into, p.linked, p.queue = map[string][]ptEdge{}, map[ptLink]bool{}, nil
 		for dst, srcs := range p.copies {
-			for _, s := range srcs {
-				for o := range p.pts[s] {
-					changed = p.add(dst, o) || changed
-				}
+			for _, src := range srcs {
+				p.into[src] = append(p.into[src], ptEdge{dst: dst})
 			}
 		}
-		for _, l := range p.loads {
+		for src := range p.into {
+			for o := range p.pts[src] {
+				p.queue = append(p.queue, [2]string{src, o})
+			}
+		}
+	}
+	for len(p.queue) > 0 {
+		q := p.queue[len(p.queue)-1]
+		p.queue = p.queue[:len(p.queue)-1]
+		for _, e := range p.into[q[0]] {
+			p.carry(e, q[1])
+		}
+	}
+}
+
+// solve runs the constraints to a fixpoint.
+func (p *pointsTo) solve() {
+	p.into = nil
+	for p.grew = true; p.grew; {
+		p.grew = false
+		p.flow()
+		for i, l := range p.loads {
 			for o := range p.pts[l.src] {
+				if p.isLinked("load", i, o) {
+					continue
+				}
 				fields := []string{l.field}
 				if l.lib {
 					fields = p.libFields(o)
 				}
-				for _, f := range fields {
-					for o2 := range p.pts[p.fieldCell(o, f)] {
-						if o2 == extObj && l.only != nil && o != extObj && !l.only.leads(p.fieldType(o, f)) {
-							continue
-						}
-						changed = p.add(l.dst, o2) || changed
-					}
+				if l.field != "[*]" && l.field != "[k]" && !p.ownTyped(o) {
+					fields = append(fields, "[*]") // where /p/ code stores: it may be this field
 				}
+				for _, f := range fields {
+					p.link(p.fieldCell(o, f), ptEdge{dst: l.dst, keep: func(o2 string) bool {
+						if o2 == extObj && l.only != nil && o != extObj && !l.only.leads(p.fieldType(o, f)) {
+							return false
+						}
+						return l.lib || (f == l.field || p.fits(o2, p.fieldType(o, l.field))) && !p.inner(o, o2, l.field)
+					}})
+				}
+			}
+		}
+		for _, in := range p.inline { // what /p/ code stores in an object may land in a struct it holds by value
+			for o2 := range p.pts[in[0]+".[*]"] {
+				p.add(in[1]+".[*]", o2)
 			}
 		}
 		for _, cv := range p.callvals {
@@ -219,19 +466,19 @@ func (p *pointsTo) solve() {
 				switch {
 				case strings.HasPrefix(o, "fnval:"):
 					from = fmt.Sprintf("fn:%s:result:%d", fnvalName(o), cv.i)
-					changed = p.wireReceiver(o) || changed
+					p.wireReceiver(o)
 				case p.lits[o]:
 					from = fmt.Sprintf("lit:%s:%d", o, cv.i)
 				default:
 					continue
 				}
 				for o2 := range p.pts[from] {
-					changed = p.add(cv.res, o2) || changed
+					p.add(cv.res, o2)
 				}
 				for k, q := range p.heldParams(o) {
 					if k < len(cv.args) {
 						for o2 := range p.pts[cv.args[k]] {
-							changed = p.add(q, o2) || changed
+							p.add(q, o2)
 						}
 					}
 				}
@@ -239,21 +486,21 @@ func (p *pointsTo) solve() {
 		}
 		for _, ic := range p.ifaces {
 			for o := range p.pts[ic.recv] {
-				if o == extObj || o == extFresh || p.ownTyped(o) || strings.HasPrefix(o, "fnval:") || p.lits[o] {
+				if isExt(o) || p.ownTyped(o) || strings.HasPrefix(o, "fnval:") || p.lits[o] {
 					continue
 				}
 				var srcs []string
 				for o2 := range p.pts[p.fieldCell(o, "[*]")] {
 					srcs = append(srcs, o2)
 				}
-				changed = p.add(ic.res, o) || changed
+				p.add(ic.res, o)
 				for _, o2 := range srcs {
-					changed = p.add(ic.res, o2) || changed
+					p.add(ic.res, o2)
 				}
 				for _, a := range ic.args {
 					for o2 := range p.pts[a] {
-						changed = p.add(p.fieldCell(o, "[*]"), o2) || changed
-						changed = p.add(ic.res, o2) || changed
+						p.add(p.fieldCell(o, "[*]"), o2)
+						p.add(ic.res, o2)
 					}
 				}
 				if p.ifaceLib != nil {
@@ -273,7 +520,7 @@ func (p *pointsTo) solve() {
 					}
 				case strings.HasPrefix(o, "fnval:"):
 					name := fnvalName(o)
-					changed = p.wireReceiver(o) || changed
+					p.wireReceiver(o)
 					if fd := p.funcs[name]; fd != nil {
 						for _, q := range fd.Type.Params {
 							params = append(params, "fn:"+name+":"+string(q.Name))
@@ -286,11 +533,16 @@ func (p *pointsTo) solve() {
 				for _, q := range params {
 					for _, src := range cb.shown {
 						for o2 := range p.pts[src] {
-							changed = p.add(q, o2) || changed
+							p.add(q, o2)
 						}
 					}
 				}
 				for _, r := range results {
+					for _, dst := range cb.res {
+						for o2 := range p.pts[r] {
+							p.add(dst, o2)
+						}
+					}
 					for _, dst := range cb.back {
 						for d := range p.pts[dst] {
 							if p.ownTyped(d) {
@@ -298,32 +550,29 @@ func (p *pointsTo) solve() {
 							}
 							fc := p.fieldCell(d, "[*]")
 							for o2 := range p.pts[r] {
-								changed = p.add(fc, o2) || changed
+								p.add(fc, o2)
 							}
 						}
 					}
 				}
 			}
 		}
-		for _, s := range p.stores {
+		for i, s := range p.stores {
 			for o := range p.pts[s.dst] {
-				if s.only != nil && (!s.only.has(p.objs[o].typ) || s.field == "[k]" && !p.mayBeMap(o)) {
+				if p.isFn(o) || p.isLinked("store", i, o) {
+					continue // no code stores in a function value
+				}
+				if s.around != nil && !s.around.leads(p.memory(o)) || s.only != nil && (!s.only.has(p.memory(o)) || s.field == "[k]" && !p.mayBeMap(o)) {
 					continue
 				}
 				fields := []string{s.field}
 				if s.lib && p.ownTyped(o) {
 					fields = p.exportedFields(o) // /p/ code reaches only these
+				} else if s.lib && s.field == "[*]" && isRefObj(o) {
+					fields = []string{"[*]", "*"} // the variable or field an address names
 				}
 				for _, f := range fields {
-					fc := p.fieldCell(o, f)
-					for o2 := range p.pts[s.src] {
-						if p.add(fc, o2) {
-							changed = true
-							if _, seen := p.storeFn[fc]; !seen && s.fn != "" {
-								p.storeFn[fc] = s.fn
-							}
-						}
-					}
+					p.link(s.src, ptEdge{dst: p.fieldCell(o, f), fn: s.fn})
 				}
 			}
 		}
@@ -334,8 +583,14 @@ func (p *pointsTo) solve() {
 // expose marks every object reachable from an exit, with how it left; an
 // object reached through another's field was stored there.
 func (p *pointsTo) expose() {
-	p.exposed = map[string][2]string{extObj: {"came from outside", ""}, extFresh: {"an argument from outside", ""}}
+	p.exposed = map[string][2]string{extObj: {"came from outside", ""}, extFresh: {"an argument from outside", ""}, extLib: {"an argument from outside", ""}}
 	queue := []string{extObj, extFresh} // what is stored into an outside object leaves with it
+	for _, o := range sortedKeys(p.objs) {
+		if isLibObj(o) {
+			p.exposed[o] = p.exposed[extLib]
+			queue = append(queue, o)
+		}
+	}
 	cells := sortedKeys(p.pts)
 	// witness names each object by a package variable that reaches it. Doing a
 	// BFS per object is O(objs * cells): boards2's 1905 objects over 5942 cells
@@ -352,17 +607,17 @@ func (p *pointsTo) expose() {
 			mark(o, e.how, paths[o])
 		}
 	}
+	within := map[string][][2]string{} // an object's readable cells: field, cell
+	for _, c := range cells {
+		if i := strings.LastIndex(c, "."); i >= 0 && p.readable(c[:i], c[i+1:]) {
+			within[c[:i]] = append(within[c[:i]], [2]string{c[i+1:], c})
+		}
+	}
 	for len(queue) > 0 {
 		o := queue[0]
 		queue = queue[1:]
-		for _, c := range cells {
-			f, ok := strings.CutPrefix(c, o+".")
-			if !ok || strings.Contains(f, ".") {
-				continue
-			}
-			if !p.readable(o, f) {
-				continue
-			}
+		for _, in := range within[o] {
+			c := in[1]
 			for _, o2 := range sortedKeys(p.pts[c]) {
 				how := p.exposed[o][0]
 				if w := p.exposed[o][1]; w != "" {
@@ -376,6 +631,96 @@ func (p *pointsTo) expose() {
 			}
 		}
 	}
+	p.held = map[string]bool{} // what someone outside may still hold when its call is over
+	queue = append(queue, extObj, extFresh)
+	for _, o := range sortedKeys(p.objs) {
+		if isLibObj(o) {
+			queue = append(queue, o)
+		}
+	}
+	for _, e := range p.exits {
+		if !e.inCall {
+			queue = append(queue, sortedKeys(p.pts[e.cell])...)
+		}
+	}
+	for len(queue) > 0 {
+		o := queue[0]
+		queue = queue[1:]
+		if p.held[o] {
+			continue
+		}
+		p.held[o] = true
+		for _, in := range within[o] {
+			queue = append(queue, sortedKeys(p.pts[in[1]])...)
+		}
+	}
+	p.lent = map[string]bool{} // what a call hands out: its holder runs while the call does
+	for _, e := range p.exits {
+		if !e.inCall && strings.HasPrefix(e.how, "handed to ") {
+			queue = append(queue, sortedKeys(p.pts[e.cell])...)
+		}
+	}
+	for len(queue) > 0 {
+		o := queue[0]
+		queue = queue[1:]
+		if p.lent[o] || isExt(o) {
+			continue
+		}
+		p.lent[o] = true
+		for _, in := range within[o] {
+			queue = append(queue, sortedKeys(p.pts[in[1]])...)
+		}
+	}
+}
+
+// runsForeign: the library called with l can call code of another realm. What
+// our own types hold is out of its reach: it only calls their methods.
+func (p *pointsTo) runsForeign(l ptLib) bool {
+	seen := map[string]bool{}
+	var in func(objs map[string]bool, typ types.Type) bool
+	in = func(objs map[string]bool, typ types.Type) bool {
+		for _, o := range sortedKeys(objs) {
+			if o == extObj || o == extFresh {
+				if typ == nil || typeReaches(typ, nil, mayBeCode) {
+					return true
+				}
+				continue
+			}
+			if seen[o] || p.ownTyped(o) || p.lits[o] || strings.HasPrefix(o, "fnval:") {
+				continue
+			}
+			seen[o] = true
+			fields := []string{"[*]", "[k]", "*"}
+			if p.objs[o].typ != nil {
+				fields = append(fields, p.allFields(o)...)
+			}
+			for _, f := range fields {
+				ft := p.fieldType(o, f)
+				if ft == nil {
+					ft = p.objs[o].typ // one of its fields, or what it is the address of
+				}
+				if in(p.pts[p.fieldCell(o, f)], ft) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for i, c := range l.cells {
+		if in(p.pts[c], l.typs[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+// mayBeCode: a value of type h may be code, or carry methods not known here.
+func mayBeCode(h types.Type) bool {
+	switch h.Underlying().(type) {
+	case *types.Signature, *types.Interface:
+		return true
+	}
+	return false
 }
 
 // witness names an object by a package variable that reaches it, with a path
@@ -611,7 +956,7 @@ func (w *ptWalk) evalShape(e gnolang.Expr) string {
 			}
 			if sig != nil && m.Pkg() != nil && m.Pkg() != w.t.ti.pkg && !isRealmPath(m.Pkg().Path()) {
 				// a library's method runs here whenever the value is called, and owes nothing
-				p.exits = append(p.exits, ptExit{c, "kept as the function value " + callText(x)})
+				p.exits = append(p.exits, ptExit{c, "kept as the function value " + callText(x), false})
 			}
 			if sig != nil && sig.Recv() != nil && m.Pkg() == w.t.ti.pkg {
 				// the value: which method, and the receiver it will be called on
@@ -658,8 +1003,9 @@ func (w *ptWalk) evalShape(e gnolang.Expr) string {
 			c := p.fresh()
 			ref := "fref:" + w.site(x)
 			p.alloc(c, ref, nil)
+			p.names(ref, w.t.ti.at(x.X.GetSpan()))
 			w.give(ref, x.X)
-			p.stores = append(p.stores, ptStore{base, field, p.fieldCell(ref, "*"), w.gno, false, nil})
+			p.stores = append(p.stores, ptStore{base, field, p.fieldCell(ref, "*"), w.gno, false, nil, nil})
 			p.loads = append(p.loads, ptLoad{p.fieldCell(ref, "*"), base, field, false, nil}, ptLoad{c, base, field, false, nil})
 			return c
 		}
@@ -674,12 +1020,16 @@ func (w *ptWalk) evalShape(e gnolang.Expr) string {
 		c := p.fresh()
 		ref := "ref:" + inner
 		p.alloc(c, ref, nil)
+		p.names(ref, w.t.ti.at(x.X.GetSpan()))
 		p.copyTo(p.fieldCell(ref, "*"), inner)
 		p.copyTo(inner, p.fieldCell(ref, "*"))
 		p.copyTo(c, inner)
 		return c
 	case *gnolang.TypeAssertExpr:
-		return w.eval(x.X)
+		c := p.fresh()
+		p.cellTyp[c] = w.t.ti.at(x.Type.GetSpan())
+		p.copyTo(c, w.eval(x.X))
+		return c
 	case *gnolang.CompositeLitExpr:
 		return w.composite(x)
 	case *gnolang.CallExpr:
@@ -700,6 +1050,11 @@ func (w *ptWalk) evalShape(e gnolang.Expr) string {
 		}
 		for _, q := range x.Type.Params {
 			p.litParams[w.site(x)] = append(p.litParams[w.site(x)], w.fn+":"+string(q.Name))
+		}
+		sig, _ := nonNil(w.t.ti.at(x.GetSpan())).Underlying().(*types.Signature)
+		if sig != nil {
+			p.typed(p.litParams[w.site(x)], sig.Params())
+			p.typed(resultCells("lit:"+w.site(x), sig), sig.Results())
 		}
 		p.litResults[w.site(x)] = len(x.Type.Results)
 		return c
@@ -795,6 +1150,9 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 	p := w.p
 	t := w.t
 	res := fmt.Sprintf("call:%s:%d", w.site(x), i)
+	if sig, _ := nonNil(t.ti.at(x.Func.GetSpan())).Underlying().(*types.Signature); sig != nil && t.ti.builtin(x.Func) == "" {
+		p.typed(resultCells("call:"+w.site(x), sig), sig.Results())
+	}
 	if p.called != nil {
 		p.called[x] = true
 		if p.visited != nil {
@@ -840,7 +1198,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 							p.loads = append(p.loads, ptLoad{c, a, "[*]", false, nil})
 							a = c
 						}
-						p.stores = append(p.stores, ptStore{res, "[*]", a, w.gno, false, nil})
+						p.stores = append(p.stores, ptStore{res, "[*]", a, w.gno, false, nil, nil})
 					}
 				}
 			case "new", "make":
@@ -849,7 +1207,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 			case "panic":
 				w.markWired(x)
 				if len(args) > 0 && !w.lost { // whoever recovers the panic holds it
-					p.exits = append(p.exits, ptExit{args[0], "a panic in " + w.gno})
+					p.exits = append(p.exits, ptExit{args[0], "a panic in " + w.gno, false})
 				}
 			default:
 				w.markWired(x) // len, cap, delete...: nothing of ours is kept
@@ -861,7 +1219,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 					}
 					c := p.fresh()
 					p.loads = append(p.loads, ptLoad{c, args[1], "[*]", false, nil})
-					p.stores = append(p.stores, ptStore{args[0], "[*]", c, w.gno, false, nil})
+					p.stores = append(p.stores, ptStore{args[0], "[*]", c, w.gno, false, nil, nil})
 				}
 			}
 			return res
@@ -901,7 +1259,13 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 						return res
 					}
 				} else if m.Pkg() != nil && !isRealmPath(m.Pkg().Path()) {
-					w.library(callArgs, res, x)
+					w.libCall(x, m, append([]string{recv}, callArgs...))
+					gives, inside := t.mayReturn(m, -1, i)
+					if inside && !gives {
+						w.library(m, callArgs, res, x, i, recv)
+					} else {
+						w.library(m, callArgs, res, x, i)
+					}
 					w.markWired(x)
 					// what it is handed goes into the receiver, and its contents come back;
 					// without an assumed contract (whose frame bounds what it writes) the
@@ -909,16 +1273,15 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 					known := t.assumedLib[methodName(t.typeNameOf(sig.Recv().Type()), string(sel.Sel))] ||
 						t.assumedLib[methodName(t.typeNameOf(sig.Recv().Type()), string(sel.Sel))+"_g"]
 					for _, a := range callArgs {
-						if a != "" && recv != "" {
-							p.stores = append(p.stores, ptStore{recv, "[*]", a, w.gno, true, nil})
-							if !known {
-								p.stores = append(p.stores, ptStore{a, "[*]", recv, w.gno, true, nil})
-							}
+						if a != "" && recv != "" && known {
+							p.stores = append(p.stores, ptStore{recv, "[*]", a, w.gno, true, nil, nil})
 						}
 					}
-					c := p.fresh()
-					p.loads = append(p.loads, ptLoad{c, recv, "[*]", false, nil})
-					p.copyTo(res, c)
+					if gives {
+						c := p.fresh()
+						p.loads = append(p.loads, ptLoad{c, recv, "[*]", false, nil})
+						p.copyTo(res, c)
+					}
 					if givesReceiver(sig) && !isPointer(t.ti.at(sel.X.GetSpan())) {
 						ref := "fref:" + w.site(x)
 						p.alloc(res, ref, nil)
@@ -926,10 +1289,12 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 					}
 					w.throws(m, recv, callArgs)
 					if !known {
-						p.copyTo(res, w.deep(recv))
-						w.mix(m, recv, callArgs)
+						if gives {
+							p.copyTo(res, w.deep(recv))
+						}
+						w.mix(m, recv, callArgs, x)
 					}
-					w.callbacks(x, recv, callArgs, !known)
+					w.callbacks(x, recv, callArgs, !known, m, res, i)
 					return res
 				}
 			}
@@ -937,13 +1302,15 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 	}
 	if t.handsOver(x) == "" {
 		if sel, ok := x.Func.(*gnolang.SelectorExpr); ok && t.ti.isPackage(sel.X.GetSpan()) {
-			w.library(args, res, x) // a library function: keeps nothing past init
-			if f := t.ti.externFuncAt(sel.GetSpan(), string(sel.Sel)); f != nil {
+			f := t.ti.externFuncAt(sel.GetSpan(), string(sel.Sel))
+			w.libCall(x, f, args)
+			w.library(f, args, res, x, i) // keeps nothing past init
+			if f != nil {
 				w.throws(f, "", args)
-				w.mix(f, "", args)
+				w.mix(f, "", args, x)
 			}
 			w.markWired(x)
-			w.callbacks(x, "", args, true)
+			w.callbacks(x, "", args, true, f, res, i)
 			return res
 		}
 	}
@@ -960,7 +1327,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 			p.wired[x.Args[k]] = true // a callback handed out: whoever holds it calls it
 		}
 	}
-	p.exits = append(p.exits, ptExit{ex, how})
+	p.exits = append(p.exits, ptExit{ex, how, false})
 	w.markWired(x)
 	if sel, ok := x.Func.(*gnolang.SelectorExpr); ok && !t.ti.isPackage(sel.X.GetSpan()) {
 		if m := t.ti.methodOf(sel.GetSpan(), string(sel.Sel)); m != nil {
@@ -984,7 +1351,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 				p.ifaces = append(p.ifaces, ptIface{x, recv, callArgs, res})
 				for _, lm := range t.libMethods(m) {
 					w.throws(lm.fn, recv, callArgs)
-					w.mix(lm.fn, recv, callArgs)
+					w.mix(lm.fn, recv, callArgs, x)
 				}
 			}
 		}
@@ -1000,24 +1367,79 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 	return res
 }
 
-// library: a /p/ call may store any argument into any other's contents and
-// return any of them, or a fresh object.
-func (w *ptWalk) library(args []string, res string, x *gnolang.CallExpr) {
+// libCall notes the call x of the library function fn, nil when it is not
+// known, with args, a method's receiver first.
+func (w *ptWalk) libCall(x *gnolang.CallExpr, fn *types.Func, args []string) {
+	l := ptLib{all: args, how: callText(x.Func)}
+	for i, a := range args {
+		if fn == nil {
+			l.cells, l.typs = append(l.cells, a), append(l.typs, nil)
+			continue
+		}
+		sig := fn.Type().(*types.Signature)
+		v := sig.Recv()
+		if v != nil {
+			i--
+		}
+		if n := sig.Params().Len(); i >= 0 {
+			if n == 0 {
+				continue
+			}
+			v = sig.Params().At(min(i, n-1))
+		}
+		if w.t.lendsToCode(fn, i) {
+			l.cells, l.typs = append(l.cells, a), append(l.typs, v.Type())
+		}
+	}
+	w.p.libs = append(w.p.libs, l)
+}
+
+// library: what the i-th result of the /p/ function f, nil when it is not known,
+// may be: a new object, or what an argument that its code returns leads to. What
+// it stores where is mix's part; code not known may store any argument in another.
+func (w *ptWalk) library(f *types.Func, args []string, res string, x *gnolang.CallExpr, i int, around ...string) {
 	p := w.p
-	for i := range args {
-		w.markArg(x, i)
+	for k := range args {
+		w.markArg(x, k)
+	}
+	o := w.site(x)
+	back, self := around, []string{}
+	for k, a := range args {
+		if a == "" {
+			continue
+		}
+		is, inside := w.t.mayReturn(f, k, i)
+		if is {
+			self = append(self, a)
+		}
+		if inside {
+			back = append(back, a)
+		}
+	}
+	p.alloc(res, o, w.t.ti.at(x.GetSpan()))
+	made := &writeKinds{any: true}
+	if f != nil {
+		made = w.t.movesOf(f)
+	}
+	if len(back) > 0 && (made == nil || made.any || made.made) {
+		p.hide("in:"+o, p.fieldCell(o, "[*]"), made)
+	}
+	for _, a := range back {
+		d := w.deep(a)
+		if slices.Contains(self, a) {
+			p.copyTo(res, d)
+		}
+		p.copyTo(p.fieldCell(o, "[*]"), d) // a constructor may keep what it is handed
+	}
+	if f != nil {
+		return
 	}
 	for i, a := range args {
 		for j, b := range args {
 			if a != "" && b != "" && i != j && a != b {
-				p.stores = append(p.stores, ptStore{a, "[*]", b, w.gno, true, nil})
+				p.stores = append(p.stores, ptStore{a, "[*]", b, w.gno, true, nil, nil})
 			}
 		}
-		p.copyTo(res, w.deep(a))
-	}
-	p.alloc(res, w.site(x), w.t.ti.at(x.GetSpan()))
-	for _, a := range args {
-		p.copyTo(p.fieldCell(w.site(x), "[*]"), a) // a constructor may keep what it is handed
 	}
 }
 
@@ -1074,19 +1496,19 @@ func (w *ptWalk) assign(l gnolang.Expr, src string) {
 			p.copyTo(topCell, src)
 			return
 		}
-		p.stores = append(p.stores, ptStore{w.fieldBase(x), string(x.Sel), src, w.gno, false, nil})
+		p.stores = append(p.stores, ptStore{w.fieldBase(x), string(x.Sel), src, w.gno, false, nil, nil})
 	case *gnolang.IndexExpr:
 		base := w.eval(x.X)
 		key := w.eval(x.Index)
 		if _, isMap := nonNil(w.t.ti.at(x.X.GetSpan())).Underlying().(*types.Map); isMap {
-			p.stores = append(p.stores, ptStore{base, "[k]", key, w.gno, false, nil})
+			p.stores = append(p.stores, ptStore{base, "[k]", key, w.gno, false, nil, nil})
 			w.markKey(x.Index)
 		}
-		p.stores = append(p.stores, ptStore{base, "[*]", src, w.gno, false, nil})
+		p.stores = append(p.stores, ptStore{base, "[*]", src, w.gno, false, nil, nil})
 	case *gnolang.StarExpr:
 		px := w.eval(x.X)
-		p.copyTo(px, src)                                                     // the pointee is the pointer's object
-		p.stores = append(p.stores, ptStore{px, "*", src, w.gno, false, nil}) // or the cell an &x points to
+		p.copyTo(px, src)                                                          // the pointee is the pointer's object
+		p.stores = append(p.stores, ptStore{px, "*", src, w.gno, false, nil, nil}) // or the cell an &x points to
 	default:
 		p.copyTo(topCell, src)
 	}
@@ -1130,7 +1552,7 @@ func (w *ptWalk) stmts(body gnolang.Body, results string, ft *gnolang.FuncTypeEx
 						base := w.eval(ix.X)
 						key := w.eval(ix.Index)
 						if _, isMap := nonNil(w.t.ti.at(ix.X.GetSpan())).Underlying().(*types.Map); isMap {
-							w.p.stores = append(w.p.stores, ptStore{base, "[k]", key, w.gno, false, nil})
+							w.p.stores = append(w.p.stores, ptStore{base, "[k]", key, w.gno, false, nil, nil})
 							w.markKey(ix.Index)
 						}
 					} else {
@@ -1141,7 +1563,7 @@ func (w *ptWalk) stmts(body gnolang.Body, results string, ft *gnolang.FuncTypeEx
 					w.eval(r)
 					if len(x.Lhs) == 1 {
 						if ix, ok := x.Lhs[0].(*gnolang.IndexExpr); ok {
-							w.p.stores = append(w.p.stores, ptStore{w.eval(ix.X), "[*]", w.eval(r), w.gno, false, nil})
+							w.p.stores = append(w.p.stores, ptStore{w.eval(ix.X), "[*]", w.eval(r), w.gno, false, nil, nil})
 						}
 					}
 				}
@@ -1252,7 +1674,7 @@ func (w *ptWalk) declIface(declType gnolang.Expr) bool {
 // /p/ or unnamed object, only an exported field of the realm's own struct
 // (its methods are the realm's code, and their results are exits).
 func (p *pointsTo) readable(o, f string) bool {
-	if f == "[*]" || f == "[k]" || o == extObj || o == extFresh {
+	if f == "[*]" || f == "[k]" || isExt(o) {
 		return true
 	}
 	typ := p.objs[o].typ
@@ -1291,6 +1713,7 @@ func (p *pointsTo) ownTyped(o string) bool {
 // own type: its exported fields (it runs under the realm's context, §4), or
 // the contents of an own slice or map type; never an unexported field.
 func (p *pointsTo) exportedFields(o string) []string {
+	closed := p.closed(o)
 	typ := p.objs[o].typ
 	if ptr, ok := typ.Underlying().(*types.Pointer); ok {
 		typ = ptr.Elem()
@@ -1301,16 +1724,41 @@ func (p *pointsTo) exportedFields(o string) []string {
 	}
 	var out []string
 	for i := 0; i < st.NumFields(); i++ {
-		if f := st.Field(i); f.Exported() {
+		if f := st.Field(i); !closed && f.Exported() || closed && f.Embedded() {
 			out = append(out, f.Name())
 		}
 	}
 	return out
 }
 
+// closed: o is a struct of a type of ours that /p/ code has no type for. It
+// cannot select its fields; it reaches the embedded ones by their methods.
+func (p *pointsTo) closed(o string) bool {
+	if !p.ownTyped(o) {
+		return false
+	}
+	typ := p.objs[o].typ
+	if ptr, ok := typeUnder(typ).(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	_, ok := typeUnder(typ).(*types.Struct)
+	return ok && !p.libForm(typ)
+}
+
+// libForm: a type of another package has the form of typ, so a pointer to one
+// converts to a pointer to the other.
+func (p *pointsTo) libForm(typ types.Type) bool {
+	return slices.ContainsFunc(p.named, func(m *types.Named) bool {
+		return m.Obj().Pkg() != p.pkg && types.IdenticalIgnoreTags(m.Underlying(), typ.Underlying())
+	})
+}
+
 // libFields are the cells /p/ code can read in o: its contents and every field
 // it can name.
 func (p *pointsTo) libFields(o string) []string {
+	if p.closed(o) {
+		return p.exportedFields(o)
+	}
 	out := []string{"[*]"}
 	typ := p.objs[o].typ
 	if p.mayBeMap(o) {
@@ -1351,6 +1799,30 @@ func (w *ptWalk) deep(a string) string {
 	return d
 }
 
+// hide adds to cell the object o that stands for all those /p/ code made around
+// what cell holds; into is the types of the memory it stores such things in.
+func (p *pointsTo) hide(o, cell string, into *writeKinds) {
+	p.alloc(cell, o, nil)
+	if was := p.hidden[o]; was != nil && was != into {
+		into = &writeKinds{any: true} // two callees at one call
+	}
+	p.hidden[o] = into
+	p.copyTo(p.fieldCell(o, "[*]"), cell)
+	p.copyTo(p.fieldCell(o, "[k]"), cell)
+}
+
+// madeByLib: /p/ code may have made an object of type typ that leads to memory
+// of the types into. It cannot name a type of ours, but one of the same form.
+func (p *pointsTo) madeByLib(typ types.Type, into *writeKinds) bool {
+	if ptr, ok := typeUnder(typ).(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	if n, ok := types.Unalias(typ).(*types.Named); ok && n.Obj().Pkg() == p.pkg && !types.IsInterface(n) && !p.libForm(n) {
+		return false
+	}
+	return into.leads(typ)
+}
+
 // throws: what f, /p/ code, may panic with leaves with that panic.
 func (w *ptWalk) throws(f *types.Func, recv string, args []string) {
 	if w.lost {
@@ -1358,14 +1830,14 @@ func (w *ptWalk) throws(f *types.Func, recv string, args []string) {
 	}
 	for i, a := range append([]string{recv}, args...) {
 		if a != "" && w.t.mayThrow(f, i-1) {
-			w.p.exits = append(w.p.exits, ptExit{w.deep(a), "a panic in " + f.FullName()})
+			w.p.exits = append(w.p.exits, ptExit{w.deep(a), "a panic in " + f.FullName(), false})
 		}
 	}
 }
 
 // mix: f, /p/ code, may store anything it reaches from what it is handed into
 // any memory it reaches of a type it stores references in.
-func (w *ptWalk) mix(f *types.Func, recv string, args []string) {
+func (w *ptWalk) mix(f *types.Func, recv string, args []string, x *gnolang.CallExpr) {
 	moves := w.t.movesOf(f)
 	if moves.none() {
 		return
@@ -1391,9 +1863,17 @@ func (w *ptWalk) mix(f *types.Func, recv string, args []string) {
 		}
 		add(a, typ)
 	}
+	if moves == nil || moves.made || moves.any {
+		around := w.p.fresh()
+		w.p.hide("new:"+w.site(x), all, moves)
+		w.p.add(around, "new:"+w.site(x))
+		for _, f := range []string{"[*]", "[k]"} {
+			w.p.stores = append(w.p.stores, ptStore{into, f, around, w.gno, true, nil, moves})
+		}
+	}
 	w.p.loads = append(w.p.loads, ptLoad{into, into, "[*]", true, moves})
 	for _, f := range []string{"[*]", "[k]"} {
-		w.p.stores = append(w.p.stores, ptStore{into, f, all, w.gno, true, moves})
+		w.p.stores = append(w.p.stores, ptStore{into, f, all, w.gno, true, moves, nil})
 	}
 }
 
@@ -1481,6 +1961,7 @@ type ptCallback struct {
 	fn    string   // the cell holding the callback value
 	shown []string // cells whose objects reach its parameters
 	back  []string // cells its results are stored into the contents of (a call with no contract)
+	res   []string // cells its results reach through the call's own result
 	fnGno string
 }
 
@@ -1526,7 +2007,7 @@ func (w *ptWalk) ownMethodsNamed(name string) []*gnolang.FuncDecl {
 // callbacks: each function-valued argument of a library call is shown the
 // receiver's contents and every other argument (with its contents), whatever
 // a contract says; with no contract its results may be stored back.
-func (w *ptWalk) callbacks(x *gnolang.CallExpr, recv string, args []string, back bool) {
+func (w *ptWalk) callbacks(x *gnolang.CallExpr, recv string, args []string, back bool, f *types.Func, res string, i int) {
 	p := w.p
 	var shown []string
 	if recv != "" {
@@ -1547,14 +2028,51 @@ func (w *ptWalk) callbacks(x *gnolang.CallExpr, recv string, args []string, back
 		into = append(into, recv)
 		into = append(into, args...)
 	}
+	var results []string // cells the call's result is, or leads to
+	for k := -1; k < len(args); k++ {
+		is, inside := w.t.mayReturn(f, k, i)
+		if is && len(results) == 0 {
+			results = append(results, res)
+		}
+		if inside {
+			results = append(results, w.p.fieldCell(w.site(x), "[*]"))
+			break
+		}
+	}
+	for _, a := range x.Args { // and the methods of our own types it can call
+		c := ""
+		for _, name := range w.t.ownMethodsIn(w.t.ti.at(a.GetSpan())) {
+			if c == "" {
+				c = p.fresh()
+				p.callbacks = append(p.callbacks, ptCallback{c, shown, into, results, w.gno})
+			}
+			p.add(c, "fnval:"+name)
+		}
+	}
 	for k, a := range x.Args {
 		if _, fn := nonNil(w.t.ti.at(a.GetSpan())).Underlying().(*types.Signature); fn && k < len(args) {
-			p.callbacks = append(p.callbacks, ptCallback{args[k], shown, into, w.gno})
+			p.callbacks = append(p.callbacks, ptCallback{args[k], shown, into, results, w.gno})
 			if p.wired != nil {
 				p.wired[a] = true
 			}
 		}
 	}
+}
+
+// ownMethodsIn are the methods of this package's types that a holder of a value
+// of type typ can call through an interface.
+func (t *translator) ownMethodsIn(typ types.Type) (out []string) {
+	typeReaches(typ, nil, func(h types.Type) bool {
+		if n, ok := types.Unalias(h).(*types.Named); ok && n.Obj().Pkg() == t.ti.pkg && !types.IsInterface(n) {
+			for i := range n.NumMethods() {
+				if name := ownMethod(n.Obj().Name(), n.Method(i).Name()); t.ptFuncs[name] != nil {
+					out = append(out, name)
+				}
+			}
+		}
+		return false
+	})
+	return out
 }
 
 // ptIface: a call through an interface; a /p/ object behind it runs library code.
@@ -1605,18 +2123,20 @@ func (p *pointsTo) wireReceiver(o string) bool {
 	if fd == nil {
 		// A method value on an interface dispatches to the receiver's own
 		// method; the bound pair carries only the method's name.
-		changed := false
+		changed, found := false, false
 		for o2 := range p.pts[recv] {
 			named := p.namedOf(o2)
 			if named == nil {
 				continue
 			}
-			key := methodName(named.Obj().Name(), p.mvName[o])
+			key := ownMethod(named.Obj().Name(), p.mvName[o])
 			if fd2 := p.funcs[key]; fd2 != nil && fd2.IsMethod && fd2.Recv.Name != "" {
-				changed = p.add("fn:"+key+":"+string(fd2.Recv.Name), o2) || changed
+				q := "fn:" + key + ":" + string(fd2.Recv.Name)
+				changed = p.add(q, o2) || changed
+				found = found || p.pts[q][o2] || !p.holds(q, o2)
 			}
 		}
-		if p.mvWired != nil && changed {
+		if p.mvWired != nil && found {
 			p.mvWired[o] = true
 		}
 		return changed
