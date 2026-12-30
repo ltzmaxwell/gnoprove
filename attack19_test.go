@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -119,7 +121,7 @@ func TestOwedInWords(t *testing.T) {
 		}
 	}
 	each := round19{"a grant for each", "type P struct{ n int }\n\n// @ requires forall i int :: 0 <= i && i < len(ps) ==> reads(ps[i]) && owns(ps[i].n)\nfunc F(ps []*P) {}", "", ""}.run(t)
-	if !slices.ContainsFunc(each.premises, func(p string) bool { return strings.HasPrefix(p, "separation: no two of ps[i] one object") }) {
+	if !slices.ContainsFunc(each.premises, func(p string) bool { return strings.HasPrefix(p, "separation: ps[i] is no other object granted n") }) {
 		t.Errorf("the grant for each element tells of no separation: %q", each.premises)
 	}
 	if want := "for each i: 0 <= i && i < len(ps) ==> ps[i] != nil"; !slices.ContainsFunc(each.factReqs["F"], func(f ticketFact) bool { return f.text == want }) {
@@ -174,6 +176,47 @@ func TestForeignRealmCallsOurs(t *testing.T) {
 		body := vpr[strings.Index(vpr, "\nmethod F("):]
 		if strings.Contains(body, "every entry re-establishes it") {
 			t.Errorf("%s: the rule is taken for granted after the call:\n%s", d, body)
+		}
+	}
+}
+
+// TestForeignRunsEveryKind: another realm may run the methods of whatever
+// value of ours it is given, one with no memory too, and hands them its objects.
+func TestForeignRunsEveryKind(t *testing.T) {
+	setGnoRoot(t)
+	const row = "fp/foreign_object_our_method_keeps_in_a_library_object/realms"
+	const visit = "Visit(b *num.Box) {\n\tk := num.NewK(b)\n\tk.Set()\n}\n\n"
+	for _, c := range [][3]string{
+		{"a struct with no fields", "type V struct{}\n\nfunc (V) " + visit, "oth.Each(V{})"},
+		{"a number", "type V int\n\nfunc (V) " + visit, "oth.Each(V(5))"},
+		{"a nil slice", "type V []int\n\nfunc (V) " + visit, "oth.Each(V(nil))"},
+		{"a map", "type V map[int]int\n\nfunc (V) " + visit, "oth.Each(V{})"},
+		{"a nil function", "type V func()\n\nfunc (V) " + visit, "oth.Each(V(nil))"},
+		{"a nil pointer", "type V struct{}\n\nfunc (*V) " + visit, "var p *V\n\toth.Each(p)"},
+		{"a pointer", "type V struct{ n int }\n\nfunc (*V) " + visit, "oth.Each(&V{})"},
+		{"a method of an embedded value", "type U struct{}\n\nfunc (U) " + visit + "type V struct{ U }\n\n", "oth.Each(V{})"},
+		{"a method of an embedded pointer", "type U struct{}\n\nfunc (*U) " + visit + "type V struct{ *U }\n\n", "oth.Each(V{})"},
+		{"an interface variable", "type V struct{}\n\nfunc (V) " + visit, "var v oth.Visitor = V{}\n\toth.Each(v)"},
+		{"an any", "type V struct{}\n\nfunc (V) " + visit, "var v any = V{}\n\toth.Any(v)"},
+		{"one of several", "type V struct{}\n\nfunc (V) " + visit, "oth.All(nil, V{})"},
+		{"in a list", "type V struct{}\n\nfunc (V) " + visit, "oth.All([]oth.Visitor{V{}}...)"},
+	} {
+		dir := t.TempDir()
+		if err := os.CopyFS(dir, os.DirFS(row)); err != nil {
+			t.Fatal(err)
+		}
+		oth, _ := os.ReadFile(filepath.Join(dir, "oth.gno"))
+		put := func(name, src string) {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		put("oth.gno", string(oth)+"\nfunc Any(v any) { v.(Visitor).Visit(B) }\n\nfunc All(vs ...Visitor) { vs[len(vs)-1].Visit(B) }\n")
+		put("witness.gno", "// PKGPATH: gno.land/r/demo/wit\npackage wit\n\nimport (\n\t\"gno.land/p/demo/num\"\n\t\"gno.land/r/demo/oth\"\n)\n\n"+c[1]+
+			"// @ ensures result == 5\nfunc F(cur realm) int {\n\t"+c[2]+"\n\treturn 5\n}\n")
+		vpr, tr := realmRunAt(t, dir, "witness.gno")
+		if len(tr.refusals()) == 0 && !strings.Contains(vpr, "rlm(k.num_K_b) == 1") {
+			t.Errorf("%s: nothing checks the box the library object keeps", c[0])
 		}
 	}
 }

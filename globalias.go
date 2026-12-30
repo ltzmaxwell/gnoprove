@@ -689,7 +689,7 @@ func (t *translator) paramAliasPremises(fd *gnolang.FuncDecl, gs []globalGrant, 
 			continue // a bodiless predicate holds no field
 		case g.quant:
 			if !g.slot && (g.amt == nil || g.amt.Cmp(big.NewRat(1, 2)) > 0) {
-				t.notePremise(fmt.Sprintf("separation: no two of %s one object, nor any other object granted %s, assumed by %s (a grant for each)",
+				t.notePremise(fmt.Sprintf("separation: %s is no other object granted %s, assumed by %s (a grant for each)",
 					t.grantRecvText(g.recv), strings.TrimPrefix(g.key, "."), who))
 			}
 			continue

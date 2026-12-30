@@ -57,7 +57,21 @@ var gets = []struct{ name, stmt, decl string }{
 	{"literal", "o := []*kept3{{b: oth.B}}[0]\n\tv0 := o.b", "type kept3 struct{ b *num.Box }"},
 	{"entrylit", "o := map[int]*kept4{1: {oth.B}}[1]\n\tv0 := o.b", "type kept4 struct{ b *num.Box }"},
 	{"embedded", "o := struct{ *kept5 }{&kept5{oth.B}}\n\tv0 := o.b", "type kept5 struct{ b *num.Box }"},
+	{"visitor", "s := &seen{}\n\toth.See(s)\n\tv0 := s.b", "type seen struct{ b *num.Box }\n\nfunc (s *seen) Visit(b *num.Box) { s.b = b }"},
 	{"param", "pick := func(b *num.Box) *num.Box { return b }\n\tv0 := pick(oth.B)", ""},
+}
+
+const plain = "// @ ensures result == 5\nfunc NAME(cur realm) int {\n\tBODY\n\treturn 5\n}"
+
+// places are where else the get and the write may stand: in code of ours that
+// oth runs with its box b.
+var places = []struct{ name, whole string }{
+	{"visited", "type T_NAME struct{}\n\nfunc (T_NAME) Visit(b *num.Box) {\n\tBODY\n}\n\n// @ ensures result == 5\nfunc NAME(cur realm) int {\n\toth.See(T_NAME{})\n\treturn 5\n}"},
+	{"visitedif", "type T_NAME struct{}\n\nfunc (T_NAME) Visit(b *num.Box) {\n\tBODY\n}\n\n// @ ensures result == 5\nfunc NAME(cur realm) int {\n\tvar vis num.Visitor = T_NAME{}\n\toth.See(vis)\n\treturn 5\n}"},
+	{"shown", "type T_NAME struct{}\n\nfunc (T_NAME) Visit(b *num.Box) {\n\tBODY\n}\n\n// @ ensures result == 5\nfunc NAME(cur realm) int {\n\tnum.Show(oth.B, T_NAME{})\n\treturn 5\n}"},
+	{"shownif", "type T_NAME struct{}\n\nfunc (T_NAME) Visit(b *num.Box) {\n\tBODY\n}\n\n// @ ensures result == 5\nfunc NAME(cur realm) int {\n\tvar vis num.Visitor = T_NAME{}\n\tnum.Show(oth.B, vis)\n\treturn 5\n}"},
+	{"shownfn", "// @ ensures result == 5\nfunc NAME(cur realm) int {\n\tnum.ShowTo(oth.B, func(b *num.Box) {\n\tBODY\n\t})\n\treturn 5\n}"},
+	{"handed", "// @ ensures result == 5\nfunc NAME(cur realm) int {\n\toth.Each(func(b *num.Box) {\n\tBODY\n\t})\n\treturn 5\n}"},
 }
 
 // outs are the ways our object, kept in v, leaves the realm.
@@ -86,6 +100,12 @@ func (h *Hold) Take(v any) { h.V = v }
 func (h *Hold) Same() *Hold { return &Hold{B: h.B} }
 
 type Getter interface{ Get() *Box }
+
+type Visitor interface{ Visit(b *Box) }
+
+func Show(b *Box, v Visitor) { v.Visit(b) }
+
+func ShowTo(b *Box, f func(*Box)) { f(b) }
 
 type Q struct{ N int }
 
@@ -204,11 +224,15 @@ var writers = []struct{ name, lib, call string }{
 	{"result", "func PassID(x TYPE) TYPE { return x }", "num.SetID(num.PassID(x))"},
 	{"direct", "", ""}, // the realm opens x and writes
 	{"theirs", "func (q *Q) SetID(x TYPE) {\nBODY}", "oth.Q.SetID(x)"},
+	{"holder", "func (q *Q) SetHID(x TYPE) {\nBODY}\n\ntype HKID struct{ K *Q }\n\nfunc (h *HKID) WriteID(x TYPE) { h.K.SetHID(x) }", "h := &num.HKID{oth.Q}\n\th.WriteID(x)"},
+	{"holderif", "func (q *Q) SetGID(x TYPE) {\nBODY}\n\ntype GKID struct{ K *Q }\n\nfunc (h *GKID) WriteID(x TYPE) { h.K.SetGID(x) }\n\ntype WRID interface{ WriteID(x TYPE) }", "var h num.WRID = &num.GKID{oth.Q}\n\th.WriteID(x)"},
 	{"promoted", "type JID interface{ SetPID(x TYPE) }\n\nfunc (q *Q) SetPID(x TYPE) {\nBODY}", "var j num.JID = emb{oth.Q}\n\tj.SetPID(x)"},
 }
 
 // ours: another realm's object does the writing, so what it writes is ours.
-func ours(w int) bool { return writers[w].name == "theirs" || writers[w].name == "promoted" }
+func ours(w int) bool {
+	return slices.Contains([]string{"theirs", "holder", "holderif", "promoted"}, writers[w].name)
+}
 
 // asserted applies f to the type of each assertion x.(T) of code.
 func asserted(code string, f func(string) string) string {
@@ -260,7 +284,7 @@ func (b *batch) addOut(name string, shape []string, out int) {
 		name, name, name, name, name, fill(o.res), strings.Join(stmts, "\n\t"), fill(fmt.Sprintf(o.stmt, v))))
 }
 
-func (b *batch) add(name string, leaf int, get string, shape []string, writer int) {
+func (b *batch) add(name, whole string, leaf int, get string, shape []string, writer int) {
 	l := leaves[leaf]
 	typ, v, stmts, opens := b.keep(l.typ, get, shape)
 	id := mangle(typ)
@@ -294,8 +318,8 @@ func (b *batch) add(name string, leaf int, get string, shape []string, writer in
 		b.lib[n+id] = fill(w.lib)
 	}
 	b.names = append(b.names, name)
-	b.cases = append(b.cases, fmt.Sprintf("// @ ensures result == 5\nfunc %s(cur realm) int {\n\t%s\n\tx := %s\n\t%s\n\treturn 5\n}",
-		name, strings.Join(stmts, "\n\t"), v, fill(w.call)))
+	code := strings.Join(stmts, "\n\t") + "\n\tx := " + v + "\n\t" + fill(w.call)
+	b.cases = append(b.cases, strings.NewReplacer("NAME", name, "BODY", code).Replace(whole))
 }
 
 func hasAny(shape []string) bool {
@@ -346,6 +370,8 @@ func Get() *num.Box { return B }
 func Two() (int, *num.Box) { return 1, B }
 
 func Each(f func(*num.Box)) { f(B) }
+
+func See(v num.Visitor) { v.Visit(B) }
 
 func Take(v any) { taken = v }
 `
@@ -445,12 +471,21 @@ func main() {
 				if ours(w) {
 					from = "our" + l.from[len("oth."):]
 				}
-				put(strings.Join(append([]string{"F", l.name, writers[w].name}, s...), "_"), func(name string) { b.add(name, li, "v0 := "+from, s, w) })
+				put(strings.Join(append([]string{"F", l.name, writers[w].name}, s...), "_"), func(name string) { b.add(name, plain, li, "v0 := "+from, s, w) })
 			}
 		}
 	}
 	for _, s := range shapes {
 		if len(s) < 2 {
+			for _, at := range places {
+				for w := range writers {
+					if !ours(w) && (writers[w].name != "direct" || direct(s)) {
+						put(strings.Join(append([]string{"F", at.name, writers[w].name}, s...), "_"), func(name string) {
+							b.add(name, at.whole, 0, "v0 := b", s, w)
+						})
+					}
+				}
+			}
 			for _, g := range gets {
 				for w := range writers {
 					if ours(w) || writers[w].name == "direct" && !direct(s) {
@@ -460,7 +495,7 @@ func main() {
 						if g.decl != "" {
 							b.wit["get"+g.name] = g.decl
 						}
-						b.add(name, 0, g.stmt, s, w)
+						b.add(name, plain, 0, g.stmt, s, w)
 					})
 				}
 			}

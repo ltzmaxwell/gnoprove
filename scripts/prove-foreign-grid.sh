@@ -20,7 +20,12 @@ for d in "$OUT"/small/b*; do
 	[ $((i % ${part#*/})) = $((${part%/*} % ${part#*/})) ] || continue
 	"$BIN" -verify -vacuity -z3 "$Z3" -realms "$d/realms" -o "$d/out" >"$d/log" 2>&1 </dev/null || true
 	sed -n 's/^func \(F_[A-Za-z0-9_]*\).*/\1/p' "$d/realms/witness.gno" | sort -u >"$d/all"
-	grep -oE 'in F_[A-Za-z0-9_]*' "$d/log" | cut -c4- | sort -u >"$d/failed" || true
+	{
+		grep -oE 'in F_[A-Za-z0-9_]*' "$d/log" | cut -c4- || true
+		# a closure or method of a case, by the line that fails
+		sed -n 's,^[^ ]*witness\.gno:\([0-9][0-9]*\): in .*,\1,p' "$d/log" | sort -nu >"$d/lines"
+		awk 'NR == FNR { bad[$1] = 1; next } /^func F_/ { n = $2; sub(/\(.*/, "", n) } /^func \(T_F_/ { n = $2; gsub(/^\(T_|\)$/, "", n) } /^}/ { n = "" } bad[FNR] && n != "" { print n }' "$d/lines" "$d/realms/witness.gno"
+	} | sort -u >"$d/failed"
 	cases=$((cases + $(wc -l <"$d/all")))
 	comm -23 "$d/all" "$d/failed" >"$d/missing"
 	[ -s "$d/missing" ] || continue

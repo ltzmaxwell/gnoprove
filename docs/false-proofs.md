@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**379 of 390 closed, 11 open.**
+**380 of 391 closed, 11 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -482,6 +482,7 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`object_handed_out_inside_a_library_closure`](../fp/object_handed_out_inside_a_library_closure) | Closed | `REFUSED` | X hands out a library closure that writes our x0; the rule x0.N == 0 is asserted, VM 5 after X()() |
 | [`foreign_object_run_through_an_interface`](../fp/foreign_object_run_through_an_interface) | Closed | `REFUSED` | w.Write(g) runs a method of oth.K, which writes our g as oth; result == 5 is asserted, the VM always panics |
 | [`foreign_realm_calls_our_method_with_its_object`](../fp/foreign_realm_calls_our_method_with_its_object) | Closed | `FAILS` | oth.Each hands its own B to our method Visit, which has it written; result == 5 is asserted, the VM always panics |
+| [`foreign_object_our_method_keeps_in_a_library_object`](../fp/foreign_object_our_method_keeps_in_a_library_object) | Closed | `FAILS` | oth.Each hands its own B to our method Visit, which puts it in a library object that writes it; result == 5 is asserted, the VM always panics |
 <!-- fp-list:end -->
 
 ---

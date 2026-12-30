@@ -57,10 +57,15 @@ recheck() {
 # must <command...>: the command must succeed.
 must() { "$@" || bad "$* (exit $?)"; }
 # mustfail <gnoprove arguments>: the prover must report a failed proof.
+# mustfail N ARGS: at least N functions fail; a file the backend cannot read fails none.
 mustfail() {
+	want=$1; shift
+	mine || return 0
+	acquire
 	out=$(./gnoprove "$@" 2>&1) && bad "$*: passed, and it is false"
-	printf '%s\n' "$out"
-	printf '%s\n' "$out" | grep -F -- 'might not hold' > /dev/null || bad "$*: no failed proof"
+	release
+	n=$(printf '%s\n' "$out" | grep -E 'might (not hold|fail)' | sed -n 's/^[^ ]*:[0-9]*: in \([^:]*\):.*/\1/p' | sort -u | wc -l | tr -d ' ')
+	[ "$n" -ge "$want" ] || { printf '%s\n' "$out"; bad "$*: $n functions fail, not $want"; }
 }
 finish() {
 	n=$(wc -l < "$fails" | tr -d ' ')
@@ -1196,8 +1201,8 @@ premise testdata/c7/paramalias_three/paramalias_three.gno 'separation: p, q, r n
 premise testdata/c7/paramalias_glob/paramalias_glob.gno 'separation: p != h assumed by Div'
 premise testdata/c7/paramalias_pq/paramalias_pq.gno 'separation: p != q assumed by Bump'
 premise testdata/c7/paramalias_esc/paramalias_esc.gno 'separation: p != q assumed by bump'
-premise testdata/c7/paramalias_each/paramalias_each.gno 'separation: no two of m[k] one object'
-premise testdata/c7/paramalias_eachglob/paramalias_eachglob.gno 'separation: no two of ps[i] one object'
+premise testdata/c7/paramalias_each/paramalias_each.gno 'separation: m[k] is no other object granted n'
+premise testdata/c7/paramalias_eachtwo/paramalias_eachtwo.gno 'separation: qs[i] is no other object granted n'
 premise testdata/c7/paramalias_cond_sval/paramalias_cond_sval.gno 'separation: s.p != s.q assumed by Bump'
 premise testdata/c7/paramalias_cond_link/paramalias_cond_link.gno 'separation: p != p.next assumed by Bump'
 premise testdata/c7/paramalias_cond_esc/paramalias_cond_esc.gno 'separation: p != q assumed by bump'
@@ -1344,16 +1349,14 @@ drifted testdata/certs/grc721-ledger.json corpus/gno.land/p/nt/grc721/v0/ledger.
 recheck testdata/certs/grc721-token.json   $Z3FLAG corpus/gno.land/p/nt/grc721/v0/token.gno
 drifted testdata/certs/grc721-tellers.json corpus/gno.land/p/nt/grc721/v0/tellers.gno 'an opaque call inside a loop with a quantified invariant'
 release
+echo "--- negative tests (expected to report an error):"
+mustfail 130 -partial -verify -vacuity $Z3FLAG testdata/bad.gno
+mustfail 1 -verify -vacuity $Z3FLAG testdata/badlatchalias.gno
+mustfail 1 -verify -vacuity $Z3FLAG testdata/badinvariant.gno
 [ -n "$POSITIVE" ] && finish
 must sh scripts/check-verbatim.sh
 must sh scripts/check-agree.sh
 must sh scripts/check-frame.sh
 must sh scripts/check-vacuity.sh
 must sh scripts/check-avlgen.sh
-echo "--- negative tests (expected to report an error):"
-acquire
-mustfail -partial -verify -vacuity $Z3FLAG testdata/bad.gno
-mustfail -verify -vacuity $Z3FLAG testdata/badlatchalias.gno
-mustfail -verify -vacuity $Z3FLAG testdata/badinvariant.gno
-release
 finish

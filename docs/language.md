@@ -811,10 +811,10 @@ sugar       = "owns" "(" loc {"," loc} ")" | "reads" "(" loc {"," loc} ["," perm
   as `p, q, r not all one object`), including the automatic `*int` grants of a
   function with no contract and such a grant beside a global's (`p != g`).
   A grant for each element (`forall i int :: ... ==> owns(ps[i].n)`) prints
-  `separation: no two of ps[i] one object, nor any other object granted n`.
+  `separation: ps[i] is no other object granted n`.
   A recursive predicate's unfoldings print once: `Tree(n) assumed to have no
   cycle and no shared node`. Grants under a guard (`b ==> owns(p.n) && owns(q.n)`)
-  get no separation premise yet. A file writing `acc` outside `raw` gets
+  print the same premises. A file writing `acc` outside `raw` gets
   a one-line notice naming `owns`/`reads` (`testdata/infer.gno` beside
   `infer_old.gno`).
 - **`has(m, k)`** is whether a map holds the key; `m[k]` is the zero value for a

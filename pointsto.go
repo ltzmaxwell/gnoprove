@@ -42,6 +42,7 @@ type ptLib struct {
 	cells []string // those whose code it may hand an object to, and their types
 	typs  []types.Type
 	how   string
+	given []types.Type // what the call gives it
 }
 
 type ptLoad struct {
@@ -118,6 +119,7 @@ type pointsTo struct {
 	named   []*types.Named         // every type of the checked packages
 	refTyp  map[string]types.Type  // of the place an address object names; nil when not known
 	lent    map[string]bool        // objects another realm holds while a call of ours runs
+	others  []types.Type           // of what our calls give to code that may be another realm's
 }
 
 func newPointsTo() *pointsTo {
@@ -1431,6 +1433,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 		}
 	}
 	p.exits = append(p.exits, ptExit{ex, how, false})
+	p.others = append(p.others, w.t.givenTypes(x)...)
 	w.markWired(x)
 	if sel, ok := x.Func.(*gnolang.SelectorExpr); ok && !t.ti.isPackage(sel.X.GetSpan()) {
 		if m := t.ti.methodOf(sel.GetSpan(), string(sel.Sel)); m != nil {
@@ -1473,7 +1476,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 // libCall notes the call x of the library function fn, nil when it is not
 // known, with args, a method's receiver first.
 func (w *ptWalk) libCall(x *gnolang.CallExpr, fn *types.Func, args []string) {
-	l := ptLib{all: args, how: callText(x.Func)}
+	l := ptLib{all: args, how: callText(x.Func), given: w.t.givenTypes(x)}
 	for i, a := range args {
 		if fn == nil {
 			l.cells, l.typs = append(l.cells, a), append(l.typs, nil)
@@ -2184,18 +2187,51 @@ func (w *ptWalk) callbacks(x *gnolang.CallExpr, recv string, args []string, back
 }
 
 // ownMethodsIn are the methods of this package's types that a holder of a value
-// of type typ can call through an interface.
+// of type typ can call through an interface. An interface may hold any of our
+// types that has its methods, also one with no memory, which is no object here.
 func (t *translator) ownMethodsIn(typ types.Type) (out []string) {
+	seen := map[*types.Named]bool{}
+	add := func(n *types.Named) {
+		if n.Obj().Pkg() != t.ti.pkg || types.IsInterface(n) || seen[n] {
+			return
+		}
+		seen[n] = true
+		ms := types.NewMethodSet(types.NewPointer(n)) // promoted ones too
+		for i := range ms.Len() {
+			sig := ms.At(i).Obj().Type().(*types.Signature)
+			if name := methodName(t.typeNameOf(sig.Recv().Type()), ms.At(i).Obj().Name()); t.ptFuncs[name] != nil && !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+		}
+	}
 	typeReaches(typ, nil, func(h types.Type) bool {
-		if n, ok := types.Unalias(h).(*types.Named); ok && n.Obj().Pkg() == t.ti.pkg && !types.IsInterface(n) {
-			for i := range n.NumMethods() {
-				if name := ownMethod(n.Obj().Name(), n.Method(i).Name()); t.ptFuncs[name] != nil {
-					out = append(out, name)
+		if n, ok := types.Unalias(h).(*types.Named); ok {
+			add(n)
+		}
+		if it, ok := h.Underlying().(*types.Interface); ok {
+			for _, n := range t.pt.named {
+				if types.Implements(types.NewPointer(n), it) {
+					add(n)
 				}
 			}
 		}
 		return false
 	})
+	return out
+}
+
+// givenTypes are the types of what the call x gives its callee.
+func (t *translator) givenTypes(x *gnolang.CallExpr) []types.Type {
+	args := x.Args
+	if sel, ok := x.Func.(*gnolang.SelectorExpr); ok && !t.ti.isPackage(sel.X.GetSpan()) {
+		args = append(gnolang.Exprs{sel.X}, args...)
+	}
+	out := make([]types.Type, len(args))
+	for i, a := range args {
+		if out[i] = t.ti.at(a.GetSpan()); out[i] == nil {
+			out[i] = types.Universe.Lookup("any").Type() // not known: it may hold anything
+		}
+	}
 	return out
 }
 

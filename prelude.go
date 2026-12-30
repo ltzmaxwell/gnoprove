@@ -361,6 +361,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	tag := t.litCount
 	name := fmt.Sprintf("lit%d", tag)
 	t.litTagCon[tag] = contract
+	t.gnoLine[name] = x.GetSpan().Pos.Line
 	if t.litEsc[x] != "" {
 		if t.litDoors == nil {
 			t.litDoors = map[string]string{}
