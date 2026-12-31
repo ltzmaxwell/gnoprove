@@ -7,6 +7,7 @@ package main
 
 import (
 	"fmt"
+	"go/ast"
 	"go/types"
 	"maps"
 	"regexp"
@@ -66,6 +67,19 @@ func (t *translator) knownLoopName(n string) bool {
 		return true
 	}
 	return false
+}
+
+// another gives a temporary that stands for any value another value each time
+// its line runs, where a loop or a goto may run it again.
+func (t *translator) another(name, typ, indent string) []string {
+	if len(t.loops) == 0 && len(t.labelsUsed) == 0 {
+		return nil
+	}
+	if typ == "Int" {
+		return []string{fmt.Sprintf("%s%s := %[2]s + 1", indent, name)}
+	}
+	t.declareFrameHelp("anotherRef")
+	return []string{fmt.Sprintf("%s%s := anotherRef(%[2]s)", indent, name)}
 }
 
 func (t *translator) pushLoop(c *loopCtx) { t.loops = append(t.loops, c) }
@@ -236,12 +250,15 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 		// A loop header's own variables are in scope for its invariant, which
 		// is translated before forStmt runs Init (T199 fix 6).
 		savedVars := t.loopVars
+		wholes := rawWholes(ghosts)
 		for i := range ghosts {
 			t.loopVars = savedVars
 			if isLoop(s) && (strings.HasPrefix(ghosts[i], "invariant ") || strings.HasPrefix(ghosts[i], "decreases")) {
 				t.loopVars = mergeNameSet(t.loopVars, loopHeaderVars(s))
 			}
+			t.aboveLoop, t.rawWhole = isLoop(s), wholes[i]
 			ghosts[i] = t.ghostStmt(ghosts[i], fd)
+			t.aboveLoop, t.rawWhole = false, nil
 		}
 		t.loopVars = savedVars
 		if isLoop(s) {
@@ -313,12 +330,16 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 				t.loopNames = mergeNames(t.loopNames, m)
 			}
 		}
-		for _, ghost := range t.annotationsAbove(endLine) {
+		last := t.annotationsAbove(endLine)
+		wholes := rawWholes(last)
+		for i, ghost := range last {
 			if _, isAfter := cutSpecKW(strings.TrimSpace(ghost), "after"); isAfter {
 				t.errorf(lineSpan(endLine), "in `%s`: `after` must sit directly above a statement, not at the end of a block", ghost)
 				continue
 			}
+			t.rawWhole = wholes[i]
 			ghost = t.ghostStmt(ghost, fd)
+			t.rawWhole = nil
 			fmt.Fprintf(&b, "%s%s\n", indent, ghost)
 		}
 		t.loopNames = saved
@@ -1369,7 +1390,7 @@ func nonNegIntLit(e gnolang.Expr) (int64, bool) {
 	if !ok || lit.Kind != gnolang.INT {
 		return 0, false
 	}
-	v, err := strconv.ParseInt(lit.Value, 10, 64)
+	v, err := strconv.ParseInt(lit.Value, 0, 64)
 	if err != nil || v < 0 {
 		return 0, false
 	}
@@ -2051,6 +2072,10 @@ func (t *translator) rangeMap(x *gnolang.RangeStmt, indent string, fd *gnolang.F
 		t.errorf(x.GetSpan(), "changing a map while ranging over it is unsupported: the keys are listed once, at entry")
 		return ""
 	}
+	if by := t.mayDropKey(x, typ); by != "" {
+		t.errorf(x.GetSpan(), "unsupported: changing a map while ranging over it: %s may delete a key and put it back, and the VM then visits it again; delete after the loop", by)
+		return ""
+	}
 	if bodyReassignsPath(x.Body, x.X) {
 		t.errorf(x.GetSpan(), "unsupported: %s gets a new value inside the loop that ranges over it, and the VM keeps walking the old map: range over a copy of the variable (old := %[1]s)", namePath(x.X))
 		return ""
@@ -2072,7 +2097,9 @@ func (t *translator) rangeMap(x *gnolang.RangeStmt, indent string, fd *gnolang.F
 
 	keys, i := t.fresh("Seq["+ktype+"]"), t.fresh("Int")
 	walk := keys + "_walk" // never set: any order
-	fmt.Fprintf(&b, "%svar %s: Int\n%svar %s: Seq[%s]\n%s%s := enum(%s.%s, %s)\n", indent, walk, indent, keys, ktype, indent, keys, m, field, walk)
+	fmt.Fprintf(&b, "%svar %s: Int\n%svar %s: Seq[%s]\n", indent, walk, indent, keys, ktype)
+	writeAll(&b, t.another(walk, "Int", indent)) // a key put back comes last the next time
+	fmt.Fprintf(&b, "%s%s := enum(%s.%s, %s)\n", indent, keys, m, field, walk)
 	fmt.Fprintf(&b, "%svar %s: Int\n%s%s := 0\n", indent, i, indent, i)
 	envInv := t.envLoopInvariants(&b, indent)
 	t.pushLoop(snap)
@@ -2185,6 +2212,101 @@ func (t *translator) rangeMap(x *gnolang.RangeStmt, indent string, fd *gnolang.F
 	return b.String()
 }
 
+// sameObject: a and b may be one object under two names.
+func (t *translator) sameObject(a, b gnolang.Expr) bool {
+	in := t.launderObjects(b)
+	return slices.ContainsFunc(t.launderObjects(a), func(o string) bool { return slices.Contains(in, o) })
+}
+
+// mayDropKey is a call in the body of x, a range over a map of type typ, that
+// may delete from such a map, "" when there is none.
+func (t *translator) mayDropKey(x *gnolang.RangeStmt, typ types.Type) string {
+	if t.ti == nil || t.ti.goFset == nil {
+		return ""
+	}
+	var body *ast.BlockStmt
+	for _, f := range t.ti.goFiles {
+		ast.Inspect(f, func(n ast.Node) bool {
+			if r, ok := n.(*ast.RangeStmt); ok {
+				if p := t.ti.goFset.Position(r.Pos()); p.Line == x.GetSpan().Pos.Line && p.Column == x.GetSpan().Pos.Column {
+					body = r.Body
+				}
+			}
+			return body == nil
+		})
+	}
+	if body == nil {
+		return ""
+	}
+	ix := t.ti.codeIndexOf()
+	s := newWriteScan(t.ti, ix, false, true)
+	seen := map[ast.Node]bool{}
+	var drops func(n ast.Node, top bool) string
+	drops = func(n ast.Node, top bool) (by string) {
+		ast.Inspect(n, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || by != "" || t.ti.isTypeAST(call.Fun) {
+				return by == ""
+			}
+			if b := t.ti.builtinAST(call.Fun); b != "" {
+				if !top && (b == "delete" || b == "clear") && len(call.Args) > 0 {
+					if m := t.ti.typeOfAST(call.Args[0]); m == nil || types.Identical(typeUnder(m), typeUnder(typ)) {
+						by = b
+					}
+				}
+				return by == ""
+			}
+			if t.givenPlainValues(call) {
+				return true
+			}
+			cs, all := s.callees(call)
+			units := make([]*codeUnit, 0, len(cs))
+			for _, c := range cs {
+				units = append(units, c.unit)
+			}
+			if !all { // code not known here may call back
+				for _, u := range ix.own {
+					if fd, ok := u.node.(*ast.FuncDecl); ok && fd.Name.IsExported() {
+						units = append(units, u)
+					}
+				}
+			}
+			for _, u := range units {
+				if u != nil && !seen[u.node] {
+					if seen[u.node] = true; drops(u.body, false) != "" {
+						by = types.ExprString(call.Fun)
+						return false
+					}
+				}
+			}
+			return true
+		})
+		return by
+	}
+	return drops(body, true)
+}
+
+// givenPlainValues: call runs a library function that gets only numbers, bools
+// and text, of types with no methods: it reaches no map and no code of ours.
+func (t *translator) givenPlainValues(call *ast.CallExpr) bool {
+	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	fn, ok := t.ti.goInfo.Uses[sel.Sel].(*types.Func)
+	if !ok || fn.Pkg() == nil || fn.Pkg() == t.ti.pkg || isRealmPath(fn.Pkg().Path()) || fn.Type().(*types.Signature).Recv() != nil {
+		return false
+	}
+	return !slices.ContainsFunc(call.Args, func(a ast.Expr) bool {
+		typ := t.ti.typeOfAST(a)
+		if typ == nil {
+			return true
+		}
+		_, basic := typ.Underlying().(*types.Basic)
+		return !basic || runnable(typ)
+	})
+}
+
 // writesTo reports whether a block assigns into the thing an expression
 // names -- m[k] = v for the map being walked.
 func (t *translator) writesTo(body gnolang.Body, target gnolang.Expr) bool {
@@ -2202,7 +2324,7 @@ func (t *translator) writesTo(body gnolang.Body, target gnolang.Expr) bool {
 			if call, ok := n.(*gnolang.CallExpr); ok {
 				if fn, ok := call.Func.(*gnolang.NameExpr); ok && fn.Name == "delete" && t.ti.isBuiltin(fn.GetSpan()) && len(call.Args) == 2 {
 					got := namePath(call.Args[0])
-					if got == "" || got == want {
+					if got == "" || got == want || t.sameObject(call.Args[0], target) {
 						found = true
 					}
 				}

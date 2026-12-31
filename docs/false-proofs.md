@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**351 of 362 closed, 11 open.**
+**382 of 393 closed, 11 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -454,6 +454,37 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`object_handed_out_by_an_embedded_interface`](../fp/object_handed_out_by_an_embedded_interface) | Closed | `REFUSED` | X returns our b from a method its struct gets from an interface in it; result==0 is asserted, VM 5 after X().Set() |
 | [`foreign_object_from_a_list_literal`](../fp/foreign_object_from_a_list_literal) | Closed | `FAILS` | A library writes oth.B, read from an element of a list written out on the spot; result==5 is asserted, the VM always panics |
 | [`rune_constant_past_32_bits`](../fp/rune_constant_past_32_bits) | Closed | `REFUSED` | A product of two rune constants is past 32 bits; result==4294836225 is asserted, the VM wraps to -131071 |
+| [`requires_of_a_function_kept_in_a_variable`](../fp/requires_of_a_function_kept_in_a_variable) | Closed | `REFUSED` | F calls add(-5) through a variable, and add requires x >= 0; the rule total >= 0 is asserted, VM -5 |
+| [`callback_rule_of_a_method_called_by_interface`](../fp/callback_rule_of_a_method_called_by_interface) | Closed | `REFUSED` | ap requires a callback that answers >= 0, and a.ap(bad) runs it through an interface; F() >= 0 is asserted, VM -5 |
+| [`rule_skipped_for_a_method_kept_as_a_value`](../fp/rule_skipped_for_a_method_kept_as_a_value) | Closed | `REFUSED` | Get hands out box.set, which no rule on every entry was asked of; only the realm itself may write is asserted, VM 5 for anyone |
+| [`method_value_keeps_its_receiver`](../fp/method_value_keeps_its_receiver) | Closed | `REFUSED` | F returns t.save, which keeps a T that breaks the rule of T; total >= 0 is asserted, VM -5 |
+| [`method_value_run_after_its_receiver_changed`](../fp/method_value_run_after_its_receiver_changed) | Closed | `REFUSED` | f := t.save runs while t.n is -5, against the rule of T; total >= 0 is asserted, VM -5 |
+| [`callback_bound_by_preserves`](../fp/callback_bound_by_preserves) | Closed | `REFUSED` | preserves f is Cb binds f inside ap, and no caller was asked for it; result >= 0 is asserted, VM -5 |
+| [`callback_bound_after_a_tab`](../fp/callback_bound_after_a_tab) | Closed | `FAILS` | requires, a tab, f is Cb: no caller was asked for it; result >= 0 is asserted, VM -5 |
+| [`sent_coins_behind_a_ghost_function`](../fp/sent_coins_behind_a_ghost_function) | Closed | `REFUSED` | A rule reads the coins sent through originSend(), another amount in the next transaction; F() is asserted true, VM false |
+| [`sent_coins_in_the_rule_of_a_type`](../fp/sent_coins_in_the_rule_of_a_type) | Closed | `REFUSED` | The rule of T reads the coins sent, another amount in the next transaction; F() is asserted true, VM false |
+| [`realm_in_brackets_given_to_a_callback`](../fp/realm_in_brackets_given_to_a_callback) | Closed | `REFUSED` | Give hands our realm to a callback as (cur), which may spend our coins; coins >= owed is asserted, VM false |
+| [`raw_text_that_weakens_the_promise_above`](../fp/raw_text_that_weakens_the_promise_above) | Closed | `REFUSED` | raw \|\| true goes on with the promise above it; result == 1 is asserted, VM 3 |
+| [`raw_text_that_takes_the_body`](../fp/raw_text_that_takes_the_body) | Closed | `REFUSED` | raw method zz(...) after the promise takes the body, F keeps none; result == 1 is asserted, VM 3 |
+| [`loop_rule_below_its_loop`](../fp/loop_rule_below_its_loop) | Closed | `REFUSED` | invariant x == 1 below a loop that breaks belongs to no loop; it stands as if proved, VM 5 |
+| [`loop_rule_below_a_ghost_label`](../fp/loop_rule_below_a_ghost_label) | Closed | `REFUSED` | invariant x == 1 below a ghost label belongs to no loop; it stands as if proved, VM 3 |
+| [`octal_index_in_a_list`](../fp/octal_index_in_a_list) | Closed | `FAILS` | 010: in a list literal is the ninth place, not the eleventh; len 11 is asserted, VM 9 |
+| [`octal_length_of_a_parameter`](../fp/octal_length_of_a_parameter) | Closed | `FAILS` | A parameter of type [010]int has 8 elements; 10 is asserted, VM 8 |
+| [`map_key_put_back_by_a_helper_in_a_walk`](../fp/map_key_put_back_by_a_helper_in_a_walk) | Closed | `REFUSED` | A helper deletes the key and puts it back while the map is walked, so it comes again; 2 turns are asserted, VM 3 |
+| [`map_walked_twice_by_one_loop`](../fp/map_walked_twice_by_one_loop) | Closed | `FAILS` | One range statement run twice, a key put back in between; the same first key is asserted, VM 1 then 2 |
+| [`requires_in_the_start_value_of_a_variable`](../fp/requires_in_the_start_value_of_a_variable) | Closed | `REFUSED` | var y = add(-5) runs add before anything is checked; add requires x >= 0 and result >= 0 is asserted, VM -5 |
+| [`requires_in_the_argument_of_a_panic`](../fp/requires_in_the_argument_of_a_panic) | Closed | `FAILS` | panic(add(-5)) runs add, which requires x >= 0; total >= 0 is asserted, VM -5 |
+| [`requires_met_by_no_one_through_an_interface`](../fp/requires_met_by_no_one_through_an_interface) | Closed | `REFUSED` | a.Set() on a nil *T runs a method whose ticket says t != nil; total >= 0 is asserted, VM -5 |
+| [`requires_met_by_no_one_in_a_sort`](../fp/requires_met_by_no_one_in_a_sort) | Closed | `REFUSED` | sort.Sort runs Less(1, 0), whose requires i < j nobody checks; result >= 0 is asserted, VM -1 |
+| [`rule_kept_after_a_library_writes_a_hidden_field`](../fp/rule_kept_after_a_library_writes_a_hidden_field) | Closed | `FAILS` | d0.Go() writes x0 through a field only the library can name, and the rule x0.N == 0 is taken for granted again; result == 0 is asserted, VM 5 |
+| [`rule_kept_after_a_library_writes_an_element`](../fp/rule_kept_after_a_library_writes_an_element) | Closed | `FAILS` | A library writes x0 from a list written out on the spot, and the rule x0.N == 0 is taken for granted again; result == 0 is asserted, VM 5 |
+| [`rule_kept_after_a_library_writes_at_start`](../fp/rule_kept_after_a_library_writes_at_start) | Closed | `FAILS` | init has a library write x0 through a hidden field and does not answer for the rule x0.N == 0; result == 0 is asserted, VM 5 |
+| [`object_handed_out_inside_a_library_closure`](../fp/object_handed_out_inside_a_library_closure) | Closed | `REFUSED` | X hands out a library closure that writes our x0; the rule x0.N == 0 is asserted, VM 5 after X()() |
+| [`foreign_object_run_through_an_interface`](../fp/foreign_object_run_through_an_interface) | Closed | `REFUSED` | w.Write(g) runs a method of oth.K, which writes our g as oth; result == 5 is asserted, the VM always panics |
+| [`foreign_realm_calls_our_method_with_its_object`](../fp/foreign_realm_calls_our_method_with_its_object) | Closed | `FAILS` | oth.Each hands its own B to our method Visit, which has it written; result == 5 is asserted, the VM always panics |
+| [`foreign_object_our_method_keeps_in_a_library_object`](../fp/foreign_object_our_method_keeps_in_a_library_object) | Closed | `FAILS` | oth.Each hands its own B to our method Visit, which puts it in a library object that writes it; result == 5 is asserted, the VM always panics |
+| [`foreign_realm_gets_our_method_from_a_result`](../fp/foreign_realm_gets_our_method_from_a_result) | Closed | `FAILS` | oth.Ask runs a function of ours, gets a V from it and hands V.Visit its own B, which goes into a library object that writes it; result == 5 is asserted, the VM always panics |
+| [`foreign_realm_gets_our_function_from_a_method`](../fp/foreign_realm_gets_our_function_from_a_method) | Closed | `FAILS` | oth.AskF runs a method of ours, gets the function put from it and hands it its own B, which goes into a library object that writes it; result == 5 is asserted, the VM always panics |
 <!-- fp-list:end -->
 
 ---

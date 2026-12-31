@@ -57,7 +57,61 @@ var gets = []struct{ name, stmt, decl string }{
 	{"literal", "o := []*kept3{{b: oth.B}}[0]\n\tv0 := o.b", "type kept3 struct{ b *num.Box }"},
 	{"entrylit", "o := map[int]*kept4{1: {oth.B}}[1]\n\tv0 := o.b", "type kept4 struct{ b *num.Box }"},
 	{"embedded", "o := struct{ *kept5 }{&kept5{oth.B}}\n\tv0 := o.b", "type kept5 struct{ b *num.Box }"},
+	{"visitor", "s := &seen{}\n\toth.See(s)\n\tv0 := s.b", "type seen struct{ b *num.Box }\n\nfunc (s *seen) Visit(b *num.Box) { s.b = b }"},
 	{"param", "pick := func(b *num.Box) *num.Box { return b }\n\tv0 := pick(oth.B)", ""},
+}
+
+const plain = "// @ ensures result == 5\nfunc NAME(cur realm) int {\n\tBODY\n\treturn 5\n}"
+
+// places are where else the get and the write may stand: in code of ours that
+// oth runs with its box b.
+var places = []struct{ name, whole string }{
+	{"visited", "type T_NAME struct{}\n\nfunc (T_NAME) Visit(b *num.Box) {\n\tBODY\n}\n\n// @ ensures result == 5\nfunc NAME(cur realm) int {\n\toth.See(T_NAME{})\n\treturn 5\n}"},
+	{"visitedif", "type T_NAME struct{}\n\nfunc (T_NAME) Visit(b *num.Box) {\n\tBODY\n}\n\n// @ ensures result == 5\nfunc NAME(cur realm) int {\n\tvar vis num.Visitor = T_NAME{}\n\toth.See(vis)\n\treturn 5\n}"},
+	{"shown", "type T_NAME struct{}\n\nfunc (T_NAME) Visit(b *num.Box) {\n\tBODY\n}\n\n// @ ensures result == 5\nfunc NAME(cur realm) int {\n\tnum.Show(oth.B, T_NAME{})\n\treturn 5\n}"},
+	{"shownif", "type T_NAME struct{}\n\nfunc (T_NAME) Visit(b *num.Box) {\n\tBODY\n}\n\n// @ ensures result == 5\nfunc NAME(cur realm) int {\n\tvar vis num.Visitor = T_NAME{}\n\tnum.Show(oth.B, vis)\n\treturn 5\n}"},
+	{"shownfn", "// @ ensures result == 5\nfunc NAME(cur realm) int {\n\tnum.ShowTo(oth.B, func(b *num.Box) {\n\tBODY\n\t})\n\treturn 5\n}"},
+	{"handed", "// @ ensures result == 5\nfunc NAME(cur realm) int {\n\toth.Each(func(b *num.Box) {\n\tBODY\n\t})\n\treturn 5\n}"},
+}
+
+// codes are what of ours oth may run with its box: the type it has for oth, how
+// oth runs it, what declares it and the value.
+var codes = []struct{ name, typ, run, decl, val string }{
+	{"method", "num.Visitor", "x.Visit(B)", "type T_NAME struct{}\n\nfunc (T_NAME) Visit(b *num.Box) {\n\tBODY\n}\n\n", "T_NAME{}"},
+	{"func", "func(*num.Box)", "x(B)", "func f_NAME(b *num.Box) {\n\tBODY\n}\n\n", "f_NAME"},
+	{"bound", "func(*num.Box)", "x(B)", "type T_NAME struct{}\n\nfunc (T_NAME) Put(b *num.Box) {\n\tBODY\n}\n\n", "T_NAME{}.Put"},
+	{"lit", "func(*num.Box)", "x(B)", "", "func(b *num.Box) {\n\tBODY\n\t}"},
+}
+
+// routes are how such a value VAL of type TYP gets to oth, or to a library
+// that has oth's box: what they do, what the realm declares, and its statement.
+var routes = []struct{ name, oth, lib, decl, stmt string }{
+	{"arg", "func NAME(x TYP) { RUN }", "", "", "oth.NAME(VAL)"},
+	{"any", "func NAME(v any) {\n\tx := v.(TYP)\n\tRUN\n}", "", "", "oth.NAME(VAL)"},
+	{"list", "func NAME(l []TYP) {\n\tx := l[0]\n\tRUN\n}", "", "", "oth.NAME([]TYP{VAL})"},
+	{"address", "func NAME(p *TYP) {\n\tx := *p\n\tRUN\n}", "", "", "var y TYP = VAL\n\toth.NAME(&y)"},
+	{"result", "func NAME(f func() TYP) {\n\tx := f()\n\tRUN\n}", "", "", "oth.NAME(func() TYP { return VAL })"},
+	{"twice", "func NAME(f func() func() TYP) {\n\tg := f()\n\tx := g()\n\tRUN\n}", "", "", "oth.NAME(func() func() TYP { return func() TYP { return VAL } })"},
+	{"giver", "type I_NAME interface{ Give() TYP }\n\nfunc NAME(g I_NAME) {\n\tx := g.Give()\n\tRUN\n}", "", "type G_NAME struct{}\n\nfunc (G_NAME) Give() TYP { return VAL }\n\n", "oth.NAME(G_NAME{})"},
+	{"holder", "func NAME(h *num.Hold) {\n\tx := h.V.(TYP)\n\tRUN\n}", "", "", "oth.NAME(&num.Hold{V: VAL})"},
+	{"start", "var k_NAME TYP\n\nfunc Keep_NAME(x TYP) { k_NAME = x }\n\nfunc NAME() {\n\tx := k_NAME\n\tRUN\n}", "", "func init() { oth.Keep_NAME(VAL) }\n\n", "oth.NAME()"},
+	{"called", "func NAME(f func(func(TYP))) {\n\tf(func(x TYP) { RUN })\n}", "", "", "oth.NAME(func(y func(TYP)) { y(VAL) })"},
+	{"libarg", "", "func NAME(B *Box, x TYP) { RUN }", "", "num.NAME(oth.B, VAL)"},
+	{"libresult", "", "func NAME(B *Box, f func() TYP) {\n\tx := f()\n\tRUN\n}", "", "num.NAME(oth.B, func() TYP { return VAL })"},
+	{"libgiver", "", "type I_NAME interface{ Give() TYP }\n\nfunc NAME(B *Box, g I_NAME) {\n\tx := g.Give()\n\tRUN\n}", "type G_NAME struct{}\n\nfunc (G_NAME) Give() TYP { return VAL }\n\n", "num.NAME(oth.B, G_NAME{})"},
+}
+
+// addRoute is a case whose code c of ours gets to the holder of the box by route r.
+func (b *batch) addRoute(name string, c, r, w int) {
+	code, way := codes[c], routes[r]
+	fill := strings.NewReplacer("NAME", name, "RUN", code.run, "TYP", code.typ).Replace
+	if way.oth != "" {
+		b.oth[name] = fill(way.oth)
+	} else {
+		b.lib["z"+name] = strings.ReplaceAll(fill(way.lib), "num.", "")
+	}
+	whole := code.decl + way.decl + "// @ ensures result == 5\nfunc NAME(cur realm) int {\n\t" + way.stmt + "\n\treturn 5\n}"
+	b.add(name, strings.NewReplacer("VAL", code.val, "TYP", code.typ).Replace(whole), 0, "v0 := b", nil, w)
 }
 
 // outs are the ways our object, kept in v, leaves the realm.
@@ -87,6 +141,12 @@ func (h *Hold) Same() *Hold { return &Hold{B: h.B} }
 
 type Getter interface{ Get() *Box }
 
+type Visitor interface{ Visit(b *Box) }
+
+func Show(b *Box, v Visitor) { v.Visit(b) }
+
+func ShowTo(b *Box, f func(*Box)) { f(b) }
+
 type Q struct{ N int }
 
 func Id(b *Box) *Box { return b }
@@ -104,6 +164,7 @@ func Pick(ok bool, a, b *Box) *Box {
 type batch struct {
 	lib   map[string]string // declarations of the library, by name
 	wit   map[string]string // and of the realm
+	oth   map[string]string // and of the other realm
 	cases []string
 	names []string
 }
@@ -204,11 +265,15 @@ var writers = []struct{ name, lib, call string }{
 	{"result", "func PassID(x TYPE) TYPE { return x }", "num.SetID(num.PassID(x))"},
 	{"direct", "", ""}, // the realm opens x and writes
 	{"theirs", "func (q *Q) SetID(x TYPE) {\nBODY}", "oth.Q.SetID(x)"},
+	{"holder", "func (q *Q) SetHID(x TYPE) {\nBODY}\n\ntype HKID struct{ K *Q }\n\nfunc (h *HKID) WriteID(x TYPE) { h.K.SetHID(x) }", "h := &num.HKID{oth.Q}\n\th.WriteID(x)"},
+	{"holderif", "func (q *Q) SetGID(x TYPE) {\nBODY}\n\ntype GKID struct{ K *Q }\n\nfunc (h *GKID) WriteID(x TYPE) { h.K.SetGID(x) }\n\ntype WRID interface{ WriteID(x TYPE) }", "var h num.WRID = &num.GKID{oth.Q}\n\th.WriteID(x)"},
 	{"promoted", "type JID interface{ SetPID(x TYPE) }\n\nfunc (q *Q) SetPID(x TYPE) {\nBODY}", "var j num.JID = emb{oth.Q}\n\tj.SetPID(x)"},
 }
 
 // ours: another realm's object does the writing, so what it writes is ours.
-func ours(w int) bool { return writers[w].name == "theirs" || writers[w].name == "promoted" }
+func ours(w int) bool {
+	return slices.Contains([]string{"theirs", "holder", "holderif", "promoted"}, writers[w].name)
+}
 
 // asserted applies f to the type of each assertion x.(T) of code.
 func asserted(code string, f func(string) string) string {
@@ -260,7 +325,7 @@ func (b *batch) addOut(name string, shape []string, out int) {
 		name, name, name, name, name, fill(o.res), strings.Join(stmts, "\n\t"), fill(fmt.Sprintf(o.stmt, v))))
 }
 
-func (b *batch) add(name string, leaf int, get string, shape []string, writer int) {
+func (b *batch) add(name, whole string, leaf int, get string, shape []string, writer int) {
 	l := leaves[leaf]
 	typ, v, stmts, opens := b.keep(l.typ, get, shape)
 	id := mangle(typ)
@@ -294,8 +359,8 @@ func (b *batch) add(name string, leaf int, get string, shape []string, writer in
 		b.lib[n+id] = fill(w.lib)
 	}
 	b.names = append(b.names, name)
-	b.cases = append(b.cases, fmt.Sprintf("// @ ensures result == 5\nfunc %s(cur realm) int {\n\t%s\n\tx := %s\n\t%s\n\treturn 5\n}",
-		name, strings.Join(stmts, "\n\t"), v, fill(w.call)))
+	code := strings.Join(stmts, "\n\t") + "\n\tx := " + v + "\n\t" + fill(w.call)
+	b.cases = append(b.cases, strings.NewReplacer("NAME", name, "BODY", code).Replace(whole))
 }
 
 func hasAny(shape []string) bool {
@@ -347,6 +412,8 @@ func Two() (int, *num.Box) { return 1, B }
 
 func Each(f func(*num.Box)) { f(B) }
 
+func See(v num.Visitor) { v.Visit(B) }
+
 func Take(v any) { taken = v }
 `
 
@@ -361,7 +428,7 @@ func (b *batch) write(dir string) error {
 	for name, text := range map[string]string{
 		filepath.Join(lib, "num.gno"):               "package num\n\n" + boxLib + sorted(b.lib),
 		filepath.Join(lib, "gnomod.toml"):           "module = \"gno.land/p/demo/num\"\ngno = \"0.9\"\n",
-		filepath.Join(dir, "realms", "oth.gno"):     oth,
+		filepath.Join(dir, "realms", "oth.gno"):     oth + "\n" + sorted(b.oth),
 		filepath.Join(dir, "realms", "witness.gno"): wit,
 		filepath.Join(dir, "vm_test.gno"):           b.vmTest(),
 	} {
@@ -445,12 +512,21 @@ func main() {
 				if ours(w) {
 					from = "our" + l.from[len("oth."):]
 				}
-				put(strings.Join(append([]string{"F", l.name, writers[w].name}, s...), "_"), func(name string) { b.add(name, li, "v0 := "+from, s, w) })
+				put(strings.Join(append([]string{"F", l.name, writers[w].name}, s...), "_"), func(name string) { b.add(name, plain, li, "v0 := "+from, s, w) })
 			}
 		}
 	}
 	for _, s := range shapes {
 		if len(s) < 2 {
+			for _, at := range places {
+				for w := range writers {
+					if !ours(w) && (writers[w].name != "direct" || direct(s)) {
+						put(strings.Join(append([]string{"F", at.name, writers[w].name}, s...), "_"), func(name string) {
+							b.add(name, at.whole, 0, "v0 := b", s, w)
+						})
+					}
+				}
+			}
 			for _, g := range gets {
 				for w := range writers {
 					if ours(w) || writers[w].name == "direct" && !direct(s) {
@@ -460,7 +536,7 @@ func main() {
 						if g.decl != "" {
 							b.wit["get"+g.name] = g.decl
 						}
-						b.add(name, 0, g.stmt, s, w)
+						b.add(name, plain, 0, g.stmt, s, w)
 					})
 				}
 			}
@@ -471,11 +547,22 @@ func main() {
 			}
 		}
 	}
+	for c := range codes { // the way does not care how deep the box is kept
+		for r := range routes {
+			for w := range writers {
+				if !ours(w) {
+					put(strings.Join([]string{"F", routes[r].name, codes[c].name, writers[w].name}, "_"), func(name string) { b.addRoute(name, c, r, w) })
+				}
+			}
+		}
+	}
 	flush()
 	fmt.Printf("%d cases in %d packages\n", total, n)
 }
 
-func newBatch() *batch { return &batch{lib: map[string]string{}, wit: map[string]string{}} }
+func newBatch() *batch {
+	return &batch{lib: map[string]string{}, wit: map[string]string{}, oth: map[string]string{}}
+}
 
 func each(depth int, s []string, f func([]string)) {
 	f(append([]string{}, s...))

@@ -43,6 +43,54 @@ func (t *translator) foreignTypesOf(p *pointsTo) *foreignTypes {
 	return f
 }
 
+// given reaches what another realm may hand back to code in a value of typ that
+// this package gave it: a function's parameters, and those of the methods it
+// may call through an interface on one of this package's types.
+func (f *foreignTypes) given(typ types.Type) {
+	if typ == nil || f.seen["given "+typeKey(typ)] || isRealmValueType(typ) {
+		return
+	}
+	f.seen["given "+typeKey(typ)] = true
+	called := func(sig *types.Signature) {
+		for i := range sig.Params().Len() {
+			f.reach(sig.Params().At(i).Type())
+		}
+		for i := range sig.Results().Len() {
+			f.given(sig.Results().At(i).Type())
+		}
+	}
+	switch u := typ.Underlying().(type) {
+	case *types.Signature:
+		called(u)
+	case *types.Pointer:
+		f.given(u.Elem())
+	case *types.Slice:
+		f.given(u.Elem())
+	case *types.Array:
+		f.given(u.Elem())
+	case *types.Map:
+		f.given(u.Key())
+		f.given(u.Elem())
+	case *types.Struct:
+		for i := range u.NumFields() {
+			f.given(u.Field(i).Type())
+		}
+	case *types.Interface:
+		for _, n := range f.p.named {
+			ptr := types.NewPointer(n)
+			if types.IsInterface(n) || !f.p.own(n.Obj().Pkg()) || !types.Implements(ptr, u) {
+				continue
+			}
+			ms := types.NewMethodSet(ptr)
+			for i := range ms.Len() {
+				if fn, ok := ms.At(i).Obj().(*types.Func); ok && fn.Exported() {
+					called(fn.Type().(*types.Signature))
+				}
+			}
+		}
+	}
+}
+
 func (f *foreignTypes) reach(typ types.Type) {
 	if typ == nil || f.seen[typeKey(typ)] || isRealmValueType(typ) {
 		return
@@ -84,12 +132,8 @@ func (f *foreignTypes) reach(typ types.Type) {
 		for i := range u.Results().Len() {
 			f.reach(u.Results().At(i).Type())
 		}
-		for i := range u.Params().Len() { // what it hands to a callback
-			if cb, ok := typeUnder(u.Params().At(i).Type()).(*types.Signature); ok {
-				for j := range cb.Params().Len() {
-					f.reach(cb.Params().At(j).Type())
-				}
-			}
+		for i := range u.Params().Len() {
+			f.given(u.Params().At(i).Type())
 		}
 	case *types.Interface:
 		if u.NumMethods() == 0 {

@@ -747,6 +747,21 @@ func (t *translator) ptHeld(p *pointsTo, decl func(string) (*gnolang.FuncDecl, [
 			p.copyTo(cell, from)
 		}
 	}
+	lentTo := func(fd *gnolang.FuncDecl) { // another realm runs fd now, on what it stored
+		if fd == nil {
+			return
+		}
+		name := t.declName(fd)
+		if !p.ran[name] {
+			p.ran[name], changed = true, true
+			if fn := t.funcObject(fd); fn != nil {
+				p.others = append(p.others, tupleTypes(fn.Type().(*types.Signature).Results())...)
+			}
+		}
+		for _, q := range fd.Type.Params {
+			changed = p.add("fx:"+name+":"+string(q.Name), extObj) || changed
+		}
+	}
 	for _, cb := range p.callbacks { // a library calls a callback with what it likes
 		for _, o := range sortedKeys(p.pts[cb.fn]) {
 			for _, q := range p.heldParams(o) {
@@ -757,6 +772,7 @@ func (t *translator) ptHeld(p *pointsTo, decl func(string) (*gnolang.FuncDecl, [
 	for i, l := range p.libs { // what a library lends to another realm's code
 		if key := fmt.Sprintf("lib|%d", i); !p.live[key] && p.runsForeign(l) {
 			p.live[key], changed = true, true
+			p.others = append(p.others, l.given...)
 			for _, c := range l.all {
 				p.exits = append(p.exits, ptExit{c, "handed to " + l.how + ", which may run another realm's code", false})
 			}
@@ -770,10 +786,8 @@ func (t *translator) ptHeld(p *pointsTo, decl func(string) (*gnolang.FuncDecl, [
 		switch {
 		case strings.HasPrefix(o, "fnval:"):
 			fd := outside(fnvalName(o), "returned by "+fnvalName(o)+", a function value held outside")
-			if p.lent[o] && fd != nil {
-				for _, q := range fd.Type.Params {
-					changed = p.add("fx:"+t.declName(fd)+":"+string(q.Name), extObj) || changed
-				}
+			if p.lent[o] {
+				lentTo(fd)
 			}
 			if recv, ok := p.mvRecv[o]; ok {
 				recvTo(fd, "mv|"+o, recv, false)
@@ -814,6 +828,24 @@ func (t *translator) ptHeld(p *pointsTo, decl func(string) (*gnolang.FuncDecl, [
 					name := methodName(t.typeNameOf(sig.Recv().Type()), m.Name())
 					recvTo(outside(name, "returned by "+name), "recv|"+r+"|"+name, r, true)
 				}
+			}
+		}
+	}
+	for _, o := range sortedKeys(p.lent) {
+		if typ := p.objs[o].typ; typ != nil {
+			p.others = append(p.others, typ)
+		}
+	}
+	for i := 0; i < len(p.others); i++ { // grows: what they run gives back more
+		typ := p.others[i]
+		if p.live["given|"+typeKey(typ)] {
+			continue
+		}
+		p.live["given|"+typeKey(typ)] = true
+		p.others = append(p.others, givenBack(typ)...)
+		for _, name := range t.ownMethodsIn(typ) {
+			if fd := p.funcs[name]; exported(string(fd.Name)) {
+				lentTo(outside(name, "returned by "+name))
 			}
 		}
 	}

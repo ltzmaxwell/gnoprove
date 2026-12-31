@@ -385,12 +385,15 @@ method Do7a(b: Ref) returns (res0: Int)
 }
 
 method Inner_bump(s: Ref)
-  requires acc(s.Inner_n) && s.Inner_n < 100
-  ensures acc(s.Inner_n) && s.Inner_n == old(s.Inner_n) + 1
+  requires acc(s.Inner_n)
+  ensures acc(s.Inner_n) && ((old(s.Inner_n) < 100 ==> s.Inner_n == old(s.Inner_n) + 1))
 {
   inhale perm(s.Inner_n) > none ==> inI64(s.Inner_n)
   inhale inI64(s.Inner_n)
-  s.Inner_n := wrapI64(s.Inner_n + 1)
+  if ((s.Inner_n < 100)) {
+    inhale inI64(s.Inner_n)
+    s.Inner_n := wrapI64(s.Inner_n + 1)
+  }
 }
 
 method Do7b(s: Ref) returns (res0: Int)
@@ -420,11 +423,14 @@ method Do7b(s: Ref) returns (res0: Int)
 }
 
 method Node_deep(p: Ref)
-  requires acc(p.Node_child) && acc(p.Node_child.Inner_n) && p.Node_child.Inner_n < 100
-  ensures acc(p.Node_child) && acc(p.Node_child.Inner_n) && p.Node_child.Inner_n == old(p.Node_child.Inner_n) + 1
+  requires acc(p.Node_child) && acc(p.Node_child.Inner_n)
+  ensures acc(p.Node_child) && acc(p.Node_child.Inner_n) && ((old(p.Node_child.Inner_n) < 100 ==> p.Node_child.Inner_n == old(p.Node_child.Inner_n) + 1))
 {
   inhale inI64(p.Node_child.Inner_n)
-  p.Node_child.Inner_n := wrapI64(p.Node_child.Inner_n + 1)
+  if ((p.Node_child.Inner_n < 100)) {
+    inhale inI64(p.Node_child.Inner_n)
+    p.Node_child.Inner_n := wrapI64(p.Node_child.Inner_n + 1)
+  }
 }
 
 method Do7c() returns (res0: Int)

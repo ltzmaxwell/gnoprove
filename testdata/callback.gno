@@ -69,7 +69,7 @@ func read(node *Node, cb func(*Node) bool) bool {
 // assumes of every callback is proved here rather than trusted.
 // @ requires acc(n.key, 1/2) && acc(n.left, 1/2) && acc(n.right, 1/2)
 // @ ensures  acc(n.key, 1/2) && acc(n.left, 1/2) && acc(n.right, 1/2)
-func isLeaf(n *Node) bool {
+func isLeafHere(n *Node) bool {
 	return read(n, func(m *Node) bool {
 		return m.left == nil && m.right == nil
 	})

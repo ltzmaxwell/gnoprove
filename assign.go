@@ -840,6 +840,21 @@ func (t *translator) hasUserCall(e gnolang.Expr) bool {
 	return found
 }
 
+// callsOwn: e runs code this package wrote, or a function value.
+func (t *translator) callsOwn(e gnolang.Expr) bool {
+	found := false
+	gnolang.Transcribe(e, func(_ []gnolang.Node, _ gnolang.TransField, _ int,
+		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if call, ok := n.(*gnolang.CallExpr); ok && stage == gnolang.TRANS_ENTER && !t.ti.denotesType(call.Func.GetSpan()) {
+			fn := t.calleeFunc(call)
+			name, _ := call.Func.(*gnolang.NameExpr)
+			found = found || fn != nil && fn.Pkg() == t.ti.pkg || fn == nil && (name == nil || !t.ti.isBuiltin(name.GetSpan()))
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	return found
+}
+
 // incDecInPlace is `l++` / `l--` on a target with no location of its own,
 // as the assignment `l += 1` writes it; ok is false for any other target.
 func (t *translator) incDecInPlace(x *gnolang.IncDecStmt, indent string) (string, bool) {

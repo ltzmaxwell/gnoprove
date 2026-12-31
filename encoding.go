@@ -978,7 +978,7 @@ func arrayLenOf(expr gnolang.Expr) int64 {
 	if !ok {
 		return -1
 	}
-	n, err := strconv.ParseInt(lit.Value, 10, 64)
+	n, err := strconv.ParseInt(lit.Value, 0, 64) // 010 is eight
 	if err != nil {
 		return -1
 	}

@@ -262,6 +262,10 @@ type translator struct {
 	pureAssumed       []string                   // bodiless pure functions whose ensures are assumed
 	pureTested        []string                   // oracle-tested pure functions, listed only if reached
 	ownHelpers        map[string]bool            // see noteOwnHelper
+	rawTexts          []string                   // the author's Viper, as printed
+	rawWhole          *string                    // the raw lines this one begins, as one text; "" where it goes on with one
+	aboveLoop         bool                       // the ghost line being read stands above a loop
+	ownText           bool                       // the declaration is the author's, not a used module's: no oracle tested it
 	top               string                     // the current frame id in scope: a ghost param or a fresh local
 	topEntry          string                     // a crossing function's realm parameter, which mints that frame
 	ghostNames        map[string]bool            // every ghost callable the package declares, registered before any ghost text
@@ -368,6 +372,8 @@ type translator struct {
 	gnoNames        map[string]string   // Viper name -> the Gno declaration it came from
 	gnoLine         map[string]int      // Viper name -> line of that declaration
 	preds           map[string]bool     // predicates the ghost declarations declare
+	factReqs        map[string][]ticketFact // what each entry's tickets say beside themselves
+	silent          map[string]bool         // entries that promise nothing a run writing nothing breaks
 	predAcc         map[string]predAccs // a bodied predicate's formals and acc terms
 	// The predicates an opaque call forgets wholesale (T237), known before
 	// the bodies are translated; opqPredErr names one that cannot be quantified.
@@ -390,6 +396,7 @@ type translator struct {
 	opqFlagUsed bool
 	opqNoInv    bool // a call in this function may have broken the invariant and does not owe it
 	invHanded   bool // the call being translated is one
+	ruleObjs    map[string]bool // ruleObjects' answer
 	opqLoopRet  bool
 	errBase     int
 	pure        map[string]bool // functions a specification may call

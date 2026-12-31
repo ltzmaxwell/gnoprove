@@ -1022,6 +1022,12 @@ func ghostKeyword(text string) string {
 	return ""
 }
 
+// strayInvariant: Viper takes an invariant after a label for the label's, which
+// nothing checks, and a loop that is left early ends in one.
+func strayInvariant(clause string) string {
+	return fmt.Sprintf("in `%s`: unsupported: an invariant that stands above no loop is checked by nobody: write assert", clause)
+}
+
 func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string, bool) {
 	// `after <stmt>` is an ordinary ghost statement with a placement mark.
 	// Translate what follows, and keep the mark for block() to act on.
@@ -1049,8 +1055,25 @@ func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string
 			t.errorf(fd.GetSpan(), "in `%s`: unclosed block comment in raw ghost statement", clause)
 			return "", false
 		}
+		if _, inv := cutSpecKW(strings.TrimSpace(stripViperComments(rest)), "invariant"); inv && !t.aboveLoop {
+			t.errorf(fd.GetSpan(), "%s", strayInvariant(clause))
+			return "", false
+		}
+		whole := rest
+		if t.rawWhole != nil {
+			whole = *t.rawWhole
+		}
+		if why := goesOn(whole, false); why != "" {
+			t.errorf(fd.GetSpan(), "in `%s`: %s", clause, why)
+			return "", false
+		}
+		t.rawTexts = append(t.rawTexts, rest)
 		t.noteUserRawViper("raw stmt: " + rest)
 		return rest, false
+	}
+	if _, inv := cutSpecKW(strings.TrimSpace(stripViperComments(clause)), "invariant"); inv && !t.aboveLoop {
+		t.errorf(fd.GetSpan(), "%s", strayInvariant(clause))
+		return "", false
 	}
 	// `label L` names this point for old[L](e) further down.
 	if l, ok := cutSpecKW(clause, "label"); ok {
@@ -1100,6 +1123,11 @@ func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string
 		t.errorf(fd.GetSpan(), "in `%s`: unbalanced braces in ghost statement", clause)
 		return "", false
 	}
+	if why := goesOn(clause, false); why != "" {
+		t.errorf(fd.GetSpan(), "in `%s`: %s", clause, why)
+		return "", false
+	}
+	t.rawTexts = append(t.rawTexts, clause)
 	t.noteUserRawViper("raw stmt: " + clause)
 	return t.rawStmt(clause, fd), false
 }

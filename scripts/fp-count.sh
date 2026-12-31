@@ -27,14 +27,14 @@ else
 fi
 
 # classify <output> <rc>: VERIFIES, FAILS, REFUSED or ERROR.
-# FAILS requires the tool's own verification-failed line ("might not hold", "Assignment might fail", "Unfolding ... might fail");
+# FAILS requires the tool's own verification-failed line ("might not hold", "Assignment might fail", "Inhale might fail", "Unfolding ... might fail");
 # a parse error, INTERNAL, timeout, crash ("panic:", not the "nopanic:" of a promise) or anything else is ERROR.
 classify() {
 	if [ "$2" -eq 0 ] && grep -q '^verified ' "$1"; then
 		echo VERIFIES
 	elif grep -qE 'INTERNAL|internal error|failed its own structural|(^|[^o])panic:|timed out|backend crashed|crash(ed)?' "$1"; then
 		echo ERROR
-	elif grep -qE 'might not hold|(Assignment|(Unf|F)olding .*) might fail' "$1"; then
+	elif grep -qE 'might not hold|(Assignment|Inhale|(Unf|F)olding .*) might fail' "$1"; then
 		echo FAILS
 	elif grep -qE 'VACUOUS|vacuously|promises nothing|no state satisfies|needs a location|cannot be satisfied|refus|unsupported|not supported|attached to nothing|a ghost block holds no contract|panics on the GnoVM' "$1"; then
 		echo REFUSED
@@ -139,7 +139,8 @@ EOS
 	while read -r name status verdict vm mode; do
 		rc=$(awk '{print $2}' "$tmp/$name.rc")
 		got=$(classify "$tmp/$name.out" "$rc")
-		[ "$got" = "$verdict" ] || printf '%s got=%s listed=%s\n' "$name" "$got" "$verdict" >>"$tmp/mismatch"
+		# ERROR is often a time limit: a faster machine may say FAILS, never VERIFIES
+		[ "$got" = "$verdict" ] || [ "$verdict $got" = "ERROR FAILS" ] || printf '%s got=%s listed=%s\n' "$name" "$got" "$verdict" >>"$tmp/mismatch"
 	done <"$tmp/rows"
 	if [ -s "$tmp/mismatch" ]; then
 		while IFS= read -r m; do echo "fp-count: verdict changed: $m" >&2; done <"$tmp/mismatch"
@@ -229,6 +230,12 @@ cc T3 open FAILS - plain" >"$st/fp/LIST"
 	printf '%s\n' "aa T1 open FAILS - plain
 bb T2 closed FAILS fp/bb/vm_test.gno plain" >"$st/fp/LIST"
 	try "changed verdict" bad "verdict changed: aa"
+	printf '%s\n' "aa T1 open ERROR - plain
+bb T2 closed FAILS fp/bb/vm_test.gno plain" >"$st/fp/LIST"
+	try "no answer listed, now verified" bad "verdict changed: aa"
+	printf '%s\n' "aa T1 open VERIFIES - plain
+bb T2 open ERROR - plain" >"$st/fp/LIST"
+	try "no answer listed, now failing" ok ""
 	mkdir -p "$st/fp/cc"
 	printf 'package cc\n\nfunc App( {\n' >"$st/fp/cc/witness.gno"
 	printf 'package cc\n' >"$st/fp/cc/vm_test.gno"
@@ -256,7 +263,7 @@ cc T3 closed FAILS fp/cc/vm_test.gno plain" >"$st/fp/LIST"
 	else
 		echo "fp-count: selftest: per-row print run failed" >&2; fail=1
 	fi
-	if [ "$fail" = 0 ]; then echo "selftest: all 10 cases pass"; else bad=1; fi
+	if [ "$fail" = 0 ]; then echo "selftest: all 12 cases pass"; else bad=1; fi
 fi
 
 echo "open: $open of $total (closed: $closed)"

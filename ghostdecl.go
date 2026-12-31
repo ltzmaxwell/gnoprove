@@ -289,9 +289,13 @@ func (t *translator) noteRawDecls(text string) {
 // it does not recognise is passed through, so Viper stays available.
 func (t *translator) ghostDecl(src string) string {
 	if rest, ok := strings.CutPrefix(src, rawBlockMark); ok {
+		if w := declares(rest); w != "" && !slices.Contains(rawDeclWords, w) {
+			return t.ghostError(src, "unsupported: raw text that starts with `"+w+"` would go on with the declaration above it: start with one of "+strings.Join(rawDeclWords, ", "))
+		}
 		t.noteUserRawViper("raw block")
 		t.noteRawDecls(rest)
 		t.noteRawBlockPremise(rest)
+		t.noteRawText(rest)
 		return rest // verbatim Viper
 	}
 	// A block declares one ghost. A nested opener is author text this parser
@@ -351,6 +355,7 @@ func (t *translator) ghostDecl(src string) string {
 	t.noteUserRawViper("raw block")
 	t.noteRawDecls(src)
 	t.noteRawBlockPremise(src)
+	t.noteRawText(src)
 	return src
 }
 
@@ -763,7 +768,7 @@ func (t *translator) ghostFunction(src string) string {
 	}
 	if body == "" && slices.ContainsFunc(clauses, func(c string) bool { return strings.HasPrefix(c, "ensures") }) {
 		t.noteUserAssumedDecl("bodiless pure func " + name)
-		if pureOracleRuns(src) {
+		if !t.ownText && pureOracleRuns(src) {
 			t.pureTested = append(t.pureTested, ident(name))
 		} else {
 			t.pureAssumed = append(t.pureAssumed, ident(name))
@@ -950,7 +955,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 			}
 			t.assumedVariadic[name] = true
 			t.noteUserAssumedDecl("assume func " + name)
-			if oracleRuns(src) {
+			if !t.ownText && oracleRuns(src) {
 				t.oracleChecked = append(t.oracleChecked, name)
 			} else {
 				t.premises = append(t.premises, name)
@@ -1257,10 +1262,10 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	switch {
 	case pure && len(clauses) == 0:
 		t.reads = append(t.reads, name)
-		if oracleReadRuns(src) {
+		if !t.ownText && oracleReadRuns(src) {
 			t.readsChecked = append(t.readsChecked, name)
 		}
-	case !samePkgAssumed && oracleRuns(src):
+	case !samePkgAssumed && !t.ownText && oracleRuns(src):
 		t.oracleChecked = append(t.oracleChecked, name)
 	default:
 		// A Lean manifest is an unchecked claim until Lean is actually run on

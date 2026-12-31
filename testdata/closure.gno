@@ -26,7 +26,7 @@ func call(b *Box, cb func(*Box) bool) bool {
 // A literal with nothing to capture: the environment is empty.
 // @ requires acc(b.n, 1/2)
 // @ ensures  acc(b.n, 1/2)
-func plain(b *Box) bool {
+func plainCall(b *Box) bool {
 	return call(b, func(x *Box) bool { return x.n > 0 })
 }
 

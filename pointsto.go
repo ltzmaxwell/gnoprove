@@ -42,6 +42,7 @@ type ptLib struct {
 	cells []string // those whose code it may hand an object to, and their types
 	typs  []types.Type
 	how   string
+	given []types.Type // what the call gives it
 }
 
 type ptLoad struct {
@@ -87,6 +88,7 @@ type pointsTo struct {
 	litResults  map[string]int
 	funcs       map[string]*gnolang.FuncDecl // own functions, for callbacks
 	callbacks   []ptCallback
+	inside      map[string][]string // leadTo: the cells of each object
 	mvRecv      map[string]string   // a method value object -> the cell of its receiver
 	mvName      map[string]string   // a method value object -> its method's Gno name
 	flowExposed map[string]bool     // what the flow alone exposed (TestTypeBoundSuperset)
@@ -117,10 +119,12 @@ type pointsTo struct {
 	named   []*types.Named         // every type of the checked packages
 	refTyp  map[string]types.Type  // of the place an address object names; nil when not known
 	lent    map[string]bool        // objects another realm holds while a call of ours runs
+	others  []types.Type           // of what code that may be another realm's gets while a call of ours runs
+	ran     map[string]bool        // our functions such code runs then: it gets their results
 }
 
 func newPointsTo() *pointsTo {
-	return &pointsTo{cellTyp: map[string]types.Type{}, refTyp: map[string]types.Type{}, impl: map[[2]types.Type]bool{}, hidden: map[string]*writeKinds{}, objs: map[string]ptObj{extObj: {}, extFresh: {}, extLib: {}}, pts: map[string]map[string]bool{},
+	return &pointsTo{ran: map[string]bool{}, cellTyp: map[string]types.Type{}, refTyp: map[string]types.Type{}, impl: map[[2]types.Type]bool{}, hidden: map[string]*writeKinds{}, objs: map[string]ptObj{extObj: {}, extFresh: {}, extLib: {}}, pts: map[string]map[string]bool{},
 		copies: map[string][]string{}, storeFn: map[string]string{},
 		at: map[gnolang.Expr][]string{}, outside: map[string]bool{}, litExits: map[string][]ptExit{}, live: map[string]bool{},
 		exits: []ptExit{{topCell, "used in an expression the analysis does not follow", false}}}
@@ -496,6 +500,10 @@ func (p *pointsTo) solve() {
 				}
 				if l.field != "[*]" && l.field != "[k]" && !p.ownTyped(o) {
 					fields = append(fields, "[*]") // where /p/ code stores: it may be this field
+					if ft := p.fieldType(o, l.field); !isExt(o) && !p.isFn(o) && ft != nil && typeReaches(ft, nil, isFuncType) {
+						p.add(p.fieldCell(o, "[*]"), o) // a function it made there may have captured o
+						p.add(l.dst, o)
+					}
 				}
 				for _, f := range fields {
 					p.link(p.fieldCell(o, f), ptEdge{dst: l.dst, keep: func(o2 string) bool {
@@ -711,6 +719,11 @@ func (p *pointsTo) expose() {
 			queue = append(queue, sortedKeys(p.pts[e.cell])...)
 		}
 	}
+	for _, name := range sortedKeys(p.ran) { // and what our code it runs gives back
+		for j := range max(len(p.funcs[name].Type.Results), 1) {
+			queue = append(queue, sortedKeys(p.pts[fmt.Sprintf("fx:%s:result:%d", name, j)])...)
+		}
+	}
 	for len(queue) > 0 {
 		o := queue[0]
 		queue = queue[1:]
@@ -718,6 +731,9 @@ func (p *pointsTo) expose() {
 			continue
 		}
 		p.lent[o] = true
+		for j := range p.litResults[o] {
+			queue = append(queue, sortedKeys(p.pts[fmt.Sprintf("lit:%s:%d", o, j)])...)
+		}
 		for _, in := range within[o] {
 			queue = append(queue, sortedKeys(p.pts[in[1]])...)
 		}
@@ -894,6 +910,33 @@ func (p *pointsTo) objectsAt(path string) []string {
 		cur = next
 	}
 	return cur
+}
+
+// leadTo is objs and every object they lead to, what is kept hidden included.
+func (p *pointsTo) leadTo(objs []string) []string {
+	if p.inside == nil {
+		p.inside = map[string][]string{}
+		for c := range p.pts {
+			if i := strings.LastIndex(c, "."); i >= 0 {
+				p.inside[c[:i]] = append(p.inside[c[:i]], c)
+			}
+		}
+	}
+	todo, seen := slices.Clone(objs), map[string]bool{}
+	for len(todo) > 0 {
+		o := todo[0]
+		if todo = todo[1:]; seen[o] {
+			continue
+		}
+		seen[o] = true
+		for _, c := range p.inside[o] {
+			todo = append(todo, sortedKeys(p.pts[c])...)
+		}
+		if recv := p.mvRecv[o]; recv != "" {
+			todo = append(todo, sortedKeys(p.pts[recv])...)
+		}
+	}
+	return sortedKeys(seen)
 }
 
 // pathRoot splits a path after its variable or its "@object", whose name may
@@ -1276,6 +1319,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 			case "panic":
 				w.markWired(x)
 				if len(args) > 0 && !w.lost { // whoever recovers the panic holds it
+					p.others = append(p.others, w.t.givenTypes(x)...)
 					p.exits = append(p.exits, ptExit{args[0], "a panic in " + w.gno, false})
 				}
 			default:
@@ -1351,7 +1395,9 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 						p.loads = append(p.loads, ptLoad{c, recv, "[*]", false, nil})
 						p.copyTo(res, c)
 					}
-					if givesReceiver(sig) && !isPointer(t.ti.at(sel.X.GetSpan())) {
+					// a function it returns may hold that address, which no type shows
+					heldByFunc := inside && isPointer(sig.Recv().Type()) && i < sig.Results().Len() && typeReaches(sig.Results().At(i).Type(), nil, isFuncType)
+					if (givesReceiver(sig) || heldByFunc) && !isPointer(t.ti.at(sel.X.GetSpan())) {
 						ref := "fref:" + w.site(x)
 						p.alloc(res, ref, nil)
 						w.give(ref, sel.X)
@@ -1397,6 +1443,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 		}
 	}
 	p.exits = append(p.exits, ptExit{ex, how, false})
+	p.others = append(p.others, w.t.givenTypes(x)...)
 	w.markWired(x)
 	if sel, ok := x.Func.(*gnolang.SelectorExpr); ok && !t.ti.isPackage(sel.X.GetSpan()) {
 		if m := t.ti.methodOf(sel.GetSpan(), string(sel.Sel)); m != nil {
@@ -1439,7 +1486,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 // libCall notes the call x of the library function fn, nil when it is not
 // known, with args, a method's receiver first.
 func (w *ptWalk) libCall(x *gnolang.CallExpr, fn *types.Func, args []string) {
-	l := ptLib{all: args, how: callText(x.Func)}
+	l := ptLib{all: args, how: callText(x.Func), given: w.t.givenTypes(x)}
 	for i, a := range args {
 		if fn == nil {
 			l.cells, l.typs = append(l.cells, a), append(l.typs, nil)
@@ -2150,18 +2197,75 @@ func (w *ptWalk) callbacks(x *gnolang.CallExpr, recv string, args []string, back
 }
 
 // ownMethodsIn are the methods of this package's types that a holder of a value
-// of type typ can call through an interface.
+// of type typ can call through an interface. An interface may hold any of our
+// types that has its methods, also one with no memory, which is no object here.
 func (t *translator) ownMethodsIn(typ types.Type) (out []string) {
+	seen := map[*types.Named]bool{}
+	add := func(n *types.Named) {
+		if n.Obj().Pkg() != t.ti.pkg || types.IsInterface(n) || seen[n] {
+			return
+		}
+		seen[n] = true
+		ms := types.NewMethodSet(types.NewPointer(n)) // promoted ones too
+		for i := range ms.Len() {
+			sig := ms.At(i).Obj().Type().(*types.Signature)
+			if name := methodName(t.typeNameOf(sig.Recv().Type()), ms.At(i).Obj().Name()); t.ptFuncs[name] != nil && !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+		}
+	}
 	typeReaches(typ, nil, func(h types.Type) bool {
-		if n, ok := types.Unalias(h).(*types.Named); ok && n.Obj().Pkg() == t.ti.pkg && !types.IsInterface(n) {
-			for i := range n.NumMethods() {
-				if name := ownMethod(n.Obj().Name(), n.Method(i).Name()); t.ptFuncs[name] != nil {
-					out = append(out, name)
+		if n, ok := types.Unalias(h).(*types.Named); ok {
+			add(n)
+		}
+		if it, ok := h.Underlying().(*types.Interface); ok {
+			for _, n := range t.pt.named {
+				if types.Implements(types.NewPointer(n), it) {
+					add(n)
 				}
 			}
 		}
 		return false
 	})
+	return out
+}
+
+// givenBack are the types of what a holder of a value of type typ gets by
+// calling the functions and interface methods in it.
+func givenBack(typ types.Type) (out []types.Type) {
+	typeReaches(typ, nil, func(h types.Type) bool {
+		switch u := h.Underlying().(type) {
+		case *types.Signature:
+			out = append(out, tupleTypes(u.Results())...)
+		case *types.Interface:
+			for i := range u.NumMethods() {
+				out = append(out, tupleTypes(u.Method(i).Type().(*types.Signature).Results())...)
+			}
+		}
+		return false
+	})
+	return out
+}
+
+func tupleTypes(tup *types.Tuple) (out []types.Type) {
+	for i := range tup.Len() {
+		out = append(out, tup.At(i).Type())
+	}
+	return out
+}
+
+// givenTypes are the types of what the call x gives its callee.
+func (t *translator) givenTypes(x *gnolang.CallExpr) []types.Type {
+	args := x.Args
+	if sel, ok := x.Func.(*gnolang.SelectorExpr); ok && !t.ti.isPackage(sel.X.GetSpan()) {
+		args = append(gnolang.Exprs{sel.X}, args...)
+	}
+	out := make([]types.Type, len(args))
+	for i, a := range args {
+		if out[i] = t.ti.at(a.GetSpan()); out[i] == nil {
+			out[i] = types.Universe.Lookup("any").Type() // not known: it may hold anything
+		}
+	}
 	return out
 }
 

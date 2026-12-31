@@ -542,6 +542,7 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 		if t.refuseKeptWrite(call, lm.fn, -1, false, nil, callee, "its receiver") {
 			return
 		}
+		owners.arg(-1, recv, lm.typ, "its receiver")
 		if !borrows && !done[-1] && t.mayWrite(lm.fn, []int{-1}, false, true) && t.launderMayReachForeign(recv, lm.typ) {
 			done[-1] = true
 			t.errorf(call.GetSpan(), "unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write", callee, types.TypeString(lm.typ, nil))

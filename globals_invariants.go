@@ -3024,12 +3024,13 @@ const perTxMsg = "0: unsupported: the invariant `%s`, because it reads %s, which
 // that reads the bank, or a word for who called. "" for none; the chain's id
 // never changes.
 func (t *translator) changesPerTx(called []string, reachable func([]string) []string, bodies map[string]string) string {
-	for _, fn := range called {
+	reached := reachable(called)
+	for _, fn := range append(slices.Clone(called), reached...) {
 		if realmContextModel[fn] || fn == "sentUgnot" {
 			return fn + "()"
 		}
 	}
-	for _, fn := range reachable(called) {
+	for _, fn := range reached {
 		if regexp.MustCompile(`\bacc\(Bank\(\)`).MatchString(bodies[fn]) {
 			return fn
 		}

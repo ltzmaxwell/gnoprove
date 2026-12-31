@@ -48,7 +48,7 @@ func TestRuleNames(t *testing.T) {
 		"func A(n int) int { return n }; func B(n int) int { return n }":                                                                        "B begins on the line where another declaration ends",
 		"// @ Ensures result == 8\nfunc F() int { return 7 }":                                                                                   "no contract line begins with `Ensures`",
 		"// @ nopanik\n// @ ensures result == 7\nfunc F() int { return 7 }":                                                                     "no contract line begins with `nopanik`",
-		"// @alice wrote this\nfunc F() int { return 7 }":                                                                                       "",
+		"// @alice wrote this\nfunc F() int { return 7 }":                                                                                       "would go on with the clause above it",
 	} {
 		refusedWith(t, want, src, nil)
 	}

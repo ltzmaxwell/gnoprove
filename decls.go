@@ -768,6 +768,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 			}
 		}
 		t.specModule, t.specModuleArg, t.specOwner = "", "", ""
+		t.ownText = true
 		for j, decl := range blocks {
 			if inPkg && ghostCallName(decl) != "" {
 				if t.refuseGhostCollision(ghostCallName(decl), lineSpan(blockLines[j])) {
@@ -784,6 +785,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 				})
 			}
 		}
+		t.ownText = false
 	}
 	// A contract or call bound by a mangled name alone is refused: two foreign
 	// functions may share the name (T235r2 B).
@@ -2710,6 +2712,9 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 				if len(written) > 0 {
 					t.errorf(fd.GetSpan(), "rule %s names cur, but non-crossing entry %s writes %s",
 						r.name, gnoDisplayName(fd), strings.Join(written, ", "))
+				} else if via, obj := t.writesRuleObject(fd, r.expr); via != "" {
+					t.errorf(fd.GetSpan(), "unsupported: rule %s names cur, but non-crossing entry %s may write %s through %s",
+						r.name, gnoDisplayName(fd), obj, via)
 				}
 				continue
 			}
@@ -2744,6 +2749,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	contract = append(contract, t.autoFrameClauses(fd, author, contract)...)
 	contract = append(contract, author...)
 	contract = append(contract, typeClauses...)
+	t.noteTicketFacts(fd, contract, ownAuthor, scope.renamed)
 	t.callInv, t.callTypeInv, t.callInvPkg, t.invScope, t.invFd = nil, nil, nil, scope, fd
 	for _, c := range typeClauses {
 		if r, ok := strings.CutPrefix(strings.TrimSpace(c), "requires "); ok {

@@ -32,8 +32,11 @@ func (t *translator) listReachedInText(vpr string) {
 	reach := func(from ...string) map[string]bool {
 		seen := map[string]bool{}
 		for len(from) > 0 {
-			d := decls[from[len(from)-1]]
+			d, word := decls[from[len(from)-1]], from[len(from)-1]
 			from = from[:len(from)-1]
+			if d == nil && t.ownHelpers[word] {
+				seen[word] = true // a raw domain's function
+			}
 			if d == nil || seen[d.name] {
 				continue
 			}
