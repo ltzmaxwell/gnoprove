@@ -75,6 +75,7 @@ type writeScan struct {
 	mixed   bool              // the caller's code may have put a watched reference in an object of its own
 	lent    *writeScan        // what the caller handed to a body that runs as the owner
 	lending bool              // this scan is another's lent
+	behind  bool              // what code it is handed returns is handed code too
 	given   *writeScan        // when set, the scan that knows the code the caller handed over: what that returns is watched
 	gave    bool              // such code returned a reference, or, with every, was handed one
 	every   bool              // every reference is watched: what is written at all
@@ -758,6 +759,21 @@ func (s *writeScan) assign(l ast.Expr, held bool) {
 	s.store(s.ti.typeOfAST(l))
 }
 
+// key: a write to m[k] stores k in the map m too.
+func (s *writeScan) key(l ast.Expr) {
+	ie, ok := ast.Unparen(l).(*ast.IndexExpr)
+	if !ok || !s.holds(ie.Index) {
+		return
+	}
+	in := s.ti.typeOfAST(ie.X)
+	s.moved(in)
+	var typ types.Type
+	if m, isMap := typeUnder(in).(*types.Map); isMap {
+		typ = m.Key()
+	}
+	s.store(typ)
+}
+
 // moved notes a watched reference stored in memory of type in, nil when it is
 // not known.
 func (s *writeScan) moved(in types.Type) {
@@ -913,7 +929,7 @@ func (s *writeScan) callHolds(x *ast.CallExpr, slot int) bool {
 		}
 		return b == "recover" && s.thrown
 	}
-	if s.lending && s.lentCode(x) {
+	if (s.lending || s.behind) && s.lentCode(x) {
 		return true
 	}
 	if s.given != nil && s.given.lentCode(x) && holdsRef(s.ti.typeOfAST(x)) {
@@ -1234,15 +1250,14 @@ func (s *writeScan) walk(u *codeUnit) {
 				if x.Tok != token.DEFINE && s.place(l) {
 					s.write(l, nil)
 				}
-				if ie, ok := ast.Unparen(l).(*ast.IndexExpr); ok && s.holds(ie.Index) {
-					s.moved(s.ti.typeOfAST(ie.X)) // a map's key
-				}
+				s.key(l)
 			}
 			pairs(x.Lhs, x.Rhs)
 		case *ast.IncDecStmt:
 			if s.place(x.X) {
 				s.write(x.X, nil)
 			}
+			s.key(x.X)
 		case *ast.ValueSpec:
 			ls := make([]ast.Expr, len(x.Names))
 			for i, id := range x.Names {
@@ -1258,6 +1273,7 @@ func (s *writeScan) walk(u *codeUnit) {
 				if x.Tok == token.ASSIGN && s.place(l) {
 					s.write(l, nil)
 				}
+				s.key(l)
 				s.assign(l, held || s.reads(s.ti.typeOfAST(l)))
 			}
 		case *ast.TypeSwitchStmt:

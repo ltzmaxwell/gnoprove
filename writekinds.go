@@ -25,6 +25,7 @@ type writeKinds struct {
 	gave   bool           // code behind the parameter was handed, or returned, a reference
 	wide   bool           // the code asks a watched value for another interface
 	named  []*types.Named // every type of the checked packages
+	exact  bool           // an object is such memory itself, not what leads to it
 }
 
 func (k *writeKinds) add(typ types.Type) bool {
@@ -352,6 +353,7 @@ func (t *translator) unitKindsVia(u *codeUnit, i int, byExpr bool, how int) *wri
 	if how == whole || how == everything {
 		s.whole, s.apart = true, how == whole
 	} else if how != direct {
+		s.behind = true
 		s.run(false)
 		via := s
 		s = newWriteScan(t.ti, ix, false, true)
@@ -399,6 +401,123 @@ func (t *translator) movesOf(fn *types.Func) *writeKinds {
 	}
 	ix.kinds[key] = k
 	return k
+}
+
+// makesOf is the types of the memory for references that fn's code makes, or
+// finds in a variable of its package. nil stands for every type.
+func (t *translator) makesOf(fn *types.Func) *writeKinds {
+	ix := t.ti.codeIndexOf()
+	key := fmt.Sprintf("%p makes", fn)
+	if k, ok := ix.kinds[key]; ok {
+		return k
+	}
+	var k *writeKinds
+	if u := ix.decls[fn]; u != nil {
+		k = &writeKinds{exact: true}
+		s := newWriteScan(t.ti, ix, true, true)
+		s.reach(u, false)
+		for i := 0; i < len(s.order) && !k.any; i++ {
+			s.makes(s.order[i], k)
+		}
+	}
+	ix.kinds[key] = k
+	return k
+}
+
+// makes adds to k what the body u makes, and reaches the bodies it calls.
+func (s *writeScan) makes(u *codeUnit, k *writeKinds) {
+	made := func(typ types.Type) {
+		if typ == nil || refType(insideOf(typ)) {
+			k.add(typ)
+		}
+	}
+	seen := map[types.Type]bool{}
+	var found func(typ types.Type) // memory made elsewhere: all that typ leads to
+	found = func(typ types.Type) {
+		if typ == nil || types.IsInterface(typ) && !isRealmValueType(typ) {
+			k.add(nil)
+		}
+		if typ == nil || seen[typ] || isRealmValueType(typ) {
+			return
+		}
+		seen[typ] = true
+		switch u := typeUnder(typ).(type) {
+		case *types.Pointer:
+			made(u.Elem())
+			found(u.Elem())
+		case *types.Slice:
+			made(typ)
+			found(u.Elem())
+		case *types.Array:
+			found(u.Elem())
+		case *types.Map:
+			made(typ)
+			found(u.Key())
+			found(u.Elem())
+		case *types.Struct:
+			for i := range u.NumFields() {
+				found(u.Field(i).Type())
+			}
+		case *types.Tuple:
+			for i := range u.Len() {
+				found(u.At(i).Type())
+			}
+		}
+	}
+	if u.body == nil {
+		k.add(nil)
+		return
+	}
+	ast.Inspect(u.body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.CompositeLit, *ast.SliceExpr:
+			made(s.ti.typeOfAST(x.(ast.Expr)))
+		case *ast.Ident:
+			v, ok := s.ti.objectOf(x).(*types.Var)
+			switch {
+			case !ok || v.IsField() || s.plainError(v):
+			case isPkgLevel(v):
+				made(v.Type())
+				found(v.Type())
+			case valueAgg(v.Type()) || s.ix.addr[v]:
+				made(v.Type())
+			}
+		case *ast.CallExpr:
+			typ := s.ti.typeOfAST(x)
+			id, _ := ast.Unparen(x.Fun).(*ast.Ident)
+			if s.ti.isTypeAST(x.Fun) || id != nil && builtinObject(s.ti.objectOf(id)) != "" {
+				switch u := typeUnder(typ).(type) { // new, make, append, a conversion
+				case *types.Pointer:
+					made(u.Elem())
+				case *types.Slice, *types.Map:
+					made(typ)
+				}
+				return true
+			}
+			if sig, _ := typeUnder(s.ti.typeOfAST(x.Fun)).(*types.Signature); sig != nil && sig.Variadic() {
+				made(sig.Params().At(sig.Params().Len() - 1).Type())
+			}
+			cs, all := s.callees(x)
+			for _, c := range cs {
+				s.reach(c.unit, false)
+			}
+			if !all {
+				found(typ)
+			}
+		}
+		return true
+	})
+}
+
+// insideOf is what memory of type typ holds.
+func insideOf(typ types.Type) types.Type {
+	switch u := typeUnder(typ).(type) {
+	case *types.Slice:
+		return u.Elem()
+	case *types.Map:
+		return types.NewStruct([]*types.Var{types.NewField(0, nil, "k", u.Key(), false), types.NewField(0, nil, "v", u.Elem(), false)}, nil)
+	}
+	return typ
 }
 
 // mayThrow: fn may panic with what its i-th parameter leads to, -1 being the

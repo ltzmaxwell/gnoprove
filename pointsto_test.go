@@ -273,6 +273,9 @@ func heldUnwired(tr *translator, p *pointsTo) string {
 		// a holder writes an Ew object's fields and calls a held literal with anything (c110d)
 		if p.held[o] && !isExt(o) && p.ewHeld(o) {
 			for _, f := range p.allFields(o) {
+				if ft := p.fieldType(o, f); ft != nil && !refType(ft) {
+					continue // a number leads to nothing
+				}
 				if c := p.fieldCell(o, f); p.holds(c, extObj) && !p.pts[c][extObj] {
 					return "the held /p/ object " + o + " has no ext in ." + f + " (a holder may write it)"
 				}

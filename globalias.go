@@ -685,8 +685,8 @@ func (t *translator) paramAliasPremises(fd *gnolang.FuncDecl, gs []globalGrant, 
 	var opaque []globalGrant
 	for _, g := range gs {
 		switch {
-		case !g.param || strings.HasSuffix(g.key, "()"):
-			continue // a bodiless predicate holds no field
+		case !g.param:
+			continue
 		case g.quant:
 			if !g.slot && (g.amt == nil || g.amt.Cmp(big.NewRat(1, 2)) > 0) {
 				t.notePremise(fmt.Sprintf("separation: %s is no other object granted %s, assumed by %s (a grant for each)",
@@ -872,6 +872,11 @@ var (
 // grantRecvText is a grant's Viper receiver as Gno: s.S_v_p is s.p,
 // aloc(s.slice_arr, s.slice_off + i).elem_Ref is s[i], glob_g() is g.
 func (t *translator) grantRecvText(r string) string {
+	for v, g := range t.assertGno {
+		if strings.HasPrefix(v, "(") {
+			r = strings.ReplaceAll(r, v, g)
+		}
+	}
 	r = nilBoxRe.ReplaceAllString(r, "$1")
 	if k, rest, ok := strings.Cut(strings.TrimPrefix(r, "("), " in domain("); ok { // (k in domain(M) ? M[k] : null)
 		if m, rest, ok := strings.Cut(rest, ") ? "); ok && rest == m+"["+k+"] : null)" {

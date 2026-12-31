@@ -18,6 +18,21 @@ import (
 // realm from v, and how the library gets v back from e.
 var kinds = []string{"ptr", "slice", "arr", "mapv", "mapk", "field", "hid", "put", "iface", "fn", "own", "anon", "next", "star"}
 
+// later are more such ways: built by a statement of their own, or memory the
+// library made. Put around another kind, they get one writer.
+var later = []string{"count", "late", "grown", "shadow", "cell", "inmap", "inlist", "ingrown", "inkey", "infn"}
+
+// inner are the library holders of later: the field, what New makes, how Put
+// stores v in it, and how the library gets it back from the holder e.
+var inner = map[string]struct{ field, made, put, open string }{
+	"cell":    {"in *innerID", "&innerID{}", "p.in.at = v", "%s.in.at"},
+	"inmap":   {"in map[string]TYPE", "map[string]TYPE{}", "p.in[\"k\"] = v", "%s.in[\"k\"]"},
+	"inlist":  {"in []TYPE", "make([]TYPE, 1)", "p.in[0] = v", "%s.in[0]"},
+	"ingrown": {"in []TYPE", "nil", "p.in = append(p.in, v)", "%s.in[0]"},
+	"inkey":   {"in map[TYPE]bool", "map[TYPE]bool{}", "p.in[v] = true", "%s.key()"},
+	"infn":    {"in func() TYPE", "nil", "p.in = func() TYPE { return v }", "%s.in()"},
+}
+
 // a leaf is what oth owns and the library writes.
 var leaves = []struct{ name, typ, from, write string }{
 	{"box", "*Box", "oth.B", "%s.N = 5"},
@@ -177,9 +192,9 @@ func mangle(typ string) string {
 func comparable(leaf string, shape []string) bool {
 	for i := len(shape) - 1; i >= 0; i-- {
 		switch shape[i] {
-		case "ptr", "put", "hid", "anon", "next", "star":
+		case "ptr", "put", "hid", "anon", "next", "star", "cell", "inmap", "inlist", "ingrown", "inkey", "infn":
 			return true
-		case "slice", "mapv", "mapk", "fn":
+		case "slice", "mapv", "mapk", "fn", "count", "late", "grown":
 			return false
 		case "iface", "own":
 			// allowed by the compiler; the value inside must be comparable too
@@ -209,7 +224,26 @@ func word(c byte) bool {
 // expression for what e, of the new type, keeps.
 func (b *batch) wrap(kind, typ, v, w string) (string, string, func(e string) string) {
 	id := mangle(typ)
+	if in, ok := inner[kind]; ok {
+		hold := kind + id
+		hold = strings.ToUpper(hold[:1]) + hold[1:]
+		text := "type HOLD struct{ " + in.field + " }\n\nfunc NewHOLD() *HOLD { return &HOLD{" + in.made + "} }\n\nfunc (p *HOLD) Put(v TYPE) { " + in.put + " }"
+		switch kind {
+		case "cell":
+			text += "\n\ntype innerID struct{ at TYPE }"
+		case "inkey":
+			text += "\n\nfunc (p *HOLD) key() (r TYPE) {\n\tfor k := range p.in {\n\t\tr = k\n\t}\n\treturn r\n}"
+		}
+		b.lib[hold] = strings.NewReplacer("HOLD", hold, "ID", id, "TYPE", typ).Replace(text)
+		return "*" + hold, fmt.Sprintf("%s := num.New%s()\n\t%s.Put(%s)", w, hold, w, v), func(e string) string { return fmt.Sprintf(in.open, e) }
+	}
 	switch kind {
+	case "shadow":
+		return typ, fmt.Sprintf("%s := %s\n\t_ = func(%s int) int { return %s }", w, v, w, w), func(e string) string { return e }
+	case "late":
+		return "map[int]" + typ, fmt.Sprintf("%s := map[int]%s{}\n\t%s[1] = %s", w, inRealm(typ), w, v), func(e string) string { return e + "[1]" }
+	case "grown":
+		return "[]" + typ, fmt.Sprintf("var %s []%s\n\t%s = append(%s, %s)", w, inRealm(typ), w, w, v), func(e string) string { return e + "[0]" }
 	case "ptr":
 		return "*" + typ, w + " := &" + v, func(e string) string { return "*" + e }
 	case "slice":
@@ -218,9 +252,13 @@ func (b *batch) wrap(kind, typ, v, w string) (string, string, func(e string) str
 		return "[1]" + typ, fmt.Sprintf("%s := [1]%s{%s}", w, inRealm(typ), v), func(e string) string { return e + "[0]" }
 	case "mapv":
 		return "map[int]" + typ, fmt.Sprintf("%s := map[int]%s{1: %s}", w, inRealm(typ), v), func(e string) string { return e + "[1]" }
-	case "mapk":
+	case "mapk", "count":
 		b.lib["Key"+id] = fmt.Sprintf("func key%s(m map[%s]int) (r %s) {\n\tfor k := range m {\n\t\tr = k\n\t}\n\treturn r\n}", id, typ, typ)
-		return "map[" + typ + "]int", fmt.Sprintf("%s := map[%s]int{%s: 1}", w, inRealm(typ), v), func(e string) string { return "key" + id + "(" + e + ")" }
+		made := fmt.Sprintf("%s := map[%s]int{%s: 1}", w, inRealm(typ), v)
+		if kind == "count" {
+			made = fmt.Sprintf("%s := map[%s]int{}\n\t%s[%s]++", w, inRealm(typ), w, v)
+		}
+		return "map[" + typ + "]int", made, func(e string) string { return "key" + id + "(" + e + ")" }
 	case "field":
 		b.lib["F"+id] = fmt.Sprintf("type F%s struct{ V %s }", id, typ)
 		return "F" + id, fmt.Sprintf("%s := num.F%s{%s}", w, id, v), func(e string) string { return e + ".V" }
@@ -268,7 +306,35 @@ var writers = []struct{ name, lib, call string }{
 	{"holder", "func (q *Q) SetHID(x TYPE) {\nBODY}\n\ntype HKID struct{ K *Q }\n\nfunc (h *HKID) WriteID(x TYPE) { h.K.SetHID(x) }", "h := &num.HKID{oth.Q}\n\th.WriteID(x)"},
 	{"holderif", "func (q *Q) SetGID(x TYPE) {\nBODY}\n\ntype GKID struct{ K *Q }\n\nfunc (h *GKID) WriteID(x TYPE) { h.K.SetGID(x) }\n\ntype WRID interface{ WriteID(x TYPE) }", "var h num.WRID = &num.GKID{oth.Q}\n\th.WriteID(x)"},
 	{"promoted", "type JID interface{ SetPID(x TYPE) }\n\nfunc (q *Q) SetPID(x TYPE) {\nBODY}", "var j num.JID = emb{oth.Q}\n\tj.SetPID(x)"},
+	{"recvval", "type RID struct{ V TYPE }\n\nfunc (r RID) Write() {\n\tx := r.V\nBODY}", "num.RID{x}.Write()"},
+	{"recvfn", "type UID func() TYPE\n\nfunc (f UID) Write() {\n\tx := f()\nBODY}", "num.UID(func() REALM { return x }).Write()"},
+	{"recvif", givesLib, "num.VID{mID{x}}.Write()"},
+	{"recvglob", givesLib, "g_ID = x\n\tnum.VID{nID{}}.Write()"},
+	{"viakey", "func ViakeyID(given TYPE) {\n\tm := map[TYPE]bool{}\n\tm[given] = true\n\tfor x := range m {\nBODY\t}\n}", "num.ViakeyID(x)"},
+	{"vialist", "func VialistID(given TYPE) {\n\tl := make([]TYPE, 1)\n\tl[0] = given\n\tx := l[0]\nBODY}", "num.VialistID(x)"},
+	{"viagrown", "func ViagrownID(given TYPE) {\n\tvar l []TYPE\n\tl = append(l, given)\n\tfor _, x := range l {\nBODY\t}\n}", "num.ViagrownID(x)"},
+	{"viaentry", "func ViaentryID(given TYPE) {\n\tm := map[int]TYPE{}\n\tm[1] = given\n\tx := m[1]\nBODY}", "num.ViaentryID(x)"},
+	{"viacell", "func ViacellID(given TYPE) {\n\tc := &struct{ in TYPE }{}\n\tc.in = given\n\tx := c.in\nBODY}", "num.ViacellID(x)"},
+	{"viafn", "func ViafnID(given TYPE) {\n\tf := func() TYPE { return given }\n\tx := f()\nBODY}", "num.ViafnID(x)"},
+	{"viaswitch", "func ViaswitchID(given TYPE) {\n\tvar a any = given\n\tswitch x := a.(type) {\n\tcase TYPE:\nBODY\t}\n}", "num.ViaswitchID(x)"},
+	{"viathrown", "func ViathrownID(given TYPE) {\n\tdefer func() {\n\t\tx := recover().(TYPE)\nBODY\t}()\n\tpanic(given)\n}", "num.ViathrownID(x)"},
+	{"lend", "type SID struct{ V TYPE }\n\nfunc LendID(f func(*SID)) {\n\ts := &SID{}\n\tf(s)\n\tx := s.V\nBODY}", "num.LendID(func(s *num.SID) { s.V = x })"},
+	{"lendlist", "func LendlistID(f func([]TYPE)) {\n\tl := make([]TYPE, 1)\n\tf(l)\n\tx := l[0]\nBODY}", "num.LendlistID(func(l []REALM) { l[0] = x })"},
+	{"lendmap", "func LendmapID(f func(map[int]TYPE)) {\n\tm := map[int]TYPE{}\n\tf(m)\n\tx := m[1]\nBODY}", "num.LendmapID(func(m map[int]REALM) { m[1] = x })"},
+	{"lendtwice", "type TID struct{ V TYPE }\n\nfunc LendtwiceID(f func() func(*TID)) {\n\ts := &TID{}\n\tf()(s)\n\tx := s.V\nBODY}", "num.LendtwiceID(func() func(*num.TID) { return func(s *num.TID) { s.V = x } })"},
+	{"lendrecv", "type YID struct{ V TYPE }\n\ntype XID func(*YID)\n\nfunc (f XID) Write() {\n\ts := &YID{}\n\tf(s)\n\tx := s.V\nBODY}", "num.XID(func(s *num.YID) { s.V = x }).Write()"},
+	{"lendif", "type ZID struct{ V TYPE }\n\ntype OID interface{ Fill(*ZID) }\n\nfunc LendifID(o OID) {\n\ts := &ZID{}\n\to.Fill(s)\n\tx := s.V\nBODY}", "num.LendifID(zID{x})"},
 }
+
+// firstLater is the first of the writers added after round 20: one kind deep at most.
+var firstLater = slices.IndexFunc(writers, func(w struct{ name, lib, call string }) bool { return w.name == "recvval" })
+
+const givesLib = "type MID interface{ Give() TYPE }\n\ntype VID struct{ I MID }\n\nfunc (v VID) Write() {\n\tx := v.I.Give()\nBODY}"
+
+// givesWit is what the realm declares for the writers of givesLib.
+const givesWit = "type mID struct{ x REALM }\n\nfunc (m mID) Give() REALM { return m.x }\n\nvar g_ID REALM\n\ntype nID struct{}\n\nfunc (nID) Give() REALM { return g_ID }"
+
+func isLater(k string) bool { return slices.Contains(later, k) }
 
 // ours: another realm's object does the writing, so what it writes is ours.
 func ours(w int) bool {
@@ -295,7 +361,9 @@ func asserted(code string, f func(string) string) string {
 
 // direct: the realm itself can open every kind of the shape.
 func direct(shape []string) bool {
-	return !slices.ContainsFunc(shape, func(k string) bool { return k == "hid" || k == "put" || k == "mapk" || k == "anon" })
+	return !slices.ContainsFunc(shape, func(k string) bool {
+		return k == "hid" || k == "put" || k == "mapk" || k == "count" || k == "anon" || inner[k].field != ""
+	})
 }
 
 // keep wraps v0, of type typ, in every kind of shape: the last type and
@@ -355,6 +423,12 @@ func (b *batch) add(name, whole string, leaf int, get string, shape []string, wr
 		n := w.name
 		if n == "literal" {
 			n = "callback"
+		}
+		switch {
+		case w.lib == givesLib:
+			n, b.wit["gives"+id] = "gives", fill(givesWit)
+		case n == "lendif":
+			b.wit["fills"+id] = fill("type zID struct{ x REALM }\n\nfunc (z zID) Fill(s *num.ZID) { s.V = z.x }")
 		}
 		b.lib[n+id] = fill(w.lib)
 	}
@@ -505,6 +579,9 @@ func main() {
 				if len(s) > 2 && w > 0 {
 					break // the deepest ones have one writer: who writes does not depend on the depth
 				}
+				if len(s) > 1 && (w >= firstLater || w > 0 && slices.ContainsFunc(s, isLater)) || writers[w].name == "viakey" && !comparable(l.typ, s) {
+					continue
+				}
 				if writers[w].name == "direct" && !direct(s) {
 					continue
 				}
@@ -517,9 +594,9 @@ func main() {
 		}
 	}
 	for _, s := range shapes {
-		if len(s) < 2 {
+		if len(s) < 2 && !slices.ContainsFunc(s, isLater) {
 			for _, at := range places {
-				for w := range writers {
+				for w := range writers[:firstLater] {
 					if !ours(w) && (writers[w].name != "direct" || direct(s)) {
 						put(strings.Join(append([]string{"F", at.name, writers[w].name}, s...), "_"), func(name string) {
 							b.add(name, at.whole, 0, "v0 := b", s, w)
@@ -528,7 +605,7 @@ func main() {
 				}
 			}
 			for _, g := range gets {
-				for w := range writers {
+				for w := range writers[:firstLater] {
 					if ours(w) || writers[w].name == "direct" && !direct(s) {
 						continue
 					}
@@ -549,7 +626,7 @@ func main() {
 	}
 	for c := range codes { // the way does not care how deep the box is kept
 		for r := range routes {
-			for w := range writers {
+			for w := range writers[:firstLater] {
 				if !ours(w) {
 					put(strings.Join([]string{"F", routes[r].name, codes[c].name, writers[w].name}, "_"), func(name string) { b.addRoute(name, c, r, w) })
 				}
@@ -567,7 +644,7 @@ func newBatch() *batch {
 func each(depth int, s []string, f func([]string)) {
 	f(append([]string{}, s...))
 	if depth > 0 {
-		for _, k := range kinds {
+		for _, k := range append(slices.Clone(kinds), later...) {
 			each(depth-1, append(s, k), f)
 		}
 	}
@@ -575,7 +652,7 @@ func each(depth int, s []string, f func([]string)) {
 
 func valid(leaf string, shape []string) bool {
 	for i, k := range shape {
-		if k == "mapk" && !comparable(leaf, shape[:i]) {
+		if (k == "mapk" || k == "count" || k == "inkey") && !comparable(leaf, shape[:i]) {
 			return false
 		}
 	}

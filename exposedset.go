@@ -604,6 +604,9 @@ func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, 
 	for k, vd := range vds {
 		t.lines, t.ti = decls[k].lines, decls[k].ti
 		w := &ptWalk{t: t, p: p, fn: "pkg", gno: "a package initializer", lost: true}
+		if k == 0 {
+			p.mix(t.ti, nil, w.fn)
+		}
 		for i := range vd.NameExprs {
 			name := string(vd.NameExprs[i].Name)
 			o := t.globalObj(name)
@@ -681,6 +684,7 @@ func (t *translator) ptTyped(p *pointsTo, fd *gnolang.FuncDecl, at string) {
 	if sig == nil {
 		return
 	}
+	p.mix(t.ti, fd, at)
 	var params []string
 	for _, q := range fd.Type.Params {
 		params = append(params, at+":"+string(q.Name))
@@ -814,7 +818,9 @@ func (t *translator) ptHeld(p *pointsTo, decl func(string) (*gnolang.FuncDecl, [
 		default:
 			if p.held[o] && p.ewHeld(o) { // a holder may write any of its fields (borrow rule #2): the Ew havoc
 				for _, f := range p.allFields(o) {
-					changed = p.add(p.fieldCell(o, f), extObj) || changed
+					if ft := p.fieldType(o, f); ft == nil || refType(ft) { // a number leads to nothing
+						changed = p.add(p.fieldCell(o, f), extObj) || changed
+					}
 				}
 			}
 			for _, r := range p.methodReceivers(o, 0) {

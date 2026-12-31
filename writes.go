@@ -217,6 +217,9 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 			pidx = sig.Params().Len() - 1
 		}
 		if it.isRecv {
+			if t.refuseGiven(call, callee, it.label, it.objs, it.typ, func(how int) *writeKinds { return t.writeKindsVia(f, -1, isMethodExpr, how) }, false) {
+				continue
+			}
 			if !writableRecv(sig.Recv().Type()) {
 				continue
 			}
@@ -327,7 +330,8 @@ func (t *translator) refuseGiven(call *gnolang.CallExpr, callee, what string, ob
 		return false
 	}
 	results, params := t.pt.gives(t, objs, typ)
-	bad := !kinds.none() && mayBeForeign(objs) && codeReturns(typ, kinds, map[types.Type]bool{}) // its code is another realm's, and so may its result be
+	// its code is another realm's, or a library's literal that keeps such an object, and so may its result be
+	bad := !kinds.none() && (mayBeForeign(objs) || t.pt.keptByLib(objs)) && codeReturns(typ, kinds, map[types.Type]bool{})
 	for _, g := range results {
 		if !kinds.none() && kinds.leadsTo(g.typ) {
 			bad = bad || borrows && refType(g.typ) || t.launderMayReachForeign(g.objs, g.typ)
@@ -347,6 +351,17 @@ func (t *translator) refuseGiven(call *gnolang.CallExpr, callee, what string, ob
 		}
 	}
 	return false
+}
+
+// keptByLib: a library was handed another realm's object to keep in what objs lead to.
+func (p *pointsTo) keptByLib(objs []string) bool {
+	return slices.ContainsFunc(p.leadTo(objs), func(o string) bool {
+		switch typeUnder(derefType(p.objs[o].typ)).(type) {
+		case *types.Slice, *types.Array, *types.Map: // those are elements
+			return false
+		}
+		return !isExt(o) && p.pts[o+".[*]"][extObj]
+	})
 }
 
 // stored is a place inside what objs, of type typ, lead to that may hold another

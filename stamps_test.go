@@ -12,6 +12,7 @@ var realmDirs = []string{"c108-import-write", "c108-import-write_ok", "c108-writ
 
 // refusedRealms are the fixture files refused, with a piece of the message.
 var refusedRealms = map[string]string{
+	"testdata/realms/chal-pager/a.gno":                "may write what receiver returns to it",
 	"testdata/realms/t199-switch-control/v.gno":       "g is also a variable of this function",
 	"testdata/realms/t199-capture-control/v.gno":      "g is also a variable of this function",
 	"testdata/realms/t199-spec-capture-control/v.gno": "myOrigin is also a variable of this function",
@@ -234,14 +235,14 @@ func TestChallengerHoles(t *testing.T) {
 	if s := realmText(t, "chal-owntype", "v.gno"); !strings.Contains(s, "requires rlm(p) == 1 // inferred: owned(p)") {
 		t.Errorf("Set does not owe owned(p):\n%s", s)
 	}
-	// The pager hole: a method result handed out is stamped, and the page
-	// write stays checked.
+	// The pager hole: a method result handed out was stamped as ours. The call
+	// is refused now, for the pager may write what its tree gives back.
 	if _, err := loadRealms(filepath.Join("testdata/realms", "chal-pager")); err != nil {
 		t.Fatal(err)
 	}
-	pager := realmText(t, "chal-pager", "a.gno")
-	if strings.Contains(pager, "inhale rlm(") || !strings.Contains(pager, "assert rlm(page) == 1") {
-		t.Errorf("a method result is stamped, or the page write is unchecked:\n%s", pager)
+	_, pager, err := translatePackage([]string{"testdata/realms/chal-pager/a.gno"}, false)
+	if want := refusedRealms["testdata/realms/chal-pager/a.gno"]; err != nil || !strings.Contains(strings.Join(pager.errs, "\n"), want) {
+		t.Errorf("want the pager's page refused, got %v %v", err, pager.errs)
 	}
 	dir := t.TempDir()
 	p := filepath.Join(dir, "d.gno")

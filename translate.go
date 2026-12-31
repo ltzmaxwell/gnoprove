@@ -54,6 +54,7 @@ type translator struct {
 	contracts       map[string]bool                  // declared callback contracts
 	contractClauses map[string][]string              // and their clauses, for a literal to be checked against
 	contractSig     map[string]string                // the Gno signature each one was written with
+	contractOwed    map[string]bool                  // a call through it has something to check, or changes the package's state
 	callbackOf      map[string]string                // parameter -> the contract it is bound to
 	loopNames       map[string]string                // the loopShadow in force while a loop is translated
 	loopVars        map[string]bool                  // the variables a loop header declares (T199)
@@ -375,6 +376,9 @@ type translator struct {
 	factReqs        map[string][]ticketFact // what each entry's tickets say beside themselves
 	silent          map[string]bool         // entries that promise nothing a run writing nothing breaks
 	predAcc         map[string]predAccs // a bodied predicate's formals and acc terms
+	ticketPredSet   map[string]bool     // the predicates ticketsOnly knows, out of so many
+	ticketPredsOf   int
+	assertGno       map[string]string // x.(T) of a promise, by its Viper text and by that of its type test
 	// The predicates an opaque call forgets wholesale (T237), known before
 	// the bodies are translated; opqPredErr names one that cannot be quantified.
 	opqPreds   []predForget
@@ -571,6 +575,7 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		contracts:       map[string]bool{},
 		contractClauses: map[string][]string{},
 		contractSig:     map[string]string{},
+		contractOwed:    map[string]bool{},
 		callbackOf:      map[string]string{},
 		slotFields:      map[string]string{},
 		slotGlobals:     map[string]string{},
@@ -1897,11 +1902,11 @@ func (t *translator) addressedLocals(fd *gnolang.FuncDecl) (raw map[string]*gnol
 			case *gnolang.AssignStmt:
 				for _, l := range x.Lhs {
 					if x.Op != gnolang.DEFINE || t.ti == nil || t.ti.redefines(l.GetSpan()) {
-						noteOuterWrite(rootName(l), x.GetSpan().Pos.Line)
+						noteOuterWrite(rootName(l), x.GetSpan().End.Line) // the literal may start further down
 					}
 				}
 			case *gnolang.IncDecStmt:
-				noteOuterWrite(rootName(x.X), x.GetSpan().Pos.Line)
+				noteOuterWrite(rootName(x.X), x.GetSpan().End.Line)
 			case *gnolang.RangeStmt:
 				if x.Op == gnolang.ASSIGN {
 					noteOuterWrite(rootName(x.Key), x.GetSpan().Pos.Line)
@@ -1910,7 +1915,7 @@ func (t *translator) addressedLocals(fd *gnolang.FuncDecl) (raw map[string]*gnol
 			case *gnolang.ReturnStmt:
 				if len(x.Results) > 0 {
 					for _, rf := range fd.Type.Results {
-						noteOuterWrite(string(rf.Name), x.GetSpan().Pos.Line)
+						noteOuterWrite(string(rf.Name), x.GetSpan().End.Line)
 					}
 				}
 			}

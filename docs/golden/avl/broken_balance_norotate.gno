@@ -686,7 +686,7 @@ func (node *Node) Set(key string, value any) (newSelf *Node, updated bool) {
 			// @ after fold owns(Mem(newSelf))
 			// @ after assert maxKeyInner(newSelf) && minKeyInner(newSelf)
 			// @ after assert forall k string :: {inTree(newSelf, k)} (unfolding acc(Mem(newSelf), wildcard) in (inTree(newSelf.leftNode, k) || inTree(newSelf.rightNode, k))) == (k == key || old(inTree(node, k)))
-			// @ after assert forall k string :: {inTree(newSelf, k)} same((unfolding acc(Mem(newSelf), wildcard) in ite(inTree(newSelf.leftNode, k), valueAt(newSelf.leftNode, k), valueAt(newSelf.rightNode, k))), ite(k == key, value, old[pre](valueAt(node, k))))
+			// @ after assert forall k string :: {inTree(newSelf, k)} {valueAt(newSelf, k)} same((unfolding acc(Mem(newSelf), wildcard) in ite(inTree(newSelf.leftNode, k), valueAt(newSelf.leftNode, k), valueAt(newSelf.rightNode, k))), ite(k == key, value, old[pre](valueAt(node, k))))
 			// @ after assert maxKey(newSelf) == old[pre](maxKey(node))
 			// @ after assert !strLt(old[pre](maxKey(node)), key)
 			// @ after assert minKey(newSelf) == ite(strLt(key, old[pre](minKey(node))), key, old[pre](minKey(node)))
@@ -711,7 +711,7 @@ func (node *Node) Set(key string, value any) (newSelf *Node, updated bool) {
 			// @ after assert forall k string :: {inTree(node, k)} inTree(node, k) == old[pre](inTree(node, k))
 			// @ after assert forall k string :: {valueAt(node, k)} same(valueAt(node, k), old[pre](valueAt(node, k)))
 			// @ after assert forall k string :: {inTree(newSelf, k)} inTree(newSelf, k) == (k == key || old(inTree(node, k)))
-			// @ after assert forall k string :: {inTree(newSelf, k)} same(valueAt(newSelf, k), ite(k == key, value, old[pre](valueAt(node, k))))
+			// @ after assert forall k string :: {inTree(newSelf, k)} {valueAt(newSelf, k)} same(valueAt(newSelf, k), ite(k == key, value, old[pre](valueAt(node, k))))
 			// @ after assert minKey(newSelf) == ite(strLt(key, old[pre](minKey(node))), key, old[pre](minKey(node)))
 			// @ after assert maxKey(newSelf) == ite(strLt(old[pre](maxKey(node)), key), key, old[pre](maxKey(node)))
 			return NewNode(key, value), true
@@ -736,7 +736,7 @@ func (node *Node) Set(key string, value any) (newSelf *Node, updated bool) {
 			// @ after fold owns(Mem(newSelf))
 			// @ after assert maxKeyInner(newSelf) && minKeyInner(newSelf)
 			// @ after assert forall k string :: {inTree(newSelf, k)} (unfolding acc(Mem(newSelf), wildcard) in (inTree(newSelf.leftNode, k) || inTree(newSelf.rightNode, k))) == (k == key || old(inTree(node, k)))
-			// @ after assert forall k string :: {inTree(newSelf, k)} same((unfolding acc(Mem(newSelf), wildcard) in ite(inTree(newSelf.leftNode, k), valueAt(newSelf.leftNode, k), valueAt(newSelf.rightNode, k))), ite(k == key, value, old[pre](valueAt(node, k))))
+			// @ after assert forall k string :: {inTree(newSelf, k)} {valueAt(newSelf, k)} same((unfolding acc(Mem(newSelf), wildcard) in ite(inTree(newSelf.leftNode, k), valueAt(newSelf.leftNode, k), valueAt(newSelf.rightNode, k))), ite(k == key, value, old[pre](valueAt(node, k))))
 			// @ after assert maxKey(newSelf) == key
 			// @ after assert strLt(old[pre](maxKey(node)), key)
 			// @ after assert minKey(newSelf) == ite(strLt(key, old[pre](minKey(node))), key, old[pre](minKey(node)))

@@ -1859,11 +1859,12 @@ func (t *translator) conversion(call *gnolang.CallExpr, pre *[]string, indent st
 	// int <-> float. Neither direction is the identity, and treating
 	// int(f) as one claimed that a float equals its integer part.
 	case isFloaty(nonNil(to)) && isIntegral(nonNil(from)):
-		v := fmt.Sprintf("fFromInt(%s)", t.expr(call.Args[0], pre, indent))
+		v := t.expr(call.Args[0], pre, indent)
 		if isFloat32Type(to) {
-			return "fRound32(" + v + ")", true
+			t.useInt32()
+			return "fInt32(" + v + ")", true
 		}
-		return v, true
+		return "fFromInt(" + v + ")", true
 	case isIntegral(nonNil(to)) && isFloaty(nonNil(from)):
 		return fmt.Sprintf("fToInt(%s)", t.expr(call.Args[0], pre, indent)), true
 	case isByteSlice(to) && isStringy(from):
@@ -2039,4 +2040,16 @@ func (t *translator) printDispatchStub(builtin string) string {
 		t.results[name] = 0
 	}
 	return name
+}
+
+// useInt32 declares fInt32, a whole number straight into a float32. The VM
+// rounds it once, and what goes through a float64 twice: the same for a number
+// the float64 holds exactly.
+func (t *translator) useInt32() {
+	if t.extern["fInt32"] == "" {
+		t.extern["fInt32"] = `function fInt32(i: Int): Flt
+  ensures -9007199254740992 <= i && i <= 9007199254740992 ==> result == fRound32(fFromInt(i))
+`
+		t.externOrder = append(t.externOrder, "fInt32")
+	}
 }

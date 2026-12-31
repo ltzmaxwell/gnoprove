@@ -1475,6 +1475,7 @@ func (t *translator) ghostContract(src string) string {
 	if !t.reContract[name] && len(t.contractNeed[name]) == 0 {
 		all = append(all, t.litGlobalClauses(name, "")...)
 	}
+	t.contractOwed[name] = slices.ContainsFunc(all[1:], func(c string) bool { return strings.HasPrefix(c, "requires") })
 	for _, c := range dedupAccLocations(orderContract(t.addTreeFieldReads(all))) {
 		fmt.Fprintf(&b, "  %s\n", c)
 	}
