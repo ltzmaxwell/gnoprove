@@ -53,7 +53,7 @@ func (s *swallows) note(gofs []*ast.File, info *types.Info, pkg *types.Package) 
 	if pkg == nil {
 		return
 	}
-	s.handedOut[pkg.Path()] = handedOut(gofs, info, pkg)
+	s.handedOut[pkg.Path()] = passedAcross(gofs, info, pkg)
 	s.all, s.stops = map[string]map[string]bool{}, map[string]bool{}
 	put := func(to map[string]map[string]bool, k, v string) {
 		if to[k] == nil {
@@ -1923,14 +1923,19 @@ func (t *translator) isTicket(e ast.Expr) bool {
 	return false
 }
 
-// ownField: package variable v has the field name itself, not by embedding.
+// ownField: package variable v has the field name itself, not by embedding, and
+// it is no map: a map's ticket also says that it is not nil.
 func (t *translator) ownField(v, name string) bool {
 	o := t.ti.pkg.Scope().Lookup(v)
 	if o == nil {
 		return false
 	}
-	_, index, _ := types.LookupFieldOrMethod(o.Type(), true, t.ti.pkg, name)
-	return len(index) == 1
+	f, index, _ := types.LookupFieldOrMethod(o.Type(), true, t.ti.pkg, name)
+	if len(index) != 1 {
+		return false
+	}
+	_, isMap := f.Type().Underlying().(*types.Map)
+	return !isMap
 }
 
 // breaksRule: h leaves p changed, which may break the rule. A value behind a

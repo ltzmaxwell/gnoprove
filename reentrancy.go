@@ -2960,7 +2960,7 @@ func (t *translator) invAtCall() []string {
 	if t.callInv == nil && t.invFd != nil {
 		t.callInv = []string{}
 		for _, inv := range t.invariants {
-			out := t.packageClause("requires "+renameBoundK(inv, t.invFd), t.invScope, t.invFd)
+			out := t.packageClause("requires "+t.renameBoundK(inv, t.invFd), t.invScope, t.invFd)
 			if r, ok := strings.CutPrefix(strings.TrimSpace(out), "requires "); ok {
 				t.callInv = append(t.callInv, strings.TrimSpace(r))
 			} else {

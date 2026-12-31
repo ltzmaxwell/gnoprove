@@ -595,6 +595,8 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	// method cannot see, costing the whole file.
 	t.closeAfter, t.frames = nil, nil
 	defer func(of map[string]string) { t.callbackOf = of }(t.callbackOf)
+	defer func(at map[string]int, only map[string]string) { t.labelAt, t.contractOnly = at, only }(t.labelAt, t.contractOnly)
+	t.labelAt, t.contractOnly = map[string]int{}, map[string]string{}
 	t.callbackOf = maps.Clone(t.callbackOf)
 	for _, f := range slices.Concat(x.Type.Params, x.Type.Results) {
 		delete(t.callbackOf, string(f.Name))
@@ -698,6 +700,9 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 			at := i + len(ctx)
 			pname, ptype = t.contractParams[contract][at], t.contractTypes[contract][at]
 			t.rename[string(p.Name)] = pname
+			if own := string(p.Name); own != pname {
+				t.contractOnly[pname] = own
+			}
 		case pname == "_" || pname == "":
 			// `func(address) bool` names nothing; Viper needs a name.
 			pname = t.escapeDerived(fmt.Sprintf("%s_unused%d", name, len(params)))
@@ -1205,7 +1210,7 @@ func (t *translator) isStdErrorsNew(sel *gnolang.SelectorExpr, call *gnolang.Cal
 // one either. Viper rejects a jump into a loop, and a jump out of one would
 // leave its invariant unaccounted for, so both ends have to be flat.
 func (t *translator) findFlatLabels(body gnolang.Body) {
-	t.labelsUsed = map[string]bool{}
+	t.labelsUsed, t.labelAt = map[string]bool{}, map[string]int{}
 	flat, nested := map[string]bool{}, map[string]bool{}
 	var walk func(stmts []gnolang.Stmt, inLoop bool)
 	walk = func(stmts []gnolang.Stmt, inLoop bool) {

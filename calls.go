@@ -37,7 +37,7 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 			//    argument, observe realm invariants, or panic.
 			if t.printMayDispatch(call) {
 				if t.nopanicOn() {
-					t.errorf(call.GetSpan(), "nopanic %s calls %s with an argument that may invoke String()/Error()", t.nopanicWho(), string(fn.Name))
+					t.errorf(call.GetSpan(), "nopanic %s calls %s with an argument that may invoke String()/Error(), which is unsupported", t.nopanicWho(), string(fn.Name))
 					return ""
 				}
 				var args []string
@@ -2029,6 +2029,12 @@ func typeMayDispatchPrint(typ types.Type) bool {
 	}
 	if types.IsInterface(typ) {
 		return true
+	}
+	if p, ok := typ.Underlying().(*types.Pointer); ok {
+		_, plain := typ.(*types.Pointer)
+		if _, twice := p.Elem().Underlying().(*types.Pointer); !plain || twice || types.IsInterface(p.Elem()) {
+			return true // the VM's search for a method stops on such a type
+		}
 	}
 	return hasStringOrErrorMethod(typ)
 }

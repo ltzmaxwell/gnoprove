@@ -937,7 +937,7 @@ func (t *translator) ownObjectLoc(method, loc string) bool {
 
 // renameBoundK renames an invariant's bound k where the entry has a
 // parameter, receiver or result k: Viper refuses the two side by side.
-func renameBoundK(clause string, fd *gnolang.FuncDecl) string {
+func (t *translator) renameBoundK(clause string, fd *gnolang.FuncDecl) string {
 	if !readPromise(clause).bound["k"] {
 		return clause
 	}
@@ -948,7 +948,11 @@ func renameBoundK(clause string, fd *gnolang.FuncDecl) string {
 	if !taken {
 		return clause
 	}
-	return renameBare(clause, "k", "k_obj")
+	fresh := "k_obj"
+	for p := readPromise(clause); p.names[fresh] || p.bound[fresh] || t.ti.pkg.Scope().Lookup(fresh) != nil; {
+		fresh += "b"
+	}
+	return renameBare(clause, "k", fresh)
 }
 
 // ---------- the base case ----------
@@ -1048,7 +1052,7 @@ func (t *translator) genesisClauses(fd *gnolang.FuncDecl, scope *specScope, cont
 		}
 	}
 	for _, inv := range t.invariants {
-		inv := renameBoundK(inv, fd)
+		inv := t.renameBoundK(inv, fd)
 		out := t.packageClause("ensures "+inv, scope, fd)
 		if strings.TrimSpace(out) == "" {
 			t.errorf(fd.GetSpan(), "unsupported in init: the invariant `%s`, owed when package initialization ends, because it does not translate there", inv)

@@ -317,7 +317,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gnoland/coins/coins.gno":                             15,   // +1 R6-2 F-11: coinsort.Sort(chain.Coins) refused while validCoins is pure
 		"corpus/gno.land/r/gnoland/ghverify/contract.gno":                       2,    // a file of the package is not in the run, so no invariant is kept; an unnamed function value
 		"corpus/gno.land/r/gnoland/home" + "/home.gno":                          0,    // a contract-less call may write through its func() string argument, whose reach the model c
-		"corpus/gno.land/r/gnops/valopers/valopers.gno":                         39,   // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"corpus/gno.land/r/gnops/valopers/valopers.gno":                         42,   // a contract-less call may write through its any argument, whose reach the model cannot boun
 		"corpus/gno.land/r/gov/dao/treasury/v0/treasury.gno":                    6,    // init func-lit escape + param-global aliasing + R12 C-06 loop slice havoc
 		"corpus/tests/zrealm_crossrealm30.gno":                                  3,    // a contract-less call may write through its any argument, whose reach the model cannot boun
 		"corpus/tests/zrealm_crossrealm30b.gno":                                 3,    // a contract-less call may write through its any argument, whose reach the model cannot boun
@@ -404,7 +404,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gnoland/boards2/v0/format.gno":                       3,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gnoland/boards2/v0/permissions_validators_basic.gno": 6,   // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gnoland/boards2/v0/uris_board.gno":                   9,   // T228: opaque-call forget refusals
-		"corpus/gno.land/r/gnops/valopers/admin.gno":                            5,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/gnops/valopers/admin.gno":                            8,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gnops/valopers/init.gno":                             3,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gnops/valopers/proposal/proposal.gno":                0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gov/dao/impl/v0/govdao.gno":                          24,   // refused bodiless pure func statusOf + param-global aliasing + R12 opaque dedup

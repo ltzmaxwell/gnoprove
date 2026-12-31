@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
+	"math/big"
 	"os"
 	"regexp"
 	"slices"
@@ -59,6 +60,9 @@ type specScope struct {
 	inRequires bool
 	// True while translating a pure function (forbids old).
 	inPure bool
+	// True where a text is taken as given although nothing here proves it:
+	// a plain assume, and what a contract says of a function value's call.
+	given bool
 	strict bool // a clause may use this text under a `!`: see specTrans.strict
 	// Return value names forbidden in preconditions (`requires` / `preserves`).
 	resultVars map[string]bool
@@ -730,8 +734,15 @@ func (s *specTrans) quantifier(q quantified) string {
 		sc = sc.withBound(q.name, goType)
 		vars = append(vars, ident(q.name)+": "+viper)
 		names = append(names, q.name)
-		if kind == "exists" || s.strict || s.sc.strict {
+		if kind == "exists" || s.strict || s.sc.strict || s.assumed() && !boundedBy(q.body, q.name) {
 			in, ok := s.t.valueRange(ident(q.name), goType, 0)
+			if kind != "exists" && !s.strict && !s.sc.strict {
+				if !ok && s.sc.inAssume {
+					in, ok = s.t.narrowRange(ident(q.name), goType, 0)
+				}
+				// No rule can spell a string whose bytes are out of range.
+				in = slices.DeleteFunc(in, func(r string) bool { return strings.HasPrefix(r, "(forall ") })
+			}
 			if !ok {
 				return s.fail("%s over %s is unsupported here: the values of that type cannot be told from others", kind, q.typ)
 			}
@@ -801,6 +812,89 @@ func (s *specTrans) quantifier(q quantified) string {
 		out = strings.Join(ranges, " && ") + op + "(" + out + ")"
 	}
 	return fmt.Sprintf("(%s %s :: %s%s)", q.kind, strings.Join(vars, ", "), trigger, out)
+}
+
+// assumed: a reader of this text takes it as given, and in Go's meaning.
+func (s *specTrans) assumed() bool {
+	return s.sc.inRequires || s.sc.inAssume || s.sc.inPred || s.sc.inPure || s.sc.given
+}
+
+// boundedBy: the quantifier's body speaks only of a name that is a number, or
+// between a number and a length or another number, so a range adds nothing.
+func boundedBy(body, name string) bool {
+	if next, ok := splitQuantifier(body); ok {
+		return next.name != name && boundedBy(next.body, name)
+	}
+	_, body = splitTriggers(body)
+	e, err := goTree(body)
+	if err != nil {
+		return false
+	}
+	is := func(e ast.Expr) bool { id, ok := ast.Unparen(e).(*ast.Ident); return ok && id.Name == name }
+	number := func(e ast.Expr) bool { // one an int64 holds
+		v, _ := numberIn(e)
+		return v != nil && v.IsInt64()
+	}
+	size := func(e ast.Expr) bool { // a length, or a number that is not negative
+		if c, ok := ast.Unparen(e).(*ast.CallExpr); ok {
+			return types.ExprString(c.Fun) == "len"
+		}
+		v, _ := numberIn(e)
+		return v != nil && v.IsInt64() && v.Sign() >= 0
+	}
+	low, high := false, false
+	var walk func(e ast.Expr)
+	walk = func(e ast.Expr) {
+		x, ok := ast.Unparen(e).(*ast.BinaryExpr)
+		if !ok {
+			return
+		}
+		small, big := x.X, x.Y
+		switch x.Op {
+		case token.LAND:
+			walk(x.X)
+			walk(x.Y)
+			return
+		case token.EQL:
+			if is(small) && number(big) || is(big) && number(small) {
+				low, high = true, true
+			}
+			return
+		case token.GEQ, token.GTR:
+			small, big = big, small
+		case token.LEQ, token.LSS:
+		default:
+			return
+		}
+		low = low || is(big) && number(small)
+		if sum, ok := ast.Unparen(small).(*ast.BinaryExpr); ok && sum.Op == token.ADD && size(sum.Y) {
+			small = sum.X // less than the sum
+		}
+		high = high || is(small) && (number(big) || size(big))
+	}
+	for { // a ==> (b ==> c) holds where a or b does not
+		call, ok := ast.Unparen(e).(*ast.CallExpr)
+		if !ok || types.ExprString(call.Fun) != "implies" || len(call.Args) != 2 {
+			return low && high
+		}
+		walk(call.Args[0])
+		e = call.Args[1]
+	}
+}
+
+// numberIn is the whole number a literal spells, with a minus or without.
+func numberIn(e ast.Expr) (*big.Int, bool) {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.BasicLit:
+		if x.Kind == token.INT {
+			return new(big.Int).SetString(x.Value, 0)
+		}
+	case *ast.UnaryExpr:
+		if v, ok := numberIn(x.X); ok && x.Op == token.SUB {
+			return v.Neg(v), true
+		}
+	}
+	return nil, false
 }
 
 // splitTriggers peels any {...} groups from the front of a quantifier body.
@@ -878,6 +972,7 @@ func (sc *specScope) with(name string, typ types.Type) *specScope {
 		externalAssume: sc.externalAssume,
 		inRequires:     sc.inRequires,
 		inPure:         sc.inPure,
+		given:          sc.given,
 		strict:         sc.strict,
 		resultVars:     sc.resultVars,
 		clash:          sc.clash,
@@ -2583,8 +2678,8 @@ func (e *sugarEnv) forEach(rest string) (string, string) {
 			return "", fmt.Sprintf("`%s` names k, which it binds as the key: name the key, for each k2, %s in %s", src, elem, coll)
 		}
 		key = "k"
-		if _, taken := e.sc.names[key]; taken || namesIdent(coll, key) || e.declares(key) {
-			key = "k_obj"
+		for next := "k_obj"; e.known(key) || namesIdent(coll+" "+body+" "+where, key); next += "b" {
+			key = next
 		}
 	}
 	// Bound, a name takes the place of the same name in the collection.
@@ -2751,6 +2846,13 @@ func holdsSliceOrMap(typ types.Type, pkg *types.Package, seen map[types.Type]boo
 // declares: name is one of the package's own.
 func (e *sugarEnv) declares(name string) bool {
 	return e.sc.pkg != nil && e.sc.pkg.Scope().Lookup(name) != nil
+}
+
+// known: name is one of the package's, this contract's or the body's.
+func (e *sugarEnv) known(name string) bool {
+	_, own := e.t.bodyNames[name]
+	_, taken := e.sc.names[name]
+	return own || taken || e.declares(name)
 }
 
 func (e *sugarEnv) where() string {

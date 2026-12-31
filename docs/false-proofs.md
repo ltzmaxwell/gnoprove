@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**503 of 513 closed, 10 open.**
+**531 of 541 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -605,6 +605,34 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`tree_changed_by_a_callers_function`](../fp/tree_changed_by_a_callers_function) | Closed | `REFUSED` | The caller hands F its own tree and a function that puts a string in it; result != 2 is asserted, VM 2 |
 | [`tree_changed_by_a_callers_method`](../fp/tree_changed_by_a_callers_method) | Closed | `REFUSED` | The same through a method of an interface value the caller hands in; result != 2 is asserted, VM 2 |
 | [`exported_tree_changed_while_a_function_runs`](../fp/exported_tree_changed_while_a_function_runs) | Closed | `REFUSED` | F puts its new tree in the exported variable T, and the function handed in fills T; result != 2 is asserted, VM 2 |
+| [`copy_by_name_shares_the_inner_struct`](../fp/copy_by_name_shares_the_inner_struct) | Closed | `REFUSED` | f := e, then a write through &e.t; result == 3 is asserted for f.t.x, VM 5 |
+| [`element_by_name_shares_the_inner_struct`](../fp/element_by_name_shares_the_inner_struct) | Closed | `REFUSED` | The struct is put in a slice by its name; result == 3 is asserted for the element, VM 5 |
+| [`copy_of_a_package_struct`](../fp/copy_of_a_package_struct) | Closed | `REFUSED` | The same for a package variable; result == 3 is asserted for the copy, VM 5 |
+| [`copy_of_a_package_struct_with_methods`](../fp/copy_of_a_package_struct_with_methods) | Closed | `REFUSED` | c := v of a struct whose field has pointer methods, then v.b.n = 7; result == 7 is asserted for the copy, VM 0 |
+| [`copy_of_a_package_struct_with_a_tree`](../fp/copy_of_a_package_struct_with_a_tree) | Closed | `REFUSED` | c := v of a struct that holds a tree, then c.m.Set; v.m.Has is asserted, VM false |
+| [`tree_handed_over_in_the_librarys_list`](../fp/tree_handed_over_in_the_librarys_list) | Closed | `REFUSED` | num.L{t} is a named list of the library, whose method keeps it; result != 2 is asserted, VM 2 |
+| [`tree_handed_over_in_the_librarys_array`](../fp/tree_handed_over_in_the_librarys_array) | Closed | `REFUSED` | The same with a named array and a nil value; !(t.Has("a") && t.Get("a") == nil) is asserted, VM breaks it |
+| [`method_value_from_the_librarys_list`](../fp/method_value_from_the_librarys_list) | Closed | `REFUSED` | l.SetF() hands back the Set of the tree in the list l; result != 2 is asserted, VM 2 |
+| [`callers_function_through_the_librarys_list`](../fp/callers_function_through_the_librarys_list) | Closed | `REFUSED` | The caller's function writes the tree through the exported keeper of l; result != 2 is asserted, VM 2 |
+| [`tree_handed_over_as_any`](../fp/tree_handed_over_as_any) | Closed | `REFUSED` | The library finds the tree in a field of type any and writes it; result != 2 is asserted, VM 2 |
+| [`tree_handed_over_by_a_function`](../fp/tree_handed_over_by_a_function) | Closed | `REFUSED` | The library calls our function, which returns the tree, and writes it; result != 2 is asserted, VM 2 |
+| [`tree_filled_in_another_file`](../fp/tree_filled_in_another_file) | Closed | `FAILS` | A function of another file without a contract puts a string in the tree; result != 2 is asserted, VM 2 |
+| [`tree_filled_by_another_files_method`](../fp/tree_filled_by_another_files_method) | Closed | `FAILS` | The same by a method of another file; result != 2 is asserted, VM 2 |
+| [`label_named_in_a_plain_comment`](../fp/label_named_in_a_plain_comment) | Closed | `REFUSED` | A comment and a text between the label and the rule read "label L"; old[L] of k is asserted to be k, VM false |
+| [`label_of_a_function_literal`](../fp/label_of_a_function_literal) | Closed | `REFUSED` | A function literal between the label and the rule has a label L too; old[L] of k is asserted to be k, VM false |
+| [`quantifier_inside_old`](../fp/quantifier_inside_old) | Closed | `REFUSED` | old((forall i int :: … i == k …)) reads the k set since; that k was 7 is asserted, VM false |
+| [`hidden_loop_name_taken_by_a_local`](../fp/hidden_loop_name_taken_by_a_local) | Closed | `FAILS` | for each x in xs reads a hidden k_obj where a local has that name; every x == k_obj is asserted, VM false |
+| [`hidden_loop_name_taken_by_a_package_variable`](../fp/hidden_loop_name_taken_by_a_package_variable) | Closed | `FAILS` | The rule read in a function with a parameter k is given the name k_obj, a package variable; result <= 0 is asserted, VM 1 |
+| [`forall_beyond_the_largest_int`](../fp/forall_beyond_the_largest_int) | Closed | `FAILS` | What holds for every int is taken for the whole number MaxInt64 + 1 as well; result == 5 is asserted, VM 3 |
+| [`forall_int_used_for_a_uint64`](../fp/forall_int_used_for_a_uint64) | Closed | `FAILS` | The same with a uint64 above MaxInt64; result == 5 is asserted, VM 3 |
+| [`assumed_forall_beyond_the_largest_int`](../fp/assumed_forall_beyond_the_largest_int) | Closed | `FAILS` | The same for a true rule after a plain assume; result == 5 is asserted, VM 3 |
+| [`promised_forall_beyond_the_largest_int`](../fp/promised_forall_beyond_the_largest_int) | Closed | `FAILS` | The same for what a contract promises of a caller's function; result == 5 is asserted, VM 3 |
+| [`contract_name_hides_an_outer_variable`](../fp/contract_name_hides_an_outer_variable) | Closed | `REFUSED` | assert a == x in a function literal reads the contract's a, not the a around it; that they are equal is asserted, VM false |
+| [`halfway_panic_leaves_a_nil_map`](../fp/halfway_panic_leaves_a_nil_map) | Closed | `REFUSED` | A library stops the panic of Set after g.m = nil, and owns(g.m) says it is not nil; g.m != nil is asserted, VM false |
+| [`nopanic_println_of_a_pointer_to_an_error`](../fp/nopanic_println_of_a_pointer_to_an_error) | Closed | `REFUSED` | println(&e) with e an error; nopanic is asserted, the VM always stops |
+| [`nopanic_test_for_an_interface`](../fp/nopanic_test_for_an_interface) | Closed | `REFUSED` | a.(I) with a caller's new(I) in a; nopanic is asserted, the VM stops |
+| [`nopanic_println_of_a_named_pointer`](../fp/nopanic_println_of_a_named_pointer) | Closed | `REFUSED` | println of a value of type P *T whose T has String; nopanic is asserted, the VM always stops |
+| [`fallthrough_after_a_redeclared_name`](../fp/fallthrough_after_a_redeclared_name) | Closed | `REFUSED` | A clause declares the switch header's a again and falls through; result == 51 is asserted, VM 55 |
 <!-- fp-list:end -->
 
 ---

@@ -111,6 +111,9 @@ func (s *specTrans) ident(x *ast.Ident) string {
 	if local, ok := s.t.rename[gnoName]; ok && s.inBody && strings.HasPrefix(local, envParam+".") {
 		return local
 	}
+	if own := s.t.contractOnly[x.Name]; own != "" && s.inBody {
+		return s.fail("%s is unsupported here: this function literal's contract calls its parameter %s so, and the code may mean another %s (name the literal's parameter as the contract does)", x.Name, own, x.Name)
+	}
 	if gno, ok := s.sc.renamed[x.Name]; ok {
 		if local, renamed := s.t.rename[gno]; renamed && s.inBody {
 			return local
@@ -2273,7 +2276,7 @@ func (s *specTrans) structAt(x ast.Expr, ref string, elem types.Type) string {
 	if !types.Comparable(elem) {
 		return s.fail("`%s` is not supported as a value: it holds a slice, map or function, whose content == does not see; name its fields", name)
 	}
-	v, ok := s.t.derefToValue(ref, elem)
+	v, ok := s.t.receiverCopy(ref, elem)
 	if !ok {
 		return s.fail("`%s` is not supported as a value: %s has no value encoding here; name its fields", name, elem)
 	}

@@ -433,7 +433,7 @@ func (t *translator) viperType(expr gnolang.Expr) string {
 			// aliased, because aliasing is the one error that verifies.
 			if name := t.structOwner(typ); t.hasHeapArray(name) {
 				t.errorf(expr.GetSpan(),
-					"%s holds an array this package slices, so it cannot be used by value: a copy would share the buffer that Go copies", structNameOfGo(typ))
+					"%s holds an array this package slices, so it cannot be used by value: a copy would share the buffer that Go copies, which is unsupported", structNameOfGo(typ))
 				return "Ref"
 			}
 			// A value receiver is exempt here only: checkValueRecv refuses
@@ -460,7 +460,7 @@ func (t *translator) viperType(expr gnolang.Expr) string {
 				if isStructValue(e) {
 					if name := t.structOwner(e); t.hasHeapArray(name) {
 						t.errorf(expr.GetSpan(),
-							"%s holds an array this package slices, so it cannot be used by value: a copy would share the buffer that Go copies", structNameOfGo(e))
+							"%s holds an array this package slices, so it cannot be used by value: a copy would share the buffer that Go copies, which is unsupported", structNameOfGo(e))
 						return "Ref"
 					}
 					break
@@ -1252,10 +1252,10 @@ func (t *translator) refuseShared(span gnolang.Span, typ types.Type) bool {
 		return false
 	}
 	if ptrMethods {
-		t.errorf(span, "%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies",
+		t.errorf(span, "%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies, which is unsupported",
 			structNameOfGo(typ), ftype, ftype)
 	} else {
-		t.errorf(span, "%s holds %s by value as a heap object, so it cannot be used by value: a copy would share the object Go copies",
+		t.errorf(span, "%s holds %s by value as a heap object, so it cannot be used by value: a copy would share the object Go copies, which is unsupported",
 			structNameOfGo(typ), ftype)
 	}
 	return true

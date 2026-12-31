@@ -186,6 +186,8 @@ type translator struct {
 	heapArrayElem   map[string]types.Type // Owner_field -> that array's element type
 	assignedVars    map[gnolang.Name]bool // package-level variables some statement assigns
 	labelsUsed      map[string]bool       // Go labels a goto may reach
+	labelAt         map[string]int        // the line a ghost label of the body at hand stands above
+	contractOnly    map[string]string     // in a literal: a parameter's name in its contract -> its own
 	frames          []*branchFrame        // loops and switches break and continue can leave
 	labelCount      int                   // names their labels apart
 	declared        map[string]bool       // method names already declared in this file
@@ -1108,14 +1110,14 @@ func (t *translator) exprOnce(e gnolang.Expr, pre *[]string, indent string) stri
 		if t.ti.isGlobal(x.GetSpan()) && !t.locals[string(x.Name)] &&
 			t.locUse != gnolang.Expr(x) && t.sharedGlobal(x) {
 			typ := types.TypeString(t.ti.at(x.GetSpan()), func(p *types.Package) string { return p.Name() })
-			t.errorf(x.GetSpan(), "the package-level %s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies",
+			t.errorf(x.GetSpan(), "the package-level %s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies, which is unsupported",
 				x.Name, typ, typ)
 			return t.globalValue(string(x.Name), x.GetSpan())
 		}
 		if loc, ok := t.heapStructLoc(x); ok {
 			// A struct with a location read as a value is its fields read
 			// back; x.f, &x and x.M() reach the object through selectorBase.
-			if v, ok := t.derefToValue(loc, t.ti.at(x.GetSpan())); ok {
+			if v, ok := t.derefToValue(x.GetSpan(), loc, t.ti.at(x.GetSpan())); ok {
 				return v
 			}
 			return loc
@@ -1227,10 +1229,7 @@ func (t *translator) exprOnce(e gnolang.Expr, pre *[]string, indent string) stri
 		}
 		// *c on a struct pointer is the struct as a value, and a value is an
 		// ADT here: reading the fields out is what makes the copy a copy.
-		if t.refuseShared(x.GetSpan(), t.ti.at(x.GetSpan())) {
-			return base
-		}
-		if v, ok := t.derefToValue(base, t.ti.at(x.GetSpan())); ok {
+		if v, ok := t.derefToValue(x.GetSpan(), base, t.ti.at(x.GetSpan())); ok {
 			return v
 		}
 		return base
@@ -3235,7 +3234,17 @@ func (t *translator) projectEmbedded(base string, typ types.Type, enc string, pa
 // one, so an imported struct reads `c.Canvas_Width` and builds
 // `svg_Canvas_v_mk`. Reading them under one name writes a proof about
 // fields nothing else touches.
-func (t *translator) derefToValue(ref string, typ types.Type) (string, bool) {
+// A copy that would share an object Go copies is refused here, at the span at.
+func (t *translator) derefToValue(at gnolang.Span, ref string, typ types.Type) (string, bool) {
+	if t.refuseShared(at, typ) {
+		return ref, true
+	}
+	return t.receiverCopy(ref, typ)
+}
+
+// receiverCopy is derefToValue for a value receiver: checkValueRecv refuses a
+// method that does more than read what the copy shares.
+func (t *translator) receiverCopy(ref string, typ types.Type) (string, bool) {
 	t.noteWholeRead(typ)
 	return t.copiedOut(ref, typ)
 }

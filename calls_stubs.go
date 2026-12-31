@@ -727,7 +727,7 @@ func (t *translator) checkValueRecv(fd *gnolang.FuncDecl) {
 			ft = ftype
 		}
 		refused = true
-		t.errorf(span, "%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies, through a value receiver",
+		t.errorf(span, "%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies, through a value receiver, which is unsupported",
 			structNameOfGo(typ), ft, ft)
 	}
 	gnolang.Transcribe(&gnolang.BlockStmt{Body: fd.Body}, func(ns []gnolang.Node, ftyp gnolang.TransField, index int,

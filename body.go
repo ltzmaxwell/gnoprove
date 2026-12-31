@@ -1082,6 +1082,7 @@ func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string
 			t.errorf(fd.GetSpan(), "in `%s`: expected a valid identifier label name", clause)
 			return "", false
 		}
+		t.labelAt[l] = t.ruleLine
 		return "label " + ident(l), false
 	}
 	for _, kw := range []string{"invariant", "decreases", "fold", "unfold", "assert", "assume", "inhale", "exhale"} {
@@ -1103,7 +1104,9 @@ func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string
 		if kw == "decreases" || kw == "fold" || kw == "unfold" {
 			out, err = t.specStmt(trimmed, t.ghostScope(fd), fd)
 		} else {
-			out, err = t.specBoolStmt(trimmed, t.ghostScope(fd), fd)
+			sc := t.ghostScope(fd)
+			sc.given = kw == "assume" || kw == "inhale"
+			out, err = t.specBoolStmt(trimmed, sc, fd)
 		}
 		if err != "" {
 			t.errorf(fd.GetSpan(), "in `%s`: %s", clause, err)
@@ -1232,7 +1235,7 @@ func (t *translator) rebuildValue(sel *gnolang.SelectorExpr, rhs string, pre *[]
 	value = fmt.Sprintf("%s(%s)", ctorName(owner), strings.Join(args, ", "))
 
 	// The base is itself a field of a value or an array element: rebuild outward.
-	if inner, ok := sel.X.(*gnolang.SelectorExpr); ok && isStructValue(t.ti.at(inner.X.GetSpan())) {
+	if inner, ok := sel.X.(*gnolang.SelectorExpr); ok && isStructValue(t.ti.at(inner.X.GetSpan())) && !t.boxedBase(inner) {
 		return t.rebuildValue(inner, value, pre, indent)
 	}
 	if ix, ok := sel.X.(*gnolang.IndexExpr); ok && t.isArrayExpr(ix.X) {

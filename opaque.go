@@ -2293,6 +2293,11 @@ func (t *translator) noteOpaquePreds(declarations string) {
 	}
 	t.fixed = fixedNames(text, t.onceNames())
 	t.predClaims = predClaims(text, t.fixed)
+	if len(t.predSays) > 0 && t.otherFilesWrite() {
+		for pred := range t.predSays {
+			t.predClaims[pred] = true
+		}
+	}
 	t.heapFuncs = heapFuncs(text, t.predClaims)
 	for i, p := range t.opqPreds {
 		t.opqPreds[i].claims = t.predClaims[p.name]

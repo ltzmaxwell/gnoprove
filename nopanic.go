@@ -379,6 +379,23 @@ func nopanicFormOK(n ast.Node, info *types.Info) (what string, ok bool) {
 	case *ast.SwitchStmt: // tag comparisons; interface/float tags refused (row 19)
 		return "", true
 	case *ast.TypeSwitchStmt: // the row 8 tag assert
+		if info == nil {
+			return "", true
+		}
+		var from types.Type
+		ast.Inspect(x.Assign, func(n ast.Node) bool {
+			if a, ok := n.(*ast.TypeAssertExpr); ok && a.Type == nil {
+				from = info.TypeOf(a.X)
+			}
+			return from == nil
+		})
+		for _, c := range x.Body.List {
+			for _, e := range c.(*ast.CaseClause).List {
+				if testMayCrash(from, info.TypeOf(e)) {
+					return "a test of an any for the interface " + types.ExprString(e), false
+				}
+			}
+		}
 		return "", true
 	case *ast.CaseClause: // no check
 		return "", true
@@ -438,10 +455,28 @@ func nopanicFormOK(n ast.Node, info *types.Info) (what string, ok bool) {
 		*ast.InterfaceType, *ast.Field, *ast.Ellipsis: // types; cannot panic
 		return "", true
 	case *ast.TypeAssertExpr: // row 8 tag assert
+		if info != nil && x.Type != nil && testMayCrash(info.TypeOf(x.X), info.TypeOf(x.Type)) {
+			return "a test of an any for the interface " + types.ExprString(x.Type), false
+		}
 		return "", true
 	default: // any form not named above is refused
 		return nopanicNodeKind(n), false
 	}
+}
+
+// testMayCrash: the VM stops ("should not happen") when it looks for a method
+// on a pointer to an interface or on a named pointer type, which only an
+// interface without methods can hold.
+func testMayCrash(from, to types.Type) bool {
+	if from == nil || to == nil {
+		return true
+	}
+	target, ok := to.Underlying().(*types.Interface)
+	if !ok || target.NumMethods() == 0 {
+		return false
+	}
+	held, ok := from.Underlying().(*types.Interface)
+	return !ok || held.NumMethods() == 0
 }
 
 // nopanicImplicitStep reports a selector that steps through an embedded
