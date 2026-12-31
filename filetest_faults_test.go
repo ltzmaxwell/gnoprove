@@ -20,7 +20,7 @@ var t114Fixtures = []struct {
 	{"t114-crossrealm6", "field tests_TestRealmObject2_Field", false},
 	{"t114-crossrealm9", "unsupported: assigning a field of the imported package-level variable tests.SomeValue2", true},
 	{"t114-crossrealm22", "passing crossrealm_b.FooerGetter to crossrealm.SetFooerGetter is unsupported", true},
-	{"t114-zrealm17", "globals().glob_f := Foo_v_mk(", false},
+	{"t114-zrealm17", "globals().glob_f.Foo_bar := Bar_v_mk(", false},
 	{"t114-launder-o-pstamp-closure", "the VM runs it as that package and rejects the write", true},
 	{"t114-launder-rdata-conv-val-pun", "launderattack_Tamper_v_mk(", false},
 	{"t114-method-expr-defer", "S_Close(", false},
