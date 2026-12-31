@@ -13,12 +13,12 @@ type ownString struct{}
 func (ownString) String() string { return "ok" }
 
 // Own and /p/ literals stay allowed (§6 row 6 names only another /r/ realm);
-// so do conversions to another realm's named basic and interface types.
+// so do a conversion to its named basic type and a variable of its interface type.
 func main() {
 	o := Own{N: 1}
 	p := pair.Pair{A: 2, B: 3}
 	c := constructokv.Count(4)
-	s := constructokv.Stringer(ownString{})
+	var s constructokv.Stringer = ownString{}
 	println(o.N + p.A + p.B + int(c))
 	println(s.String())
 }

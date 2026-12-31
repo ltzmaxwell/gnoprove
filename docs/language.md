@@ -221,6 +221,11 @@ the call runs in (`// nopanic: callee condition`); if it cannot prove it, it is
 not listed. A caller that is not nopanic owes nothing: C is not a requires.
 Globals C names join F's frame, and so every caller's.
 
+The VM looks at what a call stored only when the call ends, and stops it if a
+stored value holds a realm value, or something a private realm made. So a
+nopanic function that keeps what it was given prints a line on PREMISES:
+`nopanic: what Keep gets from x may be stored: ...`.
+
 Ghost text in a nopanic body is an allow-list, so nothing the author writes can
 cut the path to a panic. A `raw` line is accepted only as `assert E`,
 `fold E`, `unfold E`, `label Ident`, or exactly one call `Name(args)`. The
@@ -334,6 +339,10 @@ open and close a predicate, `inhale`/`exhale` are the raw permission moves, and 
 the `return` below it, once its operands have been read; above any other
 statement it is refused.
 
+A rule is about a line. Two statements that begin on the line below a rule, or
+two loops that begin on one line, are refused: put each on its own. Blanks in a
+rule are plain spaces and tabs; any other blank is refused by its number.
+
 <!-- gnoprove: translates -->
 ```go
 package clauses
@@ -397,6 +406,11 @@ methods a clause calls, as uninterpreted pure functions, and replaces the
 module its import would imply. The premise that they are reads is the
 author's; a call in a body still promises nothing, so its effects are
 forgotten.
+
+A model such as `avl/ledger` says what every stored value is: there, an int64 of
+at least 0. That holds while only the model's own contracts write the tree. So a
+library call without a contract that may write one is refused, and so is a call
+that may run code of others while they may hold a tree this package reads.
 
 <!-- gnoprove: translates -->
 ```go
@@ -697,7 +711,9 @@ func N(s string) int {
 The escape hatch: `// @ raw <Viper>` passes the rest of the line through
 verbatim, and a `/*@raw ... @*/` block passes a whole block. A raw assume is
 still reported as a premise, named by the `// reason` after it. A clause that
-fails to translate is reported, never silently passed through. Above a
+fails to translate is reported, never silently passed through. A raw call of a
+function of the program runs in the proof only, and is printed as a premise
+(`F: five is called here in the proof only (raw call)`). Above a
 function a raw line is a whole `requires`, `ensures`, `invariant` or
 `decreases`: text that would go on with the line above it is refused.
 
@@ -745,7 +761,7 @@ sugar       = "owns" "(" loc {"," loc} ")" | "reads" "(" loc {"," loc} ["," perm
   number, which asks for more.
 - **`old(e)`** is the value at entry, in postconditions. It is about memory, not
   variables: in a body, `old` of a local, or of a parameter the body assigns, is
-  refused.
+  refused, and in a function literal, which runs later, wherever the set stands.
 - **`for each`** is a quantifier over a collection, by its type:
   `for each s in t: P` over a package `*avl.Tree` under `use "avl/objects" T`
   is `forall k string :: {obj(t, k)} has(t, k) ==> P[obj(t, k)/s]`, and
@@ -2737,7 +2753,9 @@ Code of others may recover too. Three places are refused, because what was
 written before the panic would stay: `defer f()` where nobody knows `f`, a
 function handed to a library that recovers, and, in a package with a rule, a
 call into code of others while a function they can reach panics halfway through
-a change of what the rule reads.
+a change of what the rule reads. An exported function that panics halfway
+itself is not refused: someone who calls it may recover and go on, so that
+nobody does is printed on PREMISES as `panics:`, and `// @ nopanic` proves it.
 
 <!-- gnoprove: refuses "it is a function value, which may call recover" -->
 ```go
@@ -3161,6 +3179,7 @@ reason about.
 | `unsupported: %s is a variable of this package, and a specification cannot call what it holds: rename the variable if a word of the contract language or a ghost is meant` | give it a name nothing else in the package has |
 | `unsupported: %s is a word of the contract language and also a local of this function, so which one it means is not known: rename the local` | give it a name nothing else in the package has |
 | `unsupported: %s is bound to %s, and here it becomes a plain value, whose calls nobody checks against %s: call it, or hand it on where %s is asked for` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s is the receiver, and no call checks what a receiver is: pass the function as a parameter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may run a method of %s that writes through %s as the owner of its receiver, which may be another realm: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write %s, which may be another realm's object and has no form a check can take: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |

@@ -99,6 +99,7 @@ type typeIndex struct {
 	vmTypes     []lineMsg
 	swallowed   *swallowed      // see findSwallowed
 	modelWrites []modelWrite    // see findModelWrites
+	modelHeld   map[string]bool // library types whose stored values the package reads and others may hold
 	heldRuns    map[string]bool // see noteHeldRuns
 	once        []onceField     // of this package and those it imports
 	// Package names by their whole span, for the same reason.
@@ -227,6 +228,7 @@ type typeIndex struct {
 	stands  map[string]string // names the plain layer made: the text each stands for
 	// Lines the plain layer has no form for, and why.
 	notPlain map[int]string
+	crowded  []string // crowded's refusals: of the source as it was written
 	asPure   map[int]bool // functions the layer left alone as pure
 	goErrs   int          // what the checker complained of, and went on
 	// The package file carrying a line directive (or one that could not be
@@ -1016,7 +1018,7 @@ func (c *packageCheck) index(path string, src []byte) *typeIndex {
 		texts = append(texts, f.Body)
 	}
 	idx.swallowed = findSwallowed(gofs, gofset, info, checked, self, idx.realm, imp.swallows, imp.heldRuns, boundNames(texts))
-	idx.modelWrites = findModelWrites(gofs, gofset, info, checked, self, imp.swallows)
+	idx.modelWrites, idx.modelHeld = findModelWrites(gofs, gofset, info, checked, self, imp.swallows, imp.heldRuns)
 	idx.localRename = buildLocalRenames(gofs, gofset, info, self)
 	return idx
 }
@@ -1675,6 +1677,7 @@ func (imp *gnoImporter) checkSource(path, name string, files []*std.MemFile) (*t
 		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Implicits: map[ast.Node]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{}}
 	pkg, _ := conf.Check(path, gofset, gofs, info)
+	writePrints(gofs, info, pkg)
 	maps.Copy(imp.types, info.Types)
 	maps.Copy(imp.implicits, info.Implicits)
 	maps.Copy(imp.objects, info.Uses)

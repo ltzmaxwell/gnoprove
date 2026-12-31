@@ -34,6 +34,7 @@ import (
 // receiver, parameters and results, then whatever the package declares.
 type specScope struct {
 	names map[string]types.Type
+	recv  string // the receiver's name, one of names
 	pkg   *types.Package
 	// Inside a pure function the result is Viper's `result`, whatever the
 	// Gno declaration called it.
@@ -99,7 +100,7 @@ func (t *translator) scopeFor(fd *gnolang.FuncDecl) *specScope {
 	}
 	paramOrRecv := map[string]bool{}
 	if recv := sig.Recv(); recv != nil && recv.Name() != "" {
-		sc.names[recv.Name()] = recv.Type()
+		sc.names[recv.Name()], sc.recv = recv.Type(), recv.Name()
 		paramOrRecv[recv.Name()] = true
 	}
 	add := func(tup *types.Tuple, isParam bool) {
@@ -302,6 +303,10 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 			}
 			if _, inScope := sc.names[param]; !inScope {
 				t.specClauseErr(fd, line, fmt.Sprintf("callback binding subject %q is not a parameter in scope", param))
+				return ""
+			}
+			if sc.recv != "" && param == sc.recv {
+				t.specClauseErr(fd, line, fmt.Sprintf("unsupported: %s is the receiver, and no call checks what a receiver is: pass the function as a parameter", param))
 				return ""
 			}
 			contract, ctx := binding, []string(nil)
@@ -862,6 +867,7 @@ func splitArgs(src string) []string {
 func (sc *specScope) with(name string, typ types.Type) *specScope {
 	next := &specScope{
 		names:       make(map[string]types.Type, len(sc.names)+1),
+		recv:        sc.recv,
 		pkg:         sc.pkg,
 		resultName:  sc.resultName,
 		resultAlias: sc.resultAlias,
@@ -1467,6 +1473,18 @@ func (t *translator) noteEmittedGhostStmt(out string, fd *gnolang.FuncDecl) {
 		who = string(fd.Name)
 	}
 	t.noteEmittedViperPremises(who, out)
+}
+
+var ghostCallRe = regexp.MustCompile(`(?m)(?:^|[;{}])\s*([A-Za-z_]\w*)\s*\(`)
+
+// noteGhostCalls reports a ghost statement that calls a function of the
+// program: what it changes, it changes in the proof only.
+func (t *translator) noteGhostCalls(out string, fd *gnolang.FuncDecl) {
+	for _, m := range ghostCallRe.FindAllStringSubmatch(stripViperComments(out), -1) {
+		if n := m[1]; t.declared[n] && !t.ghostNames[n] && !t.specDecls[n] {
+			t.addPremiseOnce(fmt.Sprintf("%s: %s is called here in the proof only (raw call)", fd.Name, n))
+		}
+	}
 }
 
 // rawStmt strips the `raw ` prefix from a ghost statement emitted verbatim;

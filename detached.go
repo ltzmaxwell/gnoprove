@@ -85,6 +85,71 @@ var reGhostSet = regexp.MustCompile(`^\w+\s*:=`)
 
 var reFirstWord = regexp.MustCompile(`^\w*`)
 
+// stmtClauses begin a clause of a statement: no function's contract holds one.
+var stmtClauses = []string{"fold", "unfold", "assert", "assume", "inhale", "exhale", "after", "label", "raw", "invariant"}
+
+// crowded refuses two loops, or under a contract line two statements, that begin
+// on one line of src: a contract is about a line, so nothing says which it means.
+func crowded(src string) (out []string) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "x.go", src, parser.SkipObjectResolution)
+	if err != nil {
+		return nil
+	}
+	at := func(p token.Pos) int { return fset.PositionFor(p, false).Line }
+	lines := strings.Split(src, "\n")
+	begins, loops, heads := map[int]int{}, map[int]int{}, map[int]bool{}
+	var lits []*ast.FuncLit // those that begin no loop on their first line: a rule above is never read in them there
+	list := func(stmts []ast.Stmt) {
+		for _, s := range stmts {
+			if !slices.ContainsFunc(lits, func(l *ast.FuncLit) bool {
+				return l.Pos() <= s.Pos() && s.Pos() < l.End() && at(l.Body.Lbrace) == at(s.Pos())
+			}) {
+				begins[at(s.Pos())]++
+			}
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.FuncDecl:
+			heads[at(x.Type.Func)] = true
+		case *ast.FuncLit:
+			loop := false
+			ast.Inspect(x.Body, func(n ast.Node) bool {
+				switch n.(type) {
+				case *ast.ForStmt, *ast.RangeStmt:
+					loop = loop || at(n.Pos()) == at(x.Body.Lbrace)
+				}
+				return true
+			})
+			if !loop {
+				lits = append(lits, x)
+			}
+		case *ast.BlockStmt:
+			list(x.List)
+			if at(x.Lbrace) < at(x.Rbrace) {
+				begins[at(x.Rbrace)]++ // the lines above a } are read at the end of its block
+			}
+		case *ast.CaseClause:
+			list(x.Body)
+		case *ast.ForStmt, *ast.RangeStmt:
+			loops[at(x.Pos())]++
+		}
+		return true
+	})
+	for line := range lines {
+		line++
+		ruled := begins[line] > 1 && slices.ContainsFunc(annotationLines(lines, line), func(i int) bool {
+			c := specClauseText(lines[i])
+			return slices.Contains(stmtClauses, reFirstWord.FindString(c)) || !heads[line] && opensClause(c)
+		})
+		if ruled || loops[line] > 1 {
+			out = append(out, fmt.Sprintf("%d: unsupported: two statements begin on this line, and a contract is about a line: put each on a line of its own", line))
+		}
+	}
+	return out
+}
+
 // detachedSpecs names every contract line of a file that nothing reads: one
 // attached to no function, statement or slot, one after code on its line, or
 // one in a /* */ comment. Dropped, it would leave a proof of less than is read.
@@ -175,6 +240,10 @@ func detachedSpecs(src string) []string {
 				out = append(out, fmt.Sprintf("%d: unsupported: the name `%s` in a contract, because it holds letters other than a-z, A-Z, 0-9 and _: rename it", line, w))
 				continue
 			}
+			if w := oddSign(c.Text); w != "" && (strings.HasPrefix(c.Text, "// @") || strings.HasPrefix(c.Text, "/*@")) {
+				out = append(out, fmt.Sprintf("%d: %s", line, oddSignMsg(w)))
+				continue
+			}
 			if blockSpecRe.MatchString(c.Text) {
 				out = append(out, fmt.Sprintf("%d: this contract is in a `/* */` comment, which is not read: write it as `// @` lines", line))
 				continue
@@ -244,6 +313,80 @@ func oddWord(src string) string {
 		}
 	}
 	return ""
+}
+
+// oddSign is a blank other than a space and a tab, or a sign that leaves no
+// mark, outside the strings of a contract, or "": each reader of contracts has
+// its own idea of what a blank is, so a clause read by one is missed by another.
+func oddSign(src string) string {
+	bad := ""
+	outsideStrings(src, func(s string) string {
+		for _, r := range s {
+			if bad == "" && r != ' ' && r != '\t' && r != '\n' && r != '\r' && (unicode.IsControl(r) || hiddenOrSpace(r)) {
+				bad = fmt.Sprintf("U+%04X", r)
+			}
+		}
+		return s
+	})
+	return bad
+}
+
+func oddSignMsg(w string) string {
+	return "unsupported: a contract holds the sign " + w + ", which looks like a blank or like nothing: write a plain space"
+}
+
+// outsideStrings is src with do applied to each part that is in no string or
+// character literal.
+func outsideStrings(src string, do func(string) string) string {
+	var b strings.Builder
+	from := 0
+	for i := 0; i < len(src); i++ {
+		q := src[i]
+		if q != '"' && q != '`' && q != '\'' {
+			continue
+		}
+		end := i + 1
+		for end < len(src) && src[end] != q && (q == '`' || src[end] != '\n') {
+			if q != '`' && src[end] == '\\' {
+				end++
+			}
+			end++
+		}
+		if end >= len(src) || src[end] != q {
+			continue // a lone quote, as in don't
+		}
+		b.WriteString(do(src[from:i]))
+		b.WriteString(src[i : end+1])
+		from, i = end+1, end
+	}
+	b.WriteString(do(src[from:]))
+	return b.String()
+}
+
+// squeezed is s with every run of blanks made to.
+func squeezed(s, to string) string {
+	var b strings.Builder
+	was := false
+	for _, r := range s {
+		blank := strings.ContainsRune(" \t\r\n\f", r)
+		if !blank {
+			b.WriteRune(r)
+		} else if !was {
+			b.WriteString(to)
+		}
+		was = blank
+	}
+	return b.String()
+}
+
+// oneBlank is src with every run of blanks outside a string made one space.
+func oneBlank(src string) string {
+	return strings.TrimSpace(outsideStrings(src, func(s string) string { return squeezed(s, " ") }))
+}
+
+// noBlank is src without blanks outside its strings.
+func noBlank(src string) string {
+	return outsideStrings(src, func(s string) string { return squeezed(s, "") })
 }
 
 // slotPlaces is what findSlots reads a `// @ slot` line above.

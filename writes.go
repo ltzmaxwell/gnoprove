@@ -568,17 +568,8 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 			return
 		}
 		owners.arg(-1, recv, lm.typ, "its receiver")
-		bad := !done[-1] && t.mayWrite(lm.fn, []int{-1}, false, true)
-		if borrows { // that of another realm runs as its owner, any other as ours
-			w := &foreignWalk{t: t, kinds: t.writeKindsOf(lm.fn, -1, false), objects: true, seen: map[string]bool{}}
-			ours := withoutExt(recv)
-			bad = bad && len(ours) > 0 && w.inside(ours, lm.typ, "") != ""
-		} else {
-			bad = bad && t.launderMayReachForeign(recv, lm.typ)
-		}
-		if bad {
+		if !done[-1] && t.writesForeignRecv(call, callee, lm, recv, borrows) {
 			done[-1] = true
-			t.errorf(call.GetSpan(), "unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write", callee, types.TypeString(lm.typ, nil))
 		}
 		for i, a := range call.Args {
 			pidx := i
@@ -612,6 +603,70 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 				arg = u[i]
 			}
 			t.launderCheckValue(arg, t.ti.at(a.GetSpan()), t.launderObjects(a), a, callee, launderArgName(a, i), owner, borrows, false, false, kinds, pre, indent, 0)
+		}
+	}
+}
+
+// writesForeignRecv refuses a call that may run the library method lm on recv
+// when that writes what is another realm's inside it.
+func (t *translator) writesForeignRecv(call *gnolang.CallExpr, callee string, lm method, recv []string, borrows bool) bool {
+	if !t.mayWrite(lm.fn, []int{-1}, false, true) {
+		return false
+	}
+	if borrows { // that of another realm runs as its owner, any other as ours
+		w := &foreignWalk{t: t, kinds: t.writeKindsOf(lm.fn, -1, false), objects: true, seen: map[string]bool{}}
+		if ours := withoutExt(recv); len(ours) == 0 || w.inside(ours, lm.typ, "") == "" {
+			return false
+		}
+	} else if !t.launderMayReachForeign(recv, lm.typ) {
+		return false
+	}
+	t.errorf(call.GetSpan(), "unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write", callee, types.TypeString(lm.typ, nil))
+	return true
+}
+
+// launderPrint is launderIfaceCall for the String and Error print runs.
+func (t *translator) launderPrint(call *gnolang.CallExpr) {
+	if t.stampMode() != "r" || t.pt == nil || t.ti == nil {
+		return
+	}
+	on := func(typ types.Type, objs []string) bool {
+		if typ == nil {
+			typ = types.Universe.Lookup("any").Type()
+		}
+		for _, name := range []string{"String", "Error"} {
+			lms, m := []method(nil), textMethod[name]
+			if sel := textMethodOf(typ, name); sel != nil {
+				m = sel.Obj().(*types.Func)
+			}
+			if types.IsInterface(typ) {
+				lms = t.libMethods(m)
+			} else if m != textMethod[name] && m.Pkg() != nil && isLibPath(m.Pkg().Path()) {
+				if ptr, ok := typeUnder(typ).(*types.Pointer); ok {
+					typ = ptr.Elem()
+				}
+				lms = []method{{fn: m, typ: typ}}
+			}
+			recv, callee := t.promotedOn(objs, m), callText(call.Func)
+			for _, lm := range lms {
+				if t.refuseKeptWrite(call, lm.fn, -1, false, nil, callee, "its argument") || t.writesForeignRecv(call, callee, lm, recv, t.launderBorrows(lm.fn, recv)) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if inner, isig := t.multiArg(call); inner != nil {
+		for i := range isig.Results().Len() {
+			if on(isig.Results().At(i).Type(), t.launderCallResultObjects(inner, i)) {
+				return
+			}
+		}
+		return
+	}
+	for _, a := range call.Args {
+		if t.printArgCallsMethod(a) && on(t.ti.at(a.GetSpan()), t.launderObjects(a)) {
+			return
 		}
 	}
 }

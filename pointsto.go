@@ -129,10 +129,13 @@ type pointsTo struct {
 	lent    map[string]bool        // objects another realm holds while a call of ours runs
 	others  []types.Type           // of what code that may be another realm's gets while a call of ours runs
 	ran     map[string]bool        // our functions such code runs then: it gets their results
+	// ofLib: by library type (spotType), the cells of the expressions that are
+	// one or point to one
+	ofLib map[string]map[string]bool
 }
 
 func newPointsTo() *pointsTo {
-	return &pointsTo{sorted: map[string][]string{}, deeps: map[string]string{}, ran: map[string]bool{}, cellTyp: map[string]types.Type{}, refTyp: map[string]types.Type{}, impl: map[[2]types.Type]bool{}, hidden: map[string]*writeKinds{}, objs: map[string]ptObj{extObj: {}, extFresh: {}, extLib: {}}, pts: map[string]map[string]bool{},
+	return &pointsTo{ofLib: map[string]map[string]bool{}, sorted: map[string][]string{}, deeps: map[string]string{}, ran: map[string]bool{}, cellTyp: map[string]types.Type{}, refTyp: map[string]types.Type{}, impl: map[[2]types.Type]bool{}, hidden: map[string]*writeKinds{}, objs: map[string]ptObj{extObj: {}, extFresh: {}, extLib: {}}, pts: map[string]map[string]bool{},
 		copies: map[string][]string{}, storeFn: map[string]string{},
 		at: map[gnolang.Expr][]string{}, outside: map[string]bool{}, litExits: map[string][]ptExit{}, live: map[string]bool{},
 		exits: []ptExit{{topCell, "used in an expression the analysis does not follow", false}}}
@@ -1092,7 +1095,15 @@ func (w *ptWalk) evalAs(e gnolang.Expr, keep bool) string {
 	}
 	c := w.evalShape(e)
 	p.at[e] = append(p.at[e], c)
-	if typ := w.t.ti.at(e.GetSpan()); typ != nil && !refType(typ) && !keep {
+	typ := w.t.ti.at(e.GetSpan())
+	if n := namedOf(typ); n != nil && c != "" && n.Obj().Pkg() != nil && !p.own(n.Obj().Pkg()) {
+		of := ownerOf(typ)
+		if p.ofLib[of] == nil {
+			p.ofLib[of] = map[string]bool{}
+		}
+		p.ofLib[of][c] = true
+	}
+	if typ != nil && !refType(typ) && !keep {
 		return "" // a number or a string carries no object; its parts were wired above
 	}
 	return c

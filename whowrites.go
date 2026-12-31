@@ -23,9 +23,11 @@ type codeUnit struct {
 }
 
 // valueUse is one place that uses a function as a value: a method's receiver
-// there, and whether it is this package's code or a variable's first value.
+// there (a type in T.M), the value's type, and whether it is this package's
+// code or a variable's first value.
 type valueUse struct {
 	recv     ast.Expr
+	typ      types.Type
 	own, top bool
 }
 
@@ -54,7 +56,8 @@ type codeIndex struct {
 	runs      map[*types.Func]*ourRuns
 	unitKept  map[string]bool
 
-	only map[*types.Interface]bool // onlyHere's answers
+	only   map[*types.Interface]bool         // onlyHere's answers
+	prints map[*ast.CallExpr][]*ast.CallExpr // printed's answers
 
 	caught   map[*types.Func]bool // functions whose panic others may recover
 	recovers bool                 // this package, or what it defers, recovers
@@ -231,7 +234,7 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 				}
 			}
 		}
-		recvOf := map[*ast.Ident]ast.Expr{}
+		selOf := map[*ast.Ident]*ast.SelectorExpr{}
 		namedAs := map[ast.Expr]bool{}
 		for _, f := range files {
 			for _, d := range f.Decls {
@@ -244,7 +247,7 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 			ast.Inspect(f, func(n ast.Node) bool {
 				switch x := n.(type) {
 				case *ast.SelectorExpr:
-					recvOf[x.Sel] = x.X
+					selOf[x.Sel] = x
 					if fn, ok := ti.objectOf(x.Sel).(*types.Func); ok {
 						typ := ti.typeOfAST(x.X)
 						if r := fn.Type().(*types.Signature).Recv(); r != nil && isPointer(r.Type()) && !isPointer(typ) {
@@ -309,7 +312,11 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 					case *types.Func:
 						if !called[x] && o.Pos() != x.Pos() {
 							top := fd == nil || x.Pos() > fd.End()
-							ix.values[o] = append(ix.values[o], valueUse{recvOf[x], own, top})
+							use := valueUse{typ: o.Type(), own: own, top: top}
+							if sel := selOf[x]; sel != nil {
+								use.recv, use.typ = sel.X, ti.typeOfAST(sel)
+							}
+							ix.values[o] = append(ix.values[o], use)
 						}
 					case *types.TypeName:
 						if nt, ok := types.Unalias(o.Type()).(*types.Named); ok && !seen[nt] {
@@ -976,24 +983,46 @@ func (s *writeScan) callees(x *ast.CallExpr) (out []callee, all bool) {
 	if sig == nil {
 		return nil, false
 	}
-	same := func(g *types.Signature) bool {
-		return g != nil && types.Identical(types.NewSignatureType(nil, nil, nil, g.Params(), g.Results(), g.Variadic()),
-			types.NewSignatureType(nil, nil, nil, sig.Params(), sig.Results(), sig.Variadic()))
-	}
 	for _, u := range s.ix.lits {
-		if same(u.sig) {
+		if u.sig != nil && sameForm(u.sig, sig) {
 			out = append(out, callee{unit: u, args: x.Args})
 		}
 	}
-	for fn := range s.ix.values {
+	for _, c := range s.ix.usedAs(s.ti, sig) {
+		c.args = x.Args
+		if c.expr && len(x.Args) > 0 {
+			c.recv, c.args, c.pass = x.Args[0], x.Args[1:], s.passes(x.Args[0], c.fn)
+		}
+		out = append(out, c)
+	}
+	return out, (!s.open || s.fromLib(fun)) && len(out) > 0
+}
+
+// usedAs are the functions and methods used as a value of type sig, any when it
+// is nil. expr marks T.M, whose value takes the receiver first.
+func (ix *codeIndex) usedAs(ti *typeIndex, sig *types.Signature) (out []callee) {
+	for fn, uses := range ix.values {
 		if r := fn.Signature().Recv(); r != nil && types.IsInterface(r.Type()) {
 			continue // values has its types' methods too
 		}
-		if same(fn.Type().(*types.Signature)) {
-			out = append(out, callee{unit: s.ix.decls[fn], fn: fn, args: x.Args})
+		var as [2]bool // a value, T.M
+		for _, u := range uses {
+			g, _ := typeUnder(u.typ).(*types.Signature)
+			if g == nil || sig == nil || sameForm(g, sig) {
+				k := 0
+				if u.recv != nil && ti.isTypeAST(u.recv) {
+					k = 1
+				}
+				as[k] = true
+			}
+		}
+		for k, yes := range as {
+			if yes {
+				out = append(out, callee{unit: ix.decls[fn], fn: fn, expr: k == 1})
+			}
 		}
 	}
-	return out, (!s.open || s.fromLib(fun)) && len(out) > 0
+	return out
 }
 
 // exactly is the callees of a variable that is only ever given literals and
@@ -1250,6 +1279,12 @@ func (s *writeScan) bind(c callee) {
 			s.hold(ps[i])
 		}
 	}
+	if inner, ok := ast.Unparen(c.recv).(*ast.CallExpr); ok && c.expr && len(c.args) == 0 { // T.M(g())
+		for i := range ps {
+			at(i, s.callHolds(inner, i+1))
+		}
+		return
+	}
 	if len(c.args) == 1 && len(ps) > 1 {
 		if inner, ok := ast.Unparen(c.args[0]).(*ast.CallExpr); ok { // f(g())
 			for i := range ps {
@@ -1288,6 +1323,10 @@ func (s *writeScan) call(x *ast.CallExpr) {
 		case "panic":
 			if !s.thrown && s.holds(x.Args[0]) {
 				s.thrown, s.changed = true, true
+			}
+		case "print", "println":
+			for _, c := range s.ti.printed(x) {
+				s.call(c)
 			}
 		}
 		return
@@ -1467,6 +1506,11 @@ func (s *writeScan) walk(u *codeUnit) {
 					break
 				}
 				setRes(i, s.holds(r))
+			}
+			for i, o := range res { // a deferred call may still use a named result
+				if o != nil && s.results[u.node][i] {
+					s.hold(o)
+				}
 			}
 		case *ast.SelectorExpr: // a method value keeps its receiver
 			if fn, ok := s.ti.objectOf(x.Sel).(*types.Func); ok && !s.qualified(x) && !s.ti.isTypeAST(x.X) && len(s.ix.values[fn]) > 0 && (s.holds(x.X) || s.place(x.X) || s.passes(x.X, fn)) {

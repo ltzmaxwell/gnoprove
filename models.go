@@ -5,7 +5,9 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
@@ -51,20 +53,21 @@ func (t *translator) notePredSays(pred string) {
 // modelWrite is a place where the library type owner may be written.
 type modelWrite struct {
 	line  int
-	owner string // the type's TypeString
+	owner string // the type's TypeString; "" for a call that may run code of others
 	fn    string // FullName of the function whose contract covers it; "" for none
 	msg   string
 	read  bool // the package reads a value out of such an object
 }
 
 // noteAssumedFn records that fn has an assumed contract, and whether its
-// clauses say of which type a stored value is.
+// clauses say something of the stored values: their type, or see modelSays.
 func (t *translator) noteAssumedFn(fn *types.Func, clauses string) {
 	if t.assumedFn == nil {
 		t.assumedFn, t.typedModel = map[string]bool{}, map[string]bool{}
 	}
 	t.assumedFn[fn.FullName()] = true
-	if recv := fn.Signature().Recv(); recv != nil && strings.Contains(clauses, ".(") {
+	says := func(pred string) bool { return specNames(clauses, pred) }
+	if recv := fn.Signature().Recv(); recv != nil && (strings.Contains(clauses, ".(") || slices.ContainsFunc(sortedKeys(t.predSays), says)) {
 		t.typedModel[ownerOf(recv.Type())] = true
 	}
 }
@@ -78,7 +81,7 @@ func ownerOf(t types.Type) string {
 }
 
 // findModelWrites lists those places of file self.
-func findModelWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, self string, s *swallows) []modelWrite {
+func findModelWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, self string, s *swallows, heldRuns map[string]bool) ([]modelWrite, map[string]bool) {
 	var out []modelWrite
 	reads := valuesRead(gofs, info)
 	tested := append([]types.Type(nil), s.tested...)
@@ -106,14 +109,45 @@ func findModelWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pk
 				}
 			}
 		})
-		ast.Inspect(f, func(n ast.Node) bool {
-			x, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
+		note := func(x *ast.CallExpr, what, fn, typ string) {
+			out = append(out, modelWrite{line: fset.Position(x.Lparen).Line, owner: typ, fn: fn,
+				msg: fmt.Sprintf("a call of %s is unsupported: it has no contract and may write a %s", what, typ)})
+		}
+		oneOf := func(x *ast.CallExpr, what, key string) { // which one is not known, so no contract speaks for it
+			for _, name := range slices.Sorted(maps.Keys(s.impl[key])) {
+				for _, typ := range sortedKeys(s.mayWrite(name)) {
+					note(x, what, "", typ)
+				}
 			}
-			fn := staticCallee(info, x)
-			if fn == nil || fn.Pkg() == nil || fn.Pkg() == pkg {
-				return true
+		}
+		var call func(x *ast.CallExpr, what string)
+		call = func(x *ast.CallExpr, what string) {
+			if b := callsBuiltin(info, x); b == "print" || b == "println" {
+				for _, a := range x.Args { // it may run a method of each
+					typs := []types.Type{info.TypeOf(a)}
+					if tup, ok := typs[0].(*types.Tuple); ok {
+						typs = tupleTypes(tup)
+					}
+					for _, typ := range typs {
+						for _, m := range printCalls(info, a, typ) {
+							call(&ast.CallExpr{Fun: m.(*ast.CallExpr).Fun, Lparen: x.Lparen}, b+", which runs Error or String of what it is given,")
+						}
+					}
+				}
+				return
+			} else if b != "" || info.Types[x.Fun].IsType() {
+				return
+			}
+			fn := namedFunc(info, x.Fun)
+			switch {
+			case fn == nil: // a function value, which a library may have made
+				oneOf(x, what, valueKey(info.TypeOf(x.Fun)))
+				return
+			case openMethod(fn):
+				oneOf(x, what, methodKey(fn))
+				return
+			case fn.Pkg() == pkg:
+				return
 			}
 			given := []types.Type{}
 			if r := fn.Signature().Recv(); r != nil {
@@ -122,22 +156,193 @@ func findModelWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pk
 			for _, a := range x.Args {
 				given = append(given, info.TypeOf(a))
 			}
-			for _, g := range given {
-				if g == nil {
-					continue
+			for _, typ := range sortedKeys(s.mayWrite(fn.FullName())) {
+				if slices.ContainsFunc(given, func(g types.Type) bool { return g != nil && s.mayReach(g, typ, pkg) }) {
+					note(x, what, fn.FullName(), typ)
 				}
-				for typ := range s.mayWrite(fn.FullName()) {
-					if s.mayReach(g, typ, pkg) {
-						out = append(out, modelWrite{line: fset.Position(x.Pos()).Line, owner: typ, fn: fn.FullName(),
-							msg: fmt.Sprintf("a call of %s is unsupported: it has no contract and may write a %s", types.ExprString(x.Fun), typ)})
+			}
+		}
+		for _, d := range f.Decls {
+			var lits map[*types.Var]bool
+			if fd, ok := d.(*ast.FuncDecl); ok {
+				lits = onlyLits(fd, info)
+			}
+			ast.Inspect(d, func(n ast.Node) bool {
+				if x, ok := n.(*ast.CallExpr); ok {
+					call(x, types.ExprString(x.Fun))
+					if runsOthers(x, info, pkg, lits, heldRuns) {
+						out = append(out, modelWrite{line: fset.Position(x.Lparen).Line, msg: types.ExprString(x.Fun)})
+					}
+				}
+				return true
+			})
+		}
+	}
+	for i := range out {
+		out[i].read = reads[out[i].owner]
+	}
+	handed := passedAcross(gofs, info, pkg)
+	maps.DeleteFunc(handed, func(owner string, _ bool) bool { return !reads[owner] })
+	return out, handed
+}
+
+// runsOthers: x may run code of another package that is not a library's own.
+func runsOthers(x *ast.CallExpr, info *types.Info, pkg *types.Package, lits map[*types.Var]bool, heldRuns map[string]bool) bool {
+	if info.Types[x.Fun].IsType() || ownLit(info, x.Fun, lits) {
+		return false
+	}
+	if callsBuiltin(info, x) != "" {
+		return printsOthers(info, x)
+	}
+	fn := namedFunc(info, x.Fun)
+	if fn == nil || openMethod(fn) && fn.Exported() {
+		return true
+	}
+	if fn.Pkg() == nil || fn.Pkg() == pkg {
+		return false
+	}
+	if isRealmPath(fn.Pkg().Path()) {
+		return true
+	}
+	held := heldRuns[fn.FullName()] // else it calls at most its function parameters
+	given := slices.Clone(x.Args)
+	if sel, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && fn.Signature().Recv() != nil {
+		given = append(given, sel.X)
+	}
+	return slices.ContainsFunc(given, func(a ast.Expr) bool {
+		if own := namedFunc(info, a); ownLit(info, a, lits) || own != nil && own.Pkg() == pkg && !openMethod(own) {
+			return false
+		}
+		tv := info.Types[a]
+		if tv.Type == nil || tv.Value != nil || tv.IsNil() || isRealmType(tv.Type) {
+			return false
+		}
+		return isFuncType(tv.Type) || held && typeReaches(tv.Type, nil, func(h types.Type) bool {
+			n, named := types.Unalias(h).(*types.Named)
+			return mayBeCode(h) || named && n.Obj().Pkg() != nil && n.Obj().Pkg() != pkg && isRealmPath(n.Obj().Pkg().Path()) && runnable(types.NewPointer(h))
+		})
+	})
+}
+
+// passedAcross lists the library types (spotType) of which a value may pass
+// between this package and other code, by the types of what passes. Code that
+// can only hold a struct of ours does not reach its hidden fields.
+func passedAcross(gofs []*ast.File, info *types.Info, pkg *types.Package) map[string]bool {
+	out, seen := map[string]bool{}, map[types.Type]bool{}
+	var pass func(typ types.Type)
+	tuple := func(tup *types.Tuple) {
+		for v := range tup.Variables() {
+			pass(v.Type())
+		}
+	}
+	pass = func(typ types.Type) {
+		if typ == nil || seen[typ] {
+			return
+		}
+		seen[typ] = true
+		n, _ := types.Unalias(typ).(*types.Named)
+		if n != nil && n.Obj().Pkg() != pkg {
+			out[spotType(n)] = true
+		}
+		switch u := typ.Underlying().(type) {
+		case *types.Pointer:
+			pass(u.Elem())
+		case *types.Slice:
+			pass(u.Elem())
+		case *types.Array:
+			pass(u.Elem())
+		case *types.Map:
+			pass(u.Key())
+			pass(u.Elem())
+		case *types.Tuple:
+			tuple(u)
+		case *types.Signature:
+			tuple(u.Params())
+			tuple(u.Results())
+		case *types.Interface:
+			for m := range u.Methods() {
+				pass(m.Type())
+			}
+		case *types.Struct:
+			for f := range u.Fields() {
+				if f.Exported() || f.Embedded() || f.Pkg() != pkg {
+					pass(f.Type())
+				}
+			}
+		}
+	}
+	called := map[ast.Expr]bool{}
+	for _, f := range gofs {
+		eachConversion(f, info, func(_, from types.Type, _ ast.Node) { pass(from) })
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.FuncDecl:
+				if fn, ok := info.Defs[x.Name].(*types.Func); ok && fn.Exported() {
+					pass(fn.Type())
+					if r := fn.Signature().Recv(); r != nil {
+						pass(r.Type())
+					}
+				}
+			case *ast.ValueSpec:
+				for _, id := range x.Names {
+					if v, ok := info.Defs[id].(*types.Var); ok && v.Exported() && v.Parent() == pkg.Scope() {
+						pass(v.Type())
+					}
+				}
+			case *ast.TypeAssertExpr:
+				if x.Type != nil {
+					pass(info.TypeOf(x.Type))
+				}
+			case *ast.CaseClause:
+				for _, e := range x.List {
+					if tv := info.Types[e]; tv.IsType() {
+						pass(tv.Type)
+					}
+				}
+			case *ast.CallExpr:
+				called[ast.Unparen(x.Fun)] = true
+				if sel, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok {
+					called[sel.Sel] = true
+				}
+				if info.Types[x.Fun].IsType() { // one struct type may convert to another
+					for _, a := range x.Args {
+						pass(info.TypeOf(a))
+					}
+					pass(info.TypeOf(x))
+					break
+				} else if callsBuiltin(info, x) != "" {
+					break
+				}
+				fn := namedFunc(info, x.Fun)
+				if fn != nil && fn.Pkg() == pkg && !openMethod(fn) {
+					break // its parameters are ours, or passed above
+				}
+				for _, a := range x.Args {
+					pass(info.TypeOf(a))
+				}
+				from := fn == nil || openMethod(fn) || fn.Pkg() == nil || isRealmPath(fn.Pkg().Path())
+				if sel, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && !from && fn.Signature().Recv() != nil {
+					from = typeReaches(info.TypeOf(sel.X), nil, mayBeCode)
+				}
+				if from || slices.ContainsFunc(x.Args, func(a ast.Expr) bool { return typeReaches(info.TypeOf(a), nil, mayBeCode) }) {
+					pass(info.TypeOf(x)) // else what a library gives back is new, or was given
+				}
+			case *ast.FuncLit:
+				pass(info.TypeOf(x))
+			case *ast.Ident:
+				switch o := info.Uses[x].(type) {
+				case *types.Func: // used as a value
+					if !called[x] {
+						pass(o.Type())
+					}
+				case *types.Var:
+					if o.Pkg() != nil && o.Pkg() != pkg && o.Parent() == o.Pkg().Scope() {
+						pass(o.Type())
 					}
 				}
 			}
 			return true
 		})
-	}
-	for i := range out {
-		out[i].read = reads[out[i].owner]
 	}
 	return out
 }
@@ -424,10 +629,34 @@ func (t *translator) refuseModelWrites(fd *gnolang.FuncDecl, tis []*typeIndex) {
 		if ti == nil || len(t.typedModel) == 0 {
 			continue
 		}
+		held := t.heldModel(ti)
 		for _, w := range ti.modelWrites {
-			if d := declAtLine(t.pkgFiles[i], w.line); w.read && t.typedModel[w.owner] && !t.assumedFn[w.fn] && (d == fd || d == nil) {
+			d := declAtLine(t.pkgFiles[i], w.line)
+			if w.owner == "" && held != "" && (d == fd || d == nil) {
+				t.errs = append(t.errs, fmt.Sprintf("%d: a call of %s is unsupported: it may run code of others, which may write a %s they hold, and the model in use says what a %s holds", w.line, w.msg, held, held))
+			}
+			if w.read && t.typedModel[w.owner] && !t.assumedFn[w.fn] && (d == fd || d == nil) {
 				t.errs = append(t.errs, fmt.Sprintf("%d: %s, and the model in use says what a %s holds", w.line, w.msg, w.owner))
 			}
 		}
 	}
+}
+
+// heldModel is a library type a typed model speaks for, one of whose objects
+// this package works on while code of others may hold it, or "". Such code
+// owes the model nothing.
+func (t *translator) heldModel(ti *typeIndex) string {
+	for _, owner := range sortedKeys(t.typedModel) {
+		if t.pt == nil || !ti.modelHeld[owner] {
+			continue
+		}
+		for c := range t.pt.ofLib[owner] {
+			for o := range t.pt.pts[c] {
+				if _, out := t.pt.exposed[o]; out || isExt(o) {
+					return owner
+				}
+			}
+		}
+	}
+	return ""
 }

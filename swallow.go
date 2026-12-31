@@ -37,6 +37,7 @@ type swallows struct {
 	impl   map[string]map[string]bool
 	calls  map[string][]string
 	all    map[string]map[string]bool // mayWrite's answers
+	stops  map[string]bool            // recovers' answers
 	tested []types.Type               // interfaces some package asserts a value to be
 	// handedOut is, by package path, the types it hands around (keeps.go).
 	handedOut map[string]map[string]bool
@@ -53,7 +54,7 @@ func (s *swallows) note(gofs []*ast.File, info *types.Info, pkg *types.Package) 
 		return
 	}
 	s.handedOut[pkg.Path()] = handedOut(gofs, info, pkg)
-	s.all = map[string]map[string]bool{}
+	s.all, s.stops = map[string]map[string]bool{}, map[string]bool{}
 	put := func(to map[string]map[string]bool, k, v string) {
 		if to[k] == nil {
 			to[k] = map[string]bool{}
@@ -210,6 +211,29 @@ func (s *swallows) reached(name string) (map[string]bool, map[string]bool) {
 		}
 	}
 	return seen, keys
+}
+
+// recovers: name, or what it may run, stops a panic.
+func (s *swallows) recovers(name string) bool {
+	yes, ok := s.stops[name]
+	if !ok {
+		seen, _ := s.reached(name)
+		for n := range seen {
+			yes = yes || s.deep[n]
+		}
+		s.stops[name] = yes
+	}
+	return yes
+}
+
+// madeRecovering: a library makes a function value of type t that recovers.
+func (s *swallows) madeRecovering(t types.Type) bool {
+	for name := range s.impl[valueKey(t)] {
+		if s.recovers(name) {
+			return true
+		}
+	}
+	return false
 }
 
 // mayWrite is writes[name] with what is called through an interface or a
@@ -376,6 +400,8 @@ type halfDone struct {
 	// asserted before the call.
 	into  map[libFunc]map[spot]bool
 	names map[string]bool // the package variables it, or what it calls, names
+	fn    *types.Func     // nil for a function literal
+	lit   token.Pos       // of the literal
 }
 
 // libFunc is a library function: its package's path and its FullName.
@@ -588,8 +614,12 @@ func runsForeign(x *ast.CallExpr, fn *types.Func, info *types.Info, pkg *types.P
 			}
 			return ""
 		}
-		if !ownLit(info, x.Fun, lits) && slices.ContainsFunc(x.Args, func(a ast.Expr) bool { return carriesCode(info, a, s.std) }) {
+		switch {
+		case ownLit(info, x.Fun, lits):
+		case slices.ContainsFunc(x.Args, func(a ast.Expr) bool { return carriesCode(info, a, s.std) }):
 			return "the function value " + name + ", which is given code"
+		case s.madeRecovering(info.TypeOf(x.Fun)):
+			return "the function value " + name + ", which a library may have made"
 		}
 		return ""
 	}
@@ -600,7 +630,7 @@ func runsForeign(x *ast.CallExpr, fn *types.Func, info *types.Info, pkg *types.P
 		return name + ", which runs what it was given"
 	}
 	for _, a := range x.Args {
-		if _, isFunc := info.TypeOf(a).(*types.Signature); isFunc && !ownLit(info, a, lits) {
+		if _, isFunc := typeUnder(info.TypeOf(a)).(*types.Signature); isFunc && !ownLit(info, a, lits) {
 			if f := namedFunc(info, a); f == nil || f.Pkg() != pkg || openMethod(f) {
 				return name + ", which is given a function of others"
 			}
@@ -635,6 +665,7 @@ type unit struct {
 	who     string
 	body    *ast.BlockStmt
 	typ     types.Type // of a literal
+	lit     token.Pos  // where it begins
 	exposed bool
 	wrote   map[spot]bool
 	half    halfDone
@@ -695,7 +726,7 @@ func (h *halves) find(gofs []*ast.File) []halfDone {
 			}
 			ast.Inspect(d, func(n ast.Node) bool {
 				if l, ok := n.(*ast.FuncLit); ok {
-					h.units = append(h.units, &unit{in: outer, who: who, body: l.Body, typ: h.info.TypeOf(l), exposed: !crossing(h.info.TypeOf(l))})
+					h.units = append(h.units, &unit{in: outer, who: who, body: l.Body, typ: h.info.TypeOf(l), lit: l.Pos(), exposed: !crossing(h.info.TypeOf(l))})
 				}
 				return true
 			})
@@ -707,7 +738,7 @@ func (h *halves) find(gofs []*ast.File) []halfDone {
 		changed, out = false, nil
 		for _, u := range h.units {
 			w, at := h.scan(u.body)
-			at.who, at.names = u.who, names[u.in]
+			at.who, at.names, at.fn, at.lit = u.who, names[u.in], u.fn, u.lit
 			if len(w) != len(u.wrote) || at.size() != u.half.size() {
 				u.wrote, u.half, changed = w, at, true
 				if u.fn != nil {
@@ -947,6 +978,11 @@ func (h *halves) namedVars(gofs []*ast.File) map[*types.Func]map[string]bool {
 				out[fn] = map[string]bool{}
 			}
 			ast.Inspect(d, func(n ast.Node) bool {
+				if x, ok := n.(*ast.CallExpr); ok && !h.info.Types[x.Fun].IsType() && callsBuiltin(h.info, x) == "" && namedFunc(h.info, x.Fun) == nil {
+					for _, u := range h.values(h.info.TypeOf(x.Fun)) {
+						to[fn] = append(to[fn], u.in)
+					}
+				}
 				if id, ok := n.(*ast.Ident); ok {
 					switch o := h.info.Uses[id].(type) {
 					case *types.Var:
@@ -955,6 +991,13 @@ func (h *halves) namedVars(gofs []*ast.File) map[*types.Func]map[string]bool {
 						}
 					case *types.Func:
 						to[fn] = append(to[fn], o)
+						if r := o.Signature().Recv(); r != nil && types.IsInterface(r.Type()) {
+							for _, u := range h.units {
+								if u.fn != nil && u.fn.Id() == o.Id() && u.fn.Signature().Recv() != nil {
+									to[fn] = append(to[fn], u.fn)
+								}
+							}
+						}
 					}
 				}
 				return true
@@ -1031,6 +1074,15 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 			ast.Inspect(n, walk)
 		}
 	}
+	// parts walks what an expression is made of, which runs before it can stop.
+	parts := func(n ast.Node) {
+		ast.Inspect(n, func(m ast.Node) bool {
+			if m != nil && m != n {
+				each(m)
+			}
+			return m == n
+		})
+	}
 	// inside runs do for code that may not run, or stop halfway: what was solid
 	// before still is, unless do sets it anywhere.
 	inside := func(do func()) {
@@ -1091,6 +1143,9 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 			})
 			return false
 		case *ast.AssignStmt:
+			for _, l := range x.Lhs { // the operands of a place come first, the place last
+				parts(ast.Unparen(l))
+			}
 			for _, r := range x.Rhs {
 				each(r)
 			}
@@ -1137,13 +1192,17 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 		case *ast.DeferStmt:
 			later = append(later, x.Call)
 		case *ast.CompositeLit:
+			parts(x)
 			if isMapType(h.info.TypeOf(x)) && holdsAny(h.info.TypeOf(x).Underlying().(*types.Map).Key()) {
 				stop(x)
 			}
+			return false
 		case *ast.IndexExpr:
+			parts(x)
 			if m, ok := typeUnder(h.info.TypeOf(x.X)).(*types.Map); !ok || holdsAny(m.Key()) {
 				stop(x)
 			}
+			return false
 		case *ast.BlockStmt, *ast.CaseClause:
 			if n != body {
 				stmts := []ast.Stmt(nil)
@@ -1166,14 +1225,19 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 				return false
 			}
 		case *ast.StarExpr:
+			parts(x)
 			if id, ok := ast.Unparen(x.X).(*ast.Ident); !ok || !solid[followed{h.info.Uses[id], false}] {
 				stop(x)
 			}
+			return false
 		case *ast.SliceExpr, *ast.TypeAssertExpr:
-			panics(n, halfDone{}, libFunc{})
+			parts(x)
+			stop(x)
+			return false
 		case *ast.SelectorExpr:
+			parts(x)
 			if !throughPointer(h.info, x) {
-				break
+				return false
 			}
 			id, ok := ast.Unparen(x.X).(*ast.Ident)
 			if !ok || throughEmbedded(h.info.Selections[x]) || !solid[followed{h.info.Uses[id], false}] {
@@ -1182,6 +1246,7 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 			if ok && isPointerType(h.info.TypeOf(id)) {
 				held(followed{h.info.Uses[id], false})
 			}
+			return false
 		case *ast.CallExpr:
 			h.call(x, each, wrote, panics)
 			forget(func(o types.Object) bool { v, ok := o.(*types.Var); return !ok || packageVar(v) || h.setElsewhere[v] })
@@ -1315,8 +1380,13 @@ func (h *halves) call(x *ast.CallExpr, each func(...ast.Node), wrote map[spot]bo
 		reach(x.Args[0])
 		return
 	case "print", "println":
-		if slices.ContainsFunc(x.Args, func(a ast.Expr) bool { return typeMayDispatchPrint(h.info.TypeOf(a)) }) {
-			panics(x, halfDone{}, libFunc{})
+		for _, a := range x.Args {
+			if typeMayDispatchPrint(h.info.TypeOf(a)) {
+				panics(x, halfDone{}, libFunc{})
+			}
+			for _, c := range printCalls(h.info, a, h.info.TypeOf(a)) {
+				h.call(c.(*ast.CallExpr), func(...ast.Node) {}, wrote, func(_ ast.Node, more halfDone, lib libFunc) { panics(x, more, lib) })
+			}
 		}
 		return
 	case "panic", "make", "revive":
@@ -1697,6 +1767,52 @@ func (t *translator) refuseSwallowed(fd *gnolang.FuncDecl, tis []*typeIndex) {
 	}
 }
 
+// noteHalfway prints that a function others can take as a value does not panic
+// halfway: another realm may convert it to a library's function type, whose
+// method runs in this realm and may recover.
+func (t *translator) noteHalfway(tis []*typeIndex) {
+	defer func(ti *typeIndex) { t.ti = ti }(t.ti)
+	at := slices.IndexFunc(tis, func(ti *typeIndex) bool { return ti != nil && ti.swallowed != nil })
+	if at < 0 {
+		return
+	}
+	t.ti = tis[at]
+	for _, h := range t.ti.swallowed.half { // the whole package's
+		if !t.reachable(h) {
+			continue
+		}
+		if _, rule := t.halfDoneRule([]halfDone{h}); rule != "" {
+			t.notePremise(fmt.Sprintf("panics: %s does not panic after it writes what `%s` reads, or nobody recovers and uses the package again (`// @ nopanic` proves it)", h.who, rule))
+		}
+	}
+}
+
+// reachable: others may get h as a value, and nothing proves that it never panics.
+func (t *translator) reachable(h halfDone) bool {
+	if h.fn != nil {
+		recv := ""
+		if r := h.fn.Signature().Recv(); r != nil {
+			recv = t.typeNameOf(deref(r.Type()))
+		}
+		name := methodName(recv, h.fn.Name())
+		return (t.pt == nil || t.pt.outside[name]) && !(t.nopanic[name] && t.nopanicCond[name] == "")
+	}
+	if t.pt == nil {
+		return true
+	}
+	at := t.ti.goFset.Position(h.lit)
+	site := fmt.Sprintf("%s:%d:%d", strings.ReplaceAll(filepath.Base(at.Filename), ".", "_"), at.Line, at.Column)
+	known := false
+	for o := range t.pt.lits {
+		if _, rest, ok := strings.Cut(o, site); ok && (rest == "" || rest[0] < '0' || rest[0] > '9') {
+			if known = true; t.pt.exposed[o][0] != "" {
+				return true
+			}
+		}
+	}
+	return !known
+}
+
 func has(set map[string]bool, k string) bool { _, ok := set[k]; return ok }
 
 // ruleReads is what the rules of the package read: package variables, or for
@@ -1745,7 +1861,7 @@ func (t *translator) halfDoneRule(half []halfDone) (halfDone, string) {
 	for _, r := range t.rulesRead {
 		for _, h := range half {
 			for p := range h.wrote {
-				if r.breaks(h, p, t.ti.pkg.Path()) {
+				if t.breaksRule(r, h, p) {
 					return h, r.rule
 				}
 			}
@@ -1754,7 +1870,7 @@ func (t *translator) halfDoneRule(half []halfDone) (halfDone, string) {
 					continue
 				}
 				for p := range w {
-					if !r.breaks(h, p, t.ti.pkg.Path()) {
+					if !t.breaksRule(r, h, p) {
 						continue
 					}
 					if may[h.who] == nil {
@@ -1773,21 +1889,55 @@ func (t *translator) halfDoneRule(half []halfDone) (halfDone, string) {
 }
 
 // onlyTickets: inv claims fields and bundles of the shipped library and nothing
-// about what is in them, so only a write to its variables breaks it.
+// about what is in them, so only a write to its variables breaks it. A longer
+// path says of each pointer on the way that it is not nil, and whose it is.
 func (t *translator) onlyTickets(inv string) bool {
-	return !slices.ContainsFunc(strings.Split(inv, "&&"), func(c string) bool {
-		m := reTicket.FindStringSubmatch(strings.TrimSpace(c))
-		return m == nil || m[1] != "" && !t.shippedPreds[m[1]]
-	})
+	e, err := goTree(inv)
+	return err == nil && t.isTicket(e)
 }
 
-var reTicket = regexp.MustCompile(`^(?:acc|owns)\((?:(\w+)\([\w.]+\)|[\w.]+)\)$`)
+func (t *translator) isTicket(e ast.Expr) bool {
+	ident := func(e ast.Expr) bool { _, ok := e.(*ast.Ident); return ok }
+	switch x := ast.Unparen(e).(type) {
+	case *ast.BinaryExpr:
+		if x.Op == token.LAND {
+			return t.isTicket(x.X) && t.isTicket(x.Y)
+		}
+		size, cut := strings.CutPrefix(types.ExprString(x), "len(")
+		v, room, _ := strings.Cut(size, ") <= cap(")
+		return cut && token.IsIdentifier(v) && room == v+")" // true of every slice
+	case *ast.CallExpr:
+		kind, ok := x.Fun.(*ast.Ident)
+		if !ok || len(x.Args) != 1 || kind.Name != "acc" && kind.Name != "owns" && kind.Name != "accAll" {
+			return false
+		}
+		switch of := x.Args[0].(type) {
+		case *ast.Ident:
+			return true
+		case *ast.CallExpr:
+			return kind.Name != "accAll" && len(of.Args) == 1 && ident(of.Args[0]) && t.shippedPreds[types.ExprString(of.Fun)]
+		case *ast.SelectorExpr:
+			return kind.Name != "accAll" && ident(of.X) && t.ownField(of.X.(*ast.Ident).Name, of.Sel.Name)
+		}
+	}
+	return false
+}
 
-// breaks: h leaves p changed, which may break the rule. A value behind a
-// pointer is one the rule reads only if h can get at a variable of the rule,
-// or was handed an object of this package. What a parameter of a rule's own
-// type leads to is the "panics:" assumption's.
-func (r ruleReads) breaks(h halfDone, p spot, own string) bool {
+// ownField: package variable v has the field name itself, not by embedding.
+func (t *translator) ownField(v, name string) bool {
+	o := t.ti.pkg.Scope().Lookup(v)
+	if o == nil {
+		return false
+	}
+	_, index, _ := types.LookupFieldOrMethod(o.Type(), true, t.ti.pkg, name)
+	return len(index) == 1
+}
+
+// breaksRule: h leaves p changed, which may break the rule. A value behind a
+// pointer is one the rule reads only if h can get at a variable of the rule, by
+// its name or another's, or was handed an object of this package. What a
+// parameter of a rule's own type leads to is the "panics:" assumption's.
+func (t *translator) breaksRule(r ruleReads, h halfDone, p spot) bool {
 	if r.typ != "" {
 		if p.v != nil {
 			to := leadsTo(p.v.Type())
@@ -1796,18 +1946,35 @@ func (r ruleReads) breaks(h halfDone, p spot, own string) bool {
 		return !p.param && has(r.leads, p.typ)
 	}
 	if p.v != nil {
-		return r.names[p.v.Name()] && !(p.in && r.leads == nil)
+		if r.names[p.v.Name()] {
+			return !(p.in && r.leads == nil)
+		}
+		return p.in && r.leads != nil && t.shareObjects(p.v.Name(), r.names)
 	}
 	if !has(r.leads, p.typ) && !has(r.leads, anyType) {
 		return false
 	}
-	if p.param && strings.HasPrefix(p.typ, own+".") {
+	if p.param && strings.HasPrefix(p.typ, t.ti.pkg.Path()+".") {
 		return true
 	}
-	for n := range r.names {
-		if h.names[n] {
+	for n := range h.names {
+		if r.names[n] || t.shareObjects(n, r.names) {
 			return true
 		}
 	}
 	return false
+}
+
+// shareObjects: package variable name may lead to an object one of others does.
+func (t *translator) shareObjects(name string, others map[string]bool) bool {
+	if t.pt == nil {
+		return true
+	}
+	theirs := map[string]bool{}
+	for n := range others {
+		for _, o := range t.pt.leadTo(t.pt.objectsAt(n)) {
+			theirs[o] = true
+		}
+	}
+	return slices.ContainsFunc(t.pt.leadTo(t.pt.objectsAt(name)), func(o string) bool { return theirs[o] })
 }

@@ -180,6 +180,9 @@ func (t *translator) setBetween(name, label string) bool {
 			from = i + 1
 		}
 	}
+	if label != "" && from == 0 {
+		return true // the label stands below the rule, or is spelled in a way not known here
+	}
 	line := func(p token.Pos) int { return t.ti.goFset.Position(p).Line }
 	set := false
 	for _, f := range t.ti.goFiles {
@@ -193,6 +196,13 @@ func (t *translator) setBetween(name, label string) bool {
 			}
 			around := func(n ast.Node) bool { return line(n.Pos()) < here && here <= line(n.End()) }
 			var above []ast.Node
+			var lits []*ast.FuncLit // the literals the rule stands in: each may run later than the lines below it
+			ast.Inspect(fd, func(n ast.Node) bool {
+				if l, ok := n.(*ast.FuncLit); ok && around(l) {
+					lits = append(lits, l)
+				}
+				return true
+			})
 			ast.Inspect(fd, func(n ast.Node) bool {
 				if n == nil {
 					above = above[:len(above)-1]
@@ -220,6 +230,9 @@ func (t *translator) setBetween(name, label string) bool {
 					}
 					at := line(e.Pos())
 					flows, again := at >= from && at < here, jumpsBy(fd.Body, token.GOTO)
+					for _, l := range lits {
+						again = again || e.Pos() < l.Pos() || l.End() <= e.Pos()
+					}
 					for i, n := range above {
 						switch x := n.(type) {
 						case *ast.FuncLit:

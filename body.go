@@ -107,7 +107,7 @@ func dedupClauses(lines []string) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, l := range lines {
-		key := strings.Join(strings.Fields(l), " ")
+		key := oneBlank(l)
 		if seen[key] {
 			continue
 		}
@@ -999,6 +999,7 @@ func (t *translator) ghostStmt(clause string, fd *gnolang.FuncDecl) string {
 	out, recorded := t.ghostStmtInner(clause, fd)
 	if out != "" && !recorded {
 		t.noteEmittedGhostStmt(out, fd)
+		t.noteGhostCalls(out, fd)
 	}
 	if t.nopanicOn() && out != "" {
 		if kw := ghostKeyword(out); kw != "" {

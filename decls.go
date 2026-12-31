@@ -463,7 +463,10 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	t.pkgHasValueMap = packageUsesValueMap(srcs)
 	t.needsNilSlice = t.scanNeedsNilSlice(files, srcs, tis)
 	t.noteWandSource(srcs)
-	for _, lines := range srcs {
+	for i, lines := range srcs {
+		if tis[i] != nil {
+			t.errs = append(t.errs, tis[i].crowded...)
+		}
 		t.errs = append(t.errs, detachedSpecs(strings.Join(lines, "\n"))...)
 	}
 	// A `use` module is a declaration of the Viper file this translation
@@ -941,6 +944,8 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 		t.emitMultiInitGenesis(files)
 	}
 	t.refuseUnplacedInvariants()
+	t.noteHalfway(tis)
+	t.noteStores()
 	// Its own file's lines and types: an abstract declaration reads the
 	// author's contract, and reading it from another file would assume one
 	// that was never written for this function.
@@ -2269,7 +2274,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	t.persistRefAlias = map[string]bool{}
 	// A callback contract is bound to one function's parameter, not to the
 	// package: another function's cb is a different cb.
-	t.callbackOf = map[string]string{}
+	t.callbackOf, t.callbackCtx = map[string]string{}, map[string][]string{}
 	t.fnAlias, t.aliasDef, t.litAlias = t.funcAliases(fd)
 	defer func() { t.fnAlias, t.aliasDef, t.litAlias = nil, nil, nil }()
 	t.envObjs = nil
@@ -3075,7 +3080,7 @@ func (t *translator) fitDecl(f fitReq) string {
 	// g's globals and C's re-entry globals name one location: ask for it once.
 	seen := map[string]bool{}
 	for _, cl := range dedupAccLocations(orderContract(t.addTreeFieldReads(append(clauses, t.contractClauses[c]...)))) {
-		if k := strings.Join(strings.Fields(cl), " "); !seen[k] && strings.TrimSpace(cl) != "" && !strings.Contains(cl, selfMark) {
+		if k := oneBlank(cl); !seen[k] && strings.TrimSpace(cl) != "" && !strings.Contains(cl, selfMark) {
 			seen[k] = true
 			fmt.Fprintf(&b, "\n  %s", cl)
 		}

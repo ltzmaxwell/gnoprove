@@ -281,18 +281,13 @@ func (t *translator) libBodies(call *gnolang.CallExpr) (out []*codeUnit) {
 			return nil
 		}
 		sig, _ := nonNil(t.ti.at(call.Func.GetSpan())).Underlying().(*types.Signature)
-		same := func(g *types.Signature) bool {
-			return sig == nil || g != nil && types.Identical(sig.Params(), g.Params()) && types.Identical(sig.Results(), g.Results())
-		}
 		for _, u := range ix.lits {
-			if same(u.sig) {
+			if sig == nil || u.sig != nil && sameForm(u.sig, sig) {
 				out = append(out, u)
 			}
 		}
-		for f := range ix.values {
-			if same(f.Type().(*types.Signature)) {
-				out = append(out, ix.decls[f])
-			}
+		for _, c := range ix.usedAs(t.ti, sig) {
+			out = append(out, c.unit)
 		}
 		return out
 	}

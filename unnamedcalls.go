@@ -375,7 +375,14 @@ func (t *translator) runByPrint(typ types.Type) (out []*types.Func) {
 	for _, typ := range of {
 		for _, name := range []string{"Error", "String"} {
 			if o, _, _ := types.LookupFieldOrMethod(typ, true, t.ti.pkg, name); o != nil {
-				if fn, ok := o.(*types.Func); ok {
+				fn, ok := o.(*types.Func)
+				if ok && types.IsInterface(fn.Signature().Recv().Type()) { // an embedded interface's
+					for _, m := range t.ti.codeIndexOf().methodsFor(fn) {
+						if m.fn != nil {
+							out = append(out, m.fn)
+						}
+					}
+				} else if ok {
 					out = append(out, fn)
 				}
 			}

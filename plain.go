@@ -83,8 +83,13 @@ func plainGno(src []byte, ti *typeIndex) (out []byte, p *plain) {
 
 // inPlainGno is the files at paths in plain Gno, with their types. Text the
 // checker likes less than the source (a goto over a new name) is not used.
-func inPlainGno(paths []string, srcs [][]byte) ([][]byte, []*typeIndex) {
+func inPlainGno(paths []string, srcs [][]byte) (_ [][]byte, tis []*typeIndex) {
 	was := checkFiles(paths, srcs)
+	defer func() {
+		for i, ti := range tis {
+			ti.crowded = crowded(string(srcs[i]))
+		}
+	}()
 	outs, ps := slices.Clone(srcs), make([]*plain, len(paths))
 	split := false
 	for i, ti := range was {
@@ -651,7 +656,7 @@ func (p *plain) define(e ast.Expr, text string) {
 	p.ran = p.ran || p.calls(e)
 	p.n++
 	name := fmt.Sprintf("%s%d", p.name, p.n)
-	p.stands[name] = strings.Join(strings.Fields(string(p.src[p.at(e.Pos()):p.at(e.End())])), " ")
+	p.stands[name] = oneBlank(string(p.src[p.at(e.Pos()):p.at(e.End())]))
 	p.defs = append(p.defs, name+" := "+text)
 	if lines > 0 {
 		name = "(" + strings.Repeat("\n", lines) + name + ")" // a line may end after "("

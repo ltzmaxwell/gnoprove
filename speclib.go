@@ -409,6 +409,11 @@ func expandSpec(src *translator, names []string, seen map[string]bool, pkgHasVal
 			seen[name] = true
 			return
 		}
+		if w := oddSign(modSrc); userPath != "" && w != "" {
+			errs = append(errs, fmt.Errorf("specification module %q: %s", module, oddSignMsg(w)))
+			seen[name] = true
+			return
+		}
 		if src != nil && userPath != "" {
 			if !slices.Contains(src.userSpecFiles, userPath) {
 				src.userSpecFiles = append(src.userSpecFiles, userPath)

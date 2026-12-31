@@ -1120,14 +1120,14 @@ func (t *translator) genesisClauses(fd *gnolang.FuncDecl, scope *specScope, cont
 // it like the state part rather than assuming it.
 func (t *translator) initFolds(fd *gnolang.FuncDecl, c string) bool {
 	sp := fd.GetSpan()
-	want := strings.Join(strings.Fields(c), "")
+	want := noBlank(c)
 	for i := sp.Pos.Line; i < sp.End.Line && i < len(t.lines); i++ {
 		rest, ok := strings.CutPrefix(strings.TrimSpace(t.lines[i]), "// @")
 		if !ok {
 			continue
 		}
 		f, ok := strings.CutPrefix(strings.TrimSpace(rest), "fold ")
-		if ok && strings.Join(strings.Fields(f), "") == want {
+		if ok && noBlank(f) == want {
 			return true
 		}
 	}

@@ -203,12 +203,16 @@ func (t *translator) launderValueCall(call *gnolang.CallExpr, args []string, arg
 			if c.fn != nil && c.fn.Pkg() == t.ti.pkg {
 				continue // its own body is checked, and what it asks of a caller
 			}
-			k, kept := t.unitWrites(c.unit, i, false)
+			at := i
+			if c.expr { // T.M takes its receiver first
+				at--
+			}
+			k, kept := t.unitWrites(c.unit, at, c.expr)
 			if kept {
 				t.errorf(call.GetSpan(), keptWriteMsg, callee, what)
 				return
 			}
-			if t.refuseGiven(call, callee, what, objs, typ, func(how int) *writeKinds { return t.unitKindsVia(c.unit, i, false, how) }, false) {
+			if t.refuseGiven(call, callee, what, objs, typ, func(how int) *writeKinds { return t.unitKindsVia(c.unit, at, c.expr, how) }, false) {
 				return
 			}
 			kinds.any = kinds.any || k.any

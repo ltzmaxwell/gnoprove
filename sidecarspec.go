@@ -788,7 +788,7 @@ func nodeText(n ast.Node) string {
 	if err := printer.Fprint(&b, token.NewFileSet(), n); err != nil {
 		return err.Error()
 	}
-	return strings.Join(strings.Fields(b.String()), " ")
+	return oneBlank(b.String())
 }
 
 func unnamed(fl *ast.FieldList) *ast.FieldList {
