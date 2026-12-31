@@ -2823,6 +2823,7 @@ reason about.
 | `%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies, through a value receiver, which is unsupported` | keep the value behind an address; a copy would share what Go copies |
 | `%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies, which is unsupported` | keep the value behind an address; a copy would share what Go copies |
 | `%s holds an array this package slices, so it cannot be used by value: a copy would share the buffer that Go copies, which is unsupported` | hold the value where the model gives it a location; a copy shares what Go copies |
+| `%s in %s is unsupported: the translation leaves it out, and the VM runs it` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s is a variable of this function here and the package's elsewhere, which is unsupported: rename the variable` | give it a name nothing else in the package has |
 | `%s is also a variable of this function, so which one the call means is not known, which is unsupported: rename the variable` | give it a name nothing else in the package has |
 | `%s is not a basic type: nothing to unbox` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3205,6 +3206,7 @@ reason about.
 | ``unsupported: `%s` is a %s and a %s is wanted here`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` is a choice between constants, and a %s rounds each: compare inside each branch`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` may hold another realm's object, and the VM looks when it is written: give the new value a name on a line before, and assign it alone`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: `%s` names `%s`, which is %s in one file and %s in another, and every file reads this rule: rename an import`` | give it a name nothing else in the package has |
 | ``unsupported: `%s` on the same line is read as a note: put it on a line of its own`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` reads what an embedded pointer points to: name the embedded field`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` takes the address of `%s`, and a specification reads its value: call it on a pointer`` | rewrite the Gno so the construct is expressible; the message names the model's limit |

@@ -303,7 +303,7 @@ func (t *translator) nopanicWalk(fd *gnolang.FuncDecl) {
 		t.nopanicRefuse(fd.GetSpan(), "a pointer that may lead back to itself ("+at+"; the VM dies when it reads one)")
 	}
 	ast.Inspect(fn, func(n ast.Node) bool {
-		if v, ok := t.ti.goInfo.Uses[identOf(n)].(*types.Var); ok && isEmptyInterface(v.Type()) && t.anyFromOutside() {
+		if looksIntoAny(t.ti.goInfo, n) && t.anyFromOutside() {
 			t.notePremise("nopanic: no any that " + t.nopanicWho() + " reads leads back to itself through pointers alone: the VM dies when it reads one")
 			return false
 		}
@@ -437,7 +437,10 @@ func (t *translator) anyFromOutside() bool {
 			switch x := n.(type) {
 			case *ast.FuncDecl:
 				o := t.ti.goInfo.Defs[x.Name]
-				found = found || o != nil && o.Exported() && holds(o.(*types.Func).Signature().Params())
+				if o != nil && o.Exported() {
+					sig := o.(*types.Func).Signature()
+					found = found || holds(sig.Params()) || sig.Recv() != nil && holds(sig.Recv().Type())
+				}
 			case *ast.FuncLit:
 				found = found || holds(t.ti.goInfo.TypeOf(x).(*types.Signature).Params())
 			case *ast.CallExpr:
@@ -449,6 +452,75 @@ func (t *translator) anyFromOutside() bool {
 		})
 	}
 	return found
+}
+
+// looksIntoAny: at n the VM follows what an any, or a pointer to one, holds. It
+// does so when it finds the place, to read or to write it, and when it compares
+// or moves whole structs or arrays that hold one.
+func looksIntoAny(info *types.Info, n ast.Node) bool {
+	at := func(typ types.Type) bool { // *any and **any too: the VM goes on to the end
+		seen := map[types.Type]bool{}
+		for typ != nil && !seen[typ] {
+			if isEmptyInterface(typ) {
+				return true
+			}
+			seen[typ] = true
+			p, ok := typeUnder(typ).(*types.Pointer)
+			if !ok {
+				return false
+			}
+			typ = types.Unalias(p.Elem())
+		}
+		return false
+	}
+	var within func(typ types.Type) bool
+	within = func(typ types.Type) bool {
+		switch u := typeUnder(typ).(type) {
+		case *types.Struct:
+			for i := range u.NumFields() {
+				if within(u.Field(i).Type()) {
+					return true
+				}
+			}
+		case *types.Array:
+			return within(u.Elem())
+		case *types.Slice, *types.Map:
+			return false
+		}
+		return at(typ)
+	}
+	whole := func(e ast.Expr) bool { typ := info.TypeOf(e); return typ != nil && within(typ) }
+	switch x := n.(type) {
+	case *ast.Ident:
+		v, ok := info.Uses[x].(*types.Var)
+		return ok && at(v.Type())
+	case *ast.StarExpr:
+		return info.Types[x].IsValue() && at(info.TypeOf(x))
+	case *ast.IndexExpr:
+		if m, ok := typeUnder(info.TypeOf(x.X)).(*types.Map); ok && within(m.Key()) {
+			return true
+		}
+		typ := info.TypeOf(x)
+		if tup, ok := typ.(*types.Tuple); ok { // v, ok := m[k]
+			typ = tup.At(0).Type()
+		}
+		return info.Types[x].IsValue() && at(typ)
+	case *ast.BinaryExpr:
+		return (x.Op == token.EQL || x.Op == token.NEQ) && (whole(x.X) || whole(x.Y))
+	case *ast.SwitchStmt:
+		return x.Tag != nil && whole(x.Tag)
+	case *ast.CallExpr:
+		switch callsBuiltin(info, x) {
+		case "copy", "append", "delete":
+			switch u := typeUnder(info.TypeOf(x.Args[0])).(type) {
+			case *types.Slice:
+				return within(u.Elem())
+			case *types.Map:
+				return within(u.Elem()) || within(u.Key())
+			}
+		}
+	}
+	return false
 }
 
 func identOf(n ast.Node) *ast.Ident { id, _ := n.(*ast.Ident); return id }

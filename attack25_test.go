@@ -280,6 +280,33 @@ func TestPointerThatLeadsToItself(t *testing.T) {
 	})
 }
 
+// TestAnyFromOutsideIsRead: which steps follow what an any holds, as tried on
+// the VM with one that leads back to itself; the premise is printed for those.
+func TestAnyFromOutsideIsRead(t *testing.T) {
+	const top = "package p\n\ntype S struct {\n\tn int\n\tV any\n}\n\n"
+	for src, want := range map[string]bool{
+		"func F(p *any) bool { return p != nil }":                              true,
+		"func F(p **any) bool { return p != nil }":                             true,
+		"func F(p *S) { p.V = nil }":                                           true,
+		"func F(s, u S) bool { return s == u }":                                true,
+		"func F(s S) int { return s.n }":                                       false,
+		"func F(s S) S { return s }":                                           false,
+		"func F(xs []any) int { return len(xs) }":                              false,
+		"func F(xs []any) int { n := 0; for range xs { n++ }; return n }":      false,
+		"func F(m map[string]any) { delete(m, \"a\") }":                        true,
+		"func F(m map[string]any) bool { _, ok := m[\"a\"]; return ok }":       true,
+		"func (s *S) F() any { return s.V }":                                   true,
+		"type H struct{ v any }\n\nfunc (h *H) F() bool { return h.v == nil }": false,
+	} {
+		// The nopanic line belongs above F, whatever stands before it.
+		_, tr := translateSrcWithTranslator(t, top+strings.Replace(src, "func ", "// @ nopanic\nfunc ", 1)+"\n")
+		out := strings.Join(tr.premises, "\n")
+		if got := strings.Contains(out, "leads back to itself through pointers alone"); got != want {
+			t.Errorf("premise %v, want %v for\n%s\n%s\n%v", got, want, src, out, tr.refusals())
+		}
+	}
+}
+
 // TestLineInsideAStatement: a rule in the middle of a statement speaks of a
 // moment that no line of the translation has.
 func TestLineInsideAStatement(t *testing.T) {
