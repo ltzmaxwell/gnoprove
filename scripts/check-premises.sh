@@ -88,5 +88,5 @@ for dir in oracle/realms/*/; do
 	out=$(cd oracle/realms && GNOHOME="$HOME_" GNOROOT="$GNO" "$BIN" test "./$(basename "$d")/" 2>&1) ||
 		{ echo "$out" >&2; echo "$d oracle: FAIL" >&2; exit 1; }
 	case "$out" in *downloading*) echo "$out" >&2; echo "$d oracle: FAIL (an import fell back to a download)" >&2; exit 1 ;; esac
-	echo "$d oracle: the VM breaks the claim gnoprove proves (the gap holds)"
+	echo "$d oracle: the VM answers as its filetests say"
 done

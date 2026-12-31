@@ -12,6 +12,7 @@ import (
 	"go/token"
 	"go/types"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -51,7 +52,14 @@ func (t *translator) typeOutOf(p *pointsTo) *typeOut {
 	o := &typeOut{ti: t.ti, ix: t.ti.codeIndexOf(), own: p.own, how: map[string]string{}, puts: map[string]map[string]types.Type{}, vars: map[types.Object]string{}, cache: map[string]string{}}
 	o.scan()
 	o.closed, o.libs = map[string]bool{}, map[*types.Func]*typeOut{}
-	for _, u := range t.ti.goInfo.Uses { // what another realm's names bring in, and may take
+	used, own := map[types.Object]bool{}, map[types.Object]bool{}
+	for _, u := range t.ti.goInfo.Uses {
+		used[u] = true
+	}
+	for fn := range o.ix.decls {
+		own[fn] = true
+	}
+	for _, u := range sortedObjects(used) { // what another realm's names bring in, and may take
 		if u.Pkg() == nil || o.own(u.Pkg()) || !isRealmPath(u.Pkg().Path()) {
 			continue
 		}
@@ -68,7 +76,7 @@ func (t *translator) typeOutOf(p *pointsTo) *typeOut {
 			o.reach(v.Type(), "the exported variable "+n)
 		}
 	}
-	for fn := range o.ix.decls {
+	for _, fn := range sortedObjects(own) {
 		if fn.Pkg() != nil && o.own(fn.Pkg()) && fn.Exported() {
 			o.reach(fn.Type(), "the parameter or result types of "+fn.Name())
 		}
@@ -253,6 +261,9 @@ func (o *typeOut) scan(roots ...*codeUnit) {
 		if fn.Type().(*types.Signature).Recv() != nil && !(o.inside && o.own(fn.Pkg())) {
 			byName[fn.Name()] = append(byName[fn.Name()], u)
 		}
+	}
+	for _, us := range byName {
+		sort.Slice(us, func(i, j int) bool { return us[i].node.Pos() < us[j].node.Pos() })
 	}
 	for len(queue) > 0 {
 		u := queue[0]

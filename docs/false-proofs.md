@@ -87,6 +87,13 @@ One row per case in [`fp/LIST`](../fp/LIST), which `sh scripts/fp-count.sh -chec
 and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the false claim
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
+**The VM version matters.** Cases up to FP-368 were found on gno `7c0d7e340`; since then everything
+is measured on gno `v1.10.0`, the version gno.land runs. In 22 cases that VM answers as Go does, or
+does not load the program: the note keeps the older answer and the VM test gives both. The older VM
+also shared the inner structs and arrays of a value read from storage with its copies
+(`c := v; c.b.n = 7` changed `v.b.n`), so a proof that `v` stays was wrong there (FP-369). `v1.10.0`
+copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tests at 18 places.
+
 <!-- fp-list:begin -->
 **546 of 556 closed, 10 open.**
 

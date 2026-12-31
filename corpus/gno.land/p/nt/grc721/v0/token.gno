@@ -19,7 +19,7 @@ type TokenID string
 func (t TokenID) String() string { return string(t) }
 
 type Token struct {
-	id     string // origRealm + "." + symbol + "." + id
+	id     string // raw creation pkgpath + "." + symbol + "." + id
 	name   string
 	symbol string
 	ledger *PrivateLedger

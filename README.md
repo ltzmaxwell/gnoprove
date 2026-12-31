@@ -88,7 +88,7 @@ once deployed. That changes what a check should optimize for:
 Writing promises is work. That trade is worth making for contract code, and
 it gets cheaper as agents write more of the code and the promises with it.
 
-`gnoprove` ships **62 GnoVM-oracle-verified specification modules** (`speclib/`), **mutation-strength testing (`-mutate`)**, **rules files for 70 unmodified upstream `gnolang/gno` packages & realms** (`examples/gno.land/{p,r}` at `GNO_COMMIT`: 661 annotated / 670 source functions; [which of them prove today](#rules-for-70-upstream-gnolanggno-packages)), **Lean 4 mechanizations of GnoVM interrealm PRs #6495, #6580, and #6062 (`examples/lean-spike/`)**, and an MCP server (`cmd/gnoprove-mcp`). `scripts/check-readme.sh` re-derives the counts on this page.
+`gnoprove` ships **62 GnoVM-oracle-verified specification modules** (`speclib/`), **mutation-strength testing (`-mutate`)**, **rules files for 70 unmodified upstream `gnolang/gno` packages & realms** (`examples/gno.land/{p,r}` at `GNO_COMMIT`: 661 annotated / 671 source functions; [which of them prove today](#rules-for-70-upstream-gnolanggno-packages)), **Lean 4 mechanizations of GnoVM interrealm PRs #6495, #6580, and #6062 (`examples/lean-spike/`)**, and an MCP server (`cmd/gnoprove-mcp`). `scripts/check-readme.sh` re-derives the counts on this page.
 
 ## How gnoprove works
 
@@ -200,9 +200,9 @@ Across all 70: `389` functional, `191` framing/shape-only, `81` `ensures true`, 
 | [Wave 3](examples/wave3/README.md) | 10 | 6 | 4 | 51 (51) |
 | [Wave 4](examples/wave4/README.md) | 10 | 5 | 5 | 107 (107) |
 | [Wave 5](examples/wave5/README.md) | 10 | 3 | 7 | 88 (87) |
-| [Wave 6](examples/wave6/README.md) | 10 | 6 | 4 | 101 (97) |
+| [Wave 6](examples/wave6/README.md) | 10 | 6 | 4 | 102 (97) |
 | [Wave 7](examples/wave7/README.md) | 10 | 7 | 3 | 171 (171) |
-| **Total** | **70** | **40** | **30** | **670 (661)** |
+| **Total** | **70** | **40** | **30** | **671 (661)** |
 
 Reproduce any wave against a clean `gnolang/gno` checkout:
 
@@ -233,7 +233,7 @@ Some golden cases also keep a copy that gnoprove says it *cannot* prove, to show
 ## Notes
 
 - **Cross-package mutation soundness:** when a pointer, slice, or map is passed to a contract-less foreign function, gnoprove forgets reachable facts (or refuses unbounded reaches) rather than assuming no mutation.
-- **VM-tested specification library:** all **62** shipped modules under `speclib/` are tested on the real GnoVM via `scripts/check-premises.sh`, alongside **21** realm-soundness challenge oracles under `oracle/realms/`.
+- **VM-tested specification library:** all **62** shipped modules under `speclib/` are tested on the real GnoVM via `scripts/check-premises.sh`, alongside **22** realm-soundness challenge oracles under `oracle/realms/`.
 - The full list of limits: [What it does not promise](docs/details.md#what-it-does-not-promise).
 
 ## Quickstart (Audit, CI & AI Loop)

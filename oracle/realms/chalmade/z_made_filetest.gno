@@ -23,8 +23,6 @@ func main(cur realm) {
 	println("E", v.SE())
 	m := &open{E: &i}
 	try("conversion", func() { v.PutOpen(cross(cur), (*v.Open)(m)) })
-	i = 9
-	println("Open.E", v.OpenE())
 }
 
 func try(how string, f func()) {
@@ -42,5 +40,4 @@ func try(how string, f func()) {
 // parameter false
 // plain copy true
 // E 1
-// conversion true
-// Open.E 9
+// conversion false

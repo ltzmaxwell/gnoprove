@@ -27,5 +27,3 @@ func PutV(cur realm, x S) { s = &x }
 func PutOpen(cur realm, x *Open) { o = x }
 
 func SE() int { return *s.E }
-
-func OpenE() int { return *o.E }
