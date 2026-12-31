@@ -2819,11 +2819,16 @@ reason about.
 | --- | --- |
 | `` %T is not in the ghost language yet; use `// @raw` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s %s; the call is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `%s holds %s by value as a heap object, so it cannot be used by value: a copy would share the object Go copies, which is unsupported` | hold the value where the model gives it a location; a copy shares what Go copies |
+| `%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies, through a value receiver, which is unsupported` | keep the value behind an address; a copy would share what Go copies |
+| `%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies, which is unsupported` | keep the value behind an address; a copy would share what Go copies |
+| `%s holds an array this package slices, so it cannot be used by value: a copy would share the buffer that Go copies, which is unsupported` | hold the value where the model gives it a location; a copy shares what Go copies |
 | `%s is a variable of this function here and the package's elsewhere, which is unsupported: rename the variable` | give it a name nothing else in the package has |
 | `%s is also a variable of this function, so which one the call means is not known, which is unsupported: rename the variable` | give it a name nothing else in the package has |
 | `%s is not a basic type: nothing to unbox` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s is the package's here and a variable of this function elsewhere, which is unsupported: rename the variable` | give it a name nothing else in the package has |
 | `%s is the unnamed result here and also %s, so which one it means is not known, which is unsupported: rename that or name the result` | give it a name nothing else in the package has |
+| `%s is unsupported here: this function literal's contract calls its parameter %s so, and the code may mean another %s (name the literal's parameter as the contract does)` | supply a function literal, package function or method value that fits the contract |
 | `%s is unsupported inside a verified loop` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s is unsupported: %s is an imported type whose fields its own methods own` | import the package that declares the name |
 | `%s is unsupported: field %s is a struct held by reference` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2965,6 +2970,7 @@ reason about.
 | `calling the variadic %s is unsupported here: its arguments cannot be packed into a slice` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `cannot assert to %s in a specification` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``cannot dereference `%s` in a specification`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` cannot parse `%s` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `cannot parse: %v` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `cannot quantify over %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``cannot tell what `%s` is`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2987,6 +2993,7 @@ reason about.
 | `defer in a nopanic function is unsupported` | move the deferred work into the body, or state it only in `// @raw` |
 | `defer of a function literal with result parameters is unsupported: lift it into a named function` | move the deferred work into the body, or state it only in `// @raw` |
 | `equality on a type holding a float or a blank field is unsupported: fEq cannot encode this shape` | keep floats out of the proved code, or state the fact only in `// @raw` |
+| `fallthrough is unsupported here: its clause declares %s, a variable of the switch header, and the VM lets the next clause read the new one (rename one)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `for loop variable %s of array type whose address is taken or captured is unsupported: GnoVM shallow-copies the array across iterations, aliasing pointers captured in earlier turns` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `for loop variable %s of struct type whose address is taken or captured is unsupported: GnoVM shallow-copies the struct across iterations, aliasing pointers captured in earlier turns` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `for loop variable %s of struct/array type whose address is taken or captured is unsupported: GnoVM shallow-copies it across iterations, aliasing pointers captured in earlier turns` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3012,6 +3019,7 @@ reason about.
 | `mutating an element of chain.Coins via copy is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `new of this type is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `new of this type is unsupported: no zero value` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `nopanic %s calls %s with an argument that may invoke String()/Error(), which is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `nopanic if: %s in %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `nopanic if: a call to %s in %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `nopanic: %s in %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3105,6 +3113,7 @@ reason about.
 | `the conversion %s is unsupported: only between string, bool, int and int64 kinds of the same encoding` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `the field %s of %s has no Viper type` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `the package and this function both declare %s, so which one it means is not known, which is unsupported: rename the local` | give it a name nothing else in the package has |
+| `the package-level %s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies, which is unsupported` | keep the value behind an address; a copy would share what Go copies |
 | `the program declares its own %s, so a contract cannot use that name` | rename the declaration, or write the contract without that name |
 | `the program gives %s a meaning of its own here, and a rule could not tell it from Gno's, which is unsupported` | rename the declaration of `true`, `false` or `nil` |
 | `the result of %s on the opaque %s has no Viper type` | rewrite the Gno so the construct is expressible; the message names the model's limit |

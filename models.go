@@ -163,7 +163,7 @@ func findModelWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pk
 				given = append(given, info.TypeOf(a))
 			}
 			for _, typ := range sortedKeys(s.mayWrite(fn.FullName())) {
-				if slices.ContainsFunc(given, func(g types.Type) bool { return g != nil && s.mayReach(g, typ, pkg) }) {
+				if slices.ContainsFunc(given, func(g types.Type) bool { return g != nil && s.mayReach(g, typ, pkg, held[typ]) }) {
 					note(x, what, fn.FullName(), typ)
 				}
 			}
@@ -188,6 +188,83 @@ func findModelWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pk
 		out[i].read = reads[out[i].owner]
 	}
 	return out, held
+}
+
+// findLibWrites lists, by file, the library types of which its code may change
+// an object, whatever contract the call has.
+func findLibWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, s *swallows) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	for _, f := range gofs {
+		w := map[string]bool{}
+		out[filepath.Base(fset.Position(f.Pos()).Filename)] = w
+		ofKey := func(key string) { // called through a value or an interface
+			for name := range s.impl[key] {
+				maps.Copy(w, s.mayWrite(name))
+			}
+		}
+		stored := func(l ast.Expr) {
+			if t := info.TypeOf(l); t != nil {
+				w[spotType(t)] = true
+			}
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.Ident:
+				if fn, ok := info.Uses[x].(*types.Func); ok && fn.Pkg() != pkg {
+					maps.Copy(w, s.mayWrite(fn.FullName()))
+					if openMethod(fn) {
+						ofKey(methodKey(fn))
+					}
+				} else if ok && openMethod(fn) {
+					ofKey(methodKey(fn))
+				}
+			case *ast.CallExpr:
+				if tv := info.Types[x.Fun]; !tv.IsType() && namedFunc(info, x.Fun) == nil && callsBuiltin(info, x) == "" {
+					ofKey(valueKey(info.TypeOf(x.Fun)))
+				}
+			case *ast.AssignStmt:
+				for _, l := range x.Lhs {
+					stored(l)
+				}
+			case *ast.RangeStmt:
+				if x.Tok == token.ASSIGN && x.Key != nil {
+					stored(x.Key)
+				}
+				if x.Tok == token.ASSIGN && x.Value != nil {
+					stored(x.Value)
+				}
+			}
+			return true
+		})
+	}
+	return out
+}
+
+// otherFilesWrite: a file of the package that this run does not check may
+// write an object a typed model speaks for, and nothing says what it puts there.
+func (t *translator) otherFilesWrite() bool {
+	here := map[string]bool{}
+	for _, ti := range t.pkgTIs {
+		if ti != nil {
+			here[ti.self] = true
+		}
+	}
+	for _, ti := range t.pkgTIs {
+		if ti == nil {
+			continue
+		}
+		for file, writes := range ti.libWrites {
+			if here[file] {
+				continue
+			}
+			for owner := range t.typedModel {
+				if writes[owner] {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // runsOthers: x may run code of another package that is not a library's own.
@@ -287,6 +364,8 @@ func passedAcross(gofs []*ast.File, info *types.Info, pkg *types.Package) map[st
 				if lib := namedOf(info.TypeOf(e)); lib != nil && lib.Obj().Pkg() != pkg {
 					if u, ok := lib.Underlying().(*types.Struct); ok {
 						fields(u)
+					} else {
+						pass(lib.Underlying()) // its methods see what it holds
 					}
 				}
 			}
@@ -338,6 +417,12 @@ func passedAcross(gofs []*ast.File, info *types.Info, pkg *types.Package) map[st
 				if fn == nil || fn.Signature().Recv() != nil || fn.Pkg() == nil || isRealmPath(fn.Pkg().Path()) ||
 					slices.ContainsFunc(x.Args, func(a ast.Expr) bool { _, basic := info.TypeOf(a).Underlying().(*types.Basic); return !basic }) {
 					pass(info.TypeOf(x)) // else what a library makes of numbers and strings is new
+				} else {
+					for v := range fn.Signature().Results().Variables() {
+						if n := namedOf(v.Type()); n == nil || n.Obj().Pkg() != fn.Pkg() {
+							pass(v.Type()) // a new list may be one the library keeps too
+						}
+					}
 				}
 			case *ast.FuncLit:
 				pass(info.TypeOf(x))

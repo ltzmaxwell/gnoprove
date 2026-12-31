@@ -1425,6 +1425,7 @@ func (t *translator) ghostContract(src string) string {
 
 	var clauses []string
 	errsBefore := len(t.errs)
+	sc.given = true
 	if len(lines) == 2 {
 		for _, line := range clauseLines(lines[1]) {
 			if line = strings.TrimSpace(line); line != "" {
@@ -1432,6 +1433,7 @@ func (t *translator) ghostContract(src string) string {
 			}
 		}
 	}
+	sc.given = false
 	if len(t.errs) > errsBefore {
 		return t.ghostError(src, clauseDropped)
 	}

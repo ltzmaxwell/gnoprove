@@ -536,7 +536,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 		}
 		if sel, ok := x.Rhs[i].(*gnolang.SelectorExpr); ok && !targetIsRef {
 			if key := t.refStructOf(sel); key != "" && t.viperTypeAt(x.Lhs[i]) == adtName(key) {
-				if v, ok := t.derefToValue(rhs, t.ti.at(sel.GetSpan())); ok {
+				if v, ok := t.derefToValue(sel.GetSpan(), rhs, t.ti.at(sel.GetSpan())); ok {
 					rhs = v
 				}
 			}

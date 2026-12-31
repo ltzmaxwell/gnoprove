@@ -276,9 +276,6 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
-// Sized integers: the VM wraps on overflow, and so does this model.
-function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
-
 // The package's own state. Gno has package-level variables and
 // Viper has none, so they are fields of one object -- which gives
 // them a location, and so lets them be assigned to.
@@ -923,81 +920,14 @@ domain NilBox__pgno_X2Eland_X2Fp_X2Fmoul_X2Fauthz_X2Fv0_X2EContractAuthority {
   axiom { nilBox__pgno_X2Eland_X2Fp_X2Fmoul_X2Fauthz_X2Fv0_X2EContractAuthority() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Fmoul_X2Fauthz_X2Fv0_X2EContractAuthority()) == 2 }
 }
 
-method Auth() returns (res0: Seq[Int])
-  requires acc(globals().glob_auth, 1/2)
-  ensures acc(globals().glob_auth, 1/2)
+// Auth: not translated: its contract below is ASSUMED, not checked
+method Auth()
+  returns (res0: Seq[Int])
   ensures res0 != Seq[Int]()
-{
-  var tmp0: Seq[Int]
-  var held1: Perm
-  var held2: Perm
-  var held3: Perm
-  var held4: Perm
-  tmp0 := authz_Authorizer_String(globals().glob_auth)
-  slot_reentry()
-  held1 := perm(globals().glob_auth)
-  exhale acc(globals().glob_auth, held1) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_auth, held1)
-  held2 := perm(globals().glob_auth)
-  exhale acc(globals().glob_auth, held2) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_auth, held2)
-  held3 := perm(globals().glob_instructions)
-  exhale acc(globals().glob_instructions, held3) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_instructions, held3)
-  held4 := perm(globals().glob_valopers)
-  exhale acc(globals().glob_valopers, held4) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_valopers, held4)
-  label opq_w1
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w1](perm(Tree(opq_q0))))
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := tmp0
-}
 
-method updateInstructions(a0: Int, rlm: Ref, newInstructions: Seq[Int]) returns (res0: Ref)
-  requires acc(globals().glob_auth, 1/2) && acc(globals().glob_instructions)
-  ensures acc(globals().glob_auth, 1/2) && acc(globals().glob_instructions)
-{
-  var tmp5: Ref
-  var tmp6: Ref
-  var held7: Perm
-  var held8: Perm
-  var held9: Perm
-  var held10: Perm
-  var held11: Perm
-  inhale inI64(a0)
-  tmp5 := new(lit1_env_newInstructions)
-  inhale closureTag(tmp5) == 1
-  tmp5.lit1_env_newInstructions := newInstructions
-  fold ClosureEnv(tmp5)
-  tmp6 := authz_Authorizer_DoByPrevious_5(globals().glob_auth, 0, rlm, strLit_654f655001781f76(), tmp5)
-  slot_reentry()
-  held7 := perm(globals().glob_auth)
-  exhale acc(globals().glob_auth, held7) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_auth, held7)
-  held8 := perm(globals().glob_instructions)
-  exhale acc(globals().glob_instructions, held8) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_instructions, held8)
-  held9 := perm(globals().glob_auth)
-  exhale acc(globals().glob_auth, held9) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_auth, held9)
-  held10 := perm(globals().glob_instructions)
-  exhale acc(globals().glob_instructions, held10) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_instructions, held10)
-  held11 := perm(globals().glob_valopers)
-  exhale acc(globals().glob_valopers, held11) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_valopers, held11)
-  label opq_w3
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w3](perm(Tree(opq_q0))))
-  label opq_w4
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp5)
-  res0 := tmp6
-}
+// updateInstructions: not translated, so it promises nothing
+method updateInstructions(a0: Int, rlm: Ref, newInstructions: Seq[Int])
+  returns (res0: Ref)
 
 // NewInstructionsProposalRequest: not translated: its contract below is ASSUMED, not checked
 method NewInstructionsProposalRequest(cur: Ref, newInstructions: Seq[Int])
@@ -1012,17 +942,3 @@ method rotateAuthority(a0: Int, rlm: Ref, newContractPath: Seq[Int])
 method NewAuthorityRotationProposalRequest(cur: Ref, newContractPath: Seq[Int])
   returns (res0: dao_ProposalRequest_v)
   ensures true
-
-// a function literal, lifted out of valopers
-method lit1(fval: Ref) returns (res0: Ref)
-  requires ClosureEnv(fval) && closureTag(fval) == 1
-  requires acc(globals().glob_instructions)
-  ensures  ClosureEnv(fval)
-  ensures acc(globals().glob_instructions)
-{
-  unfold ClosureEnv(fval)
-  globals().glob_instructions := fval.lit1_env_newInstructions
-  res0 := null
-  label ret_end
-  fold ClosureEnv(fval)
-}

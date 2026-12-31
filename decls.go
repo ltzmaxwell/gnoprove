@@ -2655,7 +2655,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 			invs = nil
 		}
 		for i, inv := range invs {
-			inv := renameBoundK(inv, fd)
+			inv := t.renameBoundK(inv, fd)
 			out := t.packageClause("requires "+inv, scope, fd)
 			if t.tinv.pkgPlaced == nil {
 				t.tinv.pkgPlaced = map[string]bool{}
@@ -2728,7 +2728,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 				}
 				continue
 			}
-			expr := renameBoundK(r.expr, fd)
+			expr := t.renameBoundK(r.expr, fd)
 			out := t.packageClause("ensures "+expr, ruleScope, fd, "cur")
 			if strings.TrimSpace(out) == "" {
 				t.errorf(fd.GetSpan(), "unsupported in %s: rule %s (`%s`), because it does not translate there",
@@ -2744,10 +2744,10 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		// writing none of its globals gives it back, as each such call does.
 		keeps := t.invKeep[t.declName(fd)]
 		for _, inv := range t.invariants {
-			if out := t.packageClause("requires "+renameBoundK(inv, fd), scope, fd); strings.TrimSpace(out) != "" {
+			if out := t.packageClause("requires "+t.renameBoundK(inv, fd), scope, fd); strings.TrimSpace(out) != "" {
 				contract = append(contract, out)
 				if keeps {
-					contract = append(contract, t.packageClause("ensures "+renameBoundK(inv, fd), scope, fd))
+					contract = append(contract, t.packageClause("ensures "+t.renameBoundK(inv, fd), scope, fd))
 				}
 			}
 		}

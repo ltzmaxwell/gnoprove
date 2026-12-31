@@ -37,7 +37,7 @@ func (t *translator) heldValue(e gnolang.Expr, v string) string {
 		}
 	} else if t.refStructOf(sel) == "" {
 		return v
-	} else if out, ok := t.derefToValue(v, typ); ok && t.heldField(typ) == "" {
+	} else if out, ok := t.derefToValue(e.GetSpan(), v, typ); ok && t.heldField(typ) == "" {
 		return out
 	}
 	t.errorf(e.GetSpan(), "%s cannot be used as a value here: something points into it, and a part of it has no value encoding", exprSrc(e))

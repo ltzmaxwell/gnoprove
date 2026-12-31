@@ -8,8 +8,10 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
 	"maps"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -2480,6 +2482,10 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 		t.errorf(x.GetSpan(), "switch fallthrough into a labeled clause is unsupported")
 		return ""
 	}
+	if name := t.headerNameRedeclared(x); name != "" {
+		t.errorf(x.GetSpan(), "fallthrough is unsupported here: its clause declares %s, a variable of the switch header, and the VM lets the next clause read the new one (rename one)", name)
+		return ""
+	}
 
 	beforeA, beforeG, beforeBox := cloneStrMap(t.refAlias), cloneSetMap(t.refAliasGlobal), cloneStrMap(t.boxAlias)
 	beforeLocals := maps.Clone(t.locals)
@@ -3049,7 +3055,7 @@ func (t *translator) runDefers(fd *gnolang.FuncDecl, indent string) string {
 			if fd.Type.Results[i].Type != nil {
 				rt = t.ti.at(fd.Type.Results[i].Type.GetSpan())
 			}
-			val, ok := t.derefToValue(cell, rt)
+			val, ok := t.derefToValue(fd.GetSpan(), cell, rt)
 			if !ok {
 				parts := t.fieldsOfValue(cell, key, true)
 				val = fmt.Sprintf("%s(%s)", ctorName(key), strings.Join(parts, ", "))
@@ -3151,6 +3157,96 @@ func namePath(e gnolang.Expr) string {
 		}
 	}
 	return ""
+}
+
+// headerNameRedeclared names a variable of x's header that a clause ending in
+// fallthrough declares again: in the VM both share one place. It reads the Go
+// tree, for the names of this one may have been changed already.
+func (t *translator) headerNameRedeclared(x *gnolang.SwitchStmt) string {
+	falls := slices.ContainsFunc(x.Clauses, func(c gnolang.SwitchClauseStmt) bool {
+		return len(c.Body) > 0 && isFallthrough(c.Body[len(c.Body)-1])
+	})
+	if x.Init == nil || !falls {
+		return ""
+	}
+	name, found := "", false
+	at := x.GetSpan().Pos
+	for _, f := range t.ti.goFiles {
+		if filepath.Base(t.ti.goFset.Position(f.Pos()).Filename) != t.ti.self {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			sw, ok := n.(*ast.SwitchStmt)
+			if !ok {
+				return !found
+			}
+			if p := t.ti.goFset.Position(sw.Pos()); p.Line == at.Line && p.Column == at.Column {
+				found, name = true, redeclaredHeaderName(sw)
+			}
+			return !found
+		})
+	}
+	if !found {
+		return "possibly"
+	}
+	return name
+}
+
+func redeclaredHeaderName(sw *ast.SwitchStmt) string {
+	header := map[string]bool{}
+	for _, n := range declaredBy(sw.Init) {
+		header[n] = true
+	}
+	for _, c := range sw.Body.List {
+		body := c.(*ast.CaseClause).Body
+		if n := len(body); n == 0 || !fallsOn(body[n-1]) {
+			continue
+		}
+		for _, s := range body {
+			for _, n := range declaredBy(s) {
+				if header[n] {
+					return n
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func fallsOn(s ast.Stmt) bool {
+	if l, ok := s.(*ast.LabeledStmt); ok {
+		return fallsOn(l.Stmt)
+	}
+	br, ok := s.(*ast.BranchStmt)
+	return ok && br.Tok == token.FALLTHROUGH
+}
+
+// declaredBy lists the variables and constants the statement itself declares.
+func declaredBy(s ast.Stmt) (names []string) {
+	switch x := s.(type) {
+	case *ast.LabeledStmt:
+		return declaredBy(x.Stmt)
+	case *ast.AssignStmt:
+		if x.Tok == token.DEFINE {
+			for _, l := range x.Lhs {
+				if n, ok := l.(*ast.Ident); ok && n.Name != "_" {
+					names = append(names, n.Name)
+				}
+			}
+		}
+	case *ast.DeclStmt:
+		for _, d := range x.Decl.(*ast.GenDecl).Specs {
+			switch v := d.(type) {
+			case *ast.ValueSpec:
+				for _, n := range v.Names {
+					names = append(names, n.Name)
+				}
+			case *ast.TypeSpec:
+				names = append(names, v.Name.Name)
+			}
+		}
+	}
+	return names
 }
 
 // effectiveBodies folds `fallthrough` away. A clause that ends with it runs

@@ -125,6 +125,12 @@ func visitBound(src string, bound map[string]bool, fn func(n ast.Node, bound map
 	if err != nil {
 		return err
 	}
+	return visitTree(e, bound, fn)
+}
+
+// visitTree is visitPromise for a promise read already: a quantifier in it is
+// the text in a call of __quant__, which a plain walk does not look into.
+func visitTree(e ast.Expr, bound map[string]bool, fn func(n ast.Node, bound map[string]bool) bool) error {
 	var bad error
 	var walk func(n ast.Node) bool
 	walk = func(n ast.Node) bool {

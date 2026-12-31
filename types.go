@@ -99,6 +99,7 @@ type typeIndex struct {
 	vmTypes     []lineMsg
 	swallowed   *swallowed      // see findSwallowed
 	modelWrites []modelWrite    // see findModelWrites
+	libWrites   map[string]map[string]bool // file -> library types it may write
 	modelHeld   map[string]bool // library types whose stored values the package reads and others may hold
 	heldRuns    map[string]bool // see noteHeldRuns
 	once        []onceField     // of this package and those it imports
@@ -1019,6 +1020,7 @@ func (c *packageCheck) index(path string, src []byte) *typeIndex {
 	}
 	idx.swallowed = findSwallowed(gofs, gofset, info, checked, self, idx.realm, imp.swallows, imp.heldRuns, boundNames(texts))
 	idx.modelWrites, idx.modelHeld = findModelWrites(gofs, gofset, info, checked, self, imp.swallows, imp.heldRuns)
+	idx.libWrites = findLibWrites(gofs, gofset, info, checked, imp.swallows)
 	idx.localRename = buildLocalRenames(gofs, gofset, info, self)
 	return idx
 }

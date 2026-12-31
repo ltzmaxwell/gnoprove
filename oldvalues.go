@@ -7,7 +7,6 @@ import (
 	"go/token"
 	"go/types"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -64,6 +63,9 @@ func (s *specTrans) movedName(e ast.Expr) string {
 			return first(x.X, x.Low, x.High, x.Max)
 		}
 	case *ast.CallExpr:
+		if inner, ok := quantCall(x); ok {
+			return s.movedInQuantifier(inner)
+		}
 		args := x.Args
 		if sel, ok := x.Fun.(*ast.SelectorExpr); ok && s.typeOfSpec(sel.X) != nil {
 			args = append([]ast.Expr{sel.X}, args...)
@@ -76,6 +78,27 @@ func (s *specTrans) movedName(e ast.Expr) string {
 		return first(args...)
 	}
 	return ""
+}
+
+// movedInQuantifier is movedName for the body of a quantifier inside old(...).
+func (s *specTrans) movedInQuantifier(src string) string {
+	q, ok := splitQuantifier(strings.TrimSpace(src))
+	if !ok {
+		e, err := goTree(src)
+		if err != nil {
+			s.fail("cannot parse `%s`", src)
+			return ""
+		}
+		return s.movedName(e)
+	}
+	inner := *s
+	inner.sc = s.sc.withBound(q.name, s.t.resolveTypeName(q.typ))
+	_, body := splitTriggers(q.body)
+	n := inner.movedInQuantifier(body)
+	if s.err == "" {
+		s.err = inner.err
+	}
+	return n
 }
 
 // partOfValue: e is an array or a string that is itself a value, not a place in
@@ -142,20 +165,15 @@ func (s *specTrans) setSince(e ast.Expr, label string) (name string) {
 	if !s.inBody || s.t.ti == nil || s.t.ti.goFset == nil {
 		return ""
 	}
-	ast.Inspect(e, func(n ast.Node) bool {
-		switch x := n.(type) {
-		case *ast.SelectorExpr:
-			if name == "" {
-				name = s.setSince(x.X, label)
-			}
-			return false
-		case *ast.Ident:
-			if name == "" && !s.sc.bound[x.Name] && s.moves(x.Name) && s.t.setBetween(x.Name, label) {
-				name = x.Name
-			}
+	err := visitTree(e, nil, func(n ast.Node, bound map[string]bool) bool {
+		if x, ok := n.(*ast.Ident); ok && name == "" && !bound[x.Name] && !s.sc.bound[x.Name] && s.moves(x.Name) && s.t.setBetween(x.Name, label) {
+			name = x.Name
 		}
 		return true
 	})
+	if err != nil { // what it reads is not known
+		s.fail("cannot parse `%s`", specText(e))
+	}
 	return name
 }
 
@@ -174,14 +192,9 @@ func jumpsBy(n ast.Node, kinds ...token.Token) (yes bool) {
 // setBetween: code sets a variable called name, which lived at the label, on a
 // way from there to the rule being read: between the two, or in a loop round it.
 func (t *translator) setBetween(name, label string) bool {
-	from, here := 0, t.ruleLine
-	for i := min(here, len(t.lines)) - 1; label != "" && i >= 0 && from == 0; i-- {
-		if m := labelRuleRe.FindStringSubmatch(t.lines[i]); m != nil && m[1] == label {
-			from = i + 1
-		}
-	}
+	from, here := t.labelAt[label], t.ruleLine
 	if label != "" && from == 0 {
-		return true // the label stands below the rule, or is spelled in a way not known here
+		return true // the label stands below the rule, or in another function
 	}
 	line := func(p token.Pos) int { return t.ti.goFset.Position(p).Line }
 	set := false
@@ -265,8 +278,6 @@ func lastOf(b *ast.BlockStmt) ast.Stmt {
 	return b.List[len(b.List)-1]
 }
 
-var labelRuleRe = regexp.MustCompile(`^\s*(?://\s*@|/\*\s*@)?\s*(?:raw\s+)?label\s+([A-Za-z_][A-Za-z0-9_]*)`)
-
 // paramOf: v is a parameter or the receiver of fd, or of a literal in it.
 func paramOf(fd *ast.FuncDecl, v *types.Var) bool {
 	found := false
@@ -300,7 +311,16 @@ func specText(e ast.Expr) string {
 	if err := printer.Fprint(&b, token.NewFileSet(), e); err != nil {
 		return exprText(e)
 	}
-	return b.String()
+	out := b.String()
+	ast.Inspect(e, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok {
+			if inner, ok := quantCall(call); ok {
+				out = strings.ReplaceAll(out, "__quant__("+call.Args[0].(*ast.BasicLit).Value+")", inner)
+			}
+		}
+		return true
+	})
+	return out
 }
 
 // nameClash says why the result name n is ambiguous here, or "": the program

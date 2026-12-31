@@ -335,7 +335,7 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 						// A chain/runtime.Realm value is the realm Ref in frame
 						// mode, so its value receiver gets the Ref itself, not a
 						// struct this encoding does not carry.
-						read := t.derefToValue
+						read := t.receiverCopy
 						if m.Pkg() != t.ti.pkg && (t.noContract[name] || !t.declared[name]) {
 							read = t.copiedOut
 						}
@@ -449,7 +449,7 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 		obj := t.objModelAt(methodExprValRecv)
 		if !(obj != nil && obj.opaque) && !t.assumedRefRecv[name] {
 			if isStructValue(methodExprValRecv) && !(t.frameMode() && isRuntimeRealmType(methodExprValRecv)) {
-				v, ok := t.derefToValue(args[argBase], methodExprValRecv)
+				v, ok := t.receiverCopy(args[argBase], methodExprValRecv)
 				if !ok {
 					t.errorf(call.GetSpan(), "method expression (*%s) calling value-receiver method needs the struct as a value, which this cannot build", t.typeNameOf(methodExprValRecv))
 					return "", nil, false
@@ -919,7 +919,7 @@ func (t *translator) methodValue(v *gnolang.SelectorExpr, m *types.Func, contrac
 	t.fitRecv[fitReq{contract, name}] = recvT
 	recv := t.expr(v.X, pre, indent)
 	if !rPtr && (xPtr || t.encodedType(v.X) == "Ref") {
-		if recv, ok = t.derefToValue(recv, recvT); !ok {
+		if recv, ok = t.derefToValue(v.X.GetSpan(), recv, recvT); !ok {
 			return refuse("its value receiver cannot be read out of the object it sits in")
 		}
 	}
@@ -1010,7 +1010,7 @@ func (t *translator) boxArgs(call *gnolang.CallExpr, args []string) {
 		// copies it, so the callee gets the fields, not the object.
 		if sel, isSel := call.Args[min(i, len(call.Args)-1)].(*gnolang.SelectorExpr); isSel && isig == nil {
 			if key := t.refStructOf(sel); key != "" {
-				if v, ok := t.derefToValue(args[offset+i], t.ti.at(sel.GetSpan())); ok {
+				if v, ok := t.derefToValue(sel.GetSpan(), args[offset+i], t.ti.at(sel.GetSpan())); ok {
 					args[offset+i] = v
 				}
 			}
