@@ -464,10 +464,12 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	t.needsNilSlice = t.scanNeedsNilSlice(files, srcs, tis)
 	t.noteWandSource(srcs)
 	for i, lines := range srcs {
+		bad := detachedSpecs(strings.Join(lines, "\n"))
 		if tis[i] != nil {
-			t.errs = append(t.errs, tis[i].crowded...)
+			bad = slices.DeleteFunc(bad, func(m string) bool { return slices.Contains(tis[i].misplaced, m) })
+			t.errs = append(t.errs, tis[i].misplaced...)
 		}
-		t.errs = append(t.errs, detachedSpecs(strings.Join(lines, "\n"))...)
+		t.errs = append(t.errs, bad...)
 	}
 	// A `use` module is a declaration of the Viper file this translation
 	// emits, so its callable names are known before any body: caller order
@@ -2239,7 +2241,13 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	t.inMethod = t.declName(fd)
 	t.curFD = fd
 	t.widePending = nil // a refused body's pending fields never leak (T246)
-	defer func() { t.inMethod = ""; t.curFD = nil }()
+	clear(t.seen)
+	errs := len(t.errs)
+	defer func() {
+		t.leftOut(fd, len(t.errs) > errs)
+		t.inMethod = ""
+		t.curFD = nil
+	}()
 	// The claim includes termination: a loop or a recursive call needs a
 	// decreases, and a range loop gets its own measure (N1, F10).
 	if t.nopanicOn() {

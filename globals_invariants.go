@@ -5,6 +5,7 @@ import (
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 	"go/ast"
 	"go/constant"
+	"go/scanner"
 	"go/token"
 	"go/types"
 	"maps"
@@ -60,6 +61,7 @@ func (t *translator) realmInvariants() []string {
 			continue
 		}
 		t.used[i] = true
+		t.oneMeaning(clause, i+1, t.ti)
 		if m := typeInvRe.FindStringSubmatch(strings.TrimSpace(clause)); m != nil {
 			t.noteTypeInv(m[1], m[2], m[3], i+1)
 			advanceLex(st, line, 0)
@@ -137,10 +139,61 @@ func (t *translator) realmRules() []entryRule {
 			continue
 		}
 		t.used[i] = true
+		t.oneMeaning(r.expr, i+1, t.ti)
 		out = append(out, r)
 		advanceLex(st, line, 0)
 	}
 	return out
+}
+
+// oneMeaning refuses a rule that names a package by a name the package's files
+// give to different ones: every file reads the rule. home is the file it is
+// written in, nil for a rules file.
+func (t *translator) oneMeaning(rule string, line int, home *typeIndex) {
+	for _, name := range qualifiers(rule) {
+		var is *types.Package
+		if home != nil && home.pkg != nil {
+			if is = home.fileImports[name]; is == nil {
+				is, _ = home.importNamed(name)
+			}
+		}
+		for _, ti := range t.pkgTIs {
+			if ti == nil || ti.pkg == nil {
+				continue
+			}
+			p, other := ti.importNamed(name)
+			if p == nil || other != nil {
+				continue
+			}
+			if is != nil && p.Path() != is.Path() {
+				t.errorf(lineSpan(line), "unsupported: `%s` names `%s`, which is %s in one file and %s in another, and every file reads this rule: rename an import", rule, name, is.Path(), p.Path())
+				return
+			}
+			is = p
+		}
+	}
+}
+
+// qualifiers are the names before a dot in a promise, each once.
+func qualifiers(src string) []string {
+	var s scanner.Scanner
+	fset := token.NewFileSet()
+	s.Init(fset.AddFile("", -1, len(src)), []byte(src), func(token.Position, string) {}, 0)
+	var out []string
+	last, name := token.ILLEGAL, ""
+	for {
+		_, tok, lit := s.Scan()
+		if tok == token.EOF {
+			return out
+		}
+		if tok == token.PERIOD && name != "" && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+		if name = ""; tok == token.IDENT && last != token.PERIOD {
+			name = lit
+		}
+		last = tok
+	}
 }
 
 // ruleMentionedGlobals returns every package-level variable referenced by rule

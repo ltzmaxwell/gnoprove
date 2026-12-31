@@ -179,6 +179,7 @@ type translator struct {
 	nopanicCalls    map[string][]string   // every callee a listed function must rely on (N8)
 	nopanicVpr      map[string]*vprDecl   // the emitted declarations, for the raw/ghost rules
 	nopanicFiles    []nopanicFileInfo     // per file: whether it carries the clause
+	seen            map[[4]int]bool       // see saw
 	nopanicSpec     []nopanicSpecBlock    // author spec blocks, for V5
 	nopanicInline   []nopanicInlineBlock  // a /*@ block inside a nopanic body (W6)
 	retagClass      map[string]bool       // struct identities two pointer types share (C7-5)
@@ -361,6 +362,7 @@ type translator struct {
 	// point (and escaping callback), inspired by Certora CVL parametric rules.
 	entryRules []entryRule
 	rulesRead  []ruleReads // see halfDoneRule
+	callOf     map[string]placedCall // see callMayWrite
 	// assumedFn: functions with an assumed contract; typedModel: see noteAssumedFn
 	assumedFn, typedModel map[string]bool
 	// Type invariants and what placing them needs; see globals.go.
@@ -1036,6 +1038,7 @@ func (t *translator) snapValueForced(v, typ string, pre *[]string, indent string
 }
 
 func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
+	t.saw(e)
 	if pre == nil || !t.hasUserCall(e) {
 		return t.exprOnce(e, pre, indent)
 	}
@@ -1187,7 +1190,7 @@ func (t *translator) exprOnce(e gnolang.Expr, pre *[]string, indent string) stri
 					return "null"
 				}
 				var base string
-				if hasCall(x.X) { // x.X runs now, though nothing here holds it
+				if hasCall(x.X) || t.nopanicOn() { // x.X runs now, though nothing here holds it
 					base = t.expr(x.X, pre, indent)
 				}
 				// Taking a value-receiver method value on a pointer
@@ -1582,6 +1585,7 @@ func (t *translator) ownerOfType(typ types.Type, enc string) string {
 }
 
 func (t *translator) fieldSlot(x *gnolang.SelectorExpr, pre *[]string, indent string) string {
+	t.saw(x)
 	// A promoted field belongs to the embedded struct that declares it, so
 	// the read walks down to that struct first.
 	if path := t.ti.embedPath(x.GetSpan(), string(x.Sel)); len(path) > 0 {
@@ -1683,6 +1687,7 @@ func (t *translator) ownNilGuard(x gnolang.Expr, base string, pre *[]string, ind
 // selectorBase translates what a selector or method call reaches through: a
 // heap-moved struct is reached as its object, every other operand as itself.
 func (t *translator) selectorBase(x gnolang.Expr, pre *[]string, indent string) string {
+	t.saw(x)
 	if loc, ok := t.heapStructLoc(x); ok {
 		return loc
 	}

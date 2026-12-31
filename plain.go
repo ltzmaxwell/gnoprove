@@ -87,7 +87,7 @@ func inPlainGno(paths []string, srcs [][]byte) (_ [][]byte, tis []*typeIndex) {
 	was := checkFiles(paths, srcs)
 	defer func() {
 		for i, ti := range tis {
-			ti.crowded = crowded(string(srcs[i]))
+			ti.misplaced = append(crowded(string(srcs[i])), detachedSpecs(string(srcs[i]))...)
 		}
 	}()
 	outs, ps := slices.Clone(srcs), make([]*plain, len(paths))
