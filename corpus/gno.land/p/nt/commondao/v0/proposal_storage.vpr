@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -474,6 +475,48 @@ domain Box_executionDef {
 }
 // *VotingRecord, declared outside this file: its heap fields
 field VotingRecord_ReadonlyVotingRecord: ReadonlyVotingRecord_v
+// ErrCouncilUpdateOverlap, a package-level variable: any value of its type
+function glob_ErrCouncilUpdateOverlap(): Ref
+// ErrDAOIsDeleted, a package-level variable: any value of its type
+function glob_ErrDAOIsDeleted(): Ref
+// ErrEmptyCouncil, a package-level variable: any value of its type
+function glob_ErrEmptyCouncil(): Ref
+// ErrExecutionFuncRequired, a package-level variable: any value of its type
+function glob_ErrExecutionFuncRequired(): Ref
+// ErrExecutionNotAllowed, a package-level variable: any value of its type
+function glob_ErrExecutionNotAllowed(): Ref
+// ErrInvalidCreatorAddress, a package-level variable: any value of its type
+function glob_ErrInvalidCreatorAddress(): Ref
+// ErrInvalidVoteChoice, a package-level variable: any value of its type
+function glob_ErrInvalidVoteChoice(): Ref
+// ErrInvalidVoterAddress, a package-level variable: any value of its type
+function glob_ErrInvalidVoterAddress(): Ref
+// ErrMaxActiveProposals, a package-level variable: any value of its type
+function glob_ErrMaxActiveProposals(): Ref
+// ErrMaxCapExemptProposals, a package-level variable: any value of its type
+function glob_ErrMaxCapExemptProposals(): Ref
+// ErrNotElectorateMember, a package-level variable: any value of its type
+function glob_ErrNotElectorateMember(): Ref
+// ErrOverflow, a package-level variable: any value of its type
+function glob_ErrOverflow(): Ref
+// ErrProposalDefinitionRequired, a package-level variable: any value of its type
+function glob_ErrProposalDefinitionRequired(): Ref
+// ErrProposalKindExists, a package-level variable: any value of its type
+function glob_ErrProposalKindExists(): Ref
+// ErrProposalKindNotFound, a package-level variable: any value of its type
+function glob_ErrProposalKindNotFound(): Ref
+// ErrProposalKindRequired, a package-level variable: any value of its type
+function glob_ErrProposalKindRequired(): Ref
+// ErrProposalNotFound, a package-level variable: any value of its type
+function glob_ErrProposalNotFound(): Ref
+// ErrStatusIsNotActive, a package-level variable: any value of its type
+function glob_ErrStatusIsNotActive(): Ref
+// ErrVotingDeadlineNotMet, a package-level variable: any value of its type
+function glob_ErrVotingDeadlineNotMet(): Ref
+// ErrVotingDeadlinePassed, a package-level variable: any value of its type
+function glob_ErrVotingDeadlinePassed(): Ref
+// ErrWithdrawalNotAllowed, a package-level variable: any value of its type
+function glob_ErrWithdrawalNotAllowed(): Ref
 // *ReadonlyVotingRecord, declared outside this file: its heap fields
 field ReadonlyVotingRecord_votes: bptree_BPTree_v
 field ReadonlyVotingRecord_count: bptree_BPTree_v
@@ -499,6 +542,10 @@ method newProposalStorage() returns (res0: Ref)
   held1 := perm(res0.proposalStorage_storage)
   exhale acc(res0.proposalStorage_storage, held1) // a call through an interface can re-enter and change this
   inhale acc(res0.proposalStorage_storage, held1)
+  exhale (forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   tmp2 := new(proposalStorage_storage)
   inhale typeOf(tmp2) == 1
   tmp2.proposalStorage_storage := tmp0
@@ -530,27 +577,28 @@ method proposalStorage_Get(s: proposalStorage_v, id: Int) returns (res0: Ref)
 method proposalStorage_Add(s: Ref, p: Ref)
   requires acc(s.proposalStorage_storage) && acc(BTree(s.proposalStorage_storage))
   ensures acc(s.proposalStorage_storage) && acc(BTree(s.proposalStorage_storage))
-  ensures (p != null ==> bstored(s.proposalStorage_storage, bkeyOf(s.proposalStorage_storage, p)) == (p == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcommondao_X2EProposal() : p))
+  ensures (p != null ==> bstored(s.proposalStorage_storage, bkeyOf(s.proposalStorage_storage, (p == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcommondao_X2EProposal() : p))) == (p == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcommondao_X2EProposal() : p))
   ensures (forall k: Seq[Int] :: {bstored(s.proposalStorage_storage, k)} (bstored(s.proposalStorage_storage, k) != (p == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcommondao_X2EProposal() : p) ==> (typeOf(bstored(s.proposalStorage_storage, k)) == -6 && typeOf(old(bstored(s.proposalStorage_storage, k))) == -6 ? fEq(unboxFlt(bstored(s.proposalStorage_storage, k)), unboxFlt(old(bstored(s.proposalStorage_storage, k)))) : (typeOf(bstored(s.proposalStorage_storage, k)) == -5 && typeOf(old(bstored(s.proposalStorage_storage, k))) == -5 ? fEq(unboxFlt(bstored(s.proposalStorage_storage, k)), unboxFlt(old(bstored(s.proposalStorage_storage, k)))) : ifaceRefEq(bstored(s.proposalStorage_storage, k), old(bstored(s.proposalStorage_storage, k)))))))
 {
-  var tmp5: Ref
-  var tmp6: Int
+  var pg2: Ref
+  var tmp5: Int
+  var tmp6: Ref
   var tmp7: Ref
   var tmp8: Ref
   var tmp9: Ref
-  var tmp63: Perm
-  var tmp64: Perm
-  var tmp65: Perm
-  var tmp66: Perm
-  var tmp67: Perm
-  var tmp68: Perm
-  var tmp69: Perm
-  var tmp70: Perm
-  var tmp71: Perm
   var tmp10: Ref
+  var tmp73: Perm
+  var tmp74: Perm
+  var tmp75: Perm
+  var tmp76: Perm
+  var tmp77: Perm
+  var tmp78: Perm
+  var tmp79: Perm
+  var tmp80: Perm
+  var tmp81: Perm
   var tmp11: Ref
   var tmp12: Ref
-  var held13: Perm
+  var tmp13: Ref
   var held14: Perm
   var held15: Perm
   var held16: Perm
@@ -574,25 +622,22 @@ method proposalStorage_Add(s: Ref, p: Ref)
   var held34: Perm
   var held35: Perm
   var held36: Perm
-  var tmp37: Seq[Int]
-  var tmp38: Bool
-  var tmp72: Perm
-  var tmp73: Perm
-  var tmp74: Perm
-  var tmp75: Perm
-  var tmp76: Perm
-  var tmp77: Perm
-  var tmp78: Perm
-  var tmp79: Perm
-  var tmp80: Perm
+  var held37: Perm
+  var held38: Perm
   var held39: Perm
-  var held49: Perm
-  var held50: Perm
-  var held51: Perm
-  var held52: Perm
-  var held53: Perm
-  var held54: Perm
-  var held55: Perm
+  var held40: Perm
+  var tmp41: Seq[Int]
+  var tmp42: Bool
+  var tmp82: Perm
+  var tmp83: Perm
+  var tmp84: Perm
+  var tmp85: Perm
+  var tmp86: Perm
+  var tmp87: Perm
+  var tmp88: Perm
+  var tmp89: Perm
+  var tmp90: Perm
+  var held43: Perm
   var held56: Perm
   var held57: Perm
   var held58: Perm
@@ -600,255 +645,299 @@ method proposalStorage_Add(s: Ref, p: Ref)
   var held60: Perm
   var held61: Perm
   var held62: Perm
+  var held63: Perm
+  var held64: Perm
+  var held65: Perm
+  var held66: Perm
+  var held67: Perm
+  var held68: Perm
+  var held69: Perm
+  var held70: Perm
+  var held71: Perm
+  var held72: Perm
   if ((p == null)) {
     goto ret_end
   }
-  tmp5 := s.proposalStorage_storage
+  pg2 := s.proposalStorage_storage
   if (perm(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_fn) > none) {
-    tmp7 := Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_fn
+    tmp6 := Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_fn
   } else {
-    tmp7 := null
+    tmp6 := null
   }
-  tmp8 := Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_record
-  tmp9 := Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_electorate
-  tmp63 := perm(p.Proposal_id)
-  exhale acc(p.Proposal_id, tmp63) // p's address left the frame: a re-entry may write it
-  tmp64 := perm(p.Proposal_status)
-  exhale acc(p.Proposal_status, tmp64) // p's address left the frame: a re-entry may write it
-  tmp65 := perm(p.Proposal_definition)
-  exhale acc(p.Proposal_definition, tmp65) // p's address left the frame: a re-entry may write it
-  tmp66 := perm(p.Proposal_creator)
-  exhale acc(p.Proposal_creator, tmp66) // p's address left the frame: a re-entry may write it
-  tmp67 := perm(p.Proposal_record)
-  exhale acc(p.Proposal_record, tmp67) // p's address left the frame: a re-entry may write it
-  tmp68 := perm(p.Proposal_electorate)
-  exhale acc(p.Proposal_electorate, tmp68) // p's address left the frame: a re-entry may write it
-  tmp69 := perm(p.Proposal_statusReason)
-  exhale acc(p.Proposal_statusReason, tmp69) // p's address left the frame: a re-entry may write it
-  tmp70 := perm(p.Proposal_votingDeadline)
-  exhale acc(p.Proposal_votingDeadline, tmp70) // p's address left the frame: a re-entry may write it
-  tmp71 := perm(p.Proposal_createdAt)
-  exhale acc(p.Proposal_createdAt, tmp71) // p's address left the frame: a re-entry may write it
-  tmp6 := Proposal_ID(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt))
-  inhale acc(p.Proposal_id, tmp63)
-  inhale acc(p.Proposal_status, tmp64)
-  inhale acc(p.Proposal_definition, tmp65)
-  inhale acc(p.Proposal_creator, tmp66)
-  inhale acc(p.Proposal_record, tmp67)
-  inhale acc(p.Proposal_electorate, tmp68)
-  inhale acc(p.Proposal_statusReason, tmp69)
-  inhale acc(p.Proposal_votingDeadline, tmp70)
-  inhale acc(p.Proposal_createdAt, tmp71)
+  tmp7 := Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_record
+  tmp8 := Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_electorate
+  tmp9 := Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_votingDeadline.time_Time_v_loc
+  tmp10 := Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_createdAt.time_Time_v_loc
+  tmp73 := perm(p.Proposal_id)
+  exhale acc(p.Proposal_id, tmp73) // p's address left the frame: a re-entry may write it
+  tmp74 := perm(p.Proposal_status)
+  exhale acc(p.Proposal_status, tmp74) // p's address left the frame: a re-entry may write it
+  tmp75 := perm(p.Proposal_definition)
+  exhale acc(p.Proposal_definition, tmp75) // p's address left the frame: a re-entry may write it
+  tmp76 := perm(p.Proposal_creator)
+  exhale acc(p.Proposal_creator, tmp76) // p's address left the frame: a re-entry may write it
+  tmp77 := perm(p.Proposal_record)
+  exhale acc(p.Proposal_record, tmp77) // p's address left the frame: a re-entry may write it
+  tmp78 := perm(p.Proposal_electorate)
+  exhale acc(p.Proposal_electorate, tmp78) // p's address left the frame: a re-entry may write it
+  tmp79 := perm(p.Proposal_statusReason)
+  exhale acc(p.Proposal_statusReason, tmp79) // p's address left the frame: a re-entry may write it
+  tmp80 := perm(p.Proposal_votingDeadline)
+  exhale acc(p.Proposal_votingDeadline, tmp80) // p's address left the frame: a re-entry may write it
+  tmp81 := perm(p.Proposal_createdAt)
+  exhale acc(p.Proposal_createdAt, tmp81) // p's address left the frame: a re-entry may write it
+  tmp5 := Proposal_ID(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt))
+  inhale acc(p.Proposal_id, tmp73)
+  inhale acc(p.Proposal_status, tmp74)
+  inhale acc(p.Proposal_definition, tmp75)
+  inhale acc(p.Proposal_creator, tmp76)
+  inhale acc(p.Proposal_record, tmp77)
+  inhale acc(p.Proposal_electorate, tmp78)
+  inhale acc(p.Proposal_statusReason, tmp79)
+  inhale acc(p.Proposal_votingDeadline, tmp80)
+  inhale acc(p.Proposal_createdAt, tmp81)
   if (perm(p.Proposal_definition) > none) {
-    tmp10 := p.Proposal_definition
-  } else {
-    tmp10 := null
-  }
-  if (perm(p.Proposal_record) > none) {
-    tmp11 := p.Proposal_record
+    tmp11 := p.Proposal_definition
   } else {
     tmp11 := null
   }
-  if (perm(s.proposalStorage_storage) > none) {
-    tmp12 := s.proposalStorage_storage
+  if (perm(p.Proposal_record) > none) {
+    tmp12 := p.Proposal_record
   } else {
     tmp12 := null
   }
+  if (perm(s.proposalStorage_storage) > none) {
+    tmp13 := s.proposalStorage_storage
+  } else {
+    tmp13 := null
+  }
   slot_reentry()
-  held13 := (p != null && perm(p.Proposal_id) > none && perm(p.Proposal_status) > none && perm(p.Proposal_definition) > none && perm(p.Proposal_creator) > none && perm(p.Proposal_record) > none && perm(p.Proposal_electorate) > none && perm(p.Proposal_statusReason) > none && perm(p.Proposal_votingDeadline) > none && perm(p.Proposal_createdAt) > none && Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition != null ? perm(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_title) : none)
-  held14 := (p != null && perm(p.Proposal_id) > none && perm(p.Proposal_status) > none && perm(p.Proposal_definition) > none && perm(p.Proposal_creator) > none && perm(p.Proposal_record) > none && perm(p.Proposal_electorate) > none && perm(p.Proposal_statusReason) > none && perm(p.Proposal_votingDeadline) > none && perm(p.Proposal_createdAt) > none && Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition != null ? perm(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_body) : none)
-  held15 := (p != null && perm(p.Proposal_id) > none && perm(p.Proposal_status) > none && perm(p.Proposal_definition) > none && perm(p.Proposal_creator) > none && perm(p.Proposal_record) > none && perm(p.Proposal_electorate) > none && perm(p.Proposal_statusReason) > none && perm(p.Proposal_votingDeadline) > none && perm(p.Proposal_createdAt) > none && Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition != null ? perm(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_fn) : none)
-  held16 := perm(tmp8.VotingRecord_ReadonlyVotingRecord)
-  exhale acc(tmp8.VotingRecord_ReadonlyVotingRecord, held16) // a call with no contract can change this
+  held14 := (p != null && perm(p.Proposal_id) > none && perm(p.Proposal_status) > none && perm(p.Proposal_definition) > none && perm(p.Proposal_creator) > none && perm(p.Proposal_record) > none && perm(p.Proposal_electorate) > none && perm(p.Proposal_statusReason) > none && perm(p.Proposal_votingDeadline) > none && perm(p.Proposal_createdAt) > none && Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition != null ? perm(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_title) : none)
+  held15 := (p != null && perm(p.Proposal_id) > none && perm(p.Proposal_status) > none && perm(p.Proposal_definition) > none && perm(p.Proposal_creator) > none && perm(p.Proposal_record) > none && perm(p.Proposal_electorate) > none && perm(p.Proposal_statusReason) > none && perm(p.Proposal_votingDeadline) > none && perm(p.Proposal_createdAt) > none && Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition != null ? perm(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_body) : none)
+  held16 := (p != null && perm(p.Proposal_id) > none && perm(p.Proposal_status) > none && perm(p.Proposal_definition) > none && perm(p.Proposal_creator) > none && perm(p.Proposal_record) > none && perm(p.Proposal_electorate) > none && perm(p.Proposal_statusReason) > none && perm(p.Proposal_votingDeadline) > none && perm(p.Proposal_createdAt) > none && Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition != null ? perm(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_fn) : none)
+  held17 := perm(tmp7.VotingRecord_ReadonlyVotingRecord)
+  exhale acc(tmp7.VotingRecord_ReadonlyVotingRecord, held17) // a call with no contract can change this
   if (p != null && perm(p.Proposal_id) > none && perm(p.Proposal_status) > none && perm(p.Proposal_definition) > none && perm(p.Proposal_creator) > none && perm(p.Proposal_record) > none && perm(p.Proposal_electorate) > none && perm(p.Proposal_statusReason) > none && perm(p.Proposal_votingDeadline) > none && perm(p.Proposal_createdAt) > none && Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition != null) {
-    exhale acc(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_fn, held15) // a call with no contract can change this
+    exhale acc(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_fn, held16) // a call with no contract can change this
   }
   if (p != null && perm(p.Proposal_id) > none && perm(p.Proposal_status) > none && perm(p.Proposal_definition) > none && perm(p.Proposal_creator) > none && perm(p.Proposal_record) > none && perm(p.Proposal_electorate) > none && perm(p.Proposal_statusReason) > none && perm(p.Proposal_votingDeadline) > none && perm(p.Proposal_createdAt) > none && Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition != null) {
-    exhale acc(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_body, held14) // a call with no contract can change this
+    exhale acc(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_body, held15) // a call with no contract can change this
   }
   if (p != null && perm(p.Proposal_id) > none && perm(p.Proposal_status) > none && perm(p.Proposal_definition) > none && perm(p.Proposal_creator) > none && perm(p.Proposal_record) > none && perm(p.Proposal_electorate) > none && perm(p.Proposal_statusReason) > none && perm(p.Proposal_votingDeadline) > none && perm(p.Proposal_createdAt) > none && Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition != null) {
-    exhale acc(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_title, held13) // a call with no contract can change this
+    exhale acc(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_title, held14) // a call with no contract can change this
   }
-  if (p != null && perm(p.Proposal_id) > none && perm(p.Proposal_status) > none && perm(p.Proposal_definition) > none && perm(p.Proposal_creator) > none && perm(p.Proposal_record) > none && perm(p.Proposal_electorate) > none && perm(p.Proposal_statusReason) > none && perm(p.Proposal_votingDeadline) > none && perm(p.Proposal_createdAt) > none && Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition != null) { inhale acc(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_title, held13) }
-  if (p != null && perm(p.Proposal_id) > none && perm(p.Proposal_status) > none && perm(p.Proposal_definition) > none && perm(p.Proposal_creator) > none && perm(p.Proposal_record) > none && perm(p.Proposal_electorate) > none && perm(p.Proposal_statusReason) > none && perm(p.Proposal_votingDeadline) > none && perm(p.Proposal_createdAt) > none && Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition != null) { inhale acc(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_body, held14) }
-  if (p != null && perm(p.Proposal_id) > none && perm(p.Proposal_status) > none && perm(p.Proposal_definition) > none && perm(p.Proposal_creator) > none && perm(p.Proposal_record) > none && perm(p.Proposal_electorate) > none && perm(p.Proposal_statusReason) > none && perm(p.Proposal_votingDeadline) > none && perm(p.Proposal_createdAt) > none && Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition != null) { inhale acc(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_fn, held15) }
-  inhale acc(tmp8.VotingRecord_ReadonlyVotingRecord, held16)
-  held17 := perm(BTree(s.proposalStorage_storage))
-  exhale acc(BTree(s.proposalStorage_storage), held17) // a call through an interface can re-enter and change this
-  held18 := perm(s.proposalStorage_storage)
-  exhale acc(s.proposalStorage_storage, held18) // a call through an interface can re-enter and change this
-  inhale acc(s.proposalStorage_storage, held18)
-  if (held17 > none) { inhale acc(BTree(s.proposalStorage_storage), held17) }
-  held19 := perm(BTree(s.proposalStorage_storage))
-  exhale acc(BTree(s.proposalStorage_storage), held19) // opaque call: only private locals keep their facts
-  if (held19 > none) { inhale acc(BTree(s.proposalStorage_storage), held19) }
-  held20 := perm(p.Proposal_id)
-  exhale acc(p.Proposal_id, held20) // opaque call: only private locals keep their facts
-  inhale acc(p.Proposal_id, held20)
-  held21 := perm(p.Proposal_status)
-  exhale acc(p.Proposal_status, held21) // opaque call: only private locals keep their facts
-  inhale acc(p.Proposal_status, held21)
-  held22 := perm(p.Proposal_definition)
-  exhale acc(p.Proposal_definition, held22) // opaque call: only private locals keep their facts
-  inhale acc(p.Proposal_definition, held22)
-  held23 := perm(tmp10.executionDef_title)
-  exhale acc(tmp10.executionDef_title, held23) // opaque call: only private locals keep their facts
-  inhale acc(tmp10.executionDef_title, held23)
-  held24 := perm(tmp10.executionDef_body)
-  exhale acc(tmp10.executionDef_body, held24) // opaque call: only private locals keep their facts
-  inhale acc(tmp10.executionDef_body, held24)
-  held25 := perm(tmp10.executionDef_fn)
-  exhale acc(tmp10.executionDef_fn, held25) // opaque call: only private locals keep their facts
-  inhale acc(tmp10.executionDef_fn, held25)
-  held26 := perm(p.Proposal_creator)
-  exhale acc(p.Proposal_creator, held26) // opaque call: only private locals keep their facts
-  inhale acc(p.Proposal_creator, held26)
-  held27 := perm(p.Proposal_record)
-  exhale acc(p.Proposal_record, held27) // opaque call: only private locals keep their facts
-  inhale acc(p.Proposal_record, held27)
-  held28 := perm(tmp11.VotingRecord_ReadonlyVotingRecord)
-  exhale acc(tmp11.VotingRecord_ReadonlyVotingRecord, held28) // opaque call: only private locals keep their facts
-  inhale acc(tmp11.VotingRecord_ReadonlyVotingRecord, held28)
-  held29 := perm(p.Proposal_electorate)
-  exhale acc(p.Proposal_electorate, held29) // opaque call: only private locals keep their facts
-  inhale acc(p.Proposal_electorate, held29)
-  held30 := perm(p.Proposal_statusReason)
-  exhale acc(p.Proposal_statusReason, held30) // opaque call: only private locals keep their facts
-  inhale acc(p.Proposal_statusReason, held30)
-  held31 := perm(p.Proposal_votingDeadline)
-  exhale acc(p.Proposal_votingDeadline, held31) // opaque call: only private locals keep their facts
-  inhale acc(p.Proposal_votingDeadline, held31)
-  held32 := perm(p.Proposal_createdAt)
-  exhale acc(p.Proposal_createdAt, held32) // opaque call: only private locals keep their facts
-  inhale acc(p.Proposal_createdAt, held32)
-  held33 := perm(s.proposalStorage_storage)
-  exhale acc(s.proposalStorage_storage, held33) // opaque call: only private locals keep their facts
-  inhale acc(s.proposalStorage_storage, held33)
-  held34 := perm(tmp12.bptree_BPTree_root)
-  exhale acc(tmp12.bptree_BPTree_root, held34) // opaque call: only private locals keep their facts
-  inhale acc(tmp12.bptree_BPTree_root, held34)
-  held35 := perm(tmp12.bptree_BPTree_size)
-  exhale acc(tmp12.bptree_BPTree_size, held35) // opaque call: only private locals keep their facts
-  inhale acc(tmp12.bptree_BPTree_size, held35)
-  held36 := perm(tmp12.bptree_BPTree_fanout)
-  exhale acc(tmp12.bptree_BPTree_fanout, held36) // opaque call: only private locals keep their facts
-  inhale acc(tmp12.bptree_BPTree_fanout, held36)
-  label opq_w1
-  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w1](perm(BTree(opq_q0))))
-  label opq_w2
+  if (p != null && perm(p.Proposal_id) > none && perm(p.Proposal_status) > none && perm(p.Proposal_definition) > none && perm(p.Proposal_creator) > none && perm(p.Proposal_record) > none && perm(p.Proposal_electorate) > none && perm(p.Proposal_statusReason) > none && perm(p.Proposal_votingDeadline) > none && perm(p.Proposal_createdAt) > none && Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition != null) { inhale acc(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_title, held14) }
+  if (p != null && perm(p.Proposal_id) > none && perm(p.Proposal_status) > none && perm(p.Proposal_definition) > none && perm(p.Proposal_creator) > none && perm(p.Proposal_record) > none && perm(p.Proposal_electorate) > none && perm(p.Proposal_statusReason) > none && perm(p.Proposal_votingDeadline) > none && perm(p.Proposal_createdAt) > none && Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition != null) { inhale acc(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_body, held15) }
+  if (p != null && perm(p.Proposal_id) > none && perm(p.Proposal_status) > none && perm(p.Proposal_definition) > none && perm(p.Proposal_creator) > none && perm(p.Proposal_record) > none && perm(p.Proposal_electorate) > none && perm(p.Proposal_statusReason) > none && perm(p.Proposal_votingDeadline) > none && perm(p.Proposal_createdAt) > none && Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition != null) { inhale acc(Proposal_v_mk(p.Proposal_id, p.Proposal_status, p.Proposal_definition, p.Proposal_creator, p.Proposal_record, p.Proposal_electorate, p.Proposal_statusReason, p.Proposal_votingDeadline, p.Proposal_createdAt).Proposal_v_definition.executionDef_fn, held16) }
+  inhale acc(tmp7.VotingRecord_ReadonlyVotingRecord, held17)
+  held18 := perm(BTree(s.proposalStorage_storage))
+  exhale acc(BTree(s.proposalStorage_storage), held18) // a call through an interface can re-enter and change this
+  held19 := perm(s.proposalStorage_storage)
+  exhale acc(s.proposalStorage_storage, held19) // a call through an interface can re-enter and change this
+  inhale acc(s.proposalStorage_storage, held19)
+  if (held18 > none) { inhale acc(BTree(s.proposalStorage_storage), held18) }
+  held20 := perm(pg2.bptree_BPTree_root)
+  exhale acc(pg2.bptree_BPTree_root, held20) // opaque call: only private locals keep their facts
+  inhale acc(pg2.bptree_BPTree_root, held20)
+  held21 := perm(pg2.bptree_BPTree_size)
+  exhale acc(pg2.bptree_BPTree_size, held21) // opaque call: only private locals keep their facts
+  inhale acc(pg2.bptree_BPTree_size, held21)
+  held22 := perm(pg2.bptree_BPTree_fanout)
+  exhale acc(pg2.bptree_BPTree_fanout, held22) // opaque call: only private locals keep their facts
+  inhale acc(pg2.bptree_BPTree_fanout, held22)
+  held23 := perm(BTree(s.proposalStorage_storage))
+  exhale acc(BTree(s.proposalStorage_storage), held23) // opaque call: only private locals keep their facts
+  if (held23 > none) { inhale acc(BTree(s.proposalStorage_storage), held23) }
+  held24 := perm(p.Proposal_id)
+  exhale acc(p.Proposal_id, held24) // opaque call: only private locals keep their facts
+  inhale acc(p.Proposal_id, held24)
+  held25 := perm(p.Proposal_status)
+  exhale acc(p.Proposal_status, held25) // opaque call: only private locals keep their facts
+  inhale acc(p.Proposal_status, held25)
+  held26 := perm(p.Proposal_definition)
+  exhale acc(p.Proposal_definition, held26) // opaque call: only private locals keep their facts
+  inhale acc(p.Proposal_definition, held26)
+  held27 := perm(tmp11.executionDef_title)
+  exhale acc(tmp11.executionDef_title, held27) // opaque call: only private locals keep their facts
+  inhale acc(tmp11.executionDef_title, held27)
+  held28 := perm(tmp11.executionDef_body)
+  exhale acc(tmp11.executionDef_body, held28) // opaque call: only private locals keep their facts
+  inhale acc(tmp11.executionDef_body, held28)
+  held29 := perm(tmp11.executionDef_fn)
+  exhale acc(tmp11.executionDef_fn, held29) // opaque call: only private locals keep their facts
+  inhale acc(tmp11.executionDef_fn, held29)
+  held30 := perm(p.Proposal_creator)
+  exhale acc(p.Proposal_creator, held30) // opaque call: only private locals keep their facts
+  inhale acc(p.Proposal_creator, held30)
+  held31 := perm(p.Proposal_record)
+  exhale acc(p.Proposal_record, held31) // opaque call: only private locals keep their facts
+  inhale acc(p.Proposal_record, held31)
+  held32 := perm(tmp12.VotingRecord_ReadonlyVotingRecord)
+  exhale acc(tmp12.VotingRecord_ReadonlyVotingRecord, held32) // opaque call: only private locals keep their facts
+  inhale acc(tmp12.VotingRecord_ReadonlyVotingRecord, held32)
+  held33 := perm(p.Proposal_electorate)
+  exhale acc(p.Proposal_electorate, held33) // opaque call: only private locals keep their facts
+  inhale acc(p.Proposal_electorate, held33)
+  held34 := perm(p.Proposal_statusReason)
+  exhale acc(p.Proposal_statusReason, held34) // opaque call: only private locals keep their facts
+  inhale acc(p.Proposal_statusReason, held34)
+  held35 := perm(p.Proposal_votingDeadline)
+  exhale acc(p.Proposal_votingDeadline, held35) // opaque call: only private locals keep their facts
+  inhale acc(p.Proposal_votingDeadline, held35)
+  held36 := perm(p.Proposal_createdAt)
+  exhale acc(p.Proposal_createdAt, held36) // opaque call: only private locals keep their facts
+  inhale acc(p.Proposal_createdAt, held36)
+  held37 := perm(s.proposalStorage_storage)
+  exhale acc(s.proposalStorage_storage, held37) // opaque call: only private locals keep their facts
+  inhale acc(s.proposalStorage_storage, held37)
+  held38 := perm(tmp13.bptree_BPTree_root)
+  exhale acc(tmp13.bptree_BPTree_root, held38) // opaque call: only private locals keep their facts
+  inhale acc(tmp13.bptree_BPTree_root, held38)
+  held39 := perm(tmp13.bptree_BPTree_size)
+  exhale acc(tmp13.bptree_BPTree_size, held39) // opaque call: only private locals keep their facts
+  inhale acc(tmp13.bptree_BPTree_size, held39)
+  held40 := perm(tmp13.bptree_BPTree_fanout)
+  exhale acc(tmp13.bptree_BPTree_fanout, held40) // opaque call: only private locals keep their facts
+  inhale acc(tmp13.bptree_BPTree_fanout, held40)
+  exhale (forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
+  label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  tmp37 := makeProposalKey(tmp6)
-  tmp72 := perm(p.Proposal_id)
-  exhale acc(p.Proposal_id, tmp72) // p's address left the frame: a re-entry may write it
-  tmp73 := perm(p.Proposal_status)
-  exhale acc(p.Proposal_status, tmp73) // p's address left the frame: a re-entry may write it
-  tmp74 := perm(p.Proposal_definition)
-  exhale acc(p.Proposal_definition, tmp74) // p's address left the frame: a re-entry may write it
-  tmp75 := perm(p.Proposal_creator)
-  exhale acc(p.Proposal_creator, tmp75) // p's address left the frame: a re-entry may write it
-  tmp76 := perm(p.Proposal_record)
-  exhale acc(p.Proposal_record, tmp76) // p's address left the frame: a re-entry may write it
-  tmp77 := perm(p.Proposal_electorate)
-  exhale acc(p.Proposal_electorate, tmp77) // p's address left the frame: a re-entry may write it
-  tmp78 := perm(p.Proposal_statusReason)
-  exhale acc(p.Proposal_statusReason, tmp78) // p's address left the frame: a re-entry may write it
-  tmp79 := perm(p.Proposal_votingDeadline)
-  exhale acc(p.Proposal_votingDeadline, tmp79) // p's address left the frame: a re-entry may write it
-  tmp80 := perm(p.Proposal_createdAt)
-  exhale acc(p.Proposal_createdAt, tmp80) // p's address left the frame: a re-entry may write it
-  tmp38 := bptree_BPTree_Set_g(tmp5, tmp37, (p == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcommondao_X2EProposal() : p))
-  inhale acc(p.Proposal_id, tmp72)
-  inhale acc(p.Proposal_status, tmp73)
-  inhale acc(p.Proposal_definition, tmp74)
-  inhale acc(p.Proposal_creator, tmp75)
-  inhale acc(p.Proposal_record, tmp76)
-  inhale acc(p.Proposal_electorate, tmp77)
-  inhale acc(p.Proposal_statusReason, tmp78)
-  inhale acc(p.Proposal_votingDeadline, tmp79)
-  inhale acc(p.Proposal_createdAt, tmp80)
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+  tmp41 := makeProposalKey(tmp5)
+  tmp82 := perm(p.Proposal_id)
+  exhale acc(p.Proposal_id, tmp82) // p's address left the frame: a re-entry may write it
+  tmp83 := perm(p.Proposal_status)
+  exhale acc(p.Proposal_status, tmp83) // p's address left the frame: a re-entry may write it
+  tmp84 := perm(p.Proposal_definition)
+  exhale acc(p.Proposal_definition, tmp84) // p's address left the frame: a re-entry may write it
+  tmp85 := perm(p.Proposal_creator)
+  exhale acc(p.Proposal_creator, tmp85) // p's address left the frame: a re-entry may write it
+  tmp86 := perm(p.Proposal_record)
+  exhale acc(p.Proposal_record, tmp86) // p's address left the frame: a re-entry may write it
+  tmp87 := perm(p.Proposal_electorate)
+  exhale acc(p.Proposal_electorate, tmp87) // p's address left the frame: a re-entry may write it
+  tmp88 := perm(p.Proposal_statusReason)
+  exhale acc(p.Proposal_statusReason, tmp88) // p's address left the frame: a re-entry may write it
+  tmp89 := perm(p.Proposal_votingDeadline)
+  exhale acc(p.Proposal_votingDeadline, tmp89) // p's address left the frame: a re-entry may write it
+  tmp90 := perm(p.Proposal_createdAt)
+  exhale acc(p.Proposal_createdAt, tmp90) // p's address left the frame: a re-entry may write it
+  tmp42 := bptree_BPTree_Set_g(pg2, tmp41, (p == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcommondao_X2EProposal() : p))
+  inhale acc(p.Proposal_id, tmp82)
+  inhale acc(p.Proposal_status, tmp83)
+  inhale acc(p.Proposal_definition, tmp84)
+  inhale acc(p.Proposal_creator, tmp85)
+  inhale acc(p.Proposal_record, tmp86)
+  inhale acc(p.Proposal_electorate, tmp87)
+  inhale acc(p.Proposal_statusReason, tmp88)
+  inhale acc(p.Proposal_votingDeadline, tmp89)
+  inhale acc(p.Proposal_createdAt, tmp90)
   slot_reentry()
-  held39 := perm(BTree(s.proposalStorage_storage))
-  exhale acc(BTree(s.proposalStorage_storage), held39) // a call through an interface can re-enter and change this
-  label opq_f40
-  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f40](perm(hr0.elem_Bool)))
-  label opq_f41
-  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f41](perm(hr0.elem_Int)))
-  label opq_f42
-  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f42](perm(hr0.elem_Ref)))
-  label opq_f43
-  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f43](perm(hr0.elem_Str)))
+  held43 := perm(BTree(s.proposalStorage_storage))
+  exhale acc(BTree(s.proposalStorage_storage), held43) // a call through an interface can re-enter and change this
   label opq_f44
-  exhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, perm(hr0.proposalStorage_storage)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, old[opq_f44](perm(hr0.proposalStorage_storage)))
+  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f44](perm(hr0.elem_Bool)))
   label opq_f45
-  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f45](perm(hr0.ptr_Bool)))
+  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f45](perm(hr0.elem_Int)))
   label opq_f46
-  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f46](perm(hr0.ptr_Int)))
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f46](perm(hr0.elem_Ref)))
   label opq_f47
-  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f47](perm(hr0.ptr_Ref)))
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f47](perm(hr0.elem_Str)))
   label opq_f48
+  exhale forall hr0: Ref :: { hr0.executionDef_body } acc(hr0.executionDef_body, perm(hr0.executionDef_body)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.executionDef_body } acc(hr0.executionDef_body, old[opq_f48](perm(hr0.executionDef_body)))
+  label opq_f49
+  exhale forall hr0: Ref :: { hr0.executionDef_fn } acc(hr0.executionDef_fn, perm(hr0.executionDef_fn)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.executionDef_fn } acc(hr0.executionDef_fn, old[opq_f49](perm(hr0.executionDef_fn)))
+  label opq_f50
+  exhale forall hr0: Ref :: { hr0.executionDef_title } acc(hr0.executionDef_title, perm(hr0.executionDef_title)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.executionDef_title } acc(hr0.executionDef_title, old[opq_f50](perm(hr0.executionDef_title)))
+  label opq_f51
+  exhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, perm(hr0.proposalStorage_storage)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, old[opq_f51](perm(hr0.proposalStorage_storage)))
+  label opq_f52
+  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f52](perm(hr0.ptr_Bool)))
+  label opq_f53
+  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f53](perm(hr0.ptr_Int)))
+  label opq_f54
+  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f54](perm(hr0.ptr_Ref)))
+  label opq_f55
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f48](perm(hr0.ptr_Str)))
-  held49 := perm(s.proposalStorage_storage)
-  held50 := perm(p.Proposal_id)
-  held51 := perm(p.Proposal_status)
-  held52 := perm(p.Proposal_definition)
-  held53 := perm(p.Proposal_creator)
-  held54 := perm(p.Proposal_record)
-  held55 := (held54 > none ? perm(p.Proposal_record.VotingRecord_ReadonlyVotingRecord) : none)
-  held56 := perm(p.Proposal_electorate)
-  held57 := perm(p.Proposal_statusReason)
-  held58 := perm(p.Proposal_votingDeadline)
-  held59 := perm(p.Proposal_createdAt)
-  held60 := (held49 > none ? perm(s.proposalStorage_storage.bptree_BPTree_root) : none)
-  held61 := (held49 > none ? perm(s.proposalStorage_storage.bptree_BPTree_size) : none)
-  held62 := (held49 > none ? perm(s.proposalStorage_storage.bptree_BPTree_fanout) : none)
-  if (held49 > none) {
-    exhale acc(s.proposalStorage_storage.bptree_BPTree_fanout, held62) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f55](perm(hr0.ptr_Str)))
+  held56 := perm(s.proposalStorage_storage)
+  held57 := perm(p.Proposal_id)
+  held58 := perm(p.Proposal_status)
+  held59 := perm(p.Proposal_definition)
+  held60 := perm(p.Proposal_creator)
+  held61 := perm(p.Proposal_record)
+  held62 := (held61 > none ? perm(p.Proposal_record.VotingRecord_ReadonlyVotingRecord) : none)
+  held63 := perm(p.Proposal_electorate)
+  held64 := perm(p.Proposal_statusReason)
+  held65 := perm(p.Proposal_votingDeadline)
+  held66 := perm(p.Proposal_createdAt)
+  held67 := perm(pg2.bptree_BPTree_root)
+  held68 := perm(pg2.bptree_BPTree_size)
+  held69 := perm(pg2.bptree_BPTree_fanout)
+  held70 := (held56 > none ? perm(s.proposalStorage_storage.bptree_BPTree_root) : none)
+  held71 := (held56 > none ? perm(s.proposalStorage_storage.bptree_BPTree_size) : none)
+  held72 := (held56 > none ? perm(s.proposalStorage_storage.bptree_BPTree_fanout) : none)
+  if (held56 > none) {
+    exhale acc(s.proposalStorage_storage.bptree_BPTree_fanout, held72) // a call through an interface can re-enter and change this
   }
-  if (held49 > none) {
-    exhale acc(s.proposalStorage_storage.bptree_BPTree_size, held61) // a call through an interface can re-enter and change this
+  if (held56 > none) {
+    exhale acc(s.proposalStorage_storage.bptree_BPTree_size, held71) // a call through an interface can re-enter and change this
   }
-  if (held49 > none) {
-    exhale acc(s.proposalStorage_storage.bptree_BPTree_root, held60) // a call through an interface can re-enter and change this
+  if (held56 > none) {
+    exhale acc(s.proposalStorage_storage.bptree_BPTree_root, held70) // a call through an interface can re-enter and change this
   }
-  exhale acc(p.Proposal_createdAt, held59) // a call through an interface can re-enter and change this
-  exhale acc(p.Proposal_votingDeadline, held58) // a call through an interface can re-enter and change this
-  exhale acc(p.Proposal_statusReason, held57) // a call through an interface can re-enter and change this
-  exhale acc(p.Proposal_electorate, held56) // a call through an interface can re-enter and change this
-  if (held54 > none) {
-    exhale acc(p.Proposal_record.VotingRecord_ReadonlyVotingRecord, held55) // a call through an interface can re-enter and change this
+  held69 := perm(pg2.bptree_BPTree_fanout)
+  exhale acc(pg2.bptree_BPTree_fanout, held69) // a call through an interface can re-enter and change this
+  held68 := perm(pg2.bptree_BPTree_size)
+  exhale acc(pg2.bptree_BPTree_size, held68) // a call through an interface can re-enter and change this
+  held67 := perm(pg2.bptree_BPTree_root)
+  exhale acc(pg2.bptree_BPTree_root, held67) // a call through an interface can re-enter and change this
+  exhale acc(p.Proposal_createdAt, held66) // a call through an interface can re-enter and change this
+  exhale acc(p.Proposal_votingDeadline, held65) // a call through an interface can re-enter and change this
+  exhale acc(p.Proposal_statusReason, held64) // a call through an interface can re-enter and change this
+  exhale acc(p.Proposal_electorate, held63) // a call through an interface can re-enter and change this
+  if (held61 > none) {
+    exhale acc(p.Proposal_record.VotingRecord_ReadonlyVotingRecord, held62) // a call through an interface can re-enter and change this
   }
-  exhale acc(p.Proposal_record, held54) // a call through an interface can re-enter and change this
-  exhale acc(p.Proposal_creator, held53) // a call through an interface can re-enter and change this
-  exhale acc(p.Proposal_definition, held52) // a call through an interface can re-enter and change this
-  exhale acc(p.Proposal_status, held51) // a call through an interface can re-enter and change this
-  exhale acc(p.Proposal_id, held50) // a call through an interface can re-enter and change this
-  exhale acc(s.proposalStorage_storage, held49) // a call through an interface can re-enter and change this
-  inhale acc(s.proposalStorage_storage, held49)
-  inhale acc(p.Proposal_id, held50)
-  inhale acc(p.Proposal_status, held51)
-  inhale acc(p.Proposal_definition, held52)
-  inhale acc(p.Proposal_creator, held53)
-  inhale acc(p.Proposal_record, held54)
-  if (held54 > none) { inhale acc(p.Proposal_record.VotingRecord_ReadonlyVotingRecord, held55) }
-  inhale acc(p.Proposal_electorate, held56)
-  inhale acc(p.Proposal_statusReason, held57)
-  inhale acc(p.Proposal_votingDeadline, held58)
-  inhale acc(p.Proposal_createdAt, held59)
-  if (held49 > none) { inhale acc(s.proposalStorage_storage.bptree_BPTree_root, held60) }
-  if (held49 > none) { inhale acc(s.proposalStorage_storage.bptree_BPTree_size, held61) }
-  if (held49 > none) { inhale acc(s.proposalStorage_storage.bptree_BPTree_fanout, held62) }
-  if (held39 > none) { inhale acc(BTree(s.proposalStorage_storage), held39) }
+  exhale acc(p.Proposal_record, held61) // a call through an interface can re-enter and change this
+  exhale acc(p.Proposal_creator, held60) // a call through an interface can re-enter and change this
+  exhale acc(p.Proposal_definition, held59) // a call through an interface can re-enter and change this
+  exhale acc(p.Proposal_status, held58) // a call through an interface can re-enter and change this
+  exhale acc(p.Proposal_id, held57) // a call through an interface can re-enter and change this
+  exhale acc(s.proposalStorage_storage, held56) // a call through an interface can re-enter and change this
+  inhale acc(s.proposalStorage_storage, held56)
+  inhale acc(p.Proposal_id, held57)
+  inhale acc(p.Proposal_status, held58)
+  inhale acc(p.Proposal_definition, held59)
+  inhale acc(p.Proposal_creator, held60)
+  inhale acc(p.Proposal_record, held61)
+  if (held61 > none) { inhale acc(p.Proposal_record.VotingRecord_ReadonlyVotingRecord, held62) }
+  inhale acc(p.Proposal_electorate, held63)
+  inhale acc(p.Proposal_statusReason, held64)
+  inhale acc(p.Proposal_votingDeadline, held65)
+  inhale acc(p.Proposal_createdAt, held66)
+  inhale acc(pg2.bptree_BPTree_root, held67)
+  inhale acc(pg2.bptree_BPTree_size, held68)
+  inhale acc(pg2.bptree_BPTree_fanout, held69)
+  if (held56 > none) { inhale acc(s.proposalStorage_storage.bptree_BPTree_root, held70) }
+  if (held56 > none) { inhale acc(s.proposalStorage_storage.bptree_BPTree_size, held71) }
+  if (held56 > none) { inhale acc(s.proposalStorage_storage.bptree_BPTree_fanout, held72) }
+  if (held43 > none) { inhale acc(BTree(s.proposalStorage_storage), held43) }
+  exhale (forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
+  label opq_w6
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
   label ret_end
 }
 
@@ -857,68 +946,87 @@ method proposalStorage_Remove(s: Ref, id: Int)
   ensures acc(s.proposalStorage_storage) && acc(BTree(s.proposalStorage_storage))
   ensures (forall k: Seq[Int] :: {bstored(s.proposalStorage_storage, k)} (bstored(s.proposalStorage_storage, k) != null ==> (typeOf(bstored(s.proposalStorage_storage, k)) == -6 && typeOf(old(bstored(s.proposalStorage_storage, k))) == -6 ? fEq(unboxFlt(bstored(s.proposalStorage_storage, k)), unboxFlt(old(bstored(s.proposalStorage_storage, k)))) : (typeOf(bstored(s.proposalStorage_storage, k)) == -5 && typeOf(old(bstored(s.proposalStorage_storage, k))) == -5 ? fEq(unboxFlt(bstored(s.proposalStorage_storage, k)), unboxFlt(old(bstored(s.proposalStorage_storage, k)))) : ifaceRefEq(bstored(s.proposalStorage_storage, k), old(bstored(s.proposalStorage_storage, k)))))))
 {
-  var tmp81: Ref
-  var tmp82: Seq[Int]
-  var tmp83: Ref
-  var tmp84: Bool
-  var held85: Perm
-  var held95: Perm
-  var held96: Perm
-  var held97: Perm
-  var held98: Perm
+  var pg1: Ref
+  var tmp91: Seq[Int]
+  var tmp92: Ref
+  var tmp93: Bool
+  var held94: Perm
+  var held104: Perm
+  var held105: Perm
+  var held106: Perm
+  var held107: Perm
+  var held108: Perm
+  var held109: Perm
+  var held110: Perm
   inhale inU64(id)
-  tmp81 := s.proposalStorage_storage
-  tmp82 := makeProposalKey(id)
-  tmp83, tmp84 := bptree_BPTree_Remove(tmp81, tmp82)
+  pg1 := s.proposalStorage_storage
+  tmp91 := makeProposalKey(id)
+  tmp92, tmp93 := bptree_BPTree_Remove(pg1, tmp91)
   slot_reentry()
-  held85 := perm(BTree(s.proposalStorage_storage))
-  exhale acc(BTree(s.proposalStorage_storage), held85) // a call through an interface can re-enter and change this
-  label opq_f86
+  held94 := perm(BTree(s.proposalStorage_storage))
+  exhale acc(BTree(s.proposalStorage_storage), held94) // a call through an interface can re-enter and change this
+  label opq_f95
   exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f86](perm(hr0.elem_Bool)))
-  label opq_f87
+  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f95](perm(hr0.elem_Bool)))
+  label opq_f96
   exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f87](perm(hr0.elem_Int)))
-  label opq_f88
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f96](perm(hr0.elem_Int)))
+  label opq_f97
   exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f88](perm(hr0.elem_Ref)))
-  label opq_f89
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f97](perm(hr0.elem_Ref)))
+  label opq_f98
   exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f89](perm(hr0.elem_Str)))
-  label opq_f90
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f98](perm(hr0.elem_Str)))
+  label opq_f99
   exhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, perm(hr0.proposalStorage_storage)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, old[opq_f90](perm(hr0.proposalStorage_storage)))
-  label opq_f91
+  inhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, old[opq_f99](perm(hr0.proposalStorage_storage)))
+  label opq_f100
   exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f91](perm(hr0.ptr_Bool)))
-  label opq_f92
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f100](perm(hr0.ptr_Bool)))
+  label opq_f101
   exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f92](perm(hr0.ptr_Int)))
-  label opq_f93
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f101](perm(hr0.ptr_Int)))
+  label opq_f102
   exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f93](perm(hr0.ptr_Ref)))
-  label opq_f94
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f102](perm(hr0.ptr_Ref)))
+  label opq_f103
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f94](perm(hr0.ptr_Str)))
-  held95 := perm(s.proposalStorage_storage)
-  held96 := (held95 > none ? perm(s.proposalStorage_storage.bptree_BPTree_root) : none)
-  held97 := (held95 > none ? perm(s.proposalStorage_storage.bptree_BPTree_size) : none)
-  held98 := (held95 > none ? perm(s.proposalStorage_storage.bptree_BPTree_fanout) : none)
-  if (held95 > none) {
-    exhale acc(s.proposalStorage_storage.bptree_BPTree_fanout, held98) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f103](perm(hr0.ptr_Str)))
+  held104 := perm(s.proposalStorage_storage)
+  held105 := perm(pg1.bptree_BPTree_root)
+  held106 := perm(pg1.bptree_BPTree_size)
+  held107 := perm(pg1.bptree_BPTree_fanout)
+  held108 := (held104 > none ? perm(s.proposalStorage_storage.bptree_BPTree_root) : none)
+  held109 := (held104 > none ? perm(s.proposalStorage_storage.bptree_BPTree_size) : none)
+  held110 := (held104 > none ? perm(s.proposalStorage_storage.bptree_BPTree_fanout) : none)
+  if (held104 > none) {
+    exhale acc(s.proposalStorage_storage.bptree_BPTree_fanout, held110) // a call through an interface can re-enter and change this
   }
-  if (held95 > none) {
-    exhale acc(s.proposalStorage_storage.bptree_BPTree_size, held97) // a call through an interface can re-enter and change this
+  if (held104 > none) {
+    exhale acc(s.proposalStorage_storage.bptree_BPTree_size, held109) // a call through an interface can re-enter and change this
   }
-  if (held95 > none) {
-    exhale acc(s.proposalStorage_storage.bptree_BPTree_root, held96) // a call through an interface can re-enter and change this
+  if (held104 > none) {
+    exhale acc(s.proposalStorage_storage.bptree_BPTree_root, held108) // a call through an interface can re-enter and change this
   }
-  exhale acc(s.proposalStorage_storage, held95) // a call through an interface can re-enter and change this
-  inhale acc(s.proposalStorage_storage, held95)
-  if (held95 > none) { inhale acc(s.proposalStorage_storage.bptree_BPTree_root, held96) }
-  if (held95 > none) { inhale acc(s.proposalStorage_storage.bptree_BPTree_size, held97) }
-  if (held95 > none) { inhale acc(s.proposalStorage_storage.bptree_BPTree_fanout, held98) }
-  if (held85 > none) { inhale acc(BTree(s.proposalStorage_storage), held85) }
+  held107 := perm(pg1.bptree_BPTree_fanout)
+  exhale acc(pg1.bptree_BPTree_fanout, held107) // a call through an interface can re-enter and change this
+  held106 := perm(pg1.bptree_BPTree_size)
+  exhale acc(pg1.bptree_BPTree_size, held106) // a call through an interface can re-enter and change this
+  held105 := perm(pg1.bptree_BPTree_root)
+  exhale acc(pg1.bptree_BPTree_root, held105) // a call through an interface can re-enter and change this
+  exhale acc(s.proposalStorage_storage, held104) // a call through an interface can re-enter and change this
+  inhale acc(s.proposalStorage_storage, held104)
+  inhale acc(pg1.bptree_BPTree_root, held105)
+  inhale acc(pg1.bptree_BPTree_size, held106)
+  inhale acc(pg1.bptree_BPTree_fanout, held107)
+  if (held104 > none) { inhale acc(s.proposalStorage_storage.bptree_BPTree_root, held108) }
+  if (held104 > none) { inhale acc(s.proposalStorage_storage.bptree_BPTree_size, held109) }
+  if (held104 > none) { inhale acc(s.proposalStorage_storage.bptree_BPTree_fanout, held110) }
+  if (held94 > none) { inhale acc(BTree(s.proposalStorage_storage), held94) }
+  exhale (forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
+  label opq_w8
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
 }
 
 method proposalStorage_Size(s: proposalStorage_v) returns (res0: Int)

@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -353,7 +354,6 @@ method stored() returns (res: Int)
   var p_c: Ref
   var q: Pager_v
   var tmp0: Int
-  var tmp1: Int
   p_c := new(Pager_page, Pager_count)
   inhale typeOf(p_c) == 1
   p_c.Pager_page := 1
@@ -362,7 +362,6 @@ method stored() returns (res: Int)
   q := Pager_v_mk(p_c.Pager_page, p_c.Pager_count)
   Pager_next(p_c)
   inhale inI64(q.Pager_v_page)
-  tmp0 := q.Pager_v_page
-  tmp1 := pageOf(Pager_v_mk(p_c.Pager_page, p_c.Pager_count))
-  res := wrapI64((wrapI64((tmp0 + tmp1)) - 1))
+  tmp0 := pageOf(Pager_v_mk(p_c.Pager_page, p_c.Pager_count))
+  res := wrapI64((wrapI64((q.Pager_v_page + tmp0)) - 1))
 }

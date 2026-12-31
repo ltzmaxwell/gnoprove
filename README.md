@@ -171,12 +171,12 @@ Seven waves of 10 packages from `examples/gno.land/{p,r}`. The upstream source i
 the promises sit in separate rules files, run with `-strict-ai`, `-vacuity` and `-auto-fold`.
 
 <!-- wave-status:begin -->
-**50 of 70 packages prove today (473 Viper methods). The other 20 do not, and nothing on this page claims they do.**
+**49 of 70 packages prove today (461 Viper methods). The other 21 do not, and nothing on this page claims they do.**
 
 | Wave | Prove today | Do not prove today |
 | --- | ---: | --- |
-| [Wave 1](examples/wave1/README.md) | 8 of 10 | `p/nt/ownable/exts/authorizable/v0` (`failed`), `p/moul/once/v0` (`failed`) |
-| [Wave 2](examples/wave2/README.md) | 7 of 10 | `p/nt/combinederr/v0` (`strict_ai_rejected`), `p/moul/txlink/v0` (`strict_ai_rejected`), `r/demo/defi/foo20` (`refused`) |
+| [Wave 1](examples/wave1/README.md) | 7 of 10 | `p/nt/ownable/exts/authorizable/v0` (`failed`), `p/moul/once/v0` (`failed`), `r/gnoland/wugnot` (`strict_ai_rejected`) |
+| [Wave 2](examples/wave2/README.md) | 7 of 10 | `p/nt/combinederr/v0` (`strict_ai_rejected`), `p/moul/txlink/v0` (`strict_ai_rejected`), `r/demo/defi/foo20` (`strict_ai_rejected`) |
 | [Wave 3](examples/wave3/README.md) | 8 of 10 | `r/sys/names` (`strict_ai_rejected`), `p/nt/markdown/foreign/v0` (`strict_ai_rejected`) |
 | [Wave 4](examples/wave4/README.md) | 10 of 10 | none |
 | [Wave 5](examples/wave5/README.md) | 8 of 10 | `r/sys/namereg/v0` (`strict_ai_rejected`), `r/tests/vm/tests_foo` (`failed`) |
@@ -233,7 +233,7 @@ Some golden cases also keep a copy that gnoprove says it *cannot* prove, to show
 ## Notes
 
 - **Cross-package mutation soundness:** when a pointer, slice, or map is passed to a contract-less foreign function, gnoprove forgets reachable facts (or refuses unbounded reaches) rather than assuming no mutation.
-- **VM-tested specification library:** all **62** shipped modules under `speclib/` are tested on the real GnoVM via `scripts/check-premises.sh`, alongside **20** realm-soundness challenge oracles under `oracle/realms/`.
+- **VM-tested specification library:** all **62** shipped modules under `speclib/` are tested on the real GnoVM via `scripts/check-premises.sh`, alongside **21** realm-soundness challenge oracles under `oracle/realms/`.
 - The full list of limits: [What it does not promise](docs/details.md#what-it-does-not-promise).
 
 ## Quickstart (Audit, CI & AI Loop)

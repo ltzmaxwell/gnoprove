@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -542,25 +543,45 @@ method varim() returns (res0: Bool)
 method main()
 {
   var tmp0: Bool
+  var pg1: Bool
   var tmp1: Bool
+  var pg2: Bool
   var tmp2: Bool
+  var pg3: Bool
   var tmp3: Bool
+  var pg4: Bool
   var tmp4: Bool
+  var pg5: Bool
   var tmp5: Bool
+  var pg6: Bool
   var tmp6: Bool
+  var pg7: Bool
   var tmp7: Bool
+  var pg8: Bool
   var tmp8: Bool
+  var pg9: Bool
   var tmp9: Bool
+  var pg10: Bool
   var tmp10: Bool
   tmp0 := eq()
+  pg1 := tmp0
   tmp1 := pkgqual()
+  pg2 := tmp1
   tmp2 := dbl()
+  pg3 := tmp2
   tmp3 := mapptr()
+  pg4 := tmp3
   tmp4 := pkgptr()
+  pg5 := tmp4
   tmp5 := ifacepkg()
+  pg6 := tmp5
   tmp6 := ifacem()
+  pg7 := tmp6
   tmp7 := ifaceexp()
+  pg8 := tmp7
   tmp8 := aliasany()
+  pg9 := tmp8
   tmp9 := aliasparam()
+  pg10 := tmp9
   tmp10 := varim()
 }

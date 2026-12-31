@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -900,42 +901,36 @@ method displayAddressMD(addr: Seq[Int]) returns (res0: Seq[Int])
 {
   var tmp16: Ref
   var user: Ref
+  var pg2: Seq[Int]
   var tmp17: Seq[Int]
+  var pg1: Seq[Int]
   var tmp18: Seq[Int]
-  var tmp19: Seq[Int]
-  var tmp20: Seq[Int]
   tmp16 := users_ResolveAddress(addr)
   slot_reentry()
-  label opq_w1
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w1](perm(Tree(opq_q0))))
+  exhale (forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   user := tmp16
   if ((user == null)) {
-    tmp17 := ((Seq(91) ++ gno0p9_address_String(addr)) ++ strLit_9a616b5334f60715())
-    res0 := ((tmp17 ++ gno0p9_address_String(addr)) ++ Seq(41))
+    pg2 := ((Seq(91) ++ gno0p9_address_String(addr)) ++ strLit_9a616b5334f60715())
+    res0 := ((pg2 ++ gno0p9_address_String(addr)) ++ Seq(41))
     goto ret_end
   } else {
-    tmp18 := users_UserData_Name(users_UserData_v_mk(user.users_UserData_addr, user.users_UserData_username, user.users_UserData_deleted))
+    tmp17 := users_UserData_Name(users_UserData_v_mk(user.users_UserData_addr, user.users_UserData_username, user.users_UserData_deleted))
     slot_reentry()
-    label opq_w3
-    exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w3](perm(Tree(opq_q0))))
+    exhale (forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
     label opq_w4
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-    tmp19 := ((Seq(91, 64) ++ tmp18) ++ strLit_9a616b5334f60715())
-    tmp20 := users_UserData_Name(users_UserData_v_mk(user.users_UserData_addr, user.users_UserData_username, user.users_UserData_deleted))
+    pg1 := ((Seq(91, 64) ++ tmp17) ++ strLit_9a616b5334f60715())
+    tmp18 := users_UserData_Name(users_UserData_v_mk(user.users_UserData_addr, user.users_UserData_username, user.users_UserData_deleted))
     slot_reentry()
-    label opq_w5
-    exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w5](perm(Tree(opq_q0))))
+    exhale (forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
     label opq_w6
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-    res0 := ((tmp19 ++ tmp20) ++ Seq(41))
+    res0 := ((pg1 ++ tmp18) ++ Seq(41))
     goto ret_end
   }
   label ret_end
@@ -943,30 +938,26 @@ method displayAddressMD(addr: Seq[Int]) returns (res0: Seq[Int])
 
 method usernameOf(addr: Seq[Int]) returns (res0: Seq[Int])
 {
-  var tmp21: Ref
+  var tmp19: Ref
   var user: Ref
-  var tmp22: Seq[Int]
-  tmp21 := users_ResolveAddress(addr)
+  var tmp20: Seq[Int]
+  tmp19 := users_ResolveAddress(addr)
   slot_reentry()
-  label opq_w7
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w7](perm(Tree(opq_q0))))
+  exhale (forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
   label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  user := tmp21
+  user := tmp19
   if ((user == null)) {
     res0 := Seq[Int]()
     goto ret_end
   }
-  tmp22 := users_UserData_Name(users_UserData_v_mk(user.users_UserData_addr, user.users_UserData_username, user.users_UserData_deleted))
+  tmp20 := users_UserData_Name(users_UserData_v_mk(user.users_UserData_addr, user.users_UserData_username, user.users_UserData_deleted))
   slot_reentry()
-  label opq_w9
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w9](perm(Tree(opq_q0))))
+  exhale (forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
   label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  res0 := tmp22
+  res0 := tmp20
   label ret_end
 }

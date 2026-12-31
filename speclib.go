@@ -404,6 +404,16 @@ func expandSpec(src *translator, names []string, seen map[string]bool, pkgHasVal
 			seen[name] = true // report it once, not once per file
 			return
 		}
+		if w := oddWord(modSrc); userPath != "" && w != "" {
+			errs = append(errs, fmt.Errorf("specification module %q: the name `%s` holds letters other than a-z, A-Z, 0-9 and _: rename it", module, w))
+			seen[name] = true
+			return
+		}
+		if w := oddSign(modSrc); userPath != "" && w != "" {
+			errs = append(errs, fmt.Errorf("specification module %q: %s", module, oddSignMsg(w)))
+			seen[name] = true
+			return
+		}
 		if src != nil && userPath != "" {
 			if !slices.Contains(src.userSpecFiles, userPath) {
 				src.userSpecFiles = append(src.userSpecFiles, userPath)
@@ -476,7 +486,7 @@ func expandSpec(src *translator, names []string, seen map[string]bool, pkgHasVal
 		seen[name], seen[module] = true, true
 		if arg != "" {
 			for _, d := range splitGhostDecls(strings.TrimSpace(body)) {
-				if n := normClause(d); strings.HasPrefix(n, "assume ") || strings.HasPrefix(n, "pure func ") {
+				if n := normClause(d); strings.HasPrefix(n, "assume ") || strings.HasPrefix(n, "pure func ") || strings.HasPrefix(n, "predicate ") {
 					instances[normClause(instantiate(d, arg))] = n
 				}
 			}
@@ -619,12 +629,6 @@ func composeSpecBinding(modSrc string) (importPath, pkgName string) {
 //
 //go:embed oracle/*/*_test.gno
 var oracleFS embed.FS
-
-// freshOracleSrc is the c115-fresh oracle's filetest: when it exists, the
-// fresh-argument premise is VM-tested (check-premises.sh), not untested.
-//
-//go:embed oracle/realms/chalfresh/z_fresh_filetest.gno
-var freshOracleSrc string
 
 // oracleSrc is every oracle test file, joined; a variable so tests can edit it.
 var oracleSrc = func() string {

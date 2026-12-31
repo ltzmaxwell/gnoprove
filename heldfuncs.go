@@ -2,6 +2,7 @@ package main
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"slices"
 )
@@ -27,12 +28,14 @@ func noteHeldRuns(gofs []*ast.File, info *types.Info, out map[string]bool) {
 			if !ok {
 				continue
 			}
-			name, params := fn.FullName(), fn.Signature().Params()
+			name, params, set := fn.FullName(), fn.Signature().Params(), setVars(fd.Body, info)
+			calls[ownMethods(fn)] = append(calls[ownMethods(fn)], name)
+			// param: e is a parameter that keeps what the caller gave it.
 			param := func(e ast.Expr) bool {
 				id, ok := ast.Unparen(e).(*ast.Ident)
 				for i := range params.Len() {
 					if ok && info.Uses[id] == params.At(i) {
-						return true
+						return !set[params.At(i)]
 					}
 				}
 				return false
@@ -52,18 +55,12 @@ func noteHeldRuns(gofs []*ast.File, info *types.Info, out map[string]bool) {
 					return !declared
 				case *ast.SelectorExpr:
 					f, declared := info.Uses[e.Sel].(*types.Func)
-					return !declared || openMethod(f)
+					return !declared || openMethod(f) && f.Exported()
 				}
 				return true
 			}
 			ast.Inspect(fd.Body, func(n ast.Node) bool {
 				switch n := n.(type) {
-				case *ast.AssignStmt:
-					for _, l := range n.Lhs {
-						if _, isFunc := info.TypeOf(l).(*types.Signature); isFunc && param(l) {
-							out[name] = true
-						}
-					}
 				case *ast.CallExpr:
 					if info.Types[n.Fun].IsType() || info.Types[n.Fun].IsBuiltin() {
 						return true
@@ -76,7 +73,7 @@ func noteHeldRuns(gofs []*ast.File, info *types.Info, out map[string]bool) {
 						}
 					case *ast.SelectorExpr:
 						if f, ok := info.Uses[fun.Sel].(*types.Func); ok {
-							calls[name] = append(calls[name], f.FullName())
+							calls[name] = append(calls[name], f.FullName(), ownMethods(f))
 						}
 					}
 				}
@@ -84,6 +81,7 @@ func noteHeldRuns(gofs []*ast.File, info *types.Info, out map[string]bool) {
 			})
 		}
 	}
+	delete(calls, "")
 	for changed := true; changed; {
 		changed = false
 		for name, to := range calls {
@@ -94,6 +92,46 @@ func noteHeldRuns(gofs []*ast.File, info *types.Info, out map[string]bool) {
 			}
 		}
 	}
+}
+
+// ownMethods names all methods with the hidden name of f: a call through an
+// interface runs one of them, never one of another package. "" for others.
+func ownMethods(f *types.Func) string {
+	if f.Exported() || f.Pkg() == nil || f.Signature().Recv() == nil {
+		return ""
+	}
+	return f.Pkg().Path() + "." + f.Name()
+}
+
+// setVars is the variables body may change after their declaration, by name or
+// through a pointer.
+func setVars(body ast.Node, info *types.Info) map[types.Object]bool {
+	out := map[types.Object]bool{}
+	set := func(e ast.Expr) {
+		if id, ok := ast.Unparen(e).(*ast.Ident); ok {
+			out[info.Uses[id]] = true
+		}
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			for _, l := range x.Lhs {
+				set(l)
+			}
+		case *ast.RangeStmt:
+			for _, l := range []ast.Expr{x.Key, x.Value} {
+				if l != nil {
+					set(l)
+				}
+			}
+		case *ast.UnaryExpr:
+			if x.Op == token.AND {
+				set(x.X)
+			}
+		}
+		return true
+	})
+	return out
 }
 
 // openMethod: f is a method of an interface that a user can implement.

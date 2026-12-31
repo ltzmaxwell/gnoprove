@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -453,6 +454,9 @@ method Tree_Iterate(tree: Ref, start: Seq[Int], end: Seq[Int], cb: Ref) returns 
   if (held28 > none) { inhale acc(tree.Tree_node.Node_size, held32) }
   if (held28 > none) { inhale acc(tree.Tree_node.Node_leftNode, held33) }
   if (held28 > none) { inhale acc(tree.Tree_node.Node_rightNode, held34) }
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
   unfold ClosureEnv(tmp11)
   res0 := tmp12
 }
@@ -465,6 +469,7 @@ method lit1(fval: Ref, n: Ref) returns (res0: Bool)
   ensures acc(n.Node_key, 1/2) && acc(n.Node_value, 1/2)
 {
   var tmp1: Seq[Int]
+  var pg1: Seq[Int]
   var tmp2: Ref
   var tmp3: Bool
   var tmp4: Ref
@@ -478,6 +483,7 @@ method lit1(fval: Ref, n: Ref) returns (res0: Bool)
   inhale perm(n.Node_height) > none ==> inI8(n.Node_height)
   inhale perm(n.Node_size) > none ==> inI64(n.Node_size)
   tmp1 := Node_Key(n)
+  pg1 := tmp1
   tmp2 := Node_Value(n)
   tmp4 := fval.lit1_env_cb
   tmp5 := perm(n.Node_key)
@@ -492,7 +498,7 @@ method lit1(fval: Ref, n: Ref) returns (res0: Bool)
   exhale acc(n.Node_leftNode, tmp9) // node's address left the frame: a re-entry may write it
   tmp10 := perm(n.Node_rightNode)
   exhale acc(n.Node_rightNode, tmp10) // node's address left the frame: a re-entry may write it
-  tmp3 := IterCb_call(tmp4, tmp1, tmp2)
+  tmp3 := IterCb_call(tmp4, pg1, tmp2)
   inhale acc(n.Node_key, tmp5)
   inhale acc(n.Node_value, tmp6)
   inhale acc(n.Node_height, tmp7)
@@ -500,6 +506,9 @@ method lit1(fval: Ref, n: Ref) returns (res0: Bool)
   inhale acc(n.Node_leftNode, tmp9)
   inhale acc(n.Node_rightNode, tmp10)
   slot_reentry()
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   res0 := tmp3
   label ret_end
   fold ClosureEnv(fval)

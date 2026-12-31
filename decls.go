@@ -250,13 +250,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -462,7 +463,10 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	t.pkgHasValueMap = packageUsesValueMap(srcs)
 	t.needsNilSlice = t.scanNeedsNilSlice(files, srcs, tis)
 	t.noteWandSource(srcs)
-	for _, lines := range srcs {
+	for i, lines := range srcs {
+		if tis[i] != nil {
+			t.errs = append(t.errs, tis[i].crowded...)
+		}
 		t.errs = append(t.errs, detachedSpecs(strings.Join(lines, "\n"))...)
 	}
 	// A `use` module is a declaration of the Viper file this translation
@@ -643,7 +647,21 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	// `seen` keeps an explicit `use` of it from declaring it twice.
 	seen := map[string]bool{}
 	for i := range files {
+		if isTestFile(names[i]) {
+			continue
+		}
 		t.lines, t.ti = srcs[i], tis[i]
+		errs := len(t.errs)
+		for _, gb := range t.ghostBlocks() {
+			for _, d := range splitGhostDecls(gb.text) {
+				t.noteHead(d)
+			}
+		}
+		t.errs = t.errs[:errs] // found again below
+	}
+	for i := range files {
+		t.lines, t.ti = srcs[i], tis[i]
+		t.refuseNotPlain()
 		uses := t.specImports()
 		if i == 0 && len(t.sidecarUses) > 0 {
 			uses = append(uses, t.sidecarUses...)
@@ -691,6 +709,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 		for _, d := range decls {
 			if n := ghostCallName(d); n != "" {
 				t.ghostNames[n], t.specDecls[n] = true, true
+				t.noteHead(d)
 			}
 		}
 		// A `_filetest.gno` is a separate main package: its ghosts are not
@@ -745,6 +764,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 						t.shippedPreds = map[string]bool{}
 					}
 					t.shippedPreds[pm[1]] = true
+					t.notePredSays(pm[1])
 				}
 			}
 			if strings.TrimSpace(out) != "" {
@@ -752,6 +772,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 			}
 		}
 		t.specModule, t.specModuleArg, t.specOwner = "", "", ""
+		t.ownText = true
 		for j, decl := range blocks {
 			if inPkg && ghostCallName(decl) != "" {
 				if t.refuseGhostCollision(ghostCallName(decl), lineSpan(blockLines[j])) {
@@ -768,6 +789,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 				})
 			}
 		}
+		t.ownText = false
 	}
 	// A contract or call bound by a mangled name alone is refused: two foreign
 	// functions may share the name (T235r2 B).
@@ -781,7 +803,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	t.planOwned(files, srcs, tis)
 	for i := range files {
 		t.lines, t.ti = srcs[i], tis[i]
-		t.refuseEwInvariants()
+		t.refuseEwInvariants(files[i])
 	}
 	t.findCallbackParams(files, srcs, tis)
 	t.checkSlots(files, srcs, tis)
@@ -922,6 +944,8 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 		t.emitMultiInitGenesis(files)
 	}
 	t.refuseUnplacedInvariants()
+	t.noteHalfway(tis)
+	t.noteStores()
 	// Its own file's lines and types: an abstract declaration reads the
 	// author's contract, and reading it from another file would assume one
 	// that was never written for this function.
@@ -1012,6 +1036,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	all := declarations + generated.String() + methods
 	all = t.unifyShapeFields(splitPredicateDecls(t.fillPredForgers(all)))
 	t.refuseTransitiveExportedInvReads(all)
+	t.listReachedInText(all)
 	return strings.Replace(all, intPreludeMark, intPrelude(all), 1)
 }
 
@@ -1027,7 +1052,7 @@ func (t *translator) interfaceDecl(name string, it *gnolang.InterfaceTypeExpr) {
 		if !ok {
 			continue
 		}
-		method := methodName(name, string(m.Name))
+		method := ownMethod(name, string(m.Name))
 		t.localIface[method] = true // a call of it is opaque (T229)
 		if t.declared[method] {
 			continue
@@ -1069,7 +1094,7 @@ func (t *translator) typeDecl(td *gnolang.TypeDecl) {
 	if !ok {
 		return
 	}
-	name := string(td.Name)
+	name := dblUnderscore(string(td.Name))
 	t.structs[name] = true
 	// The value encoding is named T_v, so a field called v would declare the
 	// same identifier twice. Say so here rather than let the backend report
@@ -2015,7 +2040,7 @@ func (t *translator) noteNameCollisions(files []*gnolang.FileNode, tis []*typeIn
 				note(t.declName(d), what, d.GetSpan())
 			case *gnolang.TypeDecl:
 				if _, isStruct := d.Type.(*gnolang.StructTypeExpr); isStruct {
-					note(ctorName(string(d.Name)), "ADT constructor of struct "+string(d.Name), d.GetSpan())
+					note(ctorName(dblUnderscore(string(d.Name))), "ADT constructor of struct "+string(d.Name), d.GetSpan())
 					continue
 				}
 				it, ok := d.Type.(*gnolang.InterfaceTypeExpr)
@@ -2023,7 +2048,7 @@ func (t *translator) noteNameCollisions(files []*gnolang.FileNode, tis []*typeIn
 					continue
 				}
 				for _, m := range it.Methods {
-					note(methodName(string(d.Name), string(m.Name)),
+					note(ownMethod(string(d.Name), string(m.Name)),
 						fmt.Sprintf("interface method (%s).%s", d.Name, m.Name), m.GetSpan())
 				}
 			case *gnolang.ValueDecl:
@@ -2057,7 +2082,7 @@ func (t *translator) declName(fd *gnolang.FuncDecl) string {
 		}
 		return ident(string(fd.Name))
 	}
-	return methodName(strings.TrimPrefix(gnoTypeString(fd.Recv.Type), "*"), string(fd.Name))
+	return ownMethod(strings.TrimPrefix(gnoTypeString(fd.Recv.Type), "*"), string(fd.Name))
 }
 
 // lastInit: fd is the init function that runs last.
@@ -2236,6 +2261,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		t.checkValueRecv(fd)
 	}
 	t.refuseHeldArrayCopies(fd)
+	t.implicitCuts(fd)
 	t.refuseWholeArrayAssign(fd)
 	// Viper's parameters are immutable. A parameter the body assigns to gets a
 	// local copy; the contract keeps naming the parameter, so it means the
@@ -2248,7 +2274,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	t.persistRefAlias = map[string]bool{}
 	// A callback contract is bound to one function's parameter, not to the
 	// package: another function's cb is a different cb.
-	t.callbackOf = map[string]string{}
+	t.callbackOf, t.callbackCtx = map[string]string{}, map[string][]string{}
 	t.fnAlias, t.aliasDef, t.litAlias = t.funcAliases(fd)
 	defer func() { t.fnAlias, t.aliasDef, t.litAlias = nil, nil, nil }()
 	t.envObjs = nil
@@ -2404,6 +2430,9 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// Purity has to be known before anything is written: a pure function is
 	// a Viper `function`, not a `method`.
 	rawAuthor, pure := splitPure(t.annotationsAbove(fd.GetSpan().Pos.Line))
+	if !pure && t.ti != nil && t.ti.asPure[fd.GetSpan().Pos.Line] {
+		t.errorf(fd.GetSpan(), "unsupported: this function reads as `pure` in one place and not in another: write `pure` on the line above func")
+	}
 	if pure {
 		if t.frameMode() && !crossing {
 			kept := params[:0]
@@ -2539,8 +2568,12 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		// A clause can translate to nothing -- `cb is C` binds a callback
 		// rather than stating anything -- and a blank line is not a clause.
 		out := t.specClause(clause, scope, fd)
-		if kw, rest := splitLeadingWord(clause); (kw == "requires" || kw == "preserves") && !gen && out != "" && fd.Name == "init" && !fd.IsMethod {
-			if !permissionOnly(rest, t.preds) {
+		stated, raw := cutSpecKW(strings.TrimSpace(clause), "raw")
+		if !raw {
+			stated = clause
+		}
+		if kw, rest := splitLeadingWord(stated); (kw == "requires" || kw == "preserves") && !gen && out != "" && fd.Name == "init" && !fd.IsMethod {
+			if raw || !t.ticketsOnly(rest) {
 				t.errorf(fd.GetSpan(), "unsupported in init: `%s %s`, because nothing calls init and owes it: state an invariant, or assume it in the body", kw, rest)
 			}
 			t.notePremise(fmt.Sprintf("init: %s assumed when the package starts (nothing calls init to owe it)", rest))
@@ -2622,7 +2655,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 			invs = nil
 		}
 		for i, inv := range invs {
-			inv := renameBoundK(inv, fd)
+			inv := t.renameBoundK(inv, fd)
 			out := t.packageClause("requires "+inv, scope, fd)
 			if t.tinv.pkgPlaced == nil {
 				t.tinv.pkgPlaced = map[string]bool{}
@@ -2674,7 +2707,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		}
 		sort.Strings(pkgVars)
 		for _, r := range t.entryRules {
-			if reWord("cur").MatchString(r.expr) && !hasCur {
+			if readPromise(r.expr).names["cur"] && !hasCur {
 				if t.escapes[mname] && !exported(gnoDisplayName(fd)) && !t.ti.codeIndexOf().valued[mname] { // run by this package alone, through an interface: its callers owe the rule
 					continue
 				}
@@ -2687,12 +2720,15 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 					}
 				}
 				if len(written) > 0 {
-					t.errorf(fd.GetSpan(), "rule %s names cur, but non-crossing entry %s writes %s",
+					t.errorf(fd.GetSpan(), "unsupported: rule %s names cur, but non-crossing entry %s writes %s",
 						r.name, gnoDisplayName(fd), strings.Join(written, ", "))
+				} else if via, obj := t.writesRuleObject(fd, r.expr); via != "" {
+					t.errorf(fd.GetSpan(), "unsupported: rule %s names cur, but non-crossing entry %s may write %s through %s",
+						r.name, gnoDisplayName(fd), obj, via)
 				}
 				continue
 			}
-			expr := renameBoundK(r.expr, fd)
+			expr := t.renameBoundK(r.expr, fd)
 			out := t.packageClause("ensures "+expr, ruleScope, fd, "cur")
 			if strings.TrimSpace(out) == "" {
 				t.errorf(fd.GetSpan(), "unsupported in %s: rule %s (`%s`), because it does not translate there",
@@ -2708,10 +2744,10 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		// writing none of its globals gives it back, as each such call does.
 		keeps := t.invKeep[t.declName(fd)]
 		for _, inv := range t.invariants {
-			if out := t.packageClause("requires "+renameBoundK(inv, fd), scope, fd); strings.TrimSpace(out) != "" {
+			if out := t.packageClause("requires "+t.renameBoundK(inv, fd), scope, fd); strings.TrimSpace(out) != "" {
 				contract = append(contract, out)
 				if keeps {
-					contract = append(contract, t.packageClause("ensures "+renameBoundK(inv, fd), scope, fd))
+					contract = append(contract, t.packageClause("ensures "+t.renameBoundK(inv, fd), scope, fd))
 				}
 			}
 		}
@@ -2723,6 +2759,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	contract = append(contract, t.autoFrameClauses(fd, author, contract)...)
 	contract = append(contract, author...)
 	contract = append(contract, typeClauses...)
+	t.noteTicketFacts(fd, contract, ownAuthor, scope.renamed)
 	t.callInv, t.callTypeInv, t.callInvPkg, t.invScope, t.invFd = nil, nil, nil, scope, fd
 	for _, c := range typeClauses {
 		if r, ok := strings.CutPrefix(strings.TrimSpace(c), "requires "); ok {
@@ -3043,7 +3080,7 @@ func (t *translator) fitDecl(f fitReq) string {
 	// g's globals and C's re-entry globals name one location: ask for it once.
 	seen := map[string]bool{}
 	for _, cl := range dedupAccLocations(orderContract(t.addTreeFieldReads(append(clauses, t.contractClauses[c]...)))) {
-		if k := strings.Join(strings.Fields(cl), " "); !seen[k] && strings.TrimSpace(cl) != "" && !strings.Contains(cl, selfMark) {
+		if k := oneBlank(cl); !seen[k] && strings.TrimSpace(cl) != "" && !strings.Contains(cl, selfMark) {
 			seen[k] = true
 			fmt.Fprintf(&b, "\n  %s", cl)
 		}
@@ -3956,63 +3993,65 @@ func b2i(b bool) int {
 	return 0
 }
 
-var (
-	accNameRe  = regexp.MustCompile(`\bacc(?:All)?\(\s*(?:[A-Za-z_]\w*\(\s*)?\*?\s*([A-Za-z_]\w*)\b`)
-	predNameRe = regexp.MustCompile(`\b[A-Z]\w*\(\s*([A-Za-z_]\w*)\s*[,)]`)
-)
+// accNameRe finds the name of a ticket in a clause this tool wrote.
+var accNameRe = regexp.MustCompile(`\bacc(?:All)?\(\s*(?:[A-Za-z_]\w*\(\s*)?\*?\s*([A-Za-z_]\w*)\b`)
 
 // authorNames reports whether the author's contract states a permission on
 // name, or names it in raw Viper: either turns inference off for it.
 func authorNames(author []string, name string) bool {
 	for _, c := range author {
-		if strings.HasPrefix(c, "raw ") && reWord(name).MatchString(c) {
+		p := readClause(c)
+		if !p.read && p.names[name] {
 			return true
 		}
-		for _, m := range append(accNameRe.FindAllStringSubmatch(c, -1), predNameRe.FindAllStringSubmatch(c, -1)...) {
-			if m[1] == name {
-				return true
-			}
+		if slices.ContainsFunc(tickets(p.src), func(k ticket) bool { return k.root == name }) {
+			return true
 		}
 	}
 	return false
 }
 
-var accTermRe = regexp.MustCompile(`\bacc\(\s*(Tree\(\s*)?\*?([A-Za-z_]\w*)(?:\.([A-Za-z_]\w*))?\s*\)?\s*(?:,\s*([^()]*?))?\s*\)`)
-
 // authorNeed is what an author's requires asks of a parameter, as a footprint.
 func authorNeed(author []string, name string, elem types.Type) *inferPtr {
 	q := &inferPtr{fields: map[string]bool{}, trees: map[string]bool{}}
 	for _, c := range author {
-		if _, isReq := cutSpecKW(c, "requires"); !isReq {
-			if _, isPres := cutSpecKW(c, "preserves"); !isPres {
+		rest, ok := cutSpecKW(c, "requires")
+		if !ok {
+			if rest, ok = cutSpecKW(c, "preserves"); !ok {
 				continue
 			}
 		}
-		for _, m := range accTermRe.FindAllStringSubmatch(c, -1) {
-			if m[2] != name {
+		for _, k := range tickets(rest) {
+			field, one := oneField(k.path)
+			if k.root != name || !one {
 				continue
 			}
-			full := m[4] == "" || m[4] == "write" || m[4] == "1"
 			switch {
-			case m[1] != "" && m[3] != "":
-				q.trees[m[3]] = q.trees[m[3]] || full
-			case m[3] != "":
-				q.fields[m[3]] = q.fields[m[3]] || full
+			case k.pred != "" && field != "":
+				q.trees[field] = q.trees[field] || k.full
+			case field != "":
+				q.fields[field] = q.fields[field] || k.full
 			default:
 				if elem != nil {
 					if st, ok := elem.Underlying().(*types.Struct); ok {
 						for i := 0; i < st.NumFields(); i++ {
 							fn := st.Field(i).Name()
-							q.fields[fn] = q.fields[fn] || full
+							q.fields[fn] = q.fields[fn] || k.full
 						}
 						continue
 					}
 				}
-				q.cell = max(q.cell, 1+b2i(full))
+				q.cell = max(q.cell, 1+b2i(k.full))
 			}
 		}
 	}
 	return q
+}
+
+// oneField splits a ticket's path that is no field ("") or one.
+func oneField(path string) (string, bool) {
+	f := strings.TrimPrefix(path, ".")
+	return f, !strings.ContainsAny(f, ".[")
 }
 
 // inferDecide gives f's inferred clauses, or the refusal of the first
@@ -4183,14 +4222,15 @@ func (t *translator) permissionPremises(fd *gnolang.FuncDecl, contract []string,
 			continue
 		}
 		for _, conj := range splitClauseAt(rest, "&&") {
-			for _, m := range accTermRe.FindAllStringSubmatch(conj, -1) {
-				if m[1] == "" && elem[m[2]] != nil {
-					full := m[4] == "" || m[4] == "write" || m[4] == "1"
-					if m[3] != "" {
-						terms = append(terms, term{m[2], m[3], m[0], full, conj})
-					} else if st, ok := elem[m[2]].Underlying().(*types.Struct); ok && st.NumFields() > 0 {
-						terms = append(terms, term{m[2], st.Field(0).Name(), m[0], full, conj})
-					}
+			for _, k := range tickets(conj) {
+				field, one := oneField(k.path)
+				if k.pred != "" || !one || elem[k.root] == nil {
+					continue
+				}
+				if field != "" {
+					terms = append(terms, term{k.root, field, k.text, k.full, conj})
+				} else if st, ok := elem[k.root].Underlying().(*types.Struct); ok && st.NumFields() > 0 {
+					terms = append(terms, term{k.root, st.Field(0).Name(), k.text, k.full, conj})
 				}
 			}
 		}
@@ -4206,7 +4246,7 @@ func (t *translator) permissionPremises(fd *gnolang.FuncDecl, contract []string,
 			}
 			done[pair] = true
 			t.dropPremise("separation: "+a.name+" != "+b.name+" assumed by "+who+" (grants on", "separation: "+b.name+" != "+a.name+" assumed by "+who+" (grants on")
-			t.premises = append(t.premises, fmt.Sprintf("separation: %s != %s assumed by %s (%s && %s)", a.name, b.name, who, a.text, b.text))
+			t.noteApart(who, fmt.Sprintf("%s != %s assumed by %s (%s && %s)", a.name, b.name, who, a.text, b.text))
 		}
 	}
 }
@@ -4406,7 +4446,7 @@ func (t *translator) scanNeedsNilSlice(files []*gnolang.FileNode, srcs [][]strin
 						}
 					}
 				case *gnolang.CompositeLitExpr:
-					ct := nonNil(ti.at(x.GetSpan()))
+					ct := nonNil(litType(ti.at(x.GetSpan())))
 					hasIfaceSlot := false
 					switch u := ct.(type) {
 					case *types.Slice:

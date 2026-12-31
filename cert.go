@@ -305,6 +305,11 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt, safety bool
 	proofRes := backendRun(target, z3dir)
 	proof := proofRes.text
 	verified := backendVerified(proofRes)
+	if !verified {
+		for _, l := range failureLines(proof) {
+			fmt.Println("the prover says: " + l)
+		}
+	}
 	// runSilicon's blocked rule: a successful verdict or a positioned line
 	// is a report; a timeout, crash or unattributed failure is not (N4).
 	blocked := !(verified || backendReported(proof)) || exceptionLine(proof) != "" || unattributedFailure(proof, vpr)
@@ -1333,6 +1338,18 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 	}
 	fmt.Printf("reproduced: %s\n  %s\n", got.Result.Verdict, got.Result.Summary)
 	return certExitCode(got.Result.Verdict)
+}
+
+// failureLines are the first lines of the prover's answer that say what failed.
+func failureLines(proof string) []string {
+	var out []string
+	for _, l := range strings.Split(proof, "\n") {
+		l = strings.TrimSpace(l)
+		if len(out) < 5 && !isViperWarningLine(l) && (strings.Contains(l, " might ") || strings.Contains(l, "timed out") || strings.Contains(l, siliconThrew)) {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // compareResults compares what the two runs claim, field by field, except

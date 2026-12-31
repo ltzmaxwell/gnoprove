@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
+	"slices"
+
+	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 )
 
 // writeKinds are the types of the memory a call may write. A nil one, or any
@@ -15,6 +18,15 @@ import (
 type writeKinds struct {
 	any  bool
 	list []types.Type // a struct, a slice (its backing array), a map, or what a pointer points to
+	// owners are the receivers, by what they point to, whose owner does such a
+	// write: one of another argument of the call must be this realm's too.
+	owners []types.Type
+	made   bool         // the code may put a watched value in new memory
+	boxes  []types.Type // the new values it puts a watched one in
+	gave   bool         // code behind the parameter was handed, or returned, a reference
+	wide   bool         // the code asks a watched value for another interface
+	typs   []types.Type // every type of the checked packages that may have methods
+	exact  bool         // an object is such memory itself, not what leads to it
 }
 
 func (k *writeKinds) add(typ types.Type) bool {
@@ -32,6 +44,21 @@ func (k *writeKinds) add(typ types.Type) bool {
 	}
 	k.list = append(k.list, typ)
 	return true
+}
+
+// with is the types of k and of more, where only more may be nil: any type.
+func (k *writeKinds) with(more *writeKinds) *writeKinds {
+	if more == nil || more.any {
+		return &writeKinds{any: true}
+	}
+	if k == nil || k == more {
+		return more
+	}
+	out := &writeKinds{any: k.any, list: slices.Clone(k.list)}
+	for _, typ := range more.list {
+		out.add(typ)
+	}
+	return out
 }
 
 func (k *writeKinds) none() bool { return k != nil && !k.any && len(k.list) == 0 }
@@ -55,6 +82,103 @@ func (k *writeKinds) hits(typ types.Type) bool {
 		}
 	}
 	return false
+}
+
+// hitsObject: hits, for an object whose own type is typ.
+func (k *writeKinds) hitsObject(typ types.Type) bool {
+	if typ != nil {
+		switch typeUnder(typ).(type) {
+		case *types.Struct, *types.Array, *types.Basic:
+			typ = types.NewPointer(typ)
+		}
+	}
+	return k.hits(typ)
+}
+
+// reachedBy: something a value of type typ leads to is of one of these types.
+func (k *writeKinds) reachedBy(typ types.Type) bool {
+	return k.any || typeReaches(typ, nil, func(h types.Type) bool {
+		return types.IsInterface(h) || slices.ContainsFunc(k.list, func(m types.Type) bool { return types.Identical(h, m) })
+	})
+}
+
+// within: a value of type typ leads straight to memory with one of these types in it.
+func (k *writeKinds) within(typ types.Type) bool {
+	switch u := typeUnder(typ).(type) {
+	case *types.Pointer:
+		typ = u.Elem()
+	case *types.Slice, *types.Map:
+	default:
+		return false
+	}
+	return slices.ContainsFunc(k.list, func(m types.Type) bool { return memoryHas(typ, m) })
+}
+
+// leadsTo: the code scanned may get from a value of type typ to memory of one of
+// these types. What an interface holds it can only name by a checked type.
+func (k *writeKinds) leadsTo(typ types.Type) bool {
+	if k == nil || k.any {
+		return true
+	}
+	if k.none() {
+		return false
+	}
+	// Two empty structs have one form, and nothing in it to write.
+	full := &writeKinds{list: slices.DeleteFunc(slices.Clone(k.list), func(m types.Type) bool {
+		st, ok := typeUnder(m).(*types.Struct)
+		return ok && st.NumFields() == 0
+	})}
+	seen := map[types.Type]bool{}
+	var in func(typ types.Type) bool
+	in = func(typ types.Type) bool {
+		return typeReaches(typ, nil, func(h types.Type) bool {
+			if seen[h] {
+				return false
+			}
+			seen[h] = true
+			if _, isFunc := h.Underlying().(*types.Signature); isFunc || full.within(h) ||
+				slices.ContainsFunc(k.list, func(m types.Type) bool { return types.Identical(h, m) }) {
+				return true
+			}
+			it, ok := h.Underlying().(*types.Interface)
+			if !ok {
+				return false
+			}
+			if k.wide || it.NumMethods() == 0 {
+				return true
+			}
+			for i := range it.NumMethods() {
+				if holdsRef(it.Method(i).Signature().Results()) {
+					return true
+				}
+			}
+			return slices.ContainsFunc(k.typs, func(typ types.Type) bool {
+				return types.Implements(types.NewPointer(typ), it) && in(types.NewPointer(typ))
+			})
+		})
+	}
+	return in(typ)
+}
+
+// widens: a body reached asks a watched value whether it has other methods.
+func (s *writeScan) widens() (yes bool) {
+	for _, u := range s.order {
+		ast.Inspect(u.node, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.TypeAssertExpr:
+				yes = yes || x.Type != nil && types.IsInterface(s.ti.typeOfAST(x.Type)) && (s.holds(x.X) || s.given.holds(x.X))
+			case *ast.TypeSwitchStmt:
+				for _, c := range x.Body.List {
+					for _, e := range c.(*ast.CaseClause).List {
+						typ := s.ti.typeOfAST(e)
+						yes = yes || typ == nil || types.IsInterface(typ)
+					}
+				}
+			}
+			return !yes
+		})
+	}
+	return yes
 }
 
 // memoryHas: memory of type typ is, or has inline in it, memory of type part.
@@ -191,44 +315,85 @@ func (s *writeScan) ownersRun() {
 		if ro := paramObjs(s.ti, u.recv); len(ro) == 1 && ro[0] != nil {
 			if ptr, ok := typeUnder(ro[0].Type()).(*types.Pointer); ok {
 				s.kinds.add(ptr.Elem())
+				s.kinds.owners = append(s.kinds.owners, ptr.Elem())
 				continue
 			}
 		}
 		s.kinds.add(nil)
+		s.kinds.owners = append(s.kinds.owners, nil)
 	}
 }
 
 // writeKindsOf is what fn may write through its i-th parameter, -1 being the
 // receiver. byExpr says the call is a method expression, which runs as its caller.
 func (t *translator) writeKindsOf(fn *types.Func, i int, byExpr bool) *writeKinds {
+	return t.writeKindsVia(fn, i, byExpr, direct)
+}
+
+// What a writeKinds is about: what a call writes through a parameter itself,
+// through what code behind the parameter returns to it, or, when it hands such
+// code an object, anything.
+const (
+	direct = iota
+	returned
+	lentOut
+	whole      // direct with what a receiver's owner writes, and without this package's own code
+	everything // whole with this package's own code
+)
+
+func (t *translator) writeKindsVia(fn *types.Func, i int, byExpr bool, how int) *writeKinds {
 	if fn == nil || t.ti == nil {
 		return nil
 	}
+	return t.unitKindsVia(t.ti.codeIndexOf().decls[fn], i, byExpr, how)
+}
+
+func (t *translator) unitKindsVia(u *codeUnit, i int, byExpr bool, how int) *writeKinds {
+	if u == nil {
+		return nil
+	}
 	ix := t.ti.codeIndexOf()
-	key := fmt.Sprintf("%p %d %v", fn, i, byExpr)
+	key := fmt.Sprintf("%p %d %v %d", u, i, byExpr, how)
 	if k, ok := ix.kinds[key]; ok {
 		return k
 	}
-	var k *writeKinds
-	u := ix.decls[fn]
-	if u != nil {
-		s := newWriteScan(t.ti, ix, false, true)
-		s.kinds = &writeKinds{}
-		s.reach(u, false)
-		s.asCaller[u.node] = byExpr || u.recv == nil
-		ps := paramObjs(t.ti, u.typ.Params)
-		if i < 0 {
-			ps, i = paramObjs(t.ti, u.recv), 0
-		}
-		if len(ps) > 0 {
-			s.hold(ps[min(i, len(ps)-1)])
-		}
-		s.run(false)
-		s.ownersRun()
-		k = s.kinds
+	s := newWriteScan(t.ti, ix, false, true)
+	s.reach(u, false)
+	ps := paramObjs(t.ti, u.typ.Params)
+	if i < 0 {
+		ps, i = paramObjs(t.ti, u.recv), 0
 	}
+	if len(ps) > 0 {
+		s.hold(ps[min(i, len(ps)-1)])
+	}
+	if how == whole || how == everything {
+		s.whole, s.apart = true, how == whole
+	} else if how != direct {
+		s.behind = true
+		s.run(false)
+		via := s
+		s = newWriteScan(t.ti, ix, false, true)
+		s.given, s.every = via, how == lentOut
+		s.reach(u, false)
+	}
+	s.kinds = &writeKinds{}
+	s.asCaller[u.node] = byExpr || u.recv == nil
+	s.run(false)
+	s.ownersRun()
+	k := s.kinds
+	if k.typs, k.wide = ix.withMethods(), s.given != nil && s.widens(); s.given != nil && !s.gave {
+		k = &writeKinds{}
+	}
+	k.gave = s.gave
 	ix.kinds[key] = k
 	return k
+}
+
+// lendsToCode: fn may hand an object to code its i-th parameter leads to, -1
+// being the receiver.
+func (t *translator) lendsToCode(fn *types.Func, i int) bool {
+	k := t.writeKindsVia(fn, i, false, lentOut)
+	return k == nil || k.gave
 }
 
 // movesOf is the types of the memory fn may store a reference in, when each
@@ -242,16 +407,326 @@ func (t *translator) movesOf(fn *types.Func) *writeKinds {
 	var k *writeKinds
 	if u := ix.decls[fn]; u != nil {
 		s := newWriteScan(t.ti, ix, false, true)
-		s.moves = &writeKinds{}
+		s.moves, s.apart = &writeKinds{}, true
 		s.reach(u, false)
 		for _, o := range append(paramObjs(t.ti, u.recv), paramObjs(t.ti, u.typ.Params)...) {
 			s.hold(o)
 		}
 		s.run(false)
 		k = s.moves
+		k.boxes = s.boxes
+		if mk := t.makesOf(fn); !k.made { // new memory, filled after it was made
+			k.made = mk == nil || mk.any || slices.ContainsFunc(k.list, mk.has)
+		}
 	}
 	ix.kinds[key] = k
 	return k
+}
+
+// boxesOf is the types of the new values in which fn's code may put what it is
+// handed: the memory it stores in, and structs, arrays and lists it passes on.
+func (t *translator) boxesOf(fn *types.Func) *writeKinds {
+	moves, k := t.movesOf(fn), &writeKinds{}
+	if moves == nil || moves.any {
+		k.any = true
+		return k
+	}
+	for _, typ := range append(slices.Clone(moves.list), moves.boxes...) {
+		if typ == types.Typ[types.Invalid] {
+			typ = nil
+		}
+		k.add(typ)
+	}
+	return k
+}
+
+// makesOf is the types of the memory for references that fn's code makes, or
+// finds in a variable of its package. nil stands for every type.
+func (t *translator) makesOf(fn *types.Func) *writeKinds {
+	ix := t.ti.codeIndexOf()
+	key := fmt.Sprintf("%p makes", fn)
+	if k, ok := ix.kinds[key]; ok {
+		return k
+	}
+	var k *writeKinds
+	if u := ix.decls[fn]; u != nil {
+		k = &writeKinds{exact: true}
+		s := newWriteScan(t.ti, ix, true, true)
+		s.reach(u, false)
+		for i := 0; i < len(s.order) && !k.any; i++ {
+			s.makes(s.order[i], k)
+		}
+	}
+	ix.kinds[key] = k
+	return k
+}
+
+// makes adds to k what the body u makes, and reaches the bodies it calls.
+func (s *writeScan) makes(u *codeUnit, k *writeKinds) {
+	made := func(typ types.Type) {
+		if typ == nil || refType(insideOf(typ)) {
+			k.add(typ)
+		}
+	}
+	seen := map[types.Type]bool{}
+	var found func(typ types.Type) // memory made elsewhere: all that typ leads to
+	found = func(typ types.Type) {
+		if typ == nil || types.IsInterface(typ) && !isRealmValueType(typ) {
+			k.add(nil)
+		}
+		if typ == nil || seen[typ] || isRealmValueType(typ) {
+			return
+		}
+		seen[typ] = true
+		switch u := typeUnder(typ).(type) {
+		case *types.Pointer:
+			made(u.Elem())
+			found(u.Elem())
+		case *types.Slice:
+			made(typ)
+			found(u.Elem())
+		case *types.Array:
+			found(u.Elem())
+		case *types.Map:
+			made(typ)
+			found(u.Key())
+			found(u.Elem())
+		case *types.Struct:
+			for i := range u.NumFields() {
+				found(u.Field(i).Type())
+			}
+		case *types.Tuple:
+			for i := range u.Len() {
+				found(u.At(i).Type())
+			}
+		}
+	}
+	if u.body == nil {
+		k.add(nil)
+		return
+	}
+	ast.Inspect(u.body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.CompositeLit, *ast.SliceExpr:
+			typ := s.ti.typeOfAST(x.(ast.Expr))
+			made(typ)
+			if p, ok := typeUnder(typ).(*types.Pointer); ok { // {} for &T{} in a list
+				made(p.Elem())
+			}
+		case *ast.Ident:
+			v, ok := s.ti.objectOf(x).(*types.Var)
+			switch {
+			case !ok || v.IsField() || s.plainError(v):
+			case isPkgLevel(v):
+				made(v.Type())
+				found(v.Type())
+			case valueAgg(v.Type()) || s.ix.addr[v]:
+				made(v.Type())
+			}
+		case *ast.CallExpr:
+			typ := s.ti.typeOfAST(x)
+			id, _ := ast.Unparen(x.Fun).(*ast.Ident)
+			if s.ti.isTypeAST(x.Fun) || id != nil && builtinObject(s.ti.objectOf(id)) != "" {
+				switch u := typeUnder(typ).(type) { // new, make, append, a conversion
+				case *types.Pointer:
+					made(u.Elem())
+				case *types.Slice, *types.Map:
+					made(typ)
+				}
+				return true
+			}
+			if sig, _ := typeUnder(s.ti.typeOfAST(x.Fun)).(*types.Signature); sig != nil && sig.Variadic() {
+				made(sig.Params().At(sig.Params().Len() - 1).Type())
+			}
+			cs, all := s.callees(x)
+			for _, c := range cs {
+				s.reach(c.unit, false)
+			}
+			if !all {
+				found(typ)
+			}
+		}
+		return true
+	})
+}
+
+// insideOf is what memory of type typ holds.
+func insideOf(typ types.Type) types.Type {
+	switch u := typeUnder(typ).(type) {
+	case *types.Slice:
+		return u.Elem()
+	case *types.Map:
+		return types.NewStruct([]*types.Var{types.NewField(0, nil, "k", u.Key(), false), types.NewField(0, nil, "v", u.Elem(), false)}, nil)
+	}
+	return typ
+}
+
+// mayThrow: fn may panic with what its i-th parameter leads to, -1 being the
+// receiver. A native function has no body here and throws nothing it is handed.
+func (t *translator) mayThrow(fn *types.Func, i int) bool {
+	ix := t.ti.codeIndexOf()
+	u := ix.decls[fn]
+	if u == nil {
+		return false
+	}
+	key := fmt.Sprintf("%p %d throws", fn, i)
+	ps := paramObjs(t.ti, u.typ.Params)
+	if i < 0 {
+		ps, i = paramObjs(t.ti, u.recv), 0
+	}
+	if len(ps) == 0 || ps[min(i, len(ps)-1)] == nil {
+		return false
+	}
+	k, ok := ix.answers[key]
+	if !ok {
+		s := newWriteScan(t.ti, ix, false, true)
+		s.lending = true // what code it is handed returns counts too
+		s.reach(u, false)
+		s.hold(ps[min(i, len(ps)-1)])
+		s.run(false)
+		k = s.thrown
+		ix.answers[key] = k
+	}
+	return k
+}
+
+// mayReturn: the given result of fn may be what its i-th parameter leads to, -1
+// being the receiver, or what code behind that returns; inside: or a new object
+// that leads there.
+func (t *translator) mayReturn(fn *types.Func, i, result int) (self, inside bool) {
+	ix := t.ti.codeIndexOf()
+	u := ix.decls[fn]
+	if fn == nil || u == nil {
+		return true, true
+	}
+	ps := paramObjs(t.ti, u.typ.Params)
+	if i < 0 {
+		ps, i = paramObjs(t.ti, u.recv), 0
+	}
+	if len(ps) == 0 || ps[min(i, len(ps)-1)] == nil {
+		return false, false // it has no name
+	}
+	key := fmt.Sprintf("%p %v %d returns", fn, ps[min(i, len(ps)-1)].Pos(), result)
+	self, ok := ix.answers[key]
+	inside = ix.answers[key+" inside"]
+	if !ok {
+		s := newWriteScan(t.ti, ix, false, true)
+		s.lending = true
+		s.reach(u, false)
+		s.hold(ps[min(i, len(ps)-1)])
+		s.run(false)
+		sig := fn.Type().(*types.Signature)
+		self = result >= sig.Results().Len() || s.results[u.node][result]
+		wraps := result >= sig.Results().Len() || s.reachesStored(sig.Results().At(result).Type(), map[types.Type]bool{}) ||
+			self && s.reachesBox(sig.Results().At(result).Type(), map[types.Type]bool{})
+		inside = self || wraps
+		if self && result < sig.Results().Len() && isFuncType(sig.Results().At(result).Type()) && !typeReaches(ps[min(i, len(ps)-1)].Type(), nil, func(h types.Type) bool { return isFuncType(h) || types.IsInterface(h) }) {
+			self, wraps = false, true // a new function that captured it
+		}
+		ix.answers[key], ix.answers[key+" inside"], ix.answers[key+" wraps"] = self, inside, wraps
+	}
+	return self, inside
+}
+
+// mayWrap: the given result of the method fn may be a new object that leads to
+// the receiver's memory, whether or not it may also be a part of it.
+func (t *translator) mayWrap(fn *types.Func, result int) bool {
+	self, inside := t.mayReturn(fn, -1, result)
+	ix := t.ti.codeIndexOf()
+	if u := ix.decls[fn]; u != nil && self {
+		if ps := paramObjs(t.ti, u.recv); len(ps) > 0 && ps[0] != nil {
+			return ix.answers[fmt.Sprintf("%p %v %d returns wraps", fn, ps[0].Pos(), result)]
+		}
+	}
+	return inside
+}
+
+func isFuncType(typ types.Type) bool {
+	_, ok := typeUnder(typ).(*types.Signature)
+	return ok
+}
+
+// caught: code of others may recover a panic of fd and so hold what it threw.
+// A panic that leaves its realm cannot be recovered, so what only functions
+// entered with cross run is safe; what others may run in this realm is not.
+func (t *translator) caught(fd *gnolang.FuncDecl) bool {
+	ix := t.ti.codeIndexOf()
+	fn := t.funcObject(fd)
+	if fn == nil {
+		return true
+	}
+	if ix.caught == nil {
+		ix.caught = map[*types.Func]bool{}
+		for _, u := range ix.own {
+			fd, ok := u.node.(*ast.FuncDecl)
+			if !ok {
+				t.runsCaught(u.body, false)
+				continue
+			}
+			f, _ := t.ti.objectOf(fd.Name).(*types.Func)
+			if f == nil || len(ix.values[f]) > 0 || u.recv != nil || fd.Name.IsExported() && !crossing(f.Type()) {
+				t.noteCaught(f)
+			}
+			t.runsCaught(u.body, false)
+		}
+	}
+	return ix.caught[fn] || ix.recovers
+}
+
+func (t *translator) noteCaught(fn *types.Func) {
+	ix := t.ti.codeIndexOf()
+	if fn == nil || ix.caught[fn] {
+		return
+	}
+	ix.caught[fn] = true
+	if u := ix.decls[fn]; u != nil {
+		t.runsCaught(u.body, true)
+	}
+}
+
+// runsCaught notes what body calls where a panic may be caught: everywhere
+// when all, else in a function literal and in a body that defers others' code.
+func (t *translator) runsCaught(body *ast.BlockStmt, all bool) {
+	ix := t.ti.codeIndexOf()
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.FuncLit:
+			t.runsCaught(x.Body, true)
+			return all
+		case *ast.DeferStmt:
+			if all {
+				break
+			}
+			var id *ast.Ident
+			switch f := ast.Unparen(x.Call.Fun).(type) {
+			case *ast.Ident:
+				id = f
+			case *ast.SelectorExpr:
+				id = f.Sel
+			case *ast.FuncLit:
+				return true
+			}
+			fn, _ := t.ti.objectOf(id).(*types.Func)
+			if fn == nil || fn.Pkg() != t.ti.pkg {
+				ix.recovers = true // it may recover for us
+			}
+		case *ast.CallExpr:
+			if b := t.ti.builtinAST(x.Fun); b == "recover" || b == "revive" {
+				ix.recovers = true
+			}
+			var id *ast.Ident
+			switch f := ast.Unparen(x.Fun).(type) {
+			case *ast.Ident:
+				id = f
+			case *ast.SelectorExpr:
+				id = f.Sel
+			}
+			if fn, ok := t.ti.objectOf(id).(*types.Func); ok && all && fn.Pkg() == t.ti.pkg {
+				t.noteCaught(fn)
+			}
+		}
+		return true
+	})
 }
 
 // has: an object of type typ (what a pointer points to) is, holds inline or is

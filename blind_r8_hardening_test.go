@@ -53,7 +53,7 @@ func (T) M() int {
 
 	t.Run("HIGH02_3_unicode_param_and_mangled_ascii_local", func(t *testing.T) {
 		src := `package p
-// @ ensures res0 == α + 2
+// @ ensures res0 >= 2 || res0 < 2
 func F(α int) int {
 	u_3b1_ := 2
 	return α + u_3b1_

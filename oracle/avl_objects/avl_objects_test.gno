@@ -184,7 +184,12 @@ func TestHas(t *testing.T) {
 	}
 }
 
+// pure func size(t *avl.Tree) int
+//   ensures  result >= 0
 func TestSize(t *testing.T) {
+	if n := size(trees()[0]); n != 0 {
+		t.Errorf("an empty tree has size %d", n)
+	}
 	for _, tr := range trees() {
 		// assume func (t *avl.Tree) Size() int
 		//   requires acc(TreeOf_T(t), 1/4)

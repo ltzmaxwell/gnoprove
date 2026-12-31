@@ -6,8 +6,6 @@ import (
 	"go/token"
 	"go/types"
 	"path/filepath"
-	"regexp"
-	"strings"
 )
 
 // A type's rule holds for every T an entry receives, so two things break it:
@@ -32,6 +30,7 @@ func boxedTypes(ti *typeIndex) []boxed {
 	info := ti.goInfo
 	var in *ast.FuncDecl
 	arg, loc := false, false
+	called := map[ast.Expr]bool{}
 	put := func(dst types.Type, e ast.Expr) {
 		if dst == nil || e == nil {
 			return
@@ -91,7 +90,12 @@ func boxedTypes(ti *typeIndex) []boxed {
 				}
 			case *ast.CompositeLit:
 				putElems(info, x, put)
+			case *ast.SelectorExpr: // x.M as a value keeps x, and its call shows nobody that
+				if s := info.Selections[x]; s != nil && s.Kind() == types.MethodVal && !called[x] {
+					out = append(out, boxed{typ: info.TypeOf(x.X), at: x})
+				}
 			case *ast.CallExpr:
+				called[ast.Unparen(x.Fun)] = true
 				if len(x.Args) == 0 {
 					return true
 				}
@@ -110,6 +114,11 @@ func boxedTypes(ti *typeIndex) []boxed {
 						}
 					}
 					return true
+				case "", "len", "cap", "copy", "delete", "print", "println", "make", "new", "recover", "min", "max", "cross", "istypednil", "revive":
+				default: // one nobody has looked at keeps what it is given
+					for _, a := range x.Args {
+						out = append(out, boxed{typ: info.TypeOf(a), at: a})
+					}
 				}
 				sig, ok := underlying(info.TypeOf(x.Fun)).(*types.Signature)
 				if !ok || ti.builtinAST(x.Fun) != "" {
@@ -143,8 +152,30 @@ func boxedTypes(ti *typeIndex) []boxed {
 			}
 			walk(d, nil)
 		}
+		ast.PreorderStack(f, nil, func(n ast.Node, up []ast.Node) bool {
+			e, ok := n.(ast.Expr)
+			if !ok || len(up) == 0 || knownPlace(up[len(up)-1]) {
+				return true
+			}
+			if tv := info.Types[e]; tv.IsValue() && !types.IsInterface(tv.Type) {
+				out = append(out, boxed{typ: tv.Type, at: e})
+			}
+			return true
+		})
 	}
 	return out
+}
+
+// knownPlace: boxedTypes knows what p does with a value in it. It looks at the
+// first row above; what stands in the second does not keep a value as another type.
+func knownPlace(p ast.Node) bool {
+	switch p.(type) {
+	case *ast.ReturnStmt, *ast.AssignStmt, *ast.ValueSpec, *ast.RangeStmt, *ast.CompositeLit, *ast.KeyValueExpr, *ast.CallExpr,
+		*ast.ParenExpr, *ast.SelectorExpr, *ast.StarExpr, *ast.UnaryExpr, *ast.BinaryExpr, *ast.IndexExpr, *ast.SliceExpr, *ast.TypeAssertExpr,
+		*ast.ExprStmt, *ast.IncDecStmt, *ast.IfStmt, *ast.ForStmt, *ast.SwitchStmt, *ast.CaseClause, *ast.DeferStmt, *ast.ArrayType:
+		return true
+	}
+	return false
 }
 
 // dynamicAST: which function fun is, only the run knows.
@@ -487,7 +518,7 @@ func (t *translator) ruleReads(typ types.Type, binder, clause string, calls bool
 		}
 	}
 	done := map[*ast.Ident]bool{} // a binder whose use is accounted for
-	err := walkSpecExprAST(clause, func(n ast.Node) bool {
+	err := visitPromise(clause, func(n ast.Node, _ map[string]bool) bool {
 		switch x := n.(type) {
 		case *ast.SelectorExpr:
 			id := isBinder(x.X)
@@ -699,9 +730,6 @@ func (t *translator) promotedWriter(inv typeInv) string {
 	return ""
 }
 
-var binderPath = regexp.MustCompile(`^(?:\s*\.\s*[A-Za-z_]\w*)+`)
-var nilTest = regexp.MustCompile(`^\s*[!=]=\s*nil\b`)
-
 // sharedRead is the part of T that clause reads the inside of: outside code
 // copies a T (`c := *x`), and the copy shares that and no other field.
 func (t *translator) sharedRead(inv typeInv) string {
@@ -709,37 +737,82 @@ func (t *translator) sharedRead(inv typeInv) string {
 	if o == nil {
 		return ""
 	}
-	s := blankStrings(inv.clause)
-	for _, m := range reWord(inv.binder).FindAllStringIndex(s, -1) {
-		if strings.HasSuffix(strings.TrimSpace(s[:m[0]]), ".") {
-			continue // another value's field of that name
-		}
-		path := binderPath.FindString(s[m[1]:])
-		rest, before := s[m[1]+len(path):], strings.TrimSpace(s[:m[0]])
-		name := inv.binder + strings.Join(strings.Fields(path), "")
-		typ, through := o.Type(), false
-		for _, f := range strings.FieldsFunc(path, func(r rune) bool { return r == '.' || r == ' ' || r == '\t' }) {
-			if p, ok := typ.Underlying().(*types.Pointer); ok {
-				typ, through = p.Elem(), true
-			}
-			st, _ := typ.Underlying().(*types.Struct)
-			if st == nil || fieldNamed(st, f) == nil {
-				break // a method of the value so far, or a promoted field
-			}
-			v := fieldNamed(st, f)
-			typ = v.Type()
-		}
-		_, isSlice := typ.Underlying().(*types.Slice)
-		head := isSlice && strings.HasPrefix(strings.TrimSpace(rest), ")") &&
-			(strings.HasSuffix(before, "len(") || strings.HasSuffix(before, "cap("))
-		if through || pointsOut(typ) && !head && (!nilTest.MatchString(rest) || strings.HasSuffix(before, "*")) {
-			if path == "" && nilTest.MatchString(rest) {
-				continue
-			}
-			return name
+	part := ""
+	reads := func(e ast.Expr, bound map[string]bool, only bool) {
+		name, typ, through := sharedPath(e, inv.binder, bound, o.Type())
+		if name != "" && part == "" && (through || !only && pointsOut(typ)) {
+			part = name
 		}
 	}
-	return ""
+	err := visitPromise(inv.clause, func(n ast.Node, bound map[string]bool) bool {
+		only := func(e ast.Expr) { reads(e, bound, true) }
+		switch x := n.(type) {
+		case *ast.BinaryExpr: // comparing with nil reads the reference alone
+			if (x.Op == token.EQL || x.Op == token.NEQ) && (isNilName(x.X) || isNilName(x.Y)) {
+				if isNilName(x.X) {
+					x.X, x.Y = x.Y, x.X
+				}
+				if name, _, _ := sharedPath(x.X, inv.binder, bound, o.Type()); name != "" {
+					only(x.X)
+					return false
+				}
+			}
+		case *ast.CallExpr: // the length lies in the slice value, a map's does not
+			if fn, ok := x.Fun.(*ast.Ident); ok && (fn.Name == "len" || fn.Name == "cap") && len(x.Args) == 1 && !t.declared[fn.Name] {
+				if _, typ, _ := sharedPath(x.Args[0], inv.binder, bound, o.Type()); typ != nil {
+					if _, ok := typ.Underlying().(*types.Slice); ok {
+						only(x.Args[0])
+						return false
+					}
+				}
+			}
+		case *ast.SelectorExpr, *ast.Ident:
+			if name, _, _ := sharedPath(x.(ast.Expr), inv.binder, bound, o.Type()); name != "" {
+				reads(x.(ast.Expr), bound, false)
+				return false
+			}
+		}
+		return true
+	})
+	if err != nil {
+		return inv.binder // unread: it may reach anything
+	}
+	return part
+}
+
+func isNilName(e ast.Expr) bool {
+	id, ok := ast.Unparen(e).(*ast.Ident)
+	return ok && id.Name == "nil"
+}
+
+// sharedPath is e as a path of fields from the binder, with the type there and
+// whether it goes through a pointer; "" when e is none. A method or a promoted
+// field ends the path at the value it is selected from.
+func sharedPath(e ast.Expr, binder string, bound map[string]bool, typ types.Type) (name string, at types.Type, through bool) {
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return sharedPath(x.X, binder, bound, typ)
+	case *ast.Ident:
+		if x.Name == binder && !bound[x.Name] {
+			return x.Name, typ, false
+		}
+	case *ast.SelectorExpr:
+		name, at, through = sharedPath(x.X, binder, bound, typ)
+		if name == "" {
+			return "", nil, false
+		}
+		in := at
+		if p, ok := in.Underlying().(*types.Pointer); ok {
+			in, through = p.Elem(), true
+		}
+		if st, ok := in.Underlying().(*types.Struct); ok {
+			if f := fieldNamed(st, x.Sel.Name); f != nil {
+				return name + "." + x.Sel.Name, f.Type(), through
+			}
+		}
+		return name + "." + x.Sel.Name, at, through || pointsOut(at)
+	}
+	return "", nil, false
 }
 
 // pointsOut: copying a value of typ leaves two values sharing something that

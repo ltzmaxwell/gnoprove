@@ -94,3 +94,26 @@ func TestCurCallOk(t *testing.T) {
 		}
 	}
 }
+
+// TestMakingAnotherRealmsType: the ways to make a value of a type another realm
+// declares; the VM stops those that allocate or convert to it.
+func TestMakingAnotherRealmsType(t *testing.T) {
+	const oth = "// PKGPATH: gno.land/r/demo/oth\npackage oth\n\ntype T struct{ N int }\n\ntype I interface{ M() int }\n\ntype A any\n\ntype PT *T\n\ntype L []int\n\ntype MM map[string]int\n\ntype Level int\n\ntype Fn func()\n"
+	for expr, bad := range map[string]bool{
+		"oth.T{}": true, "&oth.T{N: 1}": true, "oth.L{1}": true, "oth.MM{}": true,
+		"new(oth.T)": true, "new(oth.Level)": true, "new(oth.L)": true,
+		"make(oth.L, 1)": true, "make(oth.MM)": true,
+		"oth.I(u)": true, "oth.A(u)": true, "oth.PT(nil)": true, "oth.L(xs)": true, "oth.MM(m)": true,
+		"oth.Level(3)": false, "[]oth.Level{1}": false, "map[string]oth.Level{}": false, "make([]oth.T, 1)": false,
+		"new([]oth.Level)": false, "[]int{1}": false, "new(U)": false,
+	} {
+		_, tr := runTempRealms(t, map[string]string{
+			"oth.gno": oth,
+			"w.gno": "// PKGPATH: gno.land/r/demo/mak\npackage mak\n\nimport \"gno.land/r/demo/oth\"\n\nvar seen oth.Level\n\ntype U struct{ n int }\n\nfunc (u *U) M() int { return 1 }\n\n" +
+				"func F() {\n\tu, xs, m := &U{}, []int{1}, map[string]int{}\n\t_, _, _ = u, xs, m\n\tz := " + expr + "\n\t_ = z\n}\n",
+		}, "w.gno")
+		if got := strings.Contains(strings.Join(tr.errs, "\n"), "a type of another realm"); got != bad {
+			t.Errorf("%s: refused %v, want %v: %v", expr, got, bad, tr.errs)
+		}
+	}
+}

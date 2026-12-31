@@ -17,8 +17,8 @@
   },
   "prover": {
     "name": "gnoprove",
-    "version": "v0.6.3-0.20261222031540-2d34541392ed",
-    "commit": "2d34541392ed",
+    "version": "v0.7.4-0.20261231084448-84e124514270",
+    "commit": "84e124514270",
     "args": [
       "-excerpt=true",
       "-no-cache=true"
@@ -40,14 +40,14 @@
     "verdict": "PARTIAL",
     "grade": "conditional",
     "uncheckedAssumptions": [
-      "6 unchecked premises (separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).Approve; separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).Burn; separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).Mint; separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).SpendAllowance; separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).Transfer; separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).TransferFrom)",
+      "9 unchecked premises (separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).Approve; separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).Burn; separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).Mint; separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).SpendAllowance; separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).Transfer; separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).TransferFrom; separation: led.allowances != led.balances assumed by (*PrivateLedger).Approve (grants on Tree() sum above whole); separation: led.allowances != led.balances assumed by (*PrivateLedger).SpendAllowance (grants on Tree() sum above whole); separation: led.allowances != led.balances assumed by (*PrivateLedger).TransferFrom (grants on Tree() sum above whole))",
       "42 nopanic stub premises",
-      "23 oracle-tested premises (VM-sampled, not formally proved)",
+      "24 oracle-tested premises (VM-sampled, not formally proved)",
       "1 pure-read assumption assumed functional",
       "4 external callback contracts bound",
       "package excerpt (not the full package)"
     ],
-    "summary": "10 of 10 functions proved on 6 premises assumed that nothing checks, 23 premises assumed and tested on the VM by an oracle (check-premises.sh), 42 nopanic stub premises, 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/p/nt/grc20/v0, not the package",
+    "summary": "10 of 10 functions proved on 9 premises assumed that nothing checks, 24 premises assumed and tested on the VM by an oracle (check-premises.sh), 42 nopanic stub premises, 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/p/nt/grc20/v0, not the package",
     "viperScanned": true,
     "proved": [
       "(*PrivateLedger).Approve",
@@ -69,7 +69,10 @@
       "separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).Mint",
       "separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).SpendAllowance",
       "separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).Transfer",
-      "separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).TransferFrom"
+      "separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).TransferFrom",
+      "separation: led.allowances != led.balances assumed by (*PrivateLedger).Approve (grants on Tree() sum above whole)",
+      "separation: led.allowances != led.balances assumed by (*PrivateLedger).SpendAllowance (grants on Tree() sum above whole)",
+      "separation: led.allowances != led.balances assumed by (*PrivateLedger).TransferFrom (grants on Tree() sum above whole)"
     ],
     "premisesTested": [
       "ErrCannotTransferToSelf is not nil (errors.New never returns it)",
@@ -92,6 +95,7 @@
       "bal",
       "errors_New",
       "gno0p9_address_String",
+      "keyCount",
       "overflow_Add64p",
       "overflow_Sub64p",
       "sum"
@@ -155,7 +159,68 @@
       "PrivateLedger(led): forall k string :: {bal(led.balances, k)} bal(led.balances, k) \u003c= led.totalSupply -- over each PrivateLedger an exported entry receives or returns; not over an object held in a tree, shared with another realm, or orphaned",
       "PrivateLedger(led): forall k string :: {bal(led.balances, k)} bal(led.balances, k) \u003e= 0 -- over each PrivateLedger an exported entry receives or returns; not over an object held in a tree, shared with another realm, or orphaned"
     ],
-    "requires": [],
+    "requires": [
+      {
+        "func": "(*PrivateLedger).Approve",
+        "clause": "led != nil ==\u003e every value kept in led.balances is an int64 of at least 0"
+      },
+      {
+        "func": "(*PrivateLedger).Approve",
+        "clause": "led != nil"
+      },
+      {
+        "func": "(*PrivateLedger).Approve",
+        "clause": "every value kept in led.allowances is an int64 of at least 0"
+      },
+      {
+        "func": "(*PrivateLedger).Burn",
+        "clause": "led != nil ==\u003e every value kept in led.balances is an int64 of at least 0"
+      },
+      {
+        "func": "(*PrivateLedger).Burn",
+        "clause": "led != nil"
+      },
+      {
+        "func": "(*PrivateLedger).Mint",
+        "clause": "led != nil ==\u003e every value kept in led.balances is an int64 of at least 0"
+      },
+      {
+        "func": "(*PrivateLedger).Mint",
+        "clause": "led != nil"
+      },
+      {
+        "func": "(*PrivateLedger).SpendAllowance",
+        "clause": "led != nil ==\u003e every value kept in led.balances is an int64 of at least 0"
+      },
+      {
+        "func": "(*PrivateLedger).SpendAllowance",
+        "clause": "led != nil"
+      },
+      {
+        "func": "(*PrivateLedger).SpendAllowance",
+        "clause": "every value kept in led.allowances is an int64 of at least 0"
+      },
+      {
+        "func": "(*PrivateLedger).Transfer",
+        "clause": "led != nil ==\u003e every value kept in led.balances is an int64 of at least 0"
+      },
+      {
+        "func": "(*PrivateLedger).Transfer",
+        "clause": "led != nil"
+      },
+      {
+        "func": "(*PrivateLedger).TransferFrom",
+        "clause": "led != nil ==\u003e every value kept in led.balances is an int64 of at least 0"
+      },
+      {
+        "func": "(*PrivateLedger).TransferFrom",
+        "clause": "led != nil"
+      },
+      {
+        "func": "(*PrivateLedger).TransferFrom",
+        "clause": "every value kept in led.allowances is an int64 of at least 0"
+      }
+    ],
     "nopanic": [
       "(*PrivateLedger).Approve",
       "(*PrivateLedger).Burn",

@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -572,10 +573,10 @@ method appendgno__X2Eland__p__sys__validators__v0_Validator_v(s: Ref, x: gno__X2
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l16(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l16(sk, i) } opqP_opq_l16(sk, i) >= none }
-  function opqP_opq_l22(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l22(sk, i) } opqP_opq_l22(sk, i) >= none }
+  function opqP_opq_l15(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l15(sk, i) } opqP_opq_l15(sk, i) >= none }
+  function opqP_opq_l21(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l21(sk, i) } opqP_opq_l21(sk, i) >= none }
   function opqP_opq_l39(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l39(sk, i) } opqP_opq_l39(sk, i) >= none }
   function opqP_opq_l45(sk: Ref, i: Int): Perm
@@ -615,32 +616,33 @@ method GetChanges(from: Int, to: Int) returns (res0: Ref)
   var to_l: Int
   var valsetChanges_c: Ref
   var tmp3: Ref
-  var tmp5: Ref
-  var tmp6: Seq[Int]
+  var tmp5: Seq[Int]
   var tmp93: Bool
   var tmp94: Bool
+  var tmp6: Ref
   var tmp7: Ref
-  var tmp8: Ref
+  var held8: Perm
   var held9: Perm
-  var held10: Perm
-  var opqh11: Ref
+  var opqh10: Ref
+  var opqh11: Int
   var opqh12: Int
   var opqh13: Int
-  var opqh14: Int
-  var opqg15: Bool
-  var opqs16: Ref
-  var opqh17: Ref
+  var opqg14: Bool
+  var opqs15: Ref
+  var opqh16: Ref
+  var opqh17: Int
   var opqh18: Int
   var opqh19: Int
-  var opqh20: Int
-  var opqg21: Bool
-  var opqs22: Ref
+  var opqg20: Bool
+  var opqs21: Ref
+  var held22: Perm
   var held23: Perm
   var held24: Perm
   var held25: Perm
   var held26: Perm
   var held27: Perm
-  var held28: Perm
+  var pg1: Seq[Int]
+  var tmp28: Ref
   var tmp29: Seq[Int]
   var tmp95: Bool
   var tmp96: Bool
@@ -713,7 +715,6 @@ method GetChanges(from: Int, to: Int) returns (res0: Ref)
   inhale 0 <= tmp3.slice_len && tmp3.slice_len <= tmp3.slice_cap
   inhale forall q4: Int :: { aloc(tmp3.slice_arr, q4) } 0 <= q4 && q4 < 0 ==> acc(aloc(tmp3.slice_arr, q4).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)
   valsetChanges_c.ptr_Ref := tmp3
-  tmp5 := globals().glob_changes
   tmp93 := perm(ClosureEnv(tmp65)) == none && perm(tmp65.lit1_env_valsetChanges) >= 1/2
   if (tmp93) {
     fold ClosureEnv(tmp65)
@@ -722,7 +723,7 @@ method GetChanges(from: Int, to: Int) returns (res0: Ref)
   if (tmp94) {
     exhale ClosureEnv(tmp65)
   }
-  tmp6 := getBlockID(from)
+  tmp5 := getBlockID(from)
   if (tmp94) {
     inhale ClosureEnv(tmp65)
   }
@@ -730,108 +731,108 @@ method GetChanges(from: Int, to: Int) returns (res0: Ref)
     unfold ClosureEnv(tmp65)
   }
   if (perm(valsetChanges_c.ptr_Ref) > none) {
-    tmp7 := valsetChanges_c.ptr_Ref
+    tmp6 := valsetChanges_c.ptr_Ref
+  } else {
+    tmp6 := null
+  }
+  if (perm(globals().glob_changes) > none) {
+    tmp7 := globals().glob_changes
   } else {
     tmp7 := null
   }
-  if (perm(globals().glob_changes) > none) {
-    tmp8 := globals().glob_changes
-  } else {
-    tmp8 := null
-  }
   slot_reentry()
-  held9 := perm(BTree(globals().glob_changes))
-  exhale acc(BTree(globals().glob_changes), held9) // a call through an interface can re-enter and change this
-  held10 := perm(globals().glob_changes)
-  exhale acc(globals().glob_changes, held10) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_changes, held10)
-  if (held9 > none) { inhale acc(BTree(globals().glob_changes), held9) }
+  held8 := perm(BTree(globals().glob_changes))
+  exhale acc(BTree(globals().glob_changes), held8) // a call through an interface can re-enter and change this
+  held9 := perm(globals().glob_changes)
+  exhale acc(globals().glob_changes, held9) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_changes, held9)
+  if (held8 > none) { inhale acc(BTree(globals().glob_changes), held8) }
   if (res0 != null) {
     if (perm(res0.slice_arr) > none && perm(res0.slice_off) > none && perm(res0.slice_len) > none && perm(res0.slice_cap) > none) {
-      opqg15 := true
-      opqh11 := res0.slice_arr
-      opqh12 := res0.slice_off
-      opqh13 := res0.slice_len
-      opqh14 := res0.slice_cap
+      opqg14 := true
+      opqh10 := res0.slice_arr
+      opqh11 := res0.slice_off
+      opqh12 := res0.slice_len
+      opqh13 := res0.slice_cap
     } else {
-      opqg15 := false
-      opqh11 := null
+      opqg14 := false
+      opqh10 := null
+      opqh11 := 0
       opqh12 := 0
       opqh13 := 0
-      opqh14 := 0
     }
   } else {
-    opqg15 := false
-    opqh11 := null
+    opqg14 := false
+    opqh10 := null
+    opqh11 := 0
     opqh12 := 0
     opqh13 := 0
-    opqh14 := 0
   }
-  opqs16 := new()
-  if (opqg15) {
-    inhale (res0 != null ==> (forall hq1: Int :: { aloc(opqh11, hq1) } opqh12 <= hq1 && hq1 < opqh12 + opqh14 ==> opqP_opq_l16(opqs16, hq1) == perm(aloc(opqh11, hq1).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
-    label opq_l16 // opaque call: only private locals keep their facts
-    exhale (res0 != null ==> (forall hq1: Int :: { aloc(opqh11, hq1) } opqh12 <= hq1 && hq1 < opqh12 + opqh14 ==> acc(aloc(opqh11, hq1).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l16(opqs16, hq1)))) // opaque call: only private locals keep their facts
-    inhale (res0 != null ==> (forall hq1: Int :: { aloc(opqh11, hq1) } opqh12 <= hq1 && hq1 < opqh12 + opqh14 ==> acc(aloc(opqh11, hq1).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l16(opqs16, hq1))))
+  opqs15 := new()
+  if (opqg14) {
+    inhale (res0 != null ==> (forall hq1: Int :: { aloc(opqh10, hq1) } opqh11 <= hq1 && hq1 < opqh11 + opqh13 ==> opqP_opq_l15(opqs15, hq1) == perm(aloc(opqh10, hq1).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+    label opq_l15 // opaque call: only private locals keep their facts
+    exhale (res0 != null ==> (forall hq1: Int :: { aloc(opqh10, hq1) } opqh11 <= hq1 && hq1 < opqh11 + opqh13 ==> acc(aloc(opqh10, hq1).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l15(opqs15, hq1)))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq1: Int :: { aloc(opqh10, hq1) } opqh11 <= hq1 && hq1 < opqh11 + opqh13 ==> acc(aloc(opqh10, hq1).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l15(opqs15, hq1))))
   } else {
     exhale (res0 != null ==> (forall hq1: Int :: { aloc(res0.slice_arr, hq1) } res0.slice_off <= hq1 && hq1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq1).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))) // opaque call: only private locals keep their facts
     inhale (res0 != null ==> (forall hq1: Int :: { aloc(res0.slice_arr, hq1) } res0.slice_off <= hq1 && hq1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq1).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
   }
-  if (tmp7 != null) {
-    if (perm(tmp7.slice_arr) > none && perm(tmp7.slice_off) > none && perm(tmp7.slice_len) > none && perm(tmp7.slice_cap) > none) {
-      opqg21 := true
-      opqh17 := tmp7.slice_arr
-      opqh18 := tmp7.slice_off
-      opqh19 := tmp7.slice_len
-      opqh20 := tmp7.slice_cap
+  if (tmp6 != null) {
+    if (perm(tmp6.slice_arr) > none && perm(tmp6.slice_off) > none && perm(tmp6.slice_len) > none && perm(tmp6.slice_cap) > none) {
+      opqg20 := true
+      opqh16 := tmp6.slice_arr
+      opqh17 := tmp6.slice_off
+      opqh18 := tmp6.slice_len
+      opqh19 := tmp6.slice_cap
     } else {
-      opqg21 := false
-      opqh17 := null
+      opqg20 := false
+      opqh16 := null
+      opqh17 := 0
       opqh18 := 0
       opqh19 := 0
-      opqh20 := 0
     }
   } else {
-    opqg21 := false
-    opqh17 := null
+    opqg20 := false
+    opqh16 := null
+    opqh17 := 0
     opqh18 := 0
     opqh19 := 0
-    opqh20 := 0
   }
-  opqs22 := new()
-  if (opqg21) {
-    inhale (tmp7 != null ==> (forall hq3: Int :: { aloc(opqh17, hq3) } opqh18 <= hq3 && hq3 < opqh18 + opqh20 ==> opqP_opq_l22(opqs22, hq3) == perm(aloc(opqh17, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
-    label opq_l22 // opaque call: only private locals keep their facts
-    exhale (tmp7 != null ==> (forall hq3: Int :: { aloc(opqh17, hq3) } opqh18 <= hq3 && hq3 < opqh18 + opqh20 ==> acc(aloc(opqh17, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l22(opqs22, hq3)))) // opaque call: only private locals keep their facts
-    inhale (tmp7 != null ==> (forall hq3: Int :: { aloc(opqh17, hq3) } opqh18 <= hq3 && hq3 < opqh18 + opqh20 ==> acc(aloc(opqh17, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l22(opqs22, hq3))))
+  opqs21 := new()
+  if (opqg20) {
+    inhale (tmp6 != null ==> (forall hq3: Int :: { aloc(opqh16, hq3) } opqh17 <= hq3 && hq3 < opqh17 + opqh19 ==> opqP_opq_l21(opqs21, hq3) == perm(aloc(opqh16, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+    label opq_l21 // opaque call: only private locals keep their facts
+    exhale (tmp6 != null ==> (forall hq3: Int :: { aloc(opqh16, hq3) } opqh17 <= hq3 && hq3 < opqh17 + opqh19 ==> acc(aloc(opqh16, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l21(opqs21, hq3)))) // opaque call: only private locals keep their facts
+    inhale (tmp6 != null ==> (forall hq3: Int :: { aloc(opqh16, hq3) } opqh17 <= hq3 && hq3 < opqh17 + opqh19 ==> acc(aloc(opqh16, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l21(opqs21, hq3))))
   } else {
-    exhale (tmp7 != null ==> (forall hq3: Int :: { aloc(tmp7.slice_arr, hq3) } tmp7.slice_off <= hq3 && hq3 < tmp7.slice_off + tmp7.slice_cap ==> acc(aloc(tmp7.slice_arr, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))) // opaque call: only private locals keep their facts
-    inhale (tmp7 != null ==> (forall hq3: Int :: { aloc(tmp7.slice_arr, hq3) } tmp7.slice_off <= hq3 && hq3 < tmp7.slice_off + tmp7.slice_cap ==> acc(aloc(tmp7.slice_arr, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+    exhale (tmp6 != null ==> (forall hq3: Int :: { aloc(tmp6.slice_arr, hq3) } tmp6.slice_off <= hq3 && hq3 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))) // opaque call: only private locals keep their facts
+    inhale (tmp6 != null ==> (forall hq3: Int :: { aloc(tmp6.slice_arr, hq3) } tmp6.slice_off <= hq3 && hq3 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
   }
-  held23 := perm(valsetChanges_c.ptr_Ref)
-  exhale acc(valsetChanges_c.ptr_Ref, held23) // opaque call: only private locals keep their facts
-  inhale acc(valsetChanges_c.ptr_Ref, held23)
-  held24 := perm(BTree(globals().glob_changes))
-  exhale acc(BTree(globals().glob_changes), held24) // opaque call: only private locals keep their facts
-  if (held24 > none) { inhale acc(BTree(globals().glob_changes), held24) }
-  held25 := perm(globals().glob_changes)
-  exhale acc(globals().glob_changes, held25) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_changes, held25)
-  held26 := perm(tmp8.bptree_BPTree_root)
-  exhale acc(tmp8.bptree_BPTree_root, held26) // opaque call: only private locals keep their facts
-  inhale acc(tmp8.bptree_BPTree_root, held26)
-  held27 := perm(tmp8.bptree_BPTree_size)
-  exhale acc(tmp8.bptree_BPTree_size, held27) // opaque call: only private locals keep their facts
-  inhale acc(tmp8.bptree_BPTree_size, held27)
-  held28 := perm(tmp8.bptree_BPTree_fanout)
-  exhale acc(tmp8.bptree_BPTree_fanout, held28) // opaque call: only private locals keep their facts
-  inhale acc(tmp8.bptree_BPTree_fanout, held28)
-  label opq_w1
-  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w1](perm(BTree(opq_q0))))
+  held22 := perm(valsetChanges_c.ptr_Ref)
+  exhale acc(valsetChanges_c.ptr_Ref, held22) // opaque call: only private locals keep their facts
+  inhale acc(valsetChanges_c.ptr_Ref, held22)
+  held23 := perm(BTree(globals().glob_changes))
+  exhale acc(BTree(globals().glob_changes), held23) // opaque call: only private locals keep their facts
+  if (held23 > none) { inhale acc(BTree(globals().glob_changes), held23) }
+  held24 := perm(globals().glob_changes)
+  exhale acc(globals().glob_changes, held24) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_changes, held24)
+  held25 := perm(tmp7.bptree_BPTree_root)
+  exhale acc(tmp7.bptree_BPTree_root, held25) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.bptree_BPTree_root, held25)
+  held26 := perm(tmp7.bptree_BPTree_size)
+  exhale acc(tmp7.bptree_BPTree_size, held26) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.bptree_BPTree_size, held26)
+  held27 := perm(tmp7.bptree_BPTree_fanout)
+  exhale acc(tmp7.bptree_BPTree_fanout, held27) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.bptree_BPTree_fanout, held27)
+  exhale (forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  pg1 := tmp5
+  tmp28 := globals().glob_changes
   tmp95 := perm(ClosureEnv(tmp65)) == none && perm(tmp65.lit1_env_valsetChanges) >= 1/2
   if (tmp95) {
     fold ClosureEnv(tmp65)
@@ -944,9 +945,7 @@ method GetChanges(from: Int, to: Int) returns (res0: Ref)
   held51 := perm(tmp31.bptree_BPTree_fanout)
   exhale acc(tmp31.bptree_BPTree_fanout, held51) // opaque call: only private locals keep their facts
   inhale acc(tmp31.bptree_BPTree_fanout, held51)
-  label opq_w3
-  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w3](perm(BTree(opq_q0))))
+  exhale (forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
@@ -954,8 +953,8 @@ method GetChanges(from: Int, to: Int) returns (res0: Ref)
   inhale closureTag(tmp65) == 1
   tmp65.lit1_env_valsetChanges := valsetChanges_c
   fold ClosureEnv(tmp65)
-  if (perm(tmp5.bptree_BPTree_root) > none) {
-    tmp67 := tmp5.bptree_BPTree_root
+  if (perm(tmp28.bptree_BPTree_root) > none) {
+    tmp67 := tmp28.bptree_BPTree_root
   } else {
     tmp67 := null
   }
@@ -967,7 +966,7 @@ method GetChanges(from: Int, to: Int) returns (res0: Ref)
   if (tmp98) {
     exhale ClosureEnv(tmp65)
   }
-  tmp66 := bptree_BPTree_Iterate(tmp5, tmp6, tmp29, tmp65)
+  tmp66 := bptree_BPTree_Iterate(tmp28, pg1, tmp29, tmp65)
   if (tmp98) {
     inhale ClosureEnv(tmp65)
   }
@@ -985,15 +984,15 @@ method GetChanges(from: Int, to: Int) returns (res0: Ref)
     tmp69 := null
   }
   slot_reentry()
-  held70 := perm(tmp5.bptree_BPTree_root)
-  exhale acc(tmp5.bptree_BPTree_root, held70) // a call with no contract can change this
-  inhale acc(tmp5.bptree_BPTree_root, held70)
-  held71 := perm(tmp5.bptree_BPTree_size)
-  exhale acc(tmp5.bptree_BPTree_size, held71) // a call with no contract can change this
-  inhale acc(tmp5.bptree_BPTree_size, held71)
-  held72 := perm(tmp5.bptree_BPTree_fanout)
-  exhale acc(tmp5.bptree_BPTree_fanout, held72) // a call with no contract can change this
-  inhale acc(tmp5.bptree_BPTree_fanout, held72)
+  held70 := perm(tmp28.bptree_BPTree_root)
+  exhale acc(tmp28.bptree_BPTree_root, held70) // a call with no contract can change this
+  inhale acc(tmp28.bptree_BPTree_root, held70)
+  held71 := perm(tmp28.bptree_BPTree_size)
+  exhale acc(tmp28.bptree_BPTree_size, held71) // a call with no contract can change this
+  inhale acc(tmp28.bptree_BPTree_size, held71)
+  held72 := perm(tmp28.bptree_BPTree_fanout)
+  exhale acc(tmp28.bptree_BPTree_fanout, held72) // a call with no contract can change this
+  inhale acc(tmp28.bptree_BPTree_fanout, held72)
   held73 := perm(BTree(globals().glob_changes))
   exhale acc(BTree(globals().glob_changes), held73) // a call through an interface can re-enter and change this
   held74 := perm(globals().glob_changes)
@@ -1080,9 +1079,7 @@ method GetChanges(from: Int, to: Int) returns (res0: Ref)
   held92 := perm(tmp69.bptree_BPTree_fanout)
   exhale acc(tmp69.bptree_BPTree_fanout, held92) // opaque call: only private locals keep their facts
   inhale acc(tmp69.bptree_BPTree_fanout, held92)
-  label opq_w5
-  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w5](perm(BTree(opq_q0))))
+  exhale (forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))

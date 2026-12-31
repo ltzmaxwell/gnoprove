@@ -3,8 +3,10 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
+	"math"
 	"path/filepath"
 )
 
@@ -22,7 +24,10 @@ type lineMsg struct {
 //   - p, ok = m[k], a range with =, f(g()) and return g() do not turn an
 //     unnamed type, or the bool ok, into a named one, though p = m[k] does;
 //   - x[a:b] of a named string or slice is unnamed to the compiler, so nothing
-//     turns the value, which still has the name, into an unnamed one.
+//     turns the value, which still has the name, into an unnamed one;
+//   - a comparison converted straight to an interface has no type at all, nor
+//     has a constant with no type whose name its block declares again later;
+//   - a whole constant goes into a float32 through a float64: it rounds twice.
 func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, self string) []lineMsg {
 	var out []lineMsg
 	for _, f := range gofs {
@@ -57,6 +62,10 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 		var results []*types.Tuple    // of the functions around the node
 		var walk func(ast.Node) bool
 		walk = func(n ast.Node) bool {
+			if e, ok := n.(ast.Expr); ok && roundsTwice(e, info) {
+				note(e, "the constant %s in a float32 is unsupported: the VM rounds a whole number this big twice, so write float32(float64(...)) around it", types.ExprString(e))
+				return false
+			}
 			switch x := n.(type) {
 			case *ast.FuncDecl, *ast.FuncLit:
 				var sig *types.Signature
@@ -80,15 +89,32 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 				}
 				results = results[:len(results)-1]
 				return false
+			case *ast.Ident:
+				if c, ok := info.Uses[x].(*types.Const); ok && looseConst(x, info) && declaredLater(pkg, x, c) {
+					note(x, "using the constant %s where this block declares the name again further on is unsupported: the VM gives this use no type, so rename one of them", x.Name)
+				}
+			case *ast.UnaryExpr:
+				if x.Op == token.AND && nameless(x.X) {
+					note(x, "%s is unsupported: %s began as a part x[a:b] of a named type, so to the VM this points to a value with no name; declare it with its type", types.ExprString(x), types.ExprString(x.X))
+				}
+			case *ast.SelectorExpr:
+				if m := info.Selections[x]; m != nil && m.Kind() == types.MethodVal && nameless(x.X) && isPointer(m.Obj().Type().(*types.Signature).Recv().Type()) {
+					note(x, "%s is unsupported: %s began as a part x[a:b] of a named type, so the VM gives it no name; declare it with its type", types.ExprString(x), types.ExprString(x.X))
+				}
 			case *ast.ValueSpec:
-				if x.Type != nil {
+				if x.Type != nil && !types.IsInterface(info.TypeOf(x.Type)) {
 					for _, v := range x.Values {
 						markTurned(v, turned)
 					}
 				}
 			case *ast.CallExpr:
 				if info.Types[x.Fun].IsType() && len(x.Args) == 1 {
-					markTurned(x.Args[0], turned)
+					arg := ast.Unparen(x.Args[0])
+					if !types.IsInterface(info.TypeOf(x.Fun)) {
+						markTurned(arg, turned)
+					} else if b, ok := arg.(*ast.BinaryExpr); ok && comparison(b.Op) && info.Types[b].Value == nil {
+						note(x, "%s is unsupported: the VM gives a comparison put straight in an interface no type, so write bool(...) around it", types.ExprString(x))
+					}
 					return true
 				}
 				sig, _ := info.TypeOf(x.Fun).(*types.Signature)
@@ -135,6 +161,10 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 					note(x.Tag, "a switch on %s is unsupported: the VM shifts the constant as a number of any size, so write int(...) around it", types.ExprString(x.Tag))
 				}
 			case *ast.BinaryExpr:
+				if x.Op == token.ADD && !turned[x] && nameless(x.Y) && looseConst(x.X, info) {
+					name := types.TypeString(info.TypeOf(x), types.RelativeTo(pkg))
+					note(x, "%s is unsupported: the VM gives it the type of its left part, a constant with none, so write %s(...) around the right one", types.ExprString(x), name)
+				}
 				if !comparison(x.Op) || info.Types[x].Value != nil {
 					return true
 				}
@@ -237,6 +267,62 @@ func markTurned(e ast.Expr, turned map[ast.Expr]bool) {
 			markTurned(x.Y, turned)
 		}
 	}
+}
+
+// declaredLater: a block around id, inside the one of c, declares c's name too.
+// Its declaration must stand further on, for id means c.
+func declaredLater(pkg *types.Package, id *ast.Ident, c *types.Const) bool {
+	for s := pkg.Scope().Innermost(id.Pos()); s != nil && s != c.Parent() && s != pkg.Scope(); s = s.Parent() {
+		if s.Lookup(id.Name) != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// roundsTwice: e is a whole constant put in a float32 that a float64 may not
+// hold exactly. go/types has rounded its value already, once.
+func roundsTwice(e ast.Expr, info *types.Info) bool {
+	tv := info.Types[e]
+	if tv.Value == nil || !isFloat32Type(tv.Type) || !pastExact(tv.Value) {
+		return false
+	}
+	var whole func(e ast.Expr) bool
+	whole = func(e ast.Expr) bool {
+		switch x := ast.Unparen(e).(type) {
+		case *ast.BasicLit:
+			return x.Kind == token.INT || x.Kind == token.CHAR
+		case *ast.UnaryExpr:
+			return whole(x.X)
+		case *ast.BinaryExpr:
+			return whole(x.X) && (x.Op == token.SHL || x.Op == token.SHR || whole(x.Y))
+		case *ast.CallExpr:
+			return len(x.Args) == 1 && isFloat32Type(info.TypeOf(x.Fun)) && whole(x.Args[0])
+		case *ast.SelectorExpr:
+			return wholeConst(info.Uses[x.Sel])
+		case *ast.Ident:
+			return wholeConst(info.Uses[x])
+		}
+		return false
+	}
+	return whole(e)
+}
+
+// wholeConst: o is a constant with no type and no fraction, or a float32 made of
+// a constant that may have been one.
+func wholeConst(o types.Object) bool {
+	c, ok := o.(*types.Const)
+	if !ok {
+		return false
+	}
+	k := kindOf(c.Type())
+	return k == types.UntypedInt || k == types.UntypedRune || k == types.Float32
+}
+
+// pastExact: v is 1<<53 or more, up or down: a float64 may not hold it exactly.
+func pastExact(v constant.Value) bool {
+	f, _ := constant.Float64Val(constant.ToFloat(v))
+	return math.Abs(f) >= 1<<53
 }
 
 func comparison(op token.Token) bool {

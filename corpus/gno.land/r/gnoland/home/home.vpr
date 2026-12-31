@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -279,6 +280,8 @@ domain Arr {
 // Viper has none, so they are fields of one object -- which gives
 // them a location, and so lets them be assigned to.
 function globals(): Ref
+
+field glob_Admin: Ref
 
 field glob_override: Seq[Int]
 
@@ -789,16 +792,14 @@ function strLit_559103efadc6b320(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l30(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l30(sk, i) } opqP_opq_l30(sk, i) >= none }
+  function opqP_opq_l41(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l41(sk, i) } opqP_opq_l41(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
 // dynreplacer_New_0, declared in package dynreplacer: no contract, so it promises nothing
 method dynreplacer_New_0()
   returns (r0: Ref)
-// Admin, a package-level variable: any value of its type
-function glob_Admin(): Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
@@ -829,26 +830,36 @@ method Render(a0: Seq[Int]) returns (res0: Seq[Int])
 {
   var tmp0: Ref
   var held1: Perm
+  var held2: Perm
   var r: Ref
-  var tmp4: Ref
-  var held5: Perm
-  var tmp8: Ref
-  var held9: Perm
-  var tmp10: Ref
-  var held11: Perm
+  var tmp6: Ref
+  var held7: Perm
+  var held8: Perm
   var tmp12: Ref
   var held13: Perm
-  var tmp16: Ref
+  var held14: Perm
+  var tmp15: Ref
+  var held16: Perm
   var held17: Perm
-  var template: Seq[Int]
-  var tmp18: Seq[Int]
+  var tmp18: Ref
   var held19: Perm
+  var held20: Perm
+  var tmp24: Ref
+  var held25: Perm
+  var held26: Perm
+  var template: Seq[Int]
+  var tmp27: Seq[Int]
+  var held28: Perm
+  var held29: Perm
   var result_g: Seq[Int]
   tmp0 := dynreplacer_New_0()
   slot_reentry()
   held1 := perm(globals().glob_override)
   exhale acc(globals().glob_override, held1) // opaque call: only private locals keep their facts
   inhale acc(globals().glob_override, held1)
+  held2 := perm(globals().glob_Admin)
+  exhale acc(globals().glob_Admin, held2) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Admin, held2)
   label opq_w1
   exhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), perm(Owned(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), old[opq_w1](perm(Owned(opq_q0))))
@@ -856,68 +867,83 @@ method Render(a0: Seq[Int]) returns (res0: Seq[Int])
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   r := tmp0
-  tmp4 := new()
-  inhale closureTag(tmp4) == 1
-  fold ClosureEnv(tmp4)
-  dynreplacer_Replacer_RegisterCallback(r, strLit_0d29aa99e65de45a(), tmp4)
+  tmp6 := new()
+  inhale closureTag(tmp6) == 1
+  fold ClosureEnv(tmp6)
+  dynreplacer_Replacer_RegisterCallback(r, strLit_0d29aa99e65de45a(), tmp6)
   slot_reentry()
-  held5 := perm(globals().glob_override)
-  exhale acc(globals().glob_override, held5) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_override, held5)
+  held7 := perm(globals().glob_override)
+  exhale acc(globals().glob_override, held7) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_override, held7)
+  held8 := perm(globals().glob_Admin)
+  exhale acc(globals().glob_Admin, held8) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Admin, held8)
   label opq_w3
   exhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), perm(Owned(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), old[opq_w3](perm(Owned(opq_q0))))
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  tmp8 := new()
-  inhale closureTag(tmp8) == 2
-  fold ClosureEnv(tmp8)
-  dynreplacer_Replacer_RegisterCallback(r, strLit_3a20beae684299e7(), tmp8)
+  tmp12 := new()
+  inhale closureTag(tmp12) == 2
+  fold ClosureEnv(tmp12)
+  dynreplacer_Replacer_RegisterCallback(r, strLit_3a20beae684299e7(), tmp12)
   slot_reentry()
-  held9 := perm(globals().glob_override)
-  exhale acc(globals().glob_override, held9) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_override, held9)
+  held13 := perm(globals().glob_override)
+  exhale acc(globals().glob_override, held13) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_override, held13)
+  held14 := perm(globals().glob_Admin)
+  exhale acc(globals().glob_Admin, held14) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Admin, held14)
   label opq_w5
   exhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), perm(Owned(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), old[opq_w5](perm(Owned(opq_q0))))
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  tmp10 := closure(3)
-  fold ClosureEnv(tmp10)
-  dynreplacer_Replacer_RegisterCallback(r, strLit_fa4d11c4f2771b97(), tmp10)
+  tmp15 := closure(3)
+  fold ClosureEnv(tmp15)
+  dynreplacer_Replacer_RegisterCallback(r, strLit_fa4d11c4f2771b97(), tmp15)
   slot_reentry()
-  held11 := perm(globals().glob_override)
-  exhale acc(globals().glob_override, held11) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_override, held11)
+  held16 := perm(globals().glob_override)
+  exhale acc(globals().glob_override, held16) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_override, held16)
+  held17 := perm(globals().glob_Admin)
+  exhale acc(globals().glob_Admin, held17) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Admin, held17)
   label opq_w7
   exhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), perm(Owned(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), old[opq_w7](perm(Owned(opq_q0))))
   label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  tmp12 := closure(4)
-  fold ClosureEnv(tmp12)
-  dynreplacer_Replacer_RegisterCallback(r, strLit_9ee0e6e4482e2369(), tmp12)
+  tmp18 := closure(4)
+  fold ClosureEnv(tmp18)
+  dynreplacer_Replacer_RegisterCallback(r, strLit_9ee0e6e4482e2369(), tmp18)
   slot_reentry()
-  held13 := perm(globals().glob_override)
-  exhale acc(globals().glob_override, held13) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_override, held13)
+  held19 := perm(globals().glob_override)
+  exhale acc(globals().glob_override, held19) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_override, held19)
+  held20 := perm(globals().glob_Admin)
+  exhale acc(globals().glob_Admin, held20) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Admin, held20)
   label opq_w9
   exhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), perm(Owned(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), old[opq_w9](perm(Owned(opq_q0))))
   label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  tmp16 := new()
-  inhale closureTag(tmp16) == 5
-  fold ClosureEnv(tmp16)
-  dynreplacer_Replacer_RegisterCallback(r, strLit_91c3938a574e53cc(), tmp16)
+  tmp24 := new()
+  inhale closureTag(tmp24) == 5
+  fold ClosureEnv(tmp24)
+  dynreplacer_Replacer_RegisterCallback(r, strLit_91c3938a574e53cc(), tmp24)
   slot_reentry()
-  held17 := perm(globals().glob_override)
-  exhale acc(globals().glob_override, held17) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_override, held17)
+  held25 := perm(globals().glob_override)
+  exhale acc(globals().glob_override, held25) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_override, held25)
+  held26 := perm(globals().glob_Admin)
+  exhale acc(globals().glob_Admin, held26) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Admin, held26)
   label opq_w11
   exhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), perm(Owned(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), old[opq_w11](perm(Owned(opq_q0))))
@@ -928,109 +954,120 @@ method Render(a0: Seq[Int]) returns (res0: Seq[Int])
   if ((globals().glob_override != Seq[Int]())) {
     template := globals().glob_override
   }
-  tmp18 := dynreplacer_Replacer_Replace(r, template)
+  tmp27 := dynreplacer_Replacer_Replace(r, template)
   slot_reentry()
-  held19 := perm(globals().glob_override)
-  exhale acc(globals().glob_override, held19) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_override, held19)
+  held28 := perm(globals().glob_override)
+  exhale acc(globals().glob_override, held28) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_override, held28)
+  held29 := perm(globals().glob_Admin)
+  exhale acc(globals().glob_Admin, held29) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Admin, held29)
   label opq_w13
   exhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), perm(Owned(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), old[opq_w13](perm(Owned(opq_q0))))
   label opq_w14
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
-  result_g := tmp18
+  result_g := tmp27
   res0 := result_g
 }
 
 method newsletterButton() returns (res0: Seq[Int])
 {
-  var tmp20: Seq[Int]
-  var held21: Perm
-  tmp20 := svgbtn_Button(256, 44, strLit_3caab8ec100b4749(), strLit_11f9b2c2b36d2c56(), strLit_43a2e8ce4f1a1dd9(), strLit_c13c92eb7c037601())
+  var tmp30: Seq[Int]
+  var held31: Perm
+  var held32: Perm
+  tmp30 := svgbtn_Button(256, 44, strLit_3caab8ec100b4749(), strLit_11f9b2c2b36d2c56(), strLit_43a2e8ce4f1a1dd9(), strLit_c13c92eb7c037601())
   slot_reentry()
-  held21 := perm(globals().glob_override)
-  exhale acc(globals().glob_override, held21) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_override, held21)
+  held31 := perm(globals().glob_Admin)
+  exhale acc(globals().glob_Admin, held31) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Admin, held31)
+  held32 := perm(globals().glob_override)
+  exhale acc(globals().glob_override, held32) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_override, held32)
   label opq_w15
   exhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), perm(Owned(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), old[opq_w15](perm(Owned(opq_q0))))
   label opq_w16
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
-  res0 := tmp20
+  res0 := tmp30
 }
 
 method quoteOfTheBlock() returns (res0: Seq[Int])
 {
-  var tmp22: Ref
+  var tmp33: Ref
   var quotes: Ref
-  var tmp24: Int
-  var opqh25: Ref
-  var opqh26: Int
-  var opqh27: Int
-  var opqh28: Int
-  var opqg29: Bool
-  var opqs30: Ref
-  var held31: Perm
+  var tmp35: Int
+  var opqh36: Ref
+  var opqh37: Int
+  var opqh38: Int
+  var opqh39: Int
+  var opqg40: Bool
+  var opqs41: Ref
+  var held42: Perm
+  var held43: Perm
   var height: Int
   var idx: Int
   var qotb: Seq[Int]
-  tmp22 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp22.slice_off := 0
-  tmp22.slice_len := 5
-  tmp22.slice_cap := 5
-  inhale 0 <= tmp22.slice_len && tmp22.slice_len <= tmp22.slice_cap
-  inhale forall q23: Int :: { aloc(tmp22.slice_arr, q23) } 0 <= q23 && q23 < 5 ==> acc(aloc(tmp22.slice_arr, q23).elem_Str)
-  aloc(tmp22.slice_arr, 0).elem_Str := strLit_eedcf023679c3529()
-  aloc(tmp22.slice_arr, 1).elem_Str := strLit_1b5d8dc77a161a8c()
-  aloc(tmp22.slice_arr, 2).elem_Str := strLit_9e2fff830a8438cb()
-  aloc(tmp22.slice_arr, 3).elem_Str := strLit_34bc01235c06c9c2()
-  aloc(tmp22.slice_arr, 4).elem_Str := strLit_559103efadc6b320()
-  quotes := tmp22
-  tmp24 := runtime_ChainHeight()
+  tmp33 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp33.slice_off := 0
+  tmp33.slice_len := 5
+  tmp33.slice_cap := 5
+  inhale 0 <= tmp33.slice_len && tmp33.slice_len <= tmp33.slice_cap
+  inhale forall q34: Int :: { aloc(tmp33.slice_arr, q34) } 0 <= q34 && q34 < 5 ==> acc(aloc(tmp33.slice_arr, q34).elem_Str)
+  aloc(tmp33.slice_arr, 0).elem_Str := strLit_eedcf023679c3529()
+  aloc(tmp33.slice_arr, 1).elem_Str := strLit_1b5d8dc77a161a8c()
+  aloc(tmp33.slice_arr, 2).elem_Str := strLit_9e2fff830a8438cb()
+  aloc(tmp33.slice_arr, 3).elem_Str := strLit_34bc01235c06c9c2()
+  aloc(tmp33.slice_arr, 4).elem_Str := strLit_559103efadc6b320()
+  quotes := tmp33
+  tmp35 := runtime_ChainHeight()
   slot_reentry()
   if (quotes != null) {
     if (perm(quotes.slice_arr) > none && perm(quotes.slice_off) > none && perm(quotes.slice_len) > none && perm(quotes.slice_cap) > none) {
-      opqg29 := true
-      opqh25 := quotes.slice_arr
-      opqh26 := quotes.slice_off
-      opqh27 := quotes.slice_len
-      opqh28 := quotes.slice_cap
+      opqg40 := true
+      opqh36 := quotes.slice_arr
+      opqh37 := quotes.slice_off
+      opqh38 := quotes.slice_len
+      opqh39 := quotes.slice_cap
     } else {
-      opqg29 := false
-      opqh25 := null
-      opqh26 := 0
-      opqh27 := 0
-      opqh28 := 0
+      opqg40 := false
+      opqh36 := null
+      opqh37 := 0
+      opqh38 := 0
+      opqh39 := 0
     }
   } else {
-    opqg29 := false
-    opqh25 := null
-    opqh26 := 0
-    opqh27 := 0
-    opqh28 := 0
+    opqg40 := false
+    opqh36 := null
+    opqh37 := 0
+    opqh38 := 0
+    opqh39 := 0
   }
-  opqs30 := new()
-  if (opqg29) {
-    inhale (quotes != null ==> (forall hq1: Int :: { aloc(opqh25, hq1) } opqh26 <= hq1 && hq1 < opqh26 + opqh28 ==> opqP_opq_l30(opqs30, hq1) == perm(aloc(opqh25, hq1).elem_Str)))
-    label opq_l30 // opaque call: only private locals keep their facts
-    exhale (quotes != null ==> (forall hq1: Int :: { aloc(opqh25, hq1) } opqh26 <= hq1 && hq1 < opqh26 + opqh28 ==> acc(aloc(opqh25, hq1).elem_Str, opqP_opq_l30(opqs30, hq1)))) // opaque call: only private locals keep their facts
-    inhale (quotes != null ==> (forall hq1: Int :: { aloc(opqh25, hq1) } opqh26 <= hq1 && hq1 < opqh26 + opqh28 ==> acc(aloc(opqh25, hq1).elem_Str, opqP_opq_l30(opqs30, hq1))))
+  opqs41 := new()
+  if (opqg40) {
+    inhale (quotes != null ==> (forall hq1: Int :: { aloc(opqh36, hq1) } opqh37 <= hq1 && hq1 < opqh37 + opqh39 ==> opqP_opq_l41(opqs41, hq1) == perm(aloc(opqh36, hq1).elem_Str)))
+    label opq_l41 // opaque call: only private locals keep their facts
+    exhale (quotes != null ==> (forall hq1: Int :: { aloc(opqh36, hq1) } opqh37 <= hq1 && hq1 < opqh37 + opqh39 ==> acc(aloc(opqh36, hq1).elem_Str, opqP_opq_l41(opqs41, hq1)))) // opaque call: only private locals keep their facts
+    inhale (quotes != null ==> (forall hq1: Int :: { aloc(opqh36, hq1) } opqh37 <= hq1 && hq1 < opqh37 + opqh39 ==> acc(aloc(opqh36, hq1).elem_Str, opqP_opq_l41(opqs41, hq1))))
   } else {
     exhale (quotes != null ==> (forall hq1: Int :: { aloc(quotes.slice_arr, hq1) } quotes.slice_off <= hq1 && hq1 < quotes.slice_off + quotes.slice_cap ==> acc(aloc(quotes.slice_arr, hq1).elem_Str))) // opaque call: only private locals keep their facts
     inhale (quotes != null ==> (forall hq1: Int :: { aloc(quotes.slice_arr, hq1) } quotes.slice_off <= hq1 && hq1 < quotes.slice_off + quotes.slice_cap ==> acc(aloc(quotes.slice_arr, hq1).elem_Str)))
   }
-  held31 := perm(globals().glob_override)
-  exhale acc(globals().glob_override, held31) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_override, held31)
+  held42 := perm(globals().glob_Admin)
+  exhale acc(globals().glob_Admin, held42) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Admin, held42)
+  held43 := perm(globals().glob_override)
+  exhale acc(globals().glob_override, held43) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_override, held43)
   label opq_w17
   exhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), perm(Owned(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), old[opq_w17](perm(Owned(opq_q0))))
   label opq_w18
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
-  height := tmp24
+  height := tmp35
   inhale 0 <= quotes.slice_len && quotes.slice_len <= 9223372036854775807
   idx := gnoRem(height, quotes.slice_len)
   qotb := aloc(quotes.slice_arr, quotes.slice_off + idx).elem_Str
@@ -1038,20 +1075,28 @@ method quoteOfTheBlock() returns (res0: Seq[Int])
 }
 
 method AdminSetOverride(cur: Ref, content: Seq[Int])
-  requires acc(globals().glob_override)
-  ensures acc(globals().glob_override)
+  requires acc(globals().glob_Admin, 1/2) && acc(globals().glob_override)
+  ensures acc(globals().glob_Admin, 1/2) && acc(globals().glob_override)
   ensures globals().glob_override == content
 {
-  var held32: Perm
-  var held33: Perm
-  ownable_Ownable_AssertOwnedBy(glob_Admin(), gno0p9_realm_Address(gno0p9_realm_Previous(cur)))
+  var held44: Perm
+  var held45: Perm
+  var held46: Perm
+  var held47: Perm
+  ownable_Ownable_AssertOwnedBy(globals().glob_Admin, gno0p9_realm_Address(gno0p9_realm_Previous(cur)))
   slot_reentry()
-  held32 := perm(globals().glob_override)
-  exhale acc(globals().glob_override, held32) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_override, held32)
-  held33 := perm(globals().glob_override)
-  exhale acc(globals().glob_override, held33) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_override, held33)
+  held44 := perm(globals().glob_Admin)
+  exhale acc(globals().glob_Admin, held44) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_Admin, held44)
+  held45 := perm(globals().glob_override)
+  exhale acc(globals().glob_override, held45) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_override, held45)
+  held46 := perm(globals().glob_Admin)
+  exhale acc(globals().glob_Admin, held46) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Admin, held46)
+  held47 := perm(globals().glob_override)
+  exhale acc(globals().glob_override, held47) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_override, held47)
   label opq_w19
   exhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), perm(Owned(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), old[opq_w19](perm(Owned(opq_q0))))
@@ -1062,13 +1107,15 @@ method AdminSetOverride(cur: Ref, content: Seq[Int])
 }
 
 method AdminTransferOwnership(cur: Ref, newOwner: Seq[Int])
-  requires acc(Owned(glob_Admin()))
-  ensures acc(Owned(glob_Admin())) && ownerOf(glob_Admin()) == newOwner
+  requires acc(globals().glob_Admin, 1/2)
+  requires acc(Owned(globals().glob_Admin))
+  ensures acc(globals().glob_Admin, 1/2)
+  ensures acc(Owned(globals().glob_Admin)) && ownerOf(globals().glob_Admin) == newOwner
 {
-  var tmp34: Ref
+  var tmp48: Ref
   var err: Ref
-  tmp34 := ownable_Ownable_TransferOwnership(glob_Admin(), 0, cur, newOwner)
-  err := tmp34
+  tmp48 := ownable_Ownable_TransferOwnership(globals().glob_Admin, 0, cur, newOwner)
+  err := tmp48
   if ((err != null)) {
     assume false // panic
   }
@@ -1079,21 +1126,25 @@ method lit1(fval: Ref) returns (res0: Seq[Int])
   requires ClosureEnv(fval) && closureTag(fval) == 1
   ensures  ClosureEnv(fval)
 {
-  var tmp2: Seq[Int]
-  var held3: Perm
+  var tmp3: Seq[Int]
+  var held4: Perm
+  var held5: Perm
   unfold ClosureEnv(fval)
-  tmp2 := blog_RenderLastPostsWidget(4)
+  tmp3 := blog_RenderLastPostsWidget(4)
   slot_reentry()
-  held3 := perm(globals().glob_override)
-  exhale acc(globals().glob_override, held3) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_override, held3)
+  held4 := perm(globals().glob_override)
+  exhale acc(globals().glob_override, held4) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_override, held4)
+  held5 := perm(globals().glob_Admin)
+  exhale acc(globals().glob_Admin, held5) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Admin, held5)
   label opq_w21
   exhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), perm(Owned(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), old[opq_w21](perm(Owned(opq_q0))))
   label opq_w22
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w22](perm(ClosureEnv(opq_q0))))
-  res0 := tmp2
+  res0 := tmp3
   label ret_end
   fold ClosureEnv(fval)
 }
@@ -1104,14 +1155,18 @@ method lit2(fval: Ref) returns (res0: Seq[Int])
   ensures  ClosureEnv(fval)
 {
   var out: Seq[Int]
-  var tmp6: Ref
-  var held7: Perm
+  var tmp9: Ref
+  var held10: Perm
+  var held11: Perm
   unfold ClosureEnv(fval)
-  out, tmp6 := events_RenderEventWidget(5)
+  out, tmp9 := events_RenderEventWidget(5)
   slot_reentry()
-  held7 := perm(globals().glob_override)
-  exhale acc(globals().glob_override, held7) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_override, held7)
+  held10 := perm(globals().glob_override)
+  exhale acc(globals().glob_override, held10) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_override, held10)
+  held11 := perm(globals().glob_Admin)
+  exhale acc(globals().glob_Admin, held11) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Admin, held11)
   label opq_w23
   exhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), perm(Owned(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), old[opq_w23](perm(Owned(opq_q0))))
@@ -1128,21 +1183,25 @@ method lit5(fval: Ref) returns (res0: Seq[Int])
   requires ClosureEnv(fval) && closureTag(fval) == 5
   ensures  ClosureEnv(fval)
 {
-  var tmp14: Int
-  var held15: Perm
+  var tmp21: Int
+  var held22: Perm
+  var held23: Perm
   unfold ClosureEnv(fval)
-  tmp14 := runtime_ChainHeight()
+  tmp21 := runtime_ChainHeight()
   slot_reentry()
-  held15 := perm(globals().glob_override)
-  exhale acc(globals().glob_override, held15) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_override, held15)
+  held22 := perm(globals().glob_override)
+  exhale acc(globals().glob_override, held22) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_override, held22)
+  held23 := perm(globals().glob_Admin)
+  exhale acc(globals().glob_Admin, held23) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Admin, held23)
   label opq_w25
   exhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), perm(Owned(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Owned(opq_q0) } acc(Owned(opq_q0), old[opq_w25](perm(Owned(opq_q0))))
   label opq_w26
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w26](perm(ClosureEnv(opq_q0))))
-  res0 := strconv_Itoa(tmp14)
+  res0 := strconv_Itoa(tmp21)
   label ret_end
   fold ClosureEnv(fval)
 }

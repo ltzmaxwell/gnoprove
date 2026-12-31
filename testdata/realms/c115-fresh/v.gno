@@ -1,8 +1,7 @@
 // PKGPATH: gno.land/r/gnoprove/realms/c115fresh
 
-// Set stores a tree the caller passes: the premise (T115) is that it is
-// fresh, so it becomes this realm's on storage and the invariant holds.
-// Ledger returns a second tree, so the premised one never leaves the realm.
+// Set stores a tree the caller passes. The caller still holds it, and a later
+// t.Set on it writes this realm's tree: the invariant is refused.
 // @ invariant sum(tree) == total
 package c115fresh
 

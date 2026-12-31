@@ -20,8 +20,14 @@ defaults:
     working-directory: tools/gnoprove
 
 jobs:
+  # The tests take near an hour in one run: each part takes every fourth one,
+  # and part 1 does the rest of the checks.
   checks:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,10 +46,21 @@ jobs:
       - name: unit and translation tests (no Docker, full corpus)
         env:
           GOMEMLIMIT: 6GiB
-        run: go test -tags corpus -timeout 30m . ./cmd/gnoprove-mcp ./prog-gen
+          PART: ${{ matrix.part }}
+        run: |
+          names=$(go test -tags corpus -list . .) # alone, so that a build error fails here
+          mine=$(printf '%s\n' "$names" | grep '^Test' | awk -v p="$PART" 'NR % 4 == p % 4' | paste -sd'|' -)
+          test -n "$mine"
+          go test -tags corpus -timeout 30m -run "^($mine)\$" .
+          if [ "$PART" = 1 ]; then go test -tags corpus ./cmd/gnoprove-mcp ./prog-gen; fi
       - name: speclib VM oracle premises
+        if: matrix.part == 1
         run: sh scripts/check-premises.sh
+      - name: every way to write another realm's object
+        if: matrix.part == 2
+        run: sh scripts/check-foreign-grid.sh 1
       - name: spec reference, coverage, verbatim, and corpus checks
+        if: matrix.part == 1
         run: |
           sh scripts/check-specref.sh
           sh scripts/check-coverage.sh

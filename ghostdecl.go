@@ -77,19 +77,7 @@ func (t *translator) resolveTypeName(name string) types.Type {
 	// One import further is allowed too: unsafe.OriginSend returns a
 	// chain.Coins though the file imports only chain/runtime/unsafe.
 	if pkgName, bare, ok := strings.Cut(name, "."); ok {
-		imps := t.ti.pkg.Imports()
-		for _, imp := range t.ti.pkg.Imports() {
-			imps = append(imps, imp.Imports()...)
-		}
-		for _, imp := range imps {
-			if imp.Name() != pkgName {
-				continue
-			}
-			if obj, ok := imp.Scope().Lookup(bare).(*types.TypeName); ok {
-				return obj.Type()
-			}
-		}
-		return nil
+		return t.ti.typeNamed(pkgName, bare)
 	}
 	if obj, ok := t.ti.pkg.Scope().Lookup(name).(*types.TypeName); ok {
 		return obj.Type()
@@ -301,9 +289,13 @@ func (t *translator) noteRawDecls(text string) {
 // it does not recognise is passed through, so Viper stays available.
 func (t *translator) ghostDecl(src string) string {
 	if rest, ok := strings.CutPrefix(src, rawBlockMark); ok {
+		if w := declares(rest); w != "" && !slices.Contains(rawDeclWords, w) {
+			return t.ghostError(src, "unsupported: raw text that starts with `"+w+"` would go on with the declaration above it: start with one of "+strings.Join(rawDeclWords, ", "))
+		}
 		t.noteUserRawViper("raw block")
 		t.noteRawDecls(rest)
 		t.noteRawBlockPremise(rest)
+		t.noteRawText(rest)
 		return rest // verbatim Viper
 	}
 	// A block declares one ghost. A nested opener is author text this parser
@@ -337,6 +329,9 @@ func (t *translator) ghostDecl(src string) string {
 		return strings.Join(lead, "\n") + "\n" + out
 	}
 	body = strings.TrimSpace(body)
+	if headAfter(body, "predicate") || headAfter(body, "pure func") {
+		t.noteOwnHelper(body)
+	}
 	switch {
 	case headAfter(body, "predicate"):
 		return keep(t.ghostPredicate(body))
@@ -360,6 +355,7 @@ func (t *translator) ghostDecl(src string) string {
 	t.noteUserRawViper("raw block")
 	t.noteRawDecls(src)
 	t.noteRawBlockPremise(src)
+	t.noteRawText(src)
 	return src
 }
 
@@ -495,6 +491,52 @@ func (t *translator) signatureHeadTyped(head string) (name, params string, param
 	return name, strings.Join(out, ", "), paramTypes, sc, ""
 }
 
+// paramNames are the parameters of a signature signatureHeadTyped accepted.
+func paramNames(head string) []string {
+	var out []string
+	if inside := strings.TrimSpace(head[strings.Index(head, "(")+1 : strings.LastIndex(head, ")")]); inside != "" {
+		for _, p := range splitParams(inside) {
+			out = append(out, strings.Fields(p)[0])
+		}
+	}
+	return out
+}
+
+// noteHead records what a ghost declaration takes and gives before any body is
+// read, so a call above the declaration converts its arguments all the same.
+func (t *translator) noteHead(src string) {
+	name := ghostCallName(src)
+	at := strings.Index(src, name+"(")
+	if name == "" || at < 0 {
+		return
+	}
+	pure := strings.HasSuffix(strings.TrimSpace(src[:at]), "pure func") && !strings.HasSuffix(strings.TrimSpace(src[:at]), "assume pure func")
+	if !pure && !strings.HasSuffix(strings.TrimSpace(src[:at]), "predicate") {
+		return
+	}
+	head := src[at:]
+	if h, _, _, ok := splitFunctionBody(head); ok {
+		head = h
+	}
+	closeAt := strings.Index(head, ")")
+	if closeAt < 0 {
+		return
+	}
+	_, _, ptypes, _, err := t.signatureHeadTyped(head[:closeAt+1])
+	if err != "" {
+		return // refused where it is translated
+	}
+	if t.ghostParams == nil {
+		t.ghostParams = map[string][]types.Type{}
+	}
+	t.ghostParams[name] = ptypes
+	if res, _, _ := strings.Cut(strings.TrimSpace(head[closeAt+1:]), "\n"); pure {
+		if typ := t.resolveTypeName(strings.TrimSpace(res)); typ != nil {
+			t.ghostResult[name] = typ
+		}
+	}
+}
+
 // ghostPredicate translates `predicate P(x T) { body }`.
 func (t *translator) ghostPredicate(src string) string {
 	// No body: an abstract predicate, standing for state this proof does not
@@ -524,6 +566,10 @@ func (t *translator) ghostPredicate(src string) string {
 	if !hasBody {
 		return fmt.Sprintf("predicate %s(%s)", ident(name), params)
 	}
+	if t.predBodies == nil {
+		t.predBodies = map[string]predText{}
+	}
+	t.predBodies[name] = predText{formals: paramNames(head), types: ptypes, src: body}
 	sc.inPred = true
 	sc.noResult = fmt.Sprintf("predicate %s has no return value, so result cannot be used here", name)
 	out, err := t.specBoolExpr(body, sc, nil)
@@ -667,7 +713,7 @@ func (t *translator) ghostFunction(src string) string {
 		var bodyType types.Type
 		var err string
 		sc.strict = true
-		if out, bodyType, err = t.specExprWithType(body, sc, nil); err != "" {
+		if out, bodyType, err = t.specExprWithType(body, sc, nil, resultType); err != "" {
 			delete(t.ghostResult, name)
 			delete(t.ghostParams, name)
 			t.refusedGhosts[name] = true
@@ -722,7 +768,7 @@ func (t *translator) ghostFunction(src string) string {
 	}
 	if body == "" && slices.ContainsFunc(clauses, func(c string) bool { return strings.HasPrefix(c, "ensures") }) {
 		t.noteUserAssumedDecl("bodiless pure func " + name)
-		if pureOracleRuns(src) {
+		if !t.ownText && pureOracleRuns(src) {
 			t.pureTested = append(t.pureTested, ident(name))
 		} else {
 			t.pureAssumed = append(t.pureAssumed, ident(name))
@@ -909,7 +955,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 			}
 			t.assumedVariadic[name] = true
 			t.noteUserAssumedDecl("assume func " + name)
-			if oracleRuns(src) {
+			if !t.ownText && oracleRuns(src) {
 				t.oracleChecked = append(t.oracleChecked, name)
 			} else {
 				t.premises = append(t.premises, name)
@@ -956,12 +1002,9 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		name = ident(pkgName + "_" + fn)
 		wantPaths = t.moduleExpectedPkgPaths(pkgName)
 		if t.ti != nil && t.ti.pkg != nil {
+			named, _ := t.ti.importNamed(pkgName)
 			for _, imp := range t.ti.pkg.Imports() {
-				if len(wantPaths) > 0 {
-					if !slices.Contains(wantPaths, imp.Path()) {
-						continue
-					}
-				} else if imp.Name() != pkgName {
+				if len(wantPaths) > 0 && !slices.Contains(wantPaths, imp.Path()) || len(wantPaths) == 0 && imp != named {
 					continue
 				}
 				if f, isFunc := imp.Scope().Lookup(fn).(*types.Func); isFunc {
@@ -1001,6 +1044,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		}
 		name = methodName(recv, bare)
 		sc = sc.with(recvName, owner)
+		sc.recv = recvName
 		recvVName := ident(recvName)
 		if t.pkgFuncs[recvVName] {
 			recvVName += "_p"
@@ -1097,6 +1141,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	if strings.Contains(bare, ".") || strings.Contains(recvType, ".") || (fnObj != nil && fnObj.Pkg() != nil && !t.isLocalPkg(fnObj.Pkg())) {
 		sc.externalAssume = true
 	}
+	t.callbackOf, t.callbackCtx = map[string]string{}, map[string][]string{} // those of this function alone
 	if len(lines) == 2 {
 		for _, line := range clauseLines(lines[1]) {
 			if line = strings.TrimSpace(line); line != "" {
@@ -1219,10 +1264,10 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	switch {
 	case pure && len(clauses) == 0:
 		t.reads = append(t.reads, name)
-		if oracleReadRuns(src) {
+		if !t.ownText && oracleReadRuns(src) {
 			t.readsChecked = append(t.readsChecked, name)
 		}
-	case !samePkgAssumed && oracleRuns(src):
+	case !samePkgAssumed && !t.ownText && oracleRuns(src):
 		t.oracleChecked = append(t.oracleChecked, name)
 	default:
 		// A Lean manifest is an unchecked claim until Lean is actually run on
@@ -1272,7 +1317,7 @@ func isVMSealedInterface(typ types.Type) bool {
 		return true
 	}
 	if named, ok := types.Unalias(typ).(*types.Named); ok {
-		if named.Obj().Pkg() != nil && strings.HasSuffix(named.Obj().Pkg().Path(), "chain/banker") && named.Obj().Name() == "Banker" {
+		if named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "chain/banker" && named.Obj().Name() == "Banker" {
 			return true
 		}
 	}
@@ -1380,6 +1425,7 @@ func (t *translator) ghostContract(src string) string {
 
 	var clauses []string
 	errsBefore := len(t.errs)
+	sc.given = true
 	if len(lines) == 2 {
 		for _, line := range clauseLines(lines[1]) {
 			if line = strings.TrimSpace(line); line != "" {
@@ -1387,6 +1433,7 @@ func (t *translator) ghostContract(src string) string {
 			}
 		}
 	}
+	sc.given = false
 	if len(t.errs) > errsBefore {
 		return t.ghostError(src, clauseDropped)
 	}
@@ -1432,6 +1479,7 @@ func (t *translator) ghostContract(src string) string {
 	if !t.reContract[name] && len(t.contractNeed[name]) == 0 {
 		all = append(all, t.litGlobalClauses(name, "")...)
 	}
+	t.contractOwed[name] = slices.ContainsFunc(all[1:], func(c string) bool { return strings.HasPrefix(c, "requires") })
 	for _, c := range dedupAccLocations(orderContract(t.addTreeFieldReads(all))) {
 		fmt.Fprintf(&b, "  %s\n", c)
 	}
@@ -1467,7 +1515,7 @@ func pureOracleRuns(src string) bool {
 	quoted := pureQuotes[lines[0]]
 	pureQuotesMu.Unlock()
 	for _, l := range lines[1:] {
-		if strings.HasPrefix(l, "ensures") && !quoted[strings.Join(strings.Fields(l), " ")] {
+		if strings.HasPrefix(l, "ensures") && !quoted[oneBlank(l)] {
 			return false
 		}
 	}
@@ -1570,7 +1618,7 @@ func pureOracleQuotes() map[string]map[string]bool {
 			if !ok || !strings.HasPrefix(rest, "  ") {
 				break
 			}
-			clauses = append(clauses, strings.Join(strings.Fields(rest), " "))
+			clauses = append(clauses, oneBlank(rest))
 		}
 		for j < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[j]), "//") {
 			j++

@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -1125,36 +1126,36 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l2025(sk, i) } opqP_opq_l2025(sk, i) >= none }
   function opqP_opq_l2042(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l2042(sk, i) } opqP_opq_l2042(sk, i) >= none }
-  function opqP_opq_l2075(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2075(sk, i) } opqP_opq_l2075(sk, i) >= none }
-  function opqP_opq_l2083(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2083(sk, i) } opqP_opq_l2083(sk, i) >= none }
-  function opqP_opq_l2113(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2113(sk, i) } opqP_opq_l2113(sk, i) >= none }
-  function opqP_opq_l2121(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2121(sk, i) } opqP_opq_l2121(sk, i) >= none }
-  function opqP_opq_l2154(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2154(sk, i) } opqP_opq_l2154(sk, i) >= none }
-  function opqP_opq_l2162(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2162(sk, i) } opqP_opq_l2162(sk, i) >= none }
-  function opqP_opq_l2191(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2191(sk, i) } opqP_opq_l2191(sk, i) >= none }
-  function opqP_opq_l2199(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2199(sk, i) } opqP_opq_l2199(sk, i) >= none }
-  function opqP_opq_l2234(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2234(sk, i) } opqP_opq_l2234(sk, i) >= none }
-  function opqP_opq_l2253(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2253(sk, i) } opqP_opq_l2253(sk, i) >= none }
-  function opqP_opq_l2289(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2289(sk, i) } opqP_opq_l2289(sk, i) >= none }
-  function opqP_opq_l2322(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2322(sk, i) } opqP_opq_l2322(sk, i) >= none }
-  function opqP_opq_l2355(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2355(sk, i) } opqP_opq_l2355(sk, i) >= none }
-  function opqP_opq_l2396(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2396(sk, i) } opqP_opq_l2396(sk, i) >= none }
-  function opqP_opq_l2411(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2411(sk, i) } opqP_opq_l2411(sk, i) >= none }
+  function opqP_opq_l2074(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2074(sk, i) } opqP_opq_l2074(sk, i) >= none }
+  function opqP_opq_l2082(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2082(sk, i) } opqP_opq_l2082(sk, i) >= none }
+  function opqP_opq_l2112(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2112(sk, i) } opqP_opq_l2112(sk, i) >= none }
+  function opqP_opq_l2120(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2120(sk, i) } opqP_opq_l2120(sk, i) >= none }
+  function opqP_opq_l2152(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2152(sk, i) } opqP_opq_l2152(sk, i) >= none }
+  function opqP_opq_l2160(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2160(sk, i) } opqP_opq_l2160(sk, i) >= none }
+  function opqP_opq_l2189(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2189(sk, i) } opqP_opq_l2189(sk, i) >= none }
+  function opqP_opq_l2197(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2197(sk, i) } opqP_opq_l2197(sk, i) >= none }
+  function opqP_opq_l2232(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2232(sk, i) } opqP_opq_l2232(sk, i) >= none }
+  function opqP_opq_l2251(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2251(sk, i) } opqP_opq_l2251(sk, i) >= none }
+  function opqP_opq_l2287(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2287(sk, i) } opqP_opq_l2287(sk, i) >= none }
+  function opqP_opq_l2320(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2320(sk, i) } opqP_opq_l2320(sk, i) >= none }
+  function opqP_opq_l2353(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2353(sk, i) } opqP_opq_l2353(sk, i) >= none }
+  function opqP_opq_l2394(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2394(sk, i) } opqP_opq_l2394(sk, i) >= none }
+  function opqP_opq_l2409(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2409(sk, i) } opqP_opq_l2409(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -9196,61 +9197,63 @@ method NewProposals() returns (res0: Ref)
 
 method NewSimpleExecutor(a0: Int, rlm: Ref, callback: Ref, description: Seq[Int]) returns (res0: Ref)
   requires acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2212: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2212) } globals().glob_allowedDAOs.slice_off <= q2212 && q2212 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2212).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2210: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2210) } globals().glob_allowedDAOs.slice_off <= q2210 && q2210 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2210).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   requires (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   requires globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
   ensures acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2213: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2213) } globals().glob_allowedDAOs.slice_off <= q2213 && q2213 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2213).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2211: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2211) } globals().glob_allowedDAOs.slice_off <= q2211 && q2211 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2211).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   ensures (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   ensures globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
 {
-  var tmp2214: Bool
-  var tmp2215: Ref
+  var tmp2212: Bool
+  var tmp2213: Ref
   inhale inI64(a0)
-  tmp2214 := gno0p9_realm_IsCurrent(rlm)
-  if ((!tmp2214)) {
+  tmp2212 := gno0p9_realm_IsCurrent(rlm)
+  if ((!tmp2212)) {
     assume false // panic
   }
   if ((callback == null)) {
     assume false // panic
   }
-  tmp2215 := new(SimpleExecutor_callback, SimpleExecutor_desc, SimpleExecutor_creationRealm)
-  inhale typeOf(tmp2215) == 18
-  tmp2215.SimpleExecutor_callback := callback
-  tmp2215.SimpleExecutor_desc := description
-  tmp2215.SimpleExecutor_creationRealm := gno0p9_realm_PkgPath(rlm)
-  res0 := tmp2215
+  tmp2213 := new(SimpleExecutor_callback, SimpleExecutor_desc, SimpleExecutor_creationRealm)
+  inhale typeOf(tmp2213) == 18
+  tmp2213.SimpleExecutor_callback := callback
+  tmp2213.SimpleExecutor_desc := description
+  tmp2213.SimpleExecutor_creationRealm := gno0p9_realm_PkgPath(rlm)
+  res0 := tmp2213
 }
 
 method SimpleExecutor_Execute(e: Ref, cur: Ref) returns (res0: Ref)
   requires acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2216: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2216) } globals().glob_allowedDAOs.slice_off <= q2216 && q2216 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2216).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2214: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2214) } globals().glob_allowedDAOs.slice_off <= q2214 && q2214 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2214).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   requires (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   requires globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
   requires acc(e.SimpleExecutor_callback, 1/2)
   ensures acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2217: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2217) } globals().glob_allowedDAOs.slice_off <= q2217 && q2217 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2217).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2215: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2215) } globals().glob_allowedDAOs.slice_off <= q2215 && q2215 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2215).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   ensures (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   ensures globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
   ensures acc(e.SimpleExecutor_callback, 1/2)
 {
+  var tmp2216: Bool
+  var tmp2217: Ref
+  var prev: Seq[Int]
   var tmp2218: Bool
   var tmp2219: Ref
-  var prev: Seq[Int]
-  var tmp2220: Bool
+  var tmp2220: Ref
   var tmp2221: Ref
   var tmp2222: Ref
-  var tmp2223: Ref
   var tmp2224: Ref
+  var tmp2225: Ref
   var tmp2226: Ref
-  var tmp2227: Ref
-  var tmp2228: Ref
-  var opqh2229: Ref
+  var opqh2227: Ref
+  var opqh2228: Int
+  var opqh2229: Int
   var opqh2230: Int
-  var opqh2231: Int
-  var opqh2232: Int
-  var opqg2233: Bool
-  var opqs2234: Ref
+  var opqg2231: Bool
+  var opqs2232: Ref
+  var held2233: Perm
+  var held2234: Perm
   var held2235: Perm
   var held2236: Perm
   var held2237: Perm
@@ -9262,14 +9265,14 @@ method SimpleExecutor_Execute(e: Ref, cur: Ref) returns (res0: Ref)
   var held2243: Perm
   var held2244: Perm
   var held2245: Perm
-  var held2246: Perm
-  var held2247: Perm
-  var opqh2248: Ref
+  var opqh2246: Ref
+  var opqh2247: Int
+  var opqh2248: Int
   var opqh2249: Int
-  var opqh2250: Int
-  var opqh2251: Int
-  var opqg2252: Bool
-  var opqs2253: Ref
+  var opqg2250: Bool
+  var opqs2251: Ref
+  var held2252: Perm
+  var held2253: Perm
   var held2254: Perm
   var held2255: Perm
   var held2256: Perm
@@ -9279,197 +9282,195 @@ method SimpleExecutor_Execute(e: Ref, cur: Ref) returns (res0: Ref)
   var held2260: Perm
   var held2261: Perm
   var held2262: Perm
-  var held2263: Perm
-  var held2264: Perm
-  tmp2218 := gno0p9_realm_IsCurrent(cur)
-  if ((!tmp2218)) {
-    tmp2219 := errors_New(strLit_466c3f62a454ce80())
-    res0 := tmp2219
+  tmp2216 := gno0p9_realm_IsCurrent(cur)
+  if ((!tmp2216)) {
+    tmp2217 := errors_New(strLit_466c3f62a454ce80())
+    res0 := tmp2217
     goto ret_end
   }
   prev := gno0p9_realm_PkgPath(gno0p9_realm_Previous(cur))
-  tmp2220 := (prev != strLit_ff84668450f5d771())
-  if ((tmp2220 && (!strings_HasPrefix(prev, (strLit_ff84668450f5d771() ++ Seq(47)))))) {
-    tmp2221 := errors_New((strLit_fccaf070d65921d2() ++ strLit_ff84668450f5d771()))
-    res0 := tmp2221
+  tmp2218 := (prev != strLit_ff84668450f5d771())
+  if ((tmp2218 && (!strings_HasPrefix(prev, (strLit_ff84668450f5d771() ++ Seq(47)))))) {
+    tmp2219 := errors_New((strLit_fccaf070d65921d2() ++ strLit_ff84668450f5d771()))
+    res0 := tmp2219
     goto ret_end
   }
   if ((e.SimpleExecutor_callback == null)) {
     res0 := null
     goto ret_end
   }
-  tmp2222 := cross(cur)
-  tmp2224 := e.SimpleExecutor_callback
-  assert acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2225: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2225) } globals().glob_allowedDAOs.slice_off <= q2225 && q2225 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2225).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // a call that may re-enter owes the invariant
+  tmp2220 := cross(cur)
+  tmp2222 := e.SimpleExecutor_callback
+  assert acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2223: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2223) } globals().glob_allowedDAOs.slice_off <= q2223 && q2223 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2223).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // a call that may re-enter owes the invariant
   assert (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k])) // a call that may re-enter owes the invariant
   assert globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree) // a call that may re-enter owes the invariant
-  tmp2223 := fnvalue_Ref_r_Ref(tmp2224, tmp2222)
+  tmp2221 := fnvalue_Ref_r_Ref(tmp2222, tmp2220)
   if (perm(globals().glob_allowedDAOs) > none) {
-    tmp2226 := globals().glob_allowedDAOs
+    tmp2224 := globals().glob_allowedDAOs
+  } else {
+    tmp2224 := null
+  }
+  if (perm(globals().glob_allowedDAOs) > none) {
+    tmp2225 := globals().glob_allowedDAOs
+  } else {
+    tmp2225 := null
+  }
+  if (perm(globals().glob_proposals) > none) {
+    tmp2226 := globals().glob_proposals
   } else {
     tmp2226 := null
   }
-  if (perm(globals().glob_allowedDAOs) > none) {
-    tmp2227 := globals().glob_allowedDAOs
-  } else {
-    tmp2227 := null
-  }
-  if (perm(globals().glob_proposals) > none) {
-    tmp2228 := globals().glob_proposals
-  } else {
-    tmp2228 := null
-  }
   slot_reentry()
-  if (tmp2227 != null) {
-    if (perm(tmp2227.slice_arr) > none && perm(tmp2227.slice_off) > none && perm(tmp2227.slice_len) > none && perm(tmp2227.slice_cap) > none) {
-      opqg2233 := true
-      opqh2229 := tmp2227.slice_arr
-      opqh2230 := tmp2227.slice_off
-      opqh2231 := tmp2227.slice_len
-      opqh2232 := tmp2227.slice_cap
+  if (tmp2225 != null) {
+    if (perm(tmp2225.slice_arr) > none && perm(tmp2225.slice_off) > none && perm(tmp2225.slice_len) > none && perm(tmp2225.slice_cap) > none) {
+      opqg2231 := true
+      opqh2227 := tmp2225.slice_arr
+      opqh2228 := tmp2225.slice_off
+      opqh2229 := tmp2225.slice_len
+      opqh2230 := tmp2225.slice_cap
     } else {
-      opqg2233 := false
-      opqh2229 := null
+      opqg2231 := false
+      opqh2227 := null
+      opqh2228 := 0
+      opqh2229 := 0
       opqh2230 := 0
-      opqh2231 := 0
-      opqh2232 := 0
     }
   } else {
-    opqg2233 := false
-    opqh2229 := null
+    opqg2231 := false
+    opqh2227 := null
+    opqh2228 := 0
+    opqh2229 := 0
     opqh2230 := 0
-    opqh2231 := 0
-    opqh2232 := 0
   }
-  opqs2234 := new()
-  if (opqg2233) {
-    inhale (forall q1981: Int :: { aloc(opqh2229, q1981) } opqh2230 <= q1981 && q1981 < opqh2230 + opqh2232 ==> opqP_opq_l2234(opqs2234, q1981) == perm(aloc(opqh2229, q1981).elem_Str))
-    label opq_l2234 // a call through an interface can re-enter and change this
-    exhale (forall q1981: Int :: { aloc(opqh2229, q1981) } opqh2230 <= q1981 && q1981 < opqh2230 + opqh2232 ==> acc(aloc(opqh2229, q1981).elem_Str, opqP_opq_l2234(opqs2234, q1981))) // a call through an interface can re-enter and change this
+  opqs2232 := new()
+  if (opqg2231) {
+    inhale (forall q1979: Int :: { aloc(opqh2227, q1979) } opqh2228 <= q1979 && q1979 < opqh2228 + opqh2230 ==> opqP_opq_l2232(opqs2232, q1979) == perm(aloc(opqh2227, q1979).elem_Str))
+    label opq_l2232 // a call through an interface can re-enter and change this
+    exhale (forall q1979: Int :: { aloc(opqh2227, q1979) } opqh2228 <= q1979 && q1979 < opqh2228 + opqh2230 ==> acc(aloc(opqh2227, q1979).elem_Str, opqP_opq_l2232(opqs2232, q1979))) // a call through an interface can re-enter and change this
   } else {
-    exhale (forall q1981: Int :: { aloc(tmp2227.slice_arr, q1981) } tmp2227.slice_off <= q1981 && q1981 < tmp2227.slice_off + tmp2227.slice_cap ==> acc(aloc(tmp2227.slice_arr, q1981).elem_Str)) // a call through an interface can re-enter and change this
+    exhale (forall q1979: Int :: { aloc(tmp2225.slice_arr, q1979) } tmp2225.slice_off <= q1979 && q1979 < tmp2225.slice_off + tmp2225.slice_cap ==> acc(aloc(tmp2225.slice_arr, q1979).elem_Str)) // a call through an interface can re-enter and change this
   }
-  held2235 := perm(e.SimpleExecutor_callback)
-  held2236 := perm(globals().glob_allowedDAOs)
-  held2237 := perm(tmp2227.slice_arr)
-  held2238 := perm(tmp2227.slice_cap)
-  held2239 := perm(tmp2227.slice_len)
-  held2240 := perm(tmp2227.slice_off)
-  held2241 := perm(globals().glob_proposals)
-  held2242 := perm(tmp2228.Proposals_BPTree)
-  held2243 := perm(tmp2228.Proposals_seq)
-  held2244 := (held2243 > none ? perm(tmp2228.Proposals_seq.ptr_Int) : none)
-  if (held2243 > none) {
-    exhale acc(tmp2228.Proposals_seq.ptr_Int, held2244) // a call through an interface can re-enter and change this
+  held2233 := perm(e.SimpleExecutor_callback)
+  held2234 := perm(globals().glob_allowedDAOs)
+  held2235 := perm(tmp2225.slice_arr)
+  held2236 := perm(tmp2225.slice_cap)
+  held2237 := perm(tmp2225.slice_len)
+  held2238 := perm(tmp2225.slice_off)
+  held2239 := perm(globals().glob_proposals)
+  held2240 := perm(tmp2226.Proposals_BPTree)
+  held2241 := perm(tmp2226.Proposals_seq)
+  held2242 := (held2241 > none ? perm(tmp2226.Proposals_seq.ptr_Int) : none)
+  if (held2241 > none) {
+    exhale acc(tmp2226.Proposals_seq.ptr_Int, held2242) // a call through an interface can re-enter and change this
   }
-  exhale acc(tmp2228.Proposals_seq, held2243) // a call through an interface can re-enter and change this
-  exhale acc(tmp2228.Proposals_BPTree, held2242) // a call through an interface can re-enter and change this
-  exhale acc(globals().glob_proposals, held2241) // a call through an interface can re-enter and change this
-  exhale acc(tmp2227.slice_off, held2240) // a call through an interface can re-enter and change this
-  exhale acc(tmp2227.slice_len, held2239) // a call through an interface can re-enter and change this
-  exhale acc(tmp2227.slice_cap, held2238) // a call through an interface can re-enter and change this
-  exhale acc(tmp2227.slice_arr, held2237) // a call through an interface can re-enter and change this
-  exhale acc(globals().glob_allowedDAOs, held2236) // a call through an interface can re-enter and change this
-  exhale acc(e.SimpleExecutor_callback, held2235) // a call through an interface can re-enter and change this
-  inhale acc(e.SimpleExecutor_callback, held2235)
-  inhale acc(globals().glob_allowedDAOs, held2236)
-  inhale acc(tmp2227.slice_arr, held2237)
-  inhale acc(tmp2227.slice_cap, held2238)
-  inhale acc(tmp2227.slice_len, held2239)
-  inhale acc(tmp2227.slice_off, held2240)
-  inhale acc(globals().glob_proposals, held2241)
-  inhale perm(tmp2227.slice_off) > none && perm(tmp2227.slice_len) > none && perm(tmp2227.slice_cap) > none ==> tmp2227.slice_off >= 0 && 0 <= tmp2227.slice_len && tmp2227.slice_len <= tmp2227.slice_cap
-  held2245 := perm(e.SimpleExecutor_callback)
-  exhale acc(e.SimpleExecutor_callback, held2245) // opaque call: only private locals keep their facts
-  inhale acc(e.SimpleExecutor_callback, held2245)
-  held2246 := perm(e.SimpleExecutor_desc)
-  exhale acc(e.SimpleExecutor_desc, held2246) // opaque call: only private locals keep their facts
-  inhale acc(e.SimpleExecutor_desc, held2246)
-  held2247 := perm(e.SimpleExecutor_creationRealm)
-  exhale acc(e.SimpleExecutor_creationRealm, held2247) // opaque call: only private locals keep their facts
-  inhale acc(e.SimpleExecutor_creationRealm, held2247)
-  if (tmp2226 != null) {
-    if (perm(tmp2226.slice_arr) > none && perm(tmp2226.slice_off) > none && perm(tmp2226.slice_len) > none && perm(tmp2226.slice_cap) > none) {
-      opqg2252 := true
-      opqh2248 := tmp2226.slice_arr
-      opqh2249 := tmp2226.slice_off
-      opqh2250 := tmp2226.slice_len
-      opqh2251 := tmp2226.slice_cap
+  exhale acc(tmp2226.Proposals_seq, held2241) // a call through an interface can re-enter and change this
+  exhale acc(tmp2226.Proposals_BPTree, held2240) // a call through an interface can re-enter and change this
+  exhale acc(globals().glob_proposals, held2239) // a call through an interface can re-enter and change this
+  exhale acc(tmp2225.slice_off, held2238) // a call through an interface can re-enter and change this
+  exhale acc(tmp2225.slice_len, held2237) // a call through an interface can re-enter and change this
+  exhale acc(tmp2225.slice_cap, held2236) // a call through an interface can re-enter and change this
+  exhale acc(tmp2225.slice_arr, held2235) // a call through an interface can re-enter and change this
+  exhale acc(globals().glob_allowedDAOs, held2234) // a call through an interface can re-enter and change this
+  exhale acc(e.SimpleExecutor_callback, held2233) // a call through an interface can re-enter and change this
+  inhale acc(e.SimpleExecutor_callback, held2233)
+  inhale acc(globals().glob_allowedDAOs, held2234)
+  inhale acc(tmp2225.slice_arr, held2235)
+  inhale acc(tmp2225.slice_cap, held2236)
+  inhale acc(tmp2225.slice_len, held2237)
+  inhale acc(tmp2225.slice_off, held2238)
+  inhale acc(globals().glob_proposals, held2239)
+  inhale perm(tmp2225.slice_off) > none && perm(tmp2225.slice_len) > none && perm(tmp2225.slice_cap) > none ==> tmp2225.slice_off >= 0 && 0 <= tmp2225.slice_len && tmp2225.slice_len <= tmp2225.slice_cap
+  held2243 := perm(e.SimpleExecutor_callback)
+  exhale acc(e.SimpleExecutor_callback, held2243) // opaque call: only private locals keep their facts
+  inhale acc(e.SimpleExecutor_callback, held2243)
+  held2244 := perm(e.SimpleExecutor_desc)
+  exhale acc(e.SimpleExecutor_desc, held2244) // opaque call: only private locals keep their facts
+  inhale acc(e.SimpleExecutor_desc, held2244)
+  held2245 := perm(e.SimpleExecutor_creationRealm)
+  exhale acc(e.SimpleExecutor_creationRealm, held2245) // opaque call: only private locals keep their facts
+  inhale acc(e.SimpleExecutor_creationRealm, held2245)
+  if (tmp2224 != null) {
+    if (perm(tmp2224.slice_arr) > none && perm(tmp2224.slice_off) > none && perm(tmp2224.slice_len) > none && perm(tmp2224.slice_cap) > none) {
+      opqg2250 := true
+      opqh2246 := tmp2224.slice_arr
+      opqh2247 := tmp2224.slice_off
+      opqh2248 := tmp2224.slice_len
+      opqh2249 := tmp2224.slice_cap
     } else {
-      opqg2252 := false
-      opqh2248 := null
+      opqg2250 := false
+      opqh2246 := null
+      opqh2247 := 0
+      opqh2248 := 0
       opqh2249 := 0
-      opqh2250 := 0
-      opqh2251 := 0
     }
   } else {
-    opqg2252 := false
-    opqh2248 := null
+    opqg2250 := false
+    opqh2246 := null
+    opqh2247 := 0
+    opqh2248 := 0
     opqh2249 := 0
-    opqh2250 := 0
-    opqh2251 := 0
   }
-  opqs2253 := new()
-  if (opqg2252) {
-    inhale (tmp2226 != null ==> (forall hq251: Int :: { aloc(opqh2248, hq251) } opqh2249 <= hq251 && hq251 < opqh2249 + opqh2251 ==> opqP_opq_l2253(opqs2253, hq251) == perm(aloc(opqh2248, hq251).elem_Str)))
-    label opq_l2253 // opaque call: only private locals keep their facts
-    exhale (tmp2226 != null ==> (forall hq251: Int :: { aloc(opqh2248, hq251) } opqh2249 <= hq251 && hq251 < opqh2249 + opqh2251 ==> acc(aloc(opqh2248, hq251).elem_Str, opqP_opq_l2253(opqs2253, hq251)))) // opaque call: only private locals keep their facts
-    inhale (tmp2226 != null ==> (forall hq251: Int :: { aloc(opqh2248, hq251) } opqh2249 <= hq251 && hq251 < opqh2249 + opqh2251 ==> acc(aloc(opqh2248, hq251).elem_Str, opqP_opq_l2253(opqs2253, hq251))))
+  opqs2251 := new()
+  if (opqg2250) {
+    inhale (tmp2224 != null ==> (forall hq251: Int :: { aloc(opqh2246, hq251) } opqh2247 <= hq251 && hq251 < opqh2247 + opqh2249 ==> opqP_opq_l2251(opqs2251, hq251) == perm(aloc(opqh2246, hq251).elem_Str)))
+    label opq_l2251 // opaque call: only private locals keep their facts
+    exhale (tmp2224 != null ==> (forall hq251: Int :: { aloc(opqh2246, hq251) } opqh2247 <= hq251 && hq251 < opqh2247 + opqh2249 ==> acc(aloc(opqh2246, hq251).elem_Str, opqP_opq_l2251(opqs2251, hq251)))) // opaque call: only private locals keep their facts
+    inhale (tmp2224 != null ==> (forall hq251: Int :: { aloc(opqh2246, hq251) } opqh2247 <= hq251 && hq251 < opqh2247 + opqh2249 ==> acc(aloc(opqh2246, hq251).elem_Str, opqP_opq_l2251(opqs2251, hq251))))
   } else {
-    exhale (tmp2226 != null ==> (perm(tmp2226.slice_arr) > none || perm(tmp2226.slice_off) > none || perm(tmp2226.slice_len) > none || perm(tmp2226.slice_cap) > none) ==> (forall hq251: Int :: { aloc(tmp2226.slice_arr, hq251) } tmp2226.slice_off <= hq251 && hq251 < tmp2226.slice_off + tmp2226.slice_cap ==> acc(aloc(tmp2226.slice_arr, hq251).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp2226 != null ==> (perm(tmp2226.slice_arr) > none || perm(tmp2226.slice_off) > none || perm(tmp2226.slice_len) > none || perm(tmp2226.slice_cap) > none) ==> (forall hq251: Int :: { aloc(tmp2226.slice_arr, hq251) } tmp2226.slice_off <= hq251 && hq251 < tmp2226.slice_off + tmp2226.slice_cap ==> acc(aloc(tmp2226.slice_arr, hq251).elem_Str)))
+    exhale (tmp2224 != null ==> (perm(tmp2224.slice_arr) > none || perm(tmp2224.slice_off) > none || perm(tmp2224.slice_len) > none || perm(tmp2224.slice_cap) > none) ==> (forall hq251: Int :: { aloc(tmp2224.slice_arr, hq251) } tmp2224.slice_off <= hq251 && hq251 < tmp2224.slice_off + tmp2224.slice_cap ==> acc(aloc(tmp2224.slice_arr, hq251).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp2224 != null ==> (perm(tmp2224.slice_arr) > none || perm(tmp2224.slice_off) > none || perm(tmp2224.slice_len) > none || perm(tmp2224.slice_cap) > none) ==> (forall hq251: Int :: { aloc(tmp2224.slice_arr, hq251) } tmp2224.slice_off <= hq251 && hq251 < tmp2224.slice_off + tmp2224.slice_cap ==> acc(aloc(tmp2224.slice_arr, hq251).elem_Str)))
   }
+  held2252 := perm(globals().glob_allowedDAOs)
+  exhale acc(globals().glob_allowedDAOs, held2252) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_allowedDAOs, held2252)
+  held2253 := perm(globals().glob_dao)
+  exhale acc(globals().glob_dao, held2253) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_dao, held2253)
   held2254 := perm(globals().glob_allowedDAOs)
   exhale acc(globals().glob_allowedDAOs, held2254) // opaque call: only private locals keep their facts
   inhale acc(globals().glob_allowedDAOs, held2254)
-  held2255 := perm(globals().glob_dao)
-  exhale acc(globals().glob_dao, held2255) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_dao, held2255)
-  held2256 := perm(globals().glob_allowedDAOs)
-  exhale acc(globals().glob_allowedDAOs, held2256) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_allowedDAOs, held2256)
-  held2257 := perm(tmp2227.slice_arr)
-  exhale acc(tmp2227.slice_arr, held2257) // opaque call: only private locals keep their facts
-  inhale acc(tmp2227.slice_arr, held2257)
-  held2258 := perm(tmp2227.slice_cap)
-  exhale acc(tmp2227.slice_cap, held2258) // opaque call: only private locals keep their facts
-  inhale acc(tmp2227.slice_cap, held2258)
-  held2259 := perm(tmp2227.slice_len)
-  exhale acc(tmp2227.slice_len, held2259) // opaque call: only private locals keep their facts
-  inhale acc(tmp2227.slice_len, held2259)
-  held2260 := perm(tmp2227.slice_off)
-  exhale acc(tmp2227.slice_off, held2260) // opaque call: only private locals keep their facts
-  inhale acc(tmp2227.slice_off, held2260)
-  held2261 := perm(globals().glob_proposals.Proposals_seq)
-  exhale acc(globals().glob_proposals.Proposals_seq, held2261) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_proposals.Proposals_seq, held2261)
-  held2262 := perm(globals().glob_proposals)
-  exhale acc(globals().glob_proposals, held2262) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_proposals, held2262)
-  held2263 := perm(tmp2228.Proposals_seq.ptr_Int)
-  exhale acc(tmp2228.Proposals_seq.ptr_Int, held2263) // opaque call: only private locals keep their facts
-  inhale acc(tmp2228.Proposals_seq.ptr_Int, held2263)
-  held2264 := perm(tmp2228.Proposals_BPTree)
-  exhale acc(tmp2228.Proposals_BPTree, held2264) // opaque call: only private locals keep their facts
-  inhale acc(tmp2228.Proposals_BPTree, held2264)
+  held2255 := perm(tmp2225.slice_arr)
+  exhale acc(tmp2225.slice_arr, held2255) // opaque call: only private locals keep their facts
+  inhale acc(tmp2225.slice_arr, held2255)
+  held2256 := perm(tmp2225.slice_cap)
+  exhale acc(tmp2225.slice_cap, held2256) // opaque call: only private locals keep their facts
+  inhale acc(tmp2225.slice_cap, held2256)
+  held2257 := perm(tmp2225.slice_len)
+  exhale acc(tmp2225.slice_len, held2257) // opaque call: only private locals keep their facts
+  inhale acc(tmp2225.slice_len, held2257)
+  held2258 := perm(tmp2225.slice_off)
+  exhale acc(tmp2225.slice_off, held2258) // opaque call: only private locals keep their facts
+  inhale acc(tmp2225.slice_off, held2258)
+  held2259 := perm(globals().glob_proposals.Proposals_seq)
+  exhale acc(globals().glob_proposals.Proposals_seq, held2259) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_proposals.Proposals_seq, held2259)
+  held2260 := perm(globals().glob_proposals)
+  exhale acc(globals().glob_proposals, held2260) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_proposals, held2260)
+  held2261 := perm(tmp2226.Proposals_seq.ptr_Int)
+  exhale acc(tmp2226.Proposals_seq.ptr_Int, held2261) // opaque call: only private locals keep their facts
+  inhale acc(tmp2226.Proposals_seq.ptr_Int, held2261)
+  held2262 := perm(tmp2226.Proposals_BPTree)
+  exhale acc(tmp2226.Proposals_BPTree, held2262) // opaque call: only private locals keep their facts
+  inhale acc(tmp2226.Proposals_BPTree, held2262)
   label opq_w13
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w13](perm(ClosureEnv(opq_q0))))
-  inhale acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2225: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2225) } globals().glob_allowedDAOs.slice_off <= q2225 && q2225 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2225).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // every entry re-establishes it
+  inhale acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2223: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2223) } globals().glob_allowedDAOs.slice_off <= q2223 && q2223 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2223).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // every entry re-establishes it
   inhale (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k])) // every entry re-establishes it
   inhale globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree) // every entry re-establishes it
-  res0 := tmp2223
+  res0 := tmp2221
   label ret_end
 }
 
 method SimpleExecutor_String(e: Ref) returns (res0: Seq[Int])
   requires acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2265: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2265) } globals().glob_allowedDAOs.slice_off <= q2265 && q2265 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2265).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2263: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2263) } globals().glob_allowedDAOs.slice_off <= q2263 && q2263 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2263).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   requires (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   requires globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
   requires acc(e.SimpleExecutor_desc, 1/2)
   ensures acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2266: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2266) } globals().glob_allowedDAOs.slice_off <= q2266 && q2266 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2266).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2264: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2264) } globals().glob_allowedDAOs.slice_off <= q2264 && q2264 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2264).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   ensures (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   ensures globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
   ensures acc(e.SimpleExecutor_desc, 1/2)
@@ -9480,12 +9481,12 @@ method SimpleExecutor_String(e: Ref) returns (res0: Seq[Int])
 
 method SimpleExecutor_CreationRealm(e: Ref) returns (res0: Seq[Int])
   requires acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2267: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2267) } globals().glob_allowedDAOs.slice_off <= q2267 && q2267 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2267).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2265: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2265) } globals().glob_allowedDAOs.slice_off <= q2265 && q2265 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2265).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   requires (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   requires globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
   requires acc(e.SimpleExecutor_creationRealm, 1/2)
   ensures acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2268: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2268) } globals().glob_allowedDAOs.slice_off <= q2268 && q2268 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2268).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2266: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2266) } globals().glob_allowedDAOs.slice_off <= q2266 && q2266 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2266).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   ensures (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   ensures globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
   ensures acc(e.SimpleExecutor_creationRealm, 1/2)
@@ -9496,48 +9497,50 @@ method SimpleExecutor_CreationRealm(e: Ref) returns (res0: Seq[Int])
 
 method NewSafeExecutor(e: Ref) returns (res0: Ref)
   requires acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2269: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2269) } globals().glob_allowedDAOs.slice_off <= q2269 && q2269 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2269).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2267: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2267) } globals().glob_allowedDAOs.slice_off <= q2267 && q2267 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2267).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   requires (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   requires globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
   ensures acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2270: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2270) } globals().glob_allowedDAOs.slice_off <= q2270 && q2270 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2270).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2268: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2268) } globals().glob_allowedDAOs.slice_off <= q2268 && q2268 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2268).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   ensures (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   ensures globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
 {
-  var tmp2271: Ref
-  tmp2271 := new(SafeExecutor_e)
-  inhale typeOf(tmp2271) == 19
-  tmp2271.SafeExecutor_e := e
-  res0 := tmp2271
+  var tmp2269: Ref
+  tmp2269 := new(SafeExecutor_e)
+  inhale typeOf(tmp2269) == 19
+  tmp2269.SafeExecutor_e := e
+  res0 := tmp2269
 }
 
 method SafeExecutor_Execute(e: Ref, cur: Ref) returns (res0: Ref)
   requires acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2272: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2272) } globals().glob_allowedDAOs.slice_off <= q2272 && q2272 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2272).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2270: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2270) } globals().glob_allowedDAOs.slice_off <= q2270 && q2270 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2270).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   requires (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   requires globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
   requires acc(e.SafeExecutor_e, 1/2)
   ensures acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2273: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2273) } globals().glob_allowedDAOs.slice_off <= q2273 && q2273 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2273).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2271: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2271) } globals().glob_allowedDAOs.slice_off <= q2271 && q2271 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2271).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   ensures (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   ensures globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
   ensures acc(e.SafeExecutor_e, 1/2)
 {
+  var tmp2272: Bool
+  var tmp2273: Ref
   var tmp2274: Bool
   var tmp2275: Ref
-  var tmp2276: Bool
+  var tmp2276: Ref
   var tmp2277: Ref
   var tmp2278: Ref
-  var tmp2279: Ref
   var tmp2280: Ref
-  var tmp2282: Ref
-  var tmp2283: Ref
-  var opqh2284: Ref
+  var tmp2281: Ref
+  var opqh2282: Ref
+  var opqh2283: Int
+  var opqh2284: Int
   var opqh2285: Int
-  var opqh2286: Int
-  var opqh2287: Int
-  var opqg2288: Bool
-  var opqs2289: Ref
+  var opqg2286: Bool
+  var opqs2287: Ref
+  var held2288: Perm
+  var held2289: Perm
   var held2290: Perm
   var held2291: Perm
   var held2292: Perm
@@ -9546,171 +9549,171 @@ method SafeExecutor_Execute(e: Ref, cur: Ref) returns (res0: Ref)
   var held2295: Perm
   var held2296: Perm
   var held2297: Perm
-  var held2298: Perm
-  var held2299: Perm
+  var held2302: Perm
+  var held2303: Perm
   var held2304: Perm
   var held2305: Perm
   var held2306: Perm
   var held2307: Perm
   var held2308: Perm
-  var held2309: Perm
-  var held2310: Perm
-  tmp2274 := gno0p9_realm_IsCurrent(cur)
+  tmp2272 := gno0p9_realm_IsCurrent(cur)
+  if ((!tmp2272)) {
+    tmp2273 := errors_New(strLit_466c3f62a454ce80())
+    res0 := tmp2273
+    goto ret_end
+  }
+  tmp2274 := InAllowedDAOs(gno0p9_realm_PkgPath(gno0p9_realm_Previous(cur)))
   if ((!tmp2274)) {
-    tmp2275 := errors_New(strLit_466c3f62a454ce80())
+    tmp2275 := errors_New(strLit_f5aa37f4480cc0fd())
     res0 := tmp2275
     goto ret_end
   }
-  tmp2276 := InAllowedDAOs(gno0p9_realm_PkgPath(gno0p9_realm_Previous(cur)))
-  if ((!tmp2276)) {
-    tmp2277 := errors_New(strLit_f5aa37f4480cc0fd())
-    res0 := tmp2277
-    goto ret_end
-  }
-  tmp2278 := e.SafeExecutor_e
-  tmp2279 := cross(cur)
-  assert acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2281: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2281) } globals().glob_allowedDAOs.slice_off <= q2281 && q2281 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2281).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // a call that may re-enter owes the invariant
+  tmp2276 := e.SafeExecutor_e
+  tmp2277 := cross(cur)
+  assert acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2279: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2279) } globals().glob_allowedDAOs.slice_off <= q2279 && q2279 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2279).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // a call that may re-enter owes the invariant
   assert (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k])) // a call that may re-enter owes the invariant
   assert globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree) // a call that may re-enter owes the invariant
-  tmp2280 := Executor_Execute(tmp2278, tmp2279)
+  tmp2278 := Executor_Execute(tmp2276, tmp2277)
   if (perm(globals().glob_allowedDAOs) > none) {
-    tmp2282 := globals().glob_allowedDAOs
+    tmp2280 := globals().glob_allowedDAOs
   } else {
-    tmp2282 := null
+    tmp2280 := null
   }
   if (perm(e.SafeExecutor_e) > none) {
-    tmp2283 := e.SafeExecutor_e
+    tmp2281 := e.SafeExecutor_e
   } else {
-    tmp2283 := null
+    tmp2281 := null
   }
   slot_reentry()
-  if (tmp2282 != null) {
-    if (perm(tmp2282.slice_arr) > none && perm(tmp2282.slice_off) > none && perm(tmp2282.slice_len) > none && perm(tmp2282.slice_cap) > none) {
-      opqg2288 := true
-      opqh2284 := tmp2282.slice_arr
-      opqh2285 := tmp2282.slice_off
-      opqh2286 := tmp2282.slice_len
-      opqh2287 := tmp2282.slice_cap
+  if (tmp2280 != null) {
+    if (perm(tmp2280.slice_arr) > none && perm(tmp2280.slice_off) > none && perm(tmp2280.slice_len) > none && perm(tmp2280.slice_cap) > none) {
+      opqg2286 := true
+      opqh2282 := tmp2280.slice_arr
+      opqh2283 := tmp2280.slice_off
+      opqh2284 := tmp2280.slice_len
+      opqh2285 := tmp2280.slice_cap
     } else {
-      opqg2288 := false
-      opqh2284 := null
+      opqg2286 := false
+      opqh2282 := null
+      opqh2283 := 0
+      opqh2284 := 0
       opqh2285 := 0
-      opqh2286 := 0
-      opqh2287 := 0
     }
   } else {
-    opqg2288 := false
-    opqh2284 := null
+    opqg2286 := false
+    opqh2282 := null
+    opqh2283 := 0
+    opqh2284 := 0
     opqh2285 := 0
-    opqh2286 := 0
-    opqh2287 := 0
   }
-  opqs2289 := new()
-  if (opqg2288) {
-    inhale (forall q2014: Int :: { aloc(opqh2284, q2014) } opqh2285 <= q2014 && q2014 < opqh2285 + opqh2287 ==> opqP_opq_l2289(opqs2289, q2014) == perm(aloc(opqh2284, q2014).elem_Str))
-    label opq_l2289 // a call through an interface can re-enter and change this
-    exhale (forall q2014: Int :: { aloc(opqh2284, q2014) } opqh2285 <= q2014 && q2014 < opqh2285 + opqh2287 ==> acc(aloc(opqh2284, q2014).elem_Str, opqP_opq_l2289(opqs2289, q2014))) // a call through an interface can re-enter and change this
+  opqs2287 := new()
+  if (opqg2286) {
+    inhale (forall q2012: Int :: { aloc(opqh2282, q2012) } opqh2283 <= q2012 && q2012 < opqh2283 + opqh2285 ==> opqP_opq_l2287(opqs2287, q2012) == perm(aloc(opqh2282, q2012).elem_Str))
+    label opq_l2287 // a call through an interface can re-enter and change this
+    exhale (forall q2012: Int :: { aloc(opqh2282, q2012) } opqh2283 <= q2012 && q2012 < opqh2283 + opqh2285 ==> acc(aloc(opqh2282, q2012).elem_Str, opqP_opq_l2287(opqs2287, q2012))) // a call through an interface can re-enter and change this
   } else {
-    exhale (forall q2014: Int :: { aloc(tmp2282.slice_arr, q2014) } tmp2282.slice_off <= q2014 && q2014 < tmp2282.slice_off + tmp2282.slice_cap ==> acc(aloc(tmp2282.slice_arr, q2014).elem_Str)) // a call through an interface can re-enter and change this
+    exhale (forall q2012: Int :: { aloc(tmp2280.slice_arr, q2012) } tmp2280.slice_off <= q2012 && q2012 < tmp2280.slice_off + tmp2280.slice_cap ==> acc(aloc(tmp2280.slice_arr, q2012).elem_Str)) // a call through an interface can re-enter and change this
   }
-  held2290 := perm(e.SafeExecutor_e)
-  held2291 := perm(globals().glob_allowedDAOs)
-  held2292 := perm(tmp2282.slice_arr)
-  held2293 := perm(tmp2282.slice_cap)
-  held2294 := perm(tmp2282.slice_len)
-  held2295 := perm(tmp2282.slice_off)
-  held2296 := perm(globals().glob_proposals)
-  held2297 := (held2296 > none ? perm(globals().glob_proposals.Proposals_BPTree) : none)
-  held2298 := (held2296 > none ? perm(globals().glob_proposals.Proposals_seq) : none)
-  held2299 := (held2298 > none ? perm(globals().glob_proposals.Proposals_seq.ptr_Int) : none)
-  if (held2298 > none) {
-    exhale acc(globals().glob_proposals.Proposals_seq.ptr_Int, held2299) // a call through an interface can re-enter and change this
-  }
+  held2288 := perm(e.SafeExecutor_e)
+  held2289 := perm(globals().glob_allowedDAOs)
+  held2290 := perm(tmp2280.slice_arr)
+  held2291 := perm(tmp2280.slice_cap)
+  held2292 := perm(tmp2280.slice_len)
+  held2293 := perm(tmp2280.slice_off)
+  held2294 := perm(globals().glob_proposals)
+  held2295 := (held2294 > none ? perm(globals().glob_proposals.Proposals_BPTree) : none)
+  held2296 := (held2294 > none ? perm(globals().glob_proposals.Proposals_seq) : none)
+  held2297 := (held2296 > none ? perm(globals().glob_proposals.Proposals_seq.ptr_Int) : none)
   if (held2296 > none) {
-    exhale acc(globals().glob_proposals.Proposals_seq, held2298) // a call through an interface can re-enter and change this
+    exhale acc(globals().glob_proposals.Proposals_seq.ptr_Int, held2297) // a call through an interface can re-enter and change this
   }
-  if (held2296 > none) {
-    exhale acc(globals().glob_proposals.Proposals_BPTree, held2297) // a call through an interface can re-enter and change this
+  if (held2294 > none) {
+    exhale acc(globals().glob_proposals.Proposals_seq, held2296) // a call through an interface can re-enter and change this
   }
-  exhale acc(globals().glob_proposals, held2296) // a call through an interface can re-enter and change this
-  exhale acc(tmp2282.slice_off, held2295) // a call through an interface can re-enter and change this
-  exhale acc(tmp2282.slice_len, held2294) // a call through an interface can re-enter and change this
-  exhale acc(tmp2282.slice_cap, held2293) // a call through an interface can re-enter and change this
-  exhale acc(tmp2282.slice_arr, held2292) // a call through an interface can re-enter and change this
-  exhale acc(globals().glob_allowedDAOs, held2291) // a call through an interface can re-enter and change this
-  exhale acc(e.SafeExecutor_e, held2290) // a call through an interface can re-enter and change this
-  inhale acc(e.SafeExecutor_e, held2290)
-  inhale acc(globals().glob_allowedDAOs, held2291)
-  inhale acc(tmp2282.slice_arr, held2292)
-  inhale acc(tmp2282.slice_cap, held2293)
-  inhale acc(tmp2282.slice_len, held2294)
-  inhale acc(tmp2282.slice_off, held2295)
-  inhale acc(globals().glob_proposals, held2296)
-  inhale perm(tmp2282.slice_off) > none && perm(tmp2282.slice_len) > none && perm(tmp2282.slice_cap) > none ==> tmp2282.slice_off >= 0 && 0 <= tmp2282.slice_len && tmp2282.slice_len <= tmp2282.slice_cap
-  label opq_f2300
+  if (held2294 > none) {
+    exhale acc(globals().glob_proposals.Proposals_BPTree, held2295) // a call through an interface can re-enter and change this
+  }
+  exhale acc(globals().glob_proposals, held2294) // a call through an interface can re-enter and change this
+  exhale acc(tmp2280.slice_off, held2293) // a call through an interface can re-enter and change this
+  exhale acc(tmp2280.slice_len, held2292) // a call through an interface can re-enter and change this
+  exhale acc(tmp2280.slice_cap, held2291) // a call through an interface can re-enter and change this
+  exhale acc(tmp2280.slice_arr, held2290) // a call through an interface can re-enter and change this
+  exhale acc(globals().glob_allowedDAOs, held2289) // a call through an interface can re-enter and change this
+  exhale acc(e.SafeExecutor_e, held2288) // a call through an interface can re-enter and change this
+  inhale acc(e.SafeExecutor_e, held2288)
+  inhale acc(globals().glob_allowedDAOs, held2289)
+  inhale acc(tmp2280.slice_arr, held2290)
+  inhale acc(tmp2280.slice_cap, held2291)
+  inhale acc(tmp2280.slice_len, held2292)
+  inhale acc(tmp2280.slice_off, held2293)
+  inhale acc(globals().glob_proposals, held2294)
+  inhale perm(tmp2280.slice_off) > none && perm(tmp2280.slice_len) > none && perm(tmp2280.slice_cap) > none ==> tmp2280.slice_off >= 0 && 0 <= tmp2280.slice_len && tmp2280.slice_len <= tmp2280.slice_cap
+  label opq_f2298
   exhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, perm(hr0.SafeExecutor_e)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, old[opq_f2300](perm(hr0.SafeExecutor_e)))
-  label opq_f2301
+  inhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, old[opq_f2298](perm(hr0.SafeExecutor_e)))
+  label opq_f2299
   exhale forall hr0: Ref :: { hr0.SimpleExecutor_callback } acc(hr0.SimpleExecutor_callback, perm(hr0.SimpleExecutor_callback)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.SimpleExecutor_callback } acc(hr0.SimpleExecutor_callback, old[opq_f2301](perm(hr0.SimpleExecutor_callback)))
-  label opq_f2302
+  inhale forall hr0: Ref :: { hr0.SimpleExecutor_callback } acc(hr0.SimpleExecutor_callback, old[opq_f2299](perm(hr0.SimpleExecutor_callback)))
+  label opq_f2300
   exhale forall hr0: Ref :: { hr0.SimpleExecutor_creationRealm } acc(hr0.SimpleExecutor_creationRealm, perm(hr0.SimpleExecutor_creationRealm)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.SimpleExecutor_creationRealm } acc(hr0.SimpleExecutor_creationRealm, old[opq_f2302](perm(hr0.SimpleExecutor_creationRealm)))
-  label opq_f2303
+  inhale forall hr0: Ref :: { hr0.SimpleExecutor_creationRealm } acc(hr0.SimpleExecutor_creationRealm, old[opq_f2300](perm(hr0.SimpleExecutor_creationRealm)))
+  label opq_f2301
   exhale forall hr0: Ref :: { hr0.SimpleExecutor_desc } acc(hr0.SimpleExecutor_desc, perm(hr0.SimpleExecutor_desc)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.SimpleExecutor_desc } acc(hr0.SimpleExecutor_desc, old[opq_f2303](perm(hr0.SimpleExecutor_desc)))
-  held2304 := perm(globals().glob_allowedDAOs)
-  exhale acc(globals().glob_allowedDAOs, held2304) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_allowedDAOs, held2304)
-  held2305 := perm(globals().glob_dao)
-  exhale acc(globals().glob_dao, held2305) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_dao, held2305)
-  held2306 := perm(e.SafeExecutor_e)
-  exhale acc(e.SafeExecutor_e, held2306) // opaque call: only private locals keep their facts
-  inhale acc(e.SafeExecutor_e, held2306)
-  held2307 := perm(tmp2283.SimpleExecutor_callback)
-  exhale acc(tmp2283.SimpleExecutor_callback, held2307) // opaque call: only private locals keep their facts
-  inhale acc(tmp2283.SimpleExecutor_callback, held2307)
-  held2308 := perm(tmp2283.SimpleExecutor_desc)
-  exhale acc(tmp2283.SimpleExecutor_desc, held2308) // opaque call: only private locals keep their facts
-  inhale acc(tmp2283.SimpleExecutor_desc, held2308)
-  held2309 := perm(tmp2283.SimpleExecutor_creationRealm)
-  exhale acc(tmp2283.SimpleExecutor_creationRealm, held2309) // opaque call: only private locals keep their facts
-  inhale acc(tmp2283.SimpleExecutor_creationRealm, held2309)
-  held2310 := perm(globals().glob_proposals)
-  exhale acc(globals().glob_proposals, held2310) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_proposals, held2310)
+  inhale forall hr0: Ref :: { hr0.SimpleExecutor_desc } acc(hr0.SimpleExecutor_desc, old[opq_f2301](perm(hr0.SimpleExecutor_desc)))
+  held2302 := perm(globals().glob_allowedDAOs)
+  exhale acc(globals().glob_allowedDAOs, held2302) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_allowedDAOs, held2302)
+  held2303 := perm(globals().glob_dao)
+  exhale acc(globals().glob_dao, held2303) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_dao, held2303)
+  held2304 := perm(e.SafeExecutor_e)
+  exhale acc(e.SafeExecutor_e, held2304) // opaque call: only private locals keep their facts
+  inhale acc(e.SafeExecutor_e, held2304)
+  held2305 := perm(tmp2281.SimpleExecutor_callback)
+  exhale acc(tmp2281.SimpleExecutor_callback, held2305) // opaque call: only private locals keep their facts
+  inhale acc(tmp2281.SimpleExecutor_callback, held2305)
+  held2306 := perm(tmp2281.SimpleExecutor_desc)
+  exhale acc(tmp2281.SimpleExecutor_desc, held2306) // opaque call: only private locals keep their facts
+  inhale acc(tmp2281.SimpleExecutor_desc, held2306)
+  held2307 := perm(tmp2281.SimpleExecutor_creationRealm)
+  exhale acc(tmp2281.SimpleExecutor_creationRealm, held2307) // opaque call: only private locals keep their facts
+  inhale acc(tmp2281.SimpleExecutor_creationRealm, held2307)
+  held2308 := perm(globals().glob_proposals)
+  exhale acc(globals().glob_proposals, held2308) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_proposals, held2308)
   label opq_w14
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
-  inhale acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2281: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2281) } globals().glob_allowedDAOs.slice_off <= q2281 && q2281 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2281).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // every entry re-establishes it
+  inhale acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2279: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2279) } globals().glob_allowedDAOs.slice_off <= q2279 && q2279 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2279).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // every entry re-establishes it
   inhale (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k])) // every entry re-establishes it
   inhale globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree) // every entry re-establishes it
-  res0 := tmp2280
+  res0 := tmp2278
   label ret_end
 }
 
 method SafeExecutor_String(e: Ref) returns (res0: Seq[Int])
   requires acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2311: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2311) } globals().glob_allowedDAOs.slice_off <= q2311 && q2311 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2311).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2309: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2309) } globals().glob_allowedDAOs.slice_off <= q2309 && q2309 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2309).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   requires (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   requires globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
   requires acc(e.SafeExecutor_e, 1/2)
   ensures acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2312: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2312) } globals().glob_allowedDAOs.slice_off <= q2312 && q2312 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2312).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2310: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2310) } globals().glob_allowedDAOs.slice_off <= q2310 && q2310 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2310).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   ensures (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   ensures globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
   ensures acc(e.SafeExecutor_e, 1/2)
 {
-  var tmp2313: Seq[Int]
-  var tmp2315: Ref
-  var tmp2316: Ref
-  var opqh2317: Ref
+  var tmp2311: Seq[Int]
+  var tmp2313: Ref
+  var tmp2314: Ref
+  var opqh2315: Ref
+  var opqh2316: Int
+  var opqh2317: Int
   var opqh2318: Int
-  var opqh2319: Int
-  var opqh2320: Int
-  var opqg2321: Bool
-  var opqs2322: Ref
+  var opqg2319: Bool
+  var opqs2320: Ref
+  var held2321: Perm
+  var held2322: Perm
   var held2323: Perm
   var held2324: Perm
   var held2325: Perm
@@ -9719,156 +9722,156 @@ method SafeExecutor_String(e: Ref) returns (res0: Seq[Int])
   var held2328: Perm
   var held2329: Perm
   var held2330: Perm
-  var held2331: Perm
-  var held2332: Perm
+  var held2335: Perm
+  var held2336: Perm
   var held2337: Perm
   var held2338: Perm
   var held2339: Perm
   var held2340: Perm
   var held2341: Perm
-  var held2342: Perm
-  var held2343: Perm
-  assert acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2314: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2314) } globals().glob_allowedDAOs.slice_off <= q2314 && q2314 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2314).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // a call that may re-enter owes the invariant
+  assert acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2312: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2312) } globals().glob_allowedDAOs.slice_off <= q2312 && q2312 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2312).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // a call that may re-enter owes the invariant
   assert (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k])) // a call that may re-enter owes the invariant
   assert globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree) // a call that may re-enter owes the invariant
-  tmp2313 := Executor_String(e.SafeExecutor_e)
+  tmp2311 := Executor_String(e.SafeExecutor_e)
   if (perm(globals().glob_allowedDAOs) > none) {
-    tmp2315 := globals().glob_allowedDAOs
+    tmp2313 := globals().glob_allowedDAOs
   } else {
-    tmp2315 := null
+    tmp2313 := null
   }
   if (perm(e.SafeExecutor_e) > none) {
-    tmp2316 := e.SafeExecutor_e
+    tmp2314 := e.SafeExecutor_e
   } else {
-    tmp2316 := null
+    tmp2314 := null
   }
   slot_reentry()
-  if (tmp2315 != null) {
-    if (perm(tmp2315.slice_arr) > none && perm(tmp2315.slice_off) > none && perm(tmp2315.slice_len) > none && perm(tmp2315.slice_cap) > none) {
-      opqg2321 := true
-      opqh2317 := tmp2315.slice_arr
-      opqh2318 := tmp2315.slice_off
-      opqh2319 := tmp2315.slice_len
-      opqh2320 := tmp2315.slice_cap
+  if (tmp2313 != null) {
+    if (perm(tmp2313.slice_arr) > none && perm(tmp2313.slice_off) > none && perm(tmp2313.slice_len) > none && perm(tmp2313.slice_cap) > none) {
+      opqg2319 := true
+      opqh2315 := tmp2313.slice_arr
+      opqh2316 := tmp2313.slice_off
+      opqh2317 := tmp2313.slice_len
+      opqh2318 := tmp2313.slice_cap
     } else {
-      opqg2321 := false
-      opqh2317 := null
+      opqg2319 := false
+      opqh2315 := null
+      opqh2316 := 0
+      opqh2317 := 0
       opqh2318 := 0
-      opqh2319 := 0
-      opqh2320 := 0
     }
   } else {
-    opqg2321 := false
-    opqh2317 := null
+    opqg2319 := false
+    opqh2315 := null
+    opqh2316 := 0
+    opqh2317 := 0
     opqh2318 := 0
-    opqh2319 := 0
-    opqh2320 := 0
   }
-  opqs2322 := new()
-  if (opqg2321) {
-    inhale (forall q2043: Int :: { aloc(opqh2317, q2043) } opqh2318 <= q2043 && q2043 < opqh2318 + opqh2320 ==> opqP_opq_l2322(opqs2322, q2043) == perm(aloc(opqh2317, q2043).elem_Str))
-    label opq_l2322 // a call through an interface can re-enter and change this
-    exhale (forall q2043: Int :: { aloc(opqh2317, q2043) } opqh2318 <= q2043 && q2043 < opqh2318 + opqh2320 ==> acc(aloc(opqh2317, q2043).elem_Str, opqP_opq_l2322(opqs2322, q2043))) // a call through an interface can re-enter and change this
+  opqs2320 := new()
+  if (opqg2319) {
+    inhale (forall q2041: Int :: { aloc(opqh2315, q2041) } opqh2316 <= q2041 && q2041 < opqh2316 + opqh2318 ==> opqP_opq_l2320(opqs2320, q2041) == perm(aloc(opqh2315, q2041).elem_Str))
+    label opq_l2320 // a call through an interface can re-enter and change this
+    exhale (forall q2041: Int :: { aloc(opqh2315, q2041) } opqh2316 <= q2041 && q2041 < opqh2316 + opqh2318 ==> acc(aloc(opqh2315, q2041).elem_Str, opqP_opq_l2320(opqs2320, q2041))) // a call through an interface can re-enter and change this
   } else {
-    exhale (forall q2043: Int :: { aloc(tmp2315.slice_arr, q2043) } tmp2315.slice_off <= q2043 && q2043 < tmp2315.slice_off + tmp2315.slice_cap ==> acc(aloc(tmp2315.slice_arr, q2043).elem_Str)) // a call through an interface can re-enter and change this
+    exhale (forall q2041: Int :: { aloc(tmp2313.slice_arr, q2041) } tmp2313.slice_off <= q2041 && q2041 < tmp2313.slice_off + tmp2313.slice_cap ==> acc(aloc(tmp2313.slice_arr, q2041).elem_Str)) // a call through an interface can re-enter and change this
   }
-  held2323 := perm(e.SafeExecutor_e)
-  held2324 := perm(globals().glob_allowedDAOs)
-  held2325 := perm(tmp2315.slice_arr)
-  held2326 := perm(tmp2315.slice_cap)
-  held2327 := perm(tmp2315.slice_len)
-  held2328 := perm(tmp2315.slice_off)
-  held2329 := perm(globals().glob_proposals)
-  held2330 := (held2329 > none ? perm(globals().glob_proposals.Proposals_BPTree) : none)
-  held2331 := (held2329 > none ? perm(globals().glob_proposals.Proposals_seq) : none)
-  held2332 := (held2331 > none ? perm(globals().glob_proposals.Proposals_seq.ptr_Int) : none)
-  if (held2331 > none) {
-    exhale acc(globals().glob_proposals.Proposals_seq.ptr_Int, held2332) // a call through an interface can re-enter and change this
-  }
+  held2321 := perm(e.SafeExecutor_e)
+  held2322 := perm(globals().glob_allowedDAOs)
+  held2323 := perm(tmp2313.slice_arr)
+  held2324 := perm(tmp2313.slice_cap)
+  held2325 := perm(tmp2313.slice_len)
+  held2326 := perm(tmp2313.slice_off)
+  held2327 := perm(globals().glob_proposals)
+  held2328 := (held2327 > none ? perm(globals().glob_proposals.Proposals_BPTree) : none)
+  held2329 := (held2327 > none ? perm(globals().glob_proposals.Proposals_seq) : none)
+  held2330 := (held2329 > none ? perm(globals().glob_proposals.Proposals_seq.ptr_Int) : none)
   if (held2329 > none) {
-    exhale acc(globals().glob_proposals.Proposals_seq, held2331) // a call through an interface can re-enter and change this
+    exhale acc(globals().glob_proposals.Proposals_seq.ptr_Int, held2330) // a call through an interface can re-enter and change this
   }
-  if (held2329 > none) {
-    exhale acc(globals().glob_proposals.Proposals_BPTree, held2330) // a call through an interface can re-enter and change this
+  if (held2327 > none) {
+    exhale acc(globals().glob_proposals.Proposals_seq, held2329) // a call through an interface can re-enter and change this
   }
-  exhale acc(globals().glob_proposals, held2329) // a call through an interface can re-enter and change this
-  exhale acc(tmp2315.slice_off, held2328) // a call through an interface can re-enter and change this
-  exhale acc(tmp2315.slice_len, held2327) // a call through an interface can re-enter and change this
-  exhale acc(tmp2315.slice_cap, held2326) // a call through an interface can re-enter and change this
-  exhale acc(tmp2315.slice_arr, held2325) // a call through an interface can re-enter and change this
-  exhale acc(globals().glob_allowedDAOs, held2324) // a call through an interface can re-enter and change this
-  exhale acc(e.SafeExecutor_e, held2323) // a call through an interface can re-enter and change this
-  inhale acc(e.SafeExecutor_e, held2323)
-  inhale acc(globals().glob_allowedDAOs, held2324)
-  inhale acc(tmp2315.slice_arr, held2325)
-  inhale acc(tmp2315.slice_cap, held2326)
-  inhale acc(tmp2315.slice_len, held2327)
-  inhale acc(tmp2315.slice_off, held2328)
-  inhale acc(globals().glob_proposals, held2329)
-  inhale perm(tmp2315.slice_off) > none && perm(tmp2315.slice_len) > none && perm(tmp2315.slice_cap) > none ==> tmp2315.slice_off >= 0 && 0 <= tmp2315.slice_len && tmp2315.slice_len <= tmp2315.slice_cap
-  label opq_f2333
+  if (held2327 > none) {
+    exhale acc(globals().glob_proposals.Proposals_BPTree, held2328) // a call through an interface can re-enter and change this
+  }
+  exhale acc(globals().glob_proposals, held2327) // a call through an interface can re-enter and change this
+  exhale acc(tmp2313.slice_off, held2326) // a call through an interface can re-enter and change this
+  exhale acc(tmp2313.slice_len, held2325) // a call through an interface can re-enter and change this
+  exhale acc(tmp2313.slice_cap, held2324) // a call through an interface can re-enter and change this
+  exhale acc(tmp2313.slice_arr, held2323) // a call through an interface can re-enter and change this
+  exhale acc(globals().glob_allowedDAOs, held2322) // a call through an interface can re-enter and change this
+  exhale acc(e.SafeExecutor_e, held2321) // a call through an interface can re-enter and change this
+  inhale acc(e.SafeExecutor_e, held2321)
+  inhale acc(globals().glob_allowedDAOs, held2322)
+  inhale acc(tmp2313.slice_arr, held2323)
+  inhale acc(tmp2313.slice_cap, held2324)
+  inhale acc(tmp2313.slice_len, held2325)
+  inhale acc(tmp2313.slice_off, held2326)
+  inhale acc(globals().glob_proposals, held2327)
+  inhale perm(tmp2313.slice_off) > none && perm(tmp2313.slice_len) > none && perm(tmp2313.slice_cap) > none ==> tmp2313.slice_off >= 0 && 0 <= tmp2313.slice_len && tmp2313.slice_len <= tmp2313.slice_cap
+  label opq_f2331
   exhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, perm(hr0.SafeExecutor_e)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, old[opq_f2333](perm(hr0.SafeExecutor_e)))
-  label opq_f2334
+  inhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, old[opq_f2331](perm(hr0.SafeExecutor_e)))
+  label opq_f2332
   exhale forall hr0: Ref :: { hr0.SimpleExecutor_callback } acc(hr0.SimpleExecutor_callback, perm(hr0.SimpleExecutor_callback)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.SimpleExecutor_callback } acc(hr0.SimpleExecutor_callback, old[opq_f2334](perm(hr0.SimpleExecutor_callback)))
-  label opq_f2335
+  inhale forall hr0: Ref :: { hr0.SimpleExecutor_callback } acc(hr0.SimpleExecutor_callback, old[opq_f2332](perm(hr0.SimpleExecutor_callback)))
+  label opq_f2333
   exhale forall hr0: Ref :: { hr0.SimpleExecutor_creationRealm } acc(hr0.SimpleExecutor_creationRealm, perm(hr0.SimpleExecutor_creationRealm)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.SimpleExecutor_creationRealm } acc(hr0.SimpleExecutor_creationRealm, old[opq_f2335](perm(hr0.SimpleExecutor_creationRealm)))
-  label opq_f2336
+  inhale forall hr0: Ref :: { hr0.SimpleExecutor_creationRealm } acc(hr0.SimpleExecutor_creationRealm, old[opq_f2333](perm(hr0.SimpleExecutor_creationRealm)))
+  label opq_f2334
   exhale forall hr0: Ref :: { hr0.SimpleExecutor_desc } acc(hr0.SimpleExecutor_desc, perm(hr0.SimpleExecutor_desc)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.SimpleExecutor_desc } acc(hr0.SimpleExecutor_desc, old[opq_f2336](perm(hr0.SimpleExecutor_desc)))
-  held2337 := perm(globals().glob_allowedDAOs)
-  exhale acc(globals().glob_allowedDAOs, held2337) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_allowedDAOs, held2337)
-  held2338 := perm(globals().glob_dao)
-  exhale acc(globals().glob_dao, held2338) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_dao, held2338)
-  held2339 := perm(e.SafeExecutor_e)
-  exhale acc(e.SafeExecutor_e, held2339) // opaque call: only private locals keep their facts
-  inhale acc(e.SafeExecutor_e, held2339)
-  held2340 := perm(tmp2316.SimpleExecutor_callback)
-  exhale acc(tmp2316.SimpleExecutor_callback, held2340) // opaque call: only private locals keep their facts
-  inhale acc(tmp2316.SimpleExecutor_callback, held2340)
-  held2341 := perm(tmp2316.SimpleExecutor_desc)
-  exhale acc(tmp2316.SimpleExecutor_desc, held2341) // opaque call: only private locals keep their facts
-  inhale acc(tmp2316.SimpleExecutor_desc, held2341)
-  held2342 := perm(tmp2316.SimpleExecutor_creationRealm)
-  exhale acc(tmp2316.SimpleExecutor_creationRealm, held2342) // opaque call: only private locals keep their facts
-  inhale acc(tmp2316.SimpleExecutor_creationRealm, held2342)
-  held2343 := perm(globals().glob_proposals)
-  exhale acc(globals().glob_proposals, held2343) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_proposals, held2343)
+  inhale forall hr0: Ref :: { hr0.SimpleExecutor_desc } acc(hr0.SimpleExecutor_desc, old[opq_f2334](perm(hr0.SimpleExecutor_desc)))
+  held2335 := perm(globals().glob_allowedDAOs)
+  exhale acc(globals().glob_allowedDAOs, held2335) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_allowedDAOs, held2335)
+  held2336 := perm(globals().glob_dao)
+  exhale acc(globals().glob_dao, held2336) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_dao, held2336)
+  held2337 := perm(e.SafeExecutor_e)
+  exhale acc(e.SafeExecutor_e, held2337) // opaque call: only private locals keep their facts
+  inhale acc(e.SafeExecutor_e, held2337)
+  held2338 := perm(tmp2314.SimpleExecutor_callback)
+  exhale acc(tmp2314.SimpleExecutor_callback, held2338) // opaque call: only private locals keep their facts
+  inhale acc(tmp2314.SimpleExecutor_callback, held2338)
+  held2339 := perm(tmp2314.SimpleExecutor_desc)
+  exhale acc(tmp2314.SimpleExecutor_desc, held2339) // opaque call: only private locals keep their facts
+  inhale acc(tmp2314.SimpleExecutor_desc, held2339)
+  held2340 := perm(tmp2314.SimpleExecutor_creationRealm)
+  exhale acc(tmp2314.SimpleExecutor_creationRealm, held2340) // opaque call: only private locals keep their facts
+  inhale acc(tmp2314.SimpleExecutor_creationRealm, held2340)
+  held2341 := perm(globals().glob_proposals)
+  exhale acc(globals().glob_proposals, held2341) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_proposals, held2341)
   label opq_w15
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
-  inhale acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2314: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2314) } globals().glob_allowedDAOs.slice_off <= q2314 && q2314 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2314).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // every entry re-establishes it
+  inhale acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2312: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2312) } globals().glob_allowedDAOs.slice_off <= q2312 && q2312 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2312).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // every entry re-establishes it
   inhale (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k])) // every entry re-establishes it
   inhale globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree) // every entry re-establishes it
-  res0 := tmp2313
+  res0 := tmp2311
 }
 
 method SafeExecutor_CreationRealm(e: Ref) returns (res0: Seq[Int])
   requires acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2344: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2344) } globals().glob_allowedDAOs.slice_off <= q2344 && q2344 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2344).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2342: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2342) } globals().glob_allowedDAOs.slice_off <= q2342 && q2342 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2342).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   requires (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   requires globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
   requires acc(e.SafeExecutor_e, 1/2)
   ensures acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2345: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2345) } globals().glob_allowedDAOs.slice_off <= q2345 && q2345 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2345).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2343: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2343) } globals().glob_allowedDAOs.slice_off <= q2343 && q2343 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2343).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   ensures (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   ensures globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
   ensures acc(e.SafeExecutor_e, 1/2)
 {
-  var tmp2346: Seq[Int]
-  var tmp2348: Ref
-  var tmp2349: Ref
-  var opqh2350: Ref
+  var tmp2344: Seq[Int]
+  var tmp2346: Ref
+  var tmp2347: Ref
+  var opqh2348: Ref
+  var opqh2349: Int
+  var opqh2350: Int
   var opqh2351: Int
-  var opqh2352: Int
-  var opqh2353: Int
-  var opqg2354: Bool
-  var opqs2355: Ref
+  var opqg2352: Bool
+  var opqs2353: Ref
+  var held2354: Perm
+  var held2355: Perm
   var held2356: Perm
   var held2357: Perm
   var held2358: Perm
@@ -9877,179 +9880,179 @@ method SafeExecutor_CreationRealm(e: Ref) returns (res0: Seq[Int])
   var held2361: Perm
   var held2362: Perm
   var held2363: Perm
-  var held2364: Perm
-  var held2365: Perm
+  var held2368: Perm
+  var held2369: Perm
   var held2370: Perm
   var held2371: Perm
   var held2372: Perm
   var held2373: Perm
   var held2374: Perm
-  var held2375: Perm
-  var held2376: Perm
-  assert acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2347: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2347) } globals().glob_allowedDAOs.slice_off <= q2347 && q2347 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2347).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // a call that may re-enter owes the invariant
+  assert acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2345: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2345) } globals().glob_allowedDAOs.slice_off <= q2345 && q2345 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2345).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // a call that may re-enter owes the invariant
   assert (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k])) // a call that may re-enter owes the invariant
   assert globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree) // a call that may re-enter owes the invariant
-  tmp2346 := Executor_CreationRealm(e.SafeExecutor_e)
+  tmp2344 := Executor_CreationRealm(e.SafeExecutor_e)
   if (perm(globals().glob_allowedDAOs) > none) {
-    tmp2348 := globals().glob_allowedDAOs
+    tmp2346 := globals().glob_allowedDAOs
   } else {
-    tmp2348 := null
+    tmp2346 := null
   }
   if (perm(e.SafeExecutor_e) > none) {
-    tmp2349 := e.SafeExecutor_e
+    tmp2347 := e.SafeExecutor_e
   } else {
-    tmp2349 := null
+    tmp2347 := null
   }
   slot_reentry()
-  if (tmp2348 != null) {
-    if (perm(tmp2348.slice_arr) > none && perm(tmp2348.slice_off) > none && perm(tmp2348.slice_len) > none && perm(tmp2348.slice_cap) > none) {
-      opqg2354 := true
-      opqh2350 := tmp2348.slice_arr
-      opqh2351 := tmp2348.slice_off
-      opqh2352 := tmp2348.slice_len
-      opqh2353 := tmp2348.slice_cap
+  if (tmp2346 != null) {
+    if (perm(tmp2346.slice_arr) > none && perm(tmp2346.slice_off) > none && perm(tmp2346.slice_len) > none && perm(tmp2346.slice_cap) > none) {
+      opqg2352 := true
+      opqh2348 := tmp2346.slice_arr
+      opqh2349 := tmp2346.slice_off
+      opqh2350 := tmp2346.slice_len
+      opqh2351 := tmp2346.slice_cap
     } else {
-      opqg2354 := false
-      opqh2350 := null
+      opqg2352 := false
+      opqh2348 := null
+      opqh2349 := 0
+      opqh2350 := 0
       opqh2351 := 0
-      opqh2352 := 0
-      opqh2353 := 0
     }
   } else {
-    opqg2354 := false
-    opqh2350 := null
+    opqg2352 := false
+    opqh2348 := null
+    opqh2349 := 0
+    opqh2350 := 0
     opqh2351 := 0
-    opqh2352 := 0
-    opqh2353 := 0
   }
-  opqs2355 := new()
-  if (opqg2354) {
-    inhale (forall q2066: Int :: { aloc(opqh2350, q2066) } opqh2351 <= q2066 && q2066 < opqh2351 + opqh2353 ==> opqP_opq_l2355(opqs2355, q2066) == perm(aloc(opqh2350, q2066).elem_Str))
-    label opq_l2355 // a call through an interface can re-enter and change this
-    exhale (forall q2066: Int :: { aloc(opqh2350, q2066) } opqh2351 <= q2066 && q2066 < opqh2351 + opqh2353 ==> acc(aloc(opqh2350, q2066).elem_Str, opqP_opq_l2355(opqs2355, q2066))) // a call through an interface can re-enter and change this
+  opqs2353 := new()
+  if (opqg2352) {
+    inhale (forall q2064: Int :: { aloc(opqh2348, q2064) } opqh2349 <= q2064 && q2064 < opqh2349 + opqh2351 ==> opqP_opq_l2353(opqs2353, q2064) == perm(aloc(opqh2348, q2064).elem_Str))
+    label opq_l2353 // a call through an interface can re-enter and change this
+    exhale (forall q2064: Int :: { aloc(opqh2348, q2064) } opqh2349 <= q2064 && q2064 < opqh2349 + opqh2351 ==> acc(aloc(opqh2348, q2064).elem_Str, opqP_opq_l2353(opqs2353, q2064))) // a call through an interface can re-enter and change this
   } else {
-    exhale (forall q2066: Int :: { aloc(tmp2348.slice_arr, q2066) } tmp2348.slice_off <= q2066 && q2066 < tmp2348.slice_off + tmp2348.slice_cap ==> acc(aloc(tmp2348.slice_arr, q2066).elem_Str)) // a call through an interface can re-enter and change this
+    exhale (forall q2064: Int :: { aloc(tmp2346.slice_arr, q2064) } tmp2346.slice_off <= q2064 && q2064 < tmp2346.slice_off + tmp2346.slice_cap ==> acc(aloc(tmp2346.slice_arr, q2064).elem_Str)) // a call through an interface can re-enter and change this
   }
-  held2356 := perm(e.SafeExecutor_e)
-  held2357 := perm(globals().glob_allowedDAOs)
-  held2358 := perm(tmp2348.slice_arr)
-  held2359 := perm(tmp2348.slice_cap)
-  held2360 := perm(tmp2348.slice_len)
-  held2361 := perm(tmp2348.slice_off)
-  held2362 := perm(globals().glob_proposals)
-  held2363 := (held2362 > none ? perm(globals().glob_proposals.Proposals_BPTree) : none)
-  held2364 := (held2362 > none ? perm(globals().glob_proposals.Proposals_seq) : none)
-  held2365 := (held2364 > none ? perm(globals().glob_proposals.Proposals_seq.ptr_Int) : none)
-  if (held2364 > none) {
-    exhale acc(globals().glob_proposals.Proposals_seq.ptr_Int, held2365) // a call through an interface can re-enter and change this
-  }
+  held2354 := perm(e.SafeExecutor_e)
+  held2355 := perm(globals().glob_allowedDAOs)
+  held2356 := perm(tmp2346.slice_arr)
+  held2357 := perm(tmp2346.slice_cap)
+  held2358 := perm(tmp2346.slice_len)
+  held2359 := perm(tmp2346.slice_off)
+  held2360 := perm(globals().glob_proposals)
+  held2361 := (held2360 > none ? perm(globals().glob_proposals.Proposals_BPTree) : none)
+  held2362 := (held2360 > none ? perm(globals().glob_proposals.Proposals_seq) : none)
+  held2363 := (held2362 > none ? perm(globals().glob_proposals.Proposals_seq.ptr_Int) : none)
   if (held2362 > none) {
-    exhale acc(globals().glob_proposals.Proposals_seq, held2364) // a call through an interface can re-enter and change this
+    exhale acc(globals().glob_proposals.Proposals_seq.ptr_Int, held2363) // a call through an interface can re-enter and change this
   }
-  if (held2362 > none) {
-    exhale acc(globals().glob_proposals.Proposals_BPTree, held2363) // a call through an interface can re-enter and change this
+  if (held2360 > none) {
+    exhale acc(globals().glob_proposals.Proposals_seq, held2362) // a call through an interface can re-enter and change this
   }
-  exhale acc(globals().glob_proposals, held2362) // a call through an interface can re-enter and change this
-  exhale acc(tmp2348.slice_off, held2361) // a call through an interface can re-enter and change this
-  exhale acc(tmp2348.slice_len, held2360) // a call through an interface can re-enter and change this
-  exhale acc(tmp2348.slice_cap, held2359) // a call through an interface can re-enter and change this
-  exhale acc(tmp2348.slice_arr, held2358) // a call through an interface can re-enter and change this
-  exhale acc(globals().glob_allowedDAOs, held2357) // a call through an interface can re-enter and change this
-  exhale acc(e.SafeExecutor_e, held2356) // a call through an interface can re-enter and change this
-  inhale acc(e.SafeExecutor_e, held2356)
-  inhale acc(globals().glob_allowedDAOs, held2357)
-  inhale acc(tmp2348.slice_arr, held2358)
-  inhale acc(tmp2348.slice_cap, held2359)
-  inhale acc(tmp2348.slice_len, held2360)
-  inhale acc(tmp2348.slice_off, held2361)
-  inhale acc(globals().glob_proposals, held2362)
-  inhale perm(tmp2348.slice_off) > none && perm(tmp2348.slice_len) > none && perm(tmp2348.slice_cap) > none ==> tmp2348.slice_off >= 0 && 0 <= tmp2348.slice_len && tmp2348.slice_len <= tmp2348.slice_cap
-  label opq_f2366
+  if (held2360 > none) {
+    exhale acc(globals().glob_proposals.Proposals_BPTree, held2361) // a call through an interface can re-enter and change this
+  }
+  exhale acc(globals().glob_proposals, held2360) // a call through an interface can re-enter and change this
+  exhale acc(tmp2346.slice_off, held2359) // a call through an interface can re-enter and change this
+  exhale acc(tmp2346.slice_len, held2358) // a call through an interface can re-enter and change this
+  exhale acc(tmp2346.slice_cap, held2357) // a call through an interface can re-enter and change this
+  exhale acc(tmp2346.slice_arr, held2356) // a call through an interface can re-enter and change this
+  exhale acc(globals().glob_allowedDAOs, held2355) // a call through an interface can re-enter and change this
+  exhale acc(e.SafeExecutor_e, held2354) // a call through an interface can re-enter and change this
+  inhale acc(e.SafeExecutor_e, held2354)
+  inhale acc(globals().glob_allowedDAOs, held2355)
+  inhale acc(tmp2346.slice_arr, held2356)
+  inhale acc(tmp2346.slice_cap, held2357)
+  inhale acc(tmp2346.slice_len, held2358)
+  inhale acc(tmp2346.slice_off, held2359)
+  inhale acc(globals().glob_proposals, held2360)
+  inhale perm(tmp2346.slice_off) > none && perm(tmp2346.slice_len) > none && perm(tmp2346.slice_cap) > none ==> tmp2346.slice_off >= 0 && 0 <= tmp2346.slice_len && tmp2346.slice_len <= tmp2346.slice_cap
+  label opq_f2364
   exhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, perm(hr0.SafeExecutor_e)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, old[opq_f2366](perm(hr0.SafeExecutor_e)))
-  label opq_f2367
+  inhale forall hr0: Ref :: { hr0.SafeExecutor_e } acc(hr0.SafeExecutor_e, old[opq_f2364](perm(hr0.SafeExecutor_e)))
+  label opq_f2365
   exhale forall hr0: Ref :: { hr0.SimpleExecutor_callback } acc(hr0.SimpleExecutor_callback, perm(hr0.SimpleExecutor_callback)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.SimpleExecutor_callback } acc(hr0.SimpleExecutor_callback, old[opq_f2367](perm(hr0.SimpleExecutor_callback)))
-  label opq_f2368
+  inhale forall hr0: Ref :: { hr0.SimpleExecutor_callback } acc(hr0.SimpleExecutor_callback, old[opq_f2365](perm(hr0.SimpleExecutor_callback)))
+  label opq_f2366
   exhale forall hr0: Ref :: { hr0.SimpleExecutor_creationRealm } acc(hr0.SimpleExecutor_creationRealm, perm(hr0.SimpleExecutor_creationRealm)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.SimpleExecutor_creationRealm } acc(hr0.SimpleExecutor_creationRealm, old[opq_f2368](perm(hr0.SimpleExecutor_creationRealm)))
-  label opq_f2369
+  inhale forall hr0: Ref :: { hr0.SimpleExecutor_creationRealm } acc(hr0.SimpleExecutor_creationRealm, old[opq_f2366](perm(hr0.SimpleExecutor_creationRealm)))
+  label opq_f2367
   exhale forall hr0: Ref :: { hr0.SimpleExecutor_desc } acc(hr0.SimpleExecutor_desc, perm(hr0.SimpleExecutor_desc)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.SimpleExecutor_desc } acc(hr0.SimpleExecutor_desc, old[opq_f2369](perm(hr0.SimpleExecutor_desc)))
-  held2370 := perm(globals().glob_allowedDAOs)
-  exhale acc(globals().glob_allowedDAOs, held2370) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_allowedDAOs, held2370)
-  held2371 := perm(globals().glob_dao)
-  exhale acc(globals().glob_dao, held2371) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_dao, held2371)
-  held2372 := perm(e.SafeExecutor_e)
-  exhale acc(e.SafeExecutor_e, held2372) // opaque call: only private locals keep their facts
-  inhale acc(e.SafeExecutor_e, held2372)
-  held2373 := perm(tmp2349.SimpleExecutor_callback)
-  exhale acc(tmp2349.SimpleExecutor_callback, held2373) // opaque call: only private locals keep their facts
-  inhale acc(tmp2349.SimpleExecutor_callback, held2373)
-  held2374 := perm(tmp2349.SimpleExecutor_desc)
-  exhale acc(tmp2349.SimpleExecutor_desc, held2374) // opaque call: only private locals keep their facts
-  inhale acc(tmp2349.SimpleExecutor_desc, held2374)
-  held2375 := perm(tmp2349.SimpleExecutor_creationRealm)
-  exhale acc(tmp2349.SimpleExecutor_creationRealm, held2375) // opaque call: only private locals keep their facts
-  inhale acc(tmp2349.SimpleExecutor_creationRealm, held2375)
-  held2376 := perm(globals().glob_proposals)
-  exhale acc(globals().glob_proposals, held2376) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_proposals, held2376)
+  inhale forall hr0: Ref :: { hr0.SimpleExecutor_desc } acc(hr0.SimpleExecutor_desc, old[opq_f2367](perm(hr0.SimpleExecutor_desc)))
+  held2368 := perm(globals().glob_allowedDAOs)
+  exhale acc(globals().glob_allowedDAOs, held2368) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_allowedDAOs, held2368)
+  held2369 := perm(globals().glob_dao)
+  exhale acc(globals().glob_dao, held2369) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_dao, held2369)
+  held2370 := perm(e.SafeExecutor_e)
+  exhale acc(e.SafeExecutor_e, held2370) // opaque call: only private locals keep their facts
+  inhale acc(e.SafeExecutor_e, held2370)
+  held2371 := perm(tmp2347.SimpleExecutor_callback)
+  exhale acc(tmp2347.SimpleExecutor_callback, held2371) // opaque call: only private locals keep their facts
+  inhale acc(tmp2347.SimpleExecutor_callback, held2371)
+  held2372 := perm(tmp2347.SimpleExecutor_desc)
+  exhale acc(tmp2347.SimpleExecutor_desc, held2372) // opaque call: only private locals keep their facts
+  inhale acc(tmp2347.SimpleExecutor_desc, held2372)
+  held2373 := perm(tmp2347.SimpleExecutor_creationRealm)
+  exhale acc(tmp2347.SimpleExecutor_creationRealm, held2373) // opaque call: only private locals keep their facts
+  inhale acc(tmp2347.SimpleExecutor_creationRealm, held2373)
+  held2374 := perm(globals().glob_proposals)
+  exhale acc(globals().glob_proposals, held2374) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_proposals, held2374)
   label opq_w16
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
-  inhale acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2347: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2347) } globals().glob_allowedDAOs.slice_off <= q2347 && q2347 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2347).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // every entry re-establishes it
+  inhale acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2345: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2345) } globals().glob_allowedDAOs.slice_off <= q2345 && q2345 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2345).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // every entry re-establishes it
   inhale (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k])) // every entry re-establishes it
   inhale globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree) // every entry re-establishes it
-  res0 := tmp2346
+  res0 := tmp2344
 }
 
 method NewUpdateRequest(d: Ref, allowedDAOs: Ref) returns (res0: UpdateRequest_v)
   requires acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2377: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2377) } globals().glob_allowedDAOs.slice_off <= q2377 && q2377 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2377).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  requires acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2375: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2375) } globals().glob_allowedDAOs.slice_off <= q2375 && q2375 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2375).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   requires (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   requires globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
   ensures acc(globals().glob_allowedDAOs, 1/2) && acc(globals().glob_proposals, 1/2)
-  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2378: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2378) } globals().glob_allowedDAOs.slice_off <= q2378 && q2378 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2378).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2376: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2376) } globals().glob_allowedDAOs.slice_off <= q2376 && q2376 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2376).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   ensures (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   ensures globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
 {
-  var tmp2379: Ref
+  var tmp2377: Ref
   var cp: Ref
-  var tmp2381: Int
+  var tmp2379: Int
   inhale 0 <= allowedDAOs.slice_len && allowedDAOs.slice_len <= 9223372036854775807
-  tmp2379 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp2379.slice_off := 0
-  tmp2379.slice_len := allowedDAOs.slice_len
-  tmp2379.slice_cap := allowedDAOs.slice_len
-  inhale 0 <= tmp2379.slice_len && tmp2379.slice_len <= tmp2379.slice_cap
-  inhale forall q2380: Int :: { aloc(tmp2379.slice_arr, q2380) } 0 <= q2380 && q2380 < allowedDAOs.slice_len ==> acc(aloc(tmp2379.slice_arr, q2380).elem_Str)
-  inhale !isNilSlice(tmp2379)
-  cp := tmp2379
-  tmp2381 := copyStr(cp, allowedDAOs)
+  tmp2377 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp2377.slice_off := 0
+  tmp2377.slice_len := allowedDAOs.slice_len
+  tmp2377.slice_cap := allowedDAOs.slice_len
+  inhale 0 <= tmp2377.slice_len && tmp2377.slice_len <= tmp2377.slice_cap
+  inhale forall q2378: Int :: { aloc(tmp2377.slice_arr, q2378) } 0 <= q2378 && q2378 < allowedDAOs.slice_len ==> acc(aloc(tmp2377.slice_arr, q2378).elem_Str)
+  inhale !isNilSlice(tmp2377)
+  cp := tmp2377
+  tmp2379 := copyStr(cp, allowedDAOs)
   res0 := UpdateRequest_v_mk(d, cp)
 }
 
 method init()
   requires acc(globals().glob_allowedDAOs) && acc(globals().glob_proposals)
   ensures acc(globals().glob_allowedDAOs) && acc(globals().glob_proposals)
-  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2382: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2382) } globals().glob_allowedDAOs.slice_off <= q2382 && q2382 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2382).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
+  ensures acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2380: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2380) } globals().glob_allowedDAOs.slice_off <= q2380 && q2380 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2380).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap
   ensures (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k]))
   ensures globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree)
 {
+  var tmp2382: Ref
   var tmp2384: Ref
   var tmp2386: Ref
+  var tmp2387: Ref
   var tmp2388: Ref
-  var tmp2389: Ref
-  var tmp2390: Ref
-  var opqh2391: Ref
+  var opqh2389: Ref
+  var opqh2390: Int
+  var opqh2391: Int
   var opqh2392: Int
-  var opqh2393: Int
-  var opqh2394: Int
-  var opqg2395: Bool
-  var opqs2396: Ref
+  var opqg2393: Bool
+  var opqs2394: Ref
+  var held2395: Perm
+  var held2396: Perm
   var held2397: Perm
   var held2398: Perm
   var held2399: Perm
@@ -10057,14 +10060,14 @@ method init()
   var held2401: Perm
   var held2402: Perm
   var held2403: Perm
-  var held2404: Perm
-  var held2405: Perm
-  var opqh2406: Ref
+  var opqh2404: Ref
+  var opqh2405: Int
+  var opqh2406: Int
   var opqh2407: Int
-  var opqh2408: Int
-  var opqh2409: Int
-  var opqg2410: Bool
-  var opqs2411: Ref
+  var opqg2408: Bool
+  var opqs2409: Ref
+  var held2410: Perm
+  var held2411: Perm
   var held2412: Perm
   var held2413: Perm
   var held2414: Perm
@@ -10074,169 +10077,167 @@ method init()
   var held2418: Perm
   var held2419: Perm
   var held2420: Perm
-  var held2421: Perm
-  var held2422: Perm
-  var tmp2423: Ref
-  tmp2384 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp2384.slice_off := 0
-  tmp2384.slice_len := 0
-  tmp2384.slice_cap := 0
-  inhale 0 <= tmp2384.slice_len && tmp2384.slice_len <= tmp2384.slice_cap
-  inhale forall q2385: Int :: { aloc(tmp2384.slice_arr, q2385) } 0 <= q2385 && q2385 < 0 ==> acc(aloc(tmp2384.slice_arr, q2385).elem_Str)
-  inhale isNilSlice(tmp2384)
-  globals().glob_allowedDAOs := tmp2384
-  assert acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2387: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2387) } globals().glob_allowedDAOs.slice_off <= q2387 && q2387 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2387).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // a call that may re-enter owes the invariant
+  var tmp2421: Ref
+  tmp2382 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp2382.slice_off := 0
+  tmp2382.slice_len := 0
+  tmp2382.slice_cap := 0
+  inhale 0 <= tmp2382.slice_len && tmp2382.slice_len <= tmp2382.slice_cap
+  inhale forall q2383: Int :: { aloc(tmp2382.slice_arr, q2383) } 0 <= q2383 && q2383 < 0 ==> acc(aloc(tmp2382.slice_arr, q2383).elem_Str)
+  inhale isNilSlice(tmp2382)
+  globals().glob_allowedDAOs := tmp2382
+  assert acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2385: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2385) } globals().glob_allowedDAOs.slice_off <= q2385 && q2385 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2385).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // a call that may re-enter owes the invariant
   assert (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k])) // a call that may re-enter owes the invariant
   assert globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree) // a call that may re-enter owes the invariant
-  tmp2386 := bptree_NewBPTree32()
+  tmp2384 := bptree_NewBPTree32()
   if (perm(globals().glob_allowedDAOs) > none) {
-    tmp2388 := globals().glob_allowedDAOs
+    tmp2386 := globals().glob_allowedDAOs
+  } else {
+    tmp2386 := null
+  }
+  if (perm(globals().glob_allowedDAOs) > none) {
+    tmp2387 := globals().glob_allowedDAOs
+  } else {
+    tmp2387 := null
+  }
+  if (perm(globals().glob_proposals) > none) {
+    tmp2388 := globals().glob_proposals
   } else {
     tmp2388 := null
   }
-  if (perm(globals().glob_allowedDAOs) > none) {
-    tmp2389 := globals().glob_allowedDAOs
-  } else {
-    tmp2389 := null
-  }
-  if (perm(globals().glob_proposals) > none) {
-    tmp2390 := globals().glob_proposals
-  } else {
-    tmp2390 := null
-  }
   slot_reentry()
-  if (tmp2389 != null) {
-    if (perm(tmp2389.slice_arr) > none && perm(tmp2389.slice_off) > none && perm(tmp2389.slice_len) > none && perm(tmp2389.slice_cap) > none) {
-      opqg2395 := true
-      opqh2391 := tmp2389.slice_arr
-      opqh2392 := tmp2389.slice_off
-      opqh2393 := tmp2389.slice_len
-      opqh2394 := tmp2389.slice_cap
+  if (tmp2387 != null) {
+    if (perm(tmp2387.slice_arr) > none && perm(tmp2387.slice_off) > none && perm(tmp2387.slice_len) > none && perm(tmp2387.slice_cap) > none) {
+      opqg2393 := true
+      opqh2389 := tmp2387.slice_arr
+      opqh2390 := tmp2387.slice_off
+      opqh2391 := tmp2387.slice_len
+      opqh2392 := tmp2387.slice_cap
     } else {
-      opqg2395 := false
-      opqh2391 := null
+      opqg2393 := false
+      opqh2389 := null
+      opqh2390 := 0
+      opqh2391 := 0
       opqh2392 := 0
-      opqh2393 := 0
-      opqh2394 := 0
     }
   } else {
-    opqg2395 := false
-    opqh2391 := null
+    opqg2393 := false
+    opqh2389 := null
+    opqh2390 := 0
+    opqh2391 := 0
     opqh2392 := 0
-    opqh2393 := 0
-    opqh2394 := 0
   }
-  opqs2396 := new()
-  if (opqg2395) {
-    inhale (forall q2094: Int :: { aloc(opqh2391, q2094) } opqh2392 <= q2094 && q2094 < opqh2392 + opqh2394 ==> opqP_opq_l2396(opqs2396, q2094) == perm(aloc(opqh2391, q2094).elem_Str))
-    label opq_l2396 // a call through an interface can re-enter and change this
-    exhale (forall q2094: Int :: { aloc(opqh2391, q2094) } opqh2392 <= q2094 && q2094 < opqh2392 + opqh2394 ==> acc(aloc(opqh2391, q2094).elem_Str, opqP_opq_l2396(opqs2396, q2094))) // a call through an interface can re-enter and change this
+  opqs2394 := new()
+  if (opqg2393) {
+    inhale (forall q2092: Int :: { aloc(opqh2389, q2092) } opqh2390 <= q2092 && q2092 < opqh2390 + opqh2392 ==> opqP_opq_l2394(opqs2394, q2092) == perm(aloc(opqh2389, q2092).elem_Str))
+    label opq_l2394 // a call through an interface can re-enter and change this
+    exhale (forall q2092: Int :: { aloc(opqh2389, q2092) } opqh2390 <= q2092 && q2092 < opqh2390 + opqh2392 ==> acc(aloc(opqh2389, q2092).elem_Str, opqP_opq_l2394(opqs2394, q2092))) // a call through an interface can re-enter and change this
   } else {
-    exhale (forall q2094: Int :: { aloc(tmp2389.slice_arr, q2094) } tmp2389.slice_off <= q2094 && q2094 < tmp2389.slice_off + tmp2389.slice_cap ==> acc(aloc(tmp2389.slice_arr, q2094).elem_Str)) // a call through an interface can re-enter and change this
+    exhale (forall q2092: Int :: { aloc(tmp2387.slice_arr, q2092) } tmp2387.slice_off <= q2092 && q2092 < tmp2387.slice_off + tmp2387.slice_cap ==> acc(aloc(tmp2387.slice_arr, q2092).elem_Str)) // a call through an interface can re-enter and change this
   }
-  held2397 := perm(globals().glob_allowedDAOs)
-  held2398 := perm(tmp2389.slice_arr)
-  held2399 := perm(tmp2389.slice_cap)
-  held2400 := perm(tmp2389.slice_len)
-  held2401 := perm(tmp2389.slice_off)
-  held2402 := perm(globals().glob_proposals)
-  held2403 := perm(tmp2390.Proposals_BPTree)
-  held2404 := perm(tmp2390.Proposals_seq)
-  held2405 := (held2404 > none ? perm(tmp2390.Proposals_seq.ptr_Int) : none)
-  if (held2404 > none) {
-    exhale acc(tmp2390.Proposals_seq.ptr_Int, held2405) // a call through an interface can re-enter and change this
+  held2395 := perm(globals().glob_allowedDAOs)
+  held2396 := perm(tmp2387.slice_arr)
+  held2397 := perm(tmp2387.slice_cap)
+  held2398 := perm(tmp2387.slice_len)
+  held2399 := perm(tmp2387.slice_off)
+  held2400 := perm(globals().glob_proposals)
+  held2401 := perm(tmp2388.Proposals_BPTree)
+  held2402 := perm(tmp2388.Proposals_seq)
+  held2403 := (held2402 > none ? perm(tmp2388.Proposals_seq.ptr_Int) : none)
+  if (held2402 > none) {
+    exhale acc(tmp2388.Proposals_seq.ptr_Int, held2403) // a call through an interface can re-enter and change this
   }
-  exhale acc(tmp2390.Proposals_seq, held2404) // a call through an interface can re-enter and change this
-  exhale acc(tmp2390.Proposals_BPTree, held2403) // a call through an interface can re-enter and change this
-  exhale acc(globals().glob_proposals, held2402) // a call through an interface can re-enter and change this
-  exhale acc(tmp2389.slice_off, held2401) // a call through an interface can re-enter and change this
-  exhale acc(tmp2389.slice_len, held2400) // a call through an interface can re-enter and change this
-  exhale acc(tmp2389.slice_cap, held2399) // a call through an interface can re-enter and change this
-  exhale acc(tmp2389.slice_arr, held2398) // a call through an interface can re-enter and change this
-  exhale acc(globals().glob_allowedDAOs, held2397) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_allowedDAOs, held2397)
-  inhale acc(tmp2389.slice_arr, held2398)
-  inhale acc(tmp2389.slice_cap, held2399)
-  inhale acc(tmp2389.slice_len, held2400)
-  inhale acc(tmp2389.slice_off, held2401)
-  inhale acc(globals().glob_proposals, held2402)
-  inhale perm(tmp2389.slice_off) > none && perm(tmp2389.slice_len) > none && perm(tmp2389.slice_cap) > none ==> tmp2389.slice_off >= 0 && 0 <= tmp2389.slice_len && tmp2389.slice_len <= tmp2389.slice_cap
-  if (tmp2388 != null) {
-    if (perm(tmp2388.slice_arr) > none && perm(tmp2388.slice_off) > none && perm(tmp2388.slice_len) > none && perm(tmp2388.slice_cap) > none) {
-      opqg2410 := true
-      opqh2406 := tmp2388.slice_arr
-      opqh2407 := tmp2388.slice_off
-      opqh2408 := tmp2388.slice_len
-      opqh2409 := tmp2388.slice_cap
+  exhale acc(tmp2388.Proposals_seq, held2402) // a call through an interface can re-enter and change this
+  exhale acc(tmp2388.Proposals_BPTree, held2401) // a call through an interface can re-enter and change this
+  exhale acc(globals().glob_proposals, held2400) // a call through an interface can re-enter and change this
+  exhale acc(tmp2387.slice_off, held2399) // a call through an interface can re-enter and change this
+  exhale acc(tmp2387.slice_len, held2398) // a call through an interface can re-enter and change this
+  exhale acc(tmp2387.slice_cap, held2397) // a call through an interface can re-enter and change this
+  exhale acc(tmp2387.slice_arr, held2396) // a call through an interface can re-enter and change this
+  exhale acc(globals().glob_allowedDAOs, held2395) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_allowedDAOs, held2395)
+  inhale acc(tmp2387.slice_arr, held2396)
+  inhale acc(tmp2387.slice_cap, held2397)
+  inhale acc(tmp2387.slice_len, held2398)
+  inhale acc(tmp2387.slice_off, held2399)
+  inhale acc(globals().glob_proposals, held2400)
+  inhale perm(tmp2387.slice_off) > none && perm(tmp2387.slice_len) > none && perm(tmp2387.slice_cap) > none ==> tmp2387.slice_off >= 0 && 0 <= tmp2387.slice_len && tmp2387.slice_len <= tmp2387.slice_cap
+  if (tmp2386 != null) {
+    if (perm(tmp2386.slice_arr) > none && perm(tmp2386.slice_off) > none && perm(tmp2386.slice_len) > none && perm(tmp2386.slice_cap) > none) {
+      opqg2408 := true
+      opqh2404 := tmp2386.slice_arr
+      opqh2405 := tmp2386.slice_off
+      opqh2406 := tmp2386.slice_len
+      opqh2407 := tmp2386.slice_cap
     } else {
-      opqg2410 := false
-      opqh2406 := null
+      opqg2408 := false
+      opqh2404 := null
+      opqh2405 := 0
+      opqh2406 := 0
       opqh2407 := 0
-      opqh2408 := 0
-      opqh2409 := 0
     }
   } else {
-    opqg2410 := false
-    opqh2406 := null
+    opqg2408 := false
+    opqh2404 := null
+    opqh2405 := 0
+    opqh2406 := 0
     opqh2407 := 0
-    opqh2408 := 0
-    opqh2409 := 0
   }
-  opqs2411 := new()
-  if (opqg2410) {
-    inhale (tmp2388 != null ==> (forall hq267: Int :: { aloc(opqh2406, hq267) } opqh2407 <= hq267 && hq267 < opqh2407 + opqh2409 ==> opqP_opq_l2411(opqs2411, hq267) == perm(aloc(opqh2406, hq267).elem_Str)))
-    label opq_l2411 // opaque call: only private locals keep their facts
-    exhale (tmp2388 != null ==> (forall hq267: Int :: { aloc(opqh2406, hq267) } opqh2407 <= hq267 && hq267 < opqh2407 + opqh2409 ==> acc(aloc(opqh2406, hq267).elem_Str, opqP_opq_l2411(opqs2411, hq267)))) // opaque call: only private locals keep their facts
-    inhale (tmp2388 != null ==> (forall hq267: Int :: { aloc(opqh2406, hq267) } opqh2407 <= hq267 && hq267 < opqh2407 + opqh2409 ==> acc(aloc(opqh2406, hq267).elem_Str, opqP_opq_l2411(opqs2411, hq267))))
+  opqs2409 := new()
+  if (opqg2408) {
+    inhale (tmp2386 != null ==> (forall hq267: Int :: { aloc(opqh2404, hq267) } opqh2405 <= hq267 && hq267 < opqh2405 + opqh2407 ==> opqP_opq_l2409(opqs2409, hq267) == perm(aloc(opqh2404, hq267).elem_Str)))
+    label opq_l2409 // opaque call: only private locals keep their facts
+    exhale (tmp2386 != null ==> (forall hq267: Int :: { aloc(opqh2404, hq267) } opqh2405 <= hq267 && hq267 < opqh2405 + opqh2407 ==> acc(aloc(opqh2404, hq267).elem_Str, opqP_opq_l2409(opqs2409, hq267)))) // opaque call: only private locals keep their facts
+    inhale (tmp2386 != null ==> (forall hq267: Int :: { aloc(opqh2404, hq267) } opqh2405 <= hq267 && hq267 < opqh2405 + opqh2407 ==> acc(aloc(opqh2404, hq267).elem_Str, opqP_opq_l2409(opqs2409, hq267))))
   } else {
-    exhale (tmp2388 != null ==> (perm(tmp2388.slice_arr) > none || perm(tmp2388.slice_off) > none || perm(tmp2388.slice_len) > none || perm(tmp2388.slice_cap) > none) ==> (forall hq267: Int :: { aloc(tmp2388.slice_arr, hq267) } tmp2388.slice_off <= hq267 && hq267 < tmp2388.slice_off + tmp2388.slice_cap ==> acc(aloc(tmp2388.slice_arr, hq267).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp2388 != null ==> (perm(tmp2388.slice_arr) > none || perm(tmp2388.slice_off) > none || perm(tmp2388.slice_len) > none || perm(tmp2388.slice_cap) > none) ==> (forall hq267: Int :: { aloc(tmp2388.slice_arr, hq267) } tmp2388.slice_off <= hq267 && hq267 < tmp2388.slice_off + tmp2388.slice_cap ==> acc(aloc(tmp2388.slice_arr, hq267).elem_Str)))
+    exhale (tmp2386 != null ==> (perm(tmp2386.slice_arr) > none || perm(tmp2386.slice_off) > none || perm(tmp2386.slice_len) > none || perm(tmp2386.slice_cap) > none) ==> (forall hq267: Int :: { aloc(tmp2386.slice_arr, hq267) } tmp2386.slice_off <= hq267 && hq267 < tmp2386.slice_off + tmp2386.slice_cap ==> acc(aloc(tmp2386.slice_arr, hq267).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp2386 != null ==> (perm(tmp2386.slice_arr) > none || perm(tmp2386.slice_off) > none || perm(tmp2386.slice_len) > none || perm(tmp2386.slice_cap) > none) ==> (forall hq267: Int :: { aloc(tmp2386.slice_arr, hq267) } tmp2386.slice_off <= hq267 && hq267 < tmp2386.slice_off + tmp2386.slice_cap ==> acc(aloc(tmp2386.slice_arr, hq267).elem_Str)))
   }
+  held2410 := perm(globals().glob_allowedDAOs)
+  exhale acc(globals().glob_allowedDAOs, held2410) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_allowedDAOs, held2410)
+  held2411 := perm(globals().glob_dao)
+  exhale acc(globals().glob_dao, held2411) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_dao, held2411)
   held2412 := perm(globals().glob_allowedDAOs)
   exhale acc(globals().glob_allowedDAOs, held2412) // opaque call: only private locals keep their facts
   inhale acc(globals().glob_allowedDAOs, held2412)
-  held2413 := perm(globals().glob_dao)
-  exhale acc(globals().glob_dao, held2413) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_dao, held2413)
-  held2414 := perm(globals().glob_allowedDAOs)
-  exhale acc(globals().glob_allowedDAOs, held2414) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_allowedDAOs, held2414)
-  held2415 := perm(tmp2389.slice_arr)
-  exhale acc(tmp2389.slice_arr, held2415) // opaque call: only private locals keep their facts
-  inhale acc(tmp2389.slice_arr, held2415)
-  held2416 := perm(tmp2389.slice_cap)
-  exhale acc(tmp2389.slice_cap, held2416) // opaque call: only private locals keep their facts
-  inhale acc(tmp2389.slice_cap, held2416)
-  held2417 := perm(tmp2389.slice_len)
-  exhale acc(tmp2389.slice_len, held2417) // opaque call: only private locals keep their facts
-  inhale acc(tmp2389.slice_len, held2417)
-  held2418 := perm(tmp2389.slice_off)
-  exhale acc(tmp2389.slice_off, held2418) // opaque call: only private locals keep their facts
-  inhale acc(tmp2389.slice_off, held2418)
-  held2419 := perm(globals().glob_proposals.Proposals_seq)
-  exhale acc(globals().glob_proposals.Proposals_seq, held2419) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_proposals.Proposals_seq, held2419)
-  held2420 := perm(globals().glob_proposals)
-  exhale acc(globals().glob_proposals, held2420) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_proposals, held2420)
-  held2421 := perm(tmp2390.Proposals_seq.ptr_Int)
-  exhale acc(tmp2390.Proposals_seq.ptr_Int, held2421) // opaque call: only private locals keep their facts
-  inhale acc(tmp2390.Proposals_seq.ptr_Int, held2421)
-  held2422 := perm(tmp2390.Proposals_BPTree)
-  exhale acc(tmp2390.Proposals_BPTree, held2422) // opaque call: only private locals keep their facts
-  inhale acc(tmp2390.Proposals_BPTree, held2422)
+  held2413 := perm(tmp2387.slice_arr)
+  exhale acc(tmp2387.slice_arr, held2413) // opaque call: only private locals keep their facts
+  inhale acc(tmp2387.slice_arr, held2413)
+  held2414 := perm(tmp2387.slice_cap)
+  exhale acc(tmp2387.slice_cap, held2414) // opaque call: only private locals keep their facts
+  inhale acc(tmp2387.slice_cap, held2414)
+  held2415 := perm(tmp2387.slice_len)
+  exhale acc(tmp2387.slice_len, held2415) // opaque call: only private locals keep their facts
+  inhale acc(tmp2387.slice_len, held2415)
+  held2416 := perm(tmp2387.slice_off)
+  exhale acc(tmp2387.slice_off, held2416) // opaque call: only private locals keep their facts
+  inhale acc(tmp2387.slice_off, held2416)
+  held2417 := perm(globals().glob_proposals.Proposals_seq)
+  exhale acc(globals().glob_proposals.Proposals_seq, held2417) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_proposals.Proposals_seq, held2417)
+  held2418 := perm(globals().glob_proposals)
+  exhale acc(globals().glob_proposals, held2418) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_proposals, held2418)
+  held2419 := perm(tmp2388.Proposals_seq.ptr_Int)
+  exhale acc(tmp2388.Proposals_seq.ptr_Int, held2419) // opaque call: only private locals keep their facts
+  inhale acc(tmp2388.Proposals_seq.ptr_Int, held2419)
+  held2420 := perm(tmp2388.Proposals_BPTree)
+  exhale acc(tmp2388.Proposals_BPTree, held2420) // opaque call: only private locals keep their facts
+  inhale acc(tmp2388.Proposals_BPTree, held2420)
   label opq_w17
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w17](perm(ClosureEnv(opq_q0))))
-  inhale acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2387: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2387) } globals().glob_allowedDAOs.slice_off <= q2387 && q2387 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2387).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // every entry re-establishes it
+  inhale acc(globals().glob_allowedDAOs.slice_arr) && acc(globals().glob_allowedDAOs.slice_off) && acc(globals().glob_allowedDAOs.slice_len) && acc(globals().glob_allowedDAOs.slice_cap) && globals().glob_allowedDAOs.slice_off >= 0 && 0 <= globals().glob_allowedDAOs.slice_len && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap && (forall q2385: Int :: { aloc(globals().glob_allowedDAOs.slice_arr, q2385) } globals().glob_allowedDAOs.slice_off <= q2385 && q2385 < globals().glob_allowedDAOs.slice_off + globals().glob_allowedDAOs.slice_cap ==> acc(aloc(globals().glob_allowedDAOs.slice_arr, q2385).elem_Str)) && globals().glob_allowedDAOs.slice_len <= globals().glob_allowedDAOs.slice_cap // every entry re-establishes it
   inhale (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] != Seq[Int]() && strings_TrimSpace(viewStr(globals().glob_allowedDAOs)[k]) == viewStr(globals().glob_allowedDAOs)[k])) // every entry re-establishes it
   inhale globals().glob_proposals != null && acc(globals().glob_proposals.Proposals_seq) && acc(globals().glob_proposals.Proposals_seq.ptr_Int) && acc(globals().glob_proposals.Proposals_BPTree) // every entry re-establishes it
-  tmp2423 := new(Proposals_seq, Proposals_BPTree)
-  inhale typeOf(tmp2423) == 16
-  tmp2423.Proposals_seq := new(ptr_Int)
-  tmp2423.Proposals_seq.ptr_Int := 0
-  tmp2423.Proposals_BPTree := tmp2386
-  globals().glob_proposals := tmp2423
+  tmp2421 := new(Proposals_seq, Proposals_BPTree)
+  inhale typeOf(tmp2421) == 16
+  tmp2421.Proposals_seq := new(ptr_Int)
+  tmp2421.Proposals_seq.ptr_Int := 0
+  tmp2421.Proposals_BPTree := tmp2384
+  globals().glob_proposals := tmp2421
 }
 
 // CreateProposal: not translated, so it promises nothing

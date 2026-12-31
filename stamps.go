@@ -57,8 +57,6 @@ func realmPathOf(path string, src []byte) string {
 	return ""
 }
 
-func isRealmPath(p string) bool { return strings.Contains(p, "/r/") }
-
 // ownPath is the package path of the file being translated, or "".
 func (t *translator) ownPath() string {
 	if t.ti == nil {
@@ -133,12 +131,8 @@ func (t *translator) runtimeUnsafePkg(pkg string) bool {
 	if t.ti == nil || t.ti.pkg == nil {
 		return false
 	}
-	for _, imp := range t.ti.pkg.Imports() {
-		if imp.Name() == pkg && strings.Contains(imp.Path(), "runtime/unsafe") {
-			return true
-		}
-	}
-	return false
+	imp := t.ti.fileImports[pkg]
+	return imp != nil && imp.Path() == unsafePath
 }
 
 // unsafeFrameCall reports whether call is one of the frame model's own stack
@@ -197,6 +191,7 @@ func (t *translator) declareFrameHelp(name string) {
 		"frameCurrent":   "\n// frameCurrent(f): the realm minted for the crossing frame f.\nfunction frameCurrent(f: Int): Ref\n",
 		"frameOrigin":    "\n// frameOrigin(f): the user realm at the root of the frame f's call chain.\nfunction frameOrigin(f: Int): Ref\n",
 		"frameRealmAddr": "\n// frameRealmAddr(r): the address the realm value r presents to the caller.\nfunction frameRealmAddr(r: Ref): Seq[Int]\n",
+		"anotherRef":     "\n// anotherRef(r): nothing is known of it, not even that it differs from r.\nfunction anotherRef(r: Ref): Ref\n",
 		"frameIsSub":     "\n// frameIsSub(r): true when r is a synthesized sub-realm produced by cur.Sub(...).\nfunction frameIsSub(r: Ref): Bool\n",
 	}[name]
 	t.helpers[name] = text
@@ -2074,10 +2069,10 @@ func (t *translator) typeRealm(typ types.Type) string {
 }
 
 // foreignRealm is the path of the other /r/ realm that declares typ, or "":
-// the package being translated and every /p/ and stdlib type stay allowed,
-// as do named types whose underlying type is not an object (basic, interface,
-// function): a conversion to those allocates nothing (§6 row 6).
-func (t *translator) foreignRealm(typ types.Type) string {
+// the package being translated and every /p/ and stdlib type stay allowed. Any
+// realm may convert to a named basic or function type, whose values the VM
+// counts as fixed, but new and make none of another realm's (§6 row 6).
+func (t *translator) foreignRealm(typ types.Type, made bool) string {
 	own := t.ownPath()
 	if own == "" || typ == nil {
 		return ""
@@ -2086,12 +2081,12 @@ func (t *translator) foreignRealm(typ types.Type) string {
 	if n == nil || n.Obj().Pkg() == nil {
 		return ""
 	}
-	// Only objects are allocated by their realm. A named basic, interface
-	// or function type is a value the VM lets any realm convert (§6 row 6).
 	switch n.Underlying().(type) {
-	case *types.Struct, *types.Array, *types.Slice, *types.Map:
+	case *types.Struct, *types.Array, *types.Slice, *types.Map, *types.Pointer, *types.Interface:
 	default:
-		return ""
+		if !made {
+			return ""
+		}
 	}
 	p := n.Obj().Pkg().Path()
 	if t.isLocalPkg(n.Obj().Pkg()) {
@@ -2108,10 +2103,11 @@ func goTypeName(typ types.Type) string {
 	return types.TypeString(typ, func(p *types.Package) string { return p.Path() })
 }
 
-// checkConstruct refuses a composite literal, new, or conversion that would
-// produce a value of a type another /r/ realm declares (§3.2 item 2, §6 row 6).
-func (t *translator) checkConstruct(span gnolang.Span, typ types.Type) bool {
-	r := t.foreignRealm(typ)
+// checkConstruct refuses a composite literal, new or make (made), or a
+// conversion that would produce a value of a type another /r/ realm declares
+// (§3.2 item 2, §6 row 6).
+func (t *translator) checkConstruct(span gnolang.Span, typ types.Type, made bool) bool {
+	r := t.foreignRealm(typ, made)
 	if r == "" {
 		return false
 	}
@@ -2133,7 +2129,11 @@ func (t *translator) targetOf(l gnolang.Expr) (writeTarget, bool) {
 	switch x := l.(type) {
 	case *gnolang.SelectorExpr:
 		if t.ti.isPackage(x.X.GetSpan()) {
-			return writeTarget{}, false // pkg.Var = v: another package's slot
+			path := "another package"
+			if n, ok := x.X.(*gnolang.NameExpr); ok && t.ti.fileImports[string(n.Name)] != nil {
+				path = t.ti.fileImports[string(n.Name)].Path()
+			}
+			return writeTarget{realm: path}, true // pkg.Var = v: its own package's slot
 		}
 		tx := t.ti.at(x.X.GetSpan())
 		if tx == nil {
@@ -2241,6 +2241,40 @@ func (t *translator) writeChecks(lhs []gnolang.Expr, indent string) string {
 		}
 	}
 	return b.String()
+}
+
+// heldChecks: `*p = v` is a write to the variable p points to, and the VM also
+// rejects it while that variable holds another realm's object.
+func (t *translator) heldChecks(as *gnolang.AssignStmt, indent string) string {
+	var out []string
+	for _, l := range as.Lhs {
+		x, ok := l.(*gnolang.StarExpr)
+		if !ok || t.stampMode() != "r" || t.pt == nil || !holdsObject(t.ti.at(l.GetSpan())) {
+			continue
+		}
+		if objs := t.launderObjects(x.X); len(objs) > 0 && !mayBeForeign(objs) {
+			continue
+		}
+		if len(as.Lhs) > 1 || hasCall(l) || slices.ContainsFunc(as.Rhs, t.hasUserCall) {
+			t.errorf(l.GetSpan(), "unsupported: `%s` may hold another realm's object, and the VM looks when it is written: give the new value a name on a line before, and assign it alone", exprSrc(l))
+			return ""
+		}
+		held := t.expr(l, &out, indent)
+		out = append(out, fmt.Sprintf("%sassert %s != null ==> rlm(%s) == %s // write check: it may hold another realm's object: %s", indent, held, held, t.ctxExpr(), writeCheckMsg))
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return strings.Join(out, "\n") + "\n"
+}
+
+// holdsObject: a variable of type typ holds a reference, not the thing itself.
+func holdsObject(typ types.Type) bool {
+	switch typeUnder(typ).(type) {
+	case *types.Pointer, *types.Slice, *types.Map, *types.Signature, *types.Interface:
+		return true
+	}
+	return false
 }
 
 // checkTarget is the write check on w, under cond when not empty.
@@ -2758,7 +2792,7 @@ func (t *translator) inlineInV(e gnolang.Expr, r string) bool {
 	}
 	if t.pt != nil {
 		for _, o := range t.launderObjects(e) {
-			if o == extObj || o == "ext:fresh" {
+			if o == extObj || isFreshObj(o) {
 				continue
 			}
 			if strings.HasPrefix(o, "ref:var:") {

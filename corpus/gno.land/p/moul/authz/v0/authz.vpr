@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -1582,6 +1583,7 @@ method MemberAuthority_String(a: Ref) returns (res0: Seq[Int])
   var opqs156: Ref
   var held157: Perm
   var held158: Perm
+  var pg2: Ref
   var tmp161: Ref
   var tmp162: Bool
   var tmp178: Bool
@@ -1679,6 +1681,7 @@ method MemberAuthority_String(a: Ref) returns (res0: Seq[Int])
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+  pg2 := tmp147
   tmp161 := new(lit2_env_addrs)
   inhale closureTag(tmp161) == 2
   tmp161.lit2_env_addrs := addrs_c
@@ -1691,7 +1694,7 @@ method MemberAuthority_String(a: Ref) returns (res0: Seq[Int])
   if (tmp179) {
     exhale ClosureEnv(tmp161)
   }
-  tmp162 := avl_ITree_Iterate(tmp147, Seq[Int](), Seq[Int](), tmp161)
+  tmp162 := avl_ITree_Iterate(pg2, Seq[Int](), Seq[Int](), tmp161)
   if (tmp179) {
     inhale ClosureEnv(tmp161)
   }
@@ -1869,6 +1872,7 @@ method isValidContractPathSegment(seg: Seq[Int]) returns (res0: Bool)
   var opq_via: Bool
   var i: Int
   var c: Int
+  var tmp268: Bool
   opq_via := false
   if ((seg == Seq[Int]())) {
     res0 := false
@@ -1883,8 +1887,9 @@ method isValidContractPathSegment(seg: Seq[Int]) returns (res0: Bool)
     if (true == ((c >= 97) && (c <= 122)) || true == ((c >= 48) && (c <= 57))) {
     } else {
     if (true == (((c == 95) || (c == 46)) || (c == 45))) {
+      tmp268 := (i == 0)
       inhale |seg| <= 9223372036854775807
-      if (((i == 0) || (i == wrapI64((|seg| - 1))))) {
+      if ((tmp268 || (i == wrapI64((|seg| - 1))))) {
         opq_via := true
         res0 := false
         goto ret_end
@@ -1903,26 +1908,26 @@ method isValidContractPathSegment(seg: Seq[Int]) returns (res0: Bool)
 
 method contractIdentityAuthority_Authorize(a: Ref, caller: Seq[Int], a1: Seq[Int], action: Ref, a3: Ref) returns (res0: Ref)
 {
-  var tmp268: Ref
   var tmp269: Ref
-  var held270: Perm
+  var tmp270: Ref
+  var held271: Perm
   if ((caller != a.anon642adcbd145c164a_addr)) {
-    tmp268 := errors_New(strLit_06ddc1837d63b9f3())
-    res0 := tmp268
+    tmp269 := errors_New(strLit_06ddc1837d63b9f3())
+    res0 := tmp269
     goto ret_end
   }
-  tmp269 := fnvalue_r_Ref(action)
+  tmp270 := fnvalue_r_Ref(action)
   slot_reentry()
-  held270 := perm(a.anon642adcbd145c164a_addr)
-  exhale acc(a.anon642adcbd145c164a_addr, held270) // opaque call: only private locals keep their facts
-  inhale acc(a.anon642adcbd145c164a_addr, held270)
+  held271 := perm(a.anon642adcbd145c164a_addr)
+  exhale acc(a.anon642adcbd145c164a_addr, held271) // opaque call: only private locals keep their facts
+  inhale acc(a.anon642adcbd145c164a_addr, held271)
   label opq_w11
   exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w11](perm(Tree(opq_q0))))
   label opq_w12
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  res0 := tmp269
+  res0 := tmp270
   label ret_end
 }
 
@@ -1935,7 +1940,7 @@ method ContractAuthority_String(a: Ref) returns (res0: Seq[Int])
   requires acc(a.ContractAuthority_contractPath, 1/2) && acc(a.ContractAuthority_proposer, 1/2)
   ensures acc(a.ContractAuthority_contractPath, 1/2) && acc(a.ContractAuthority_proposer, 1/2)
 {
-  var tmp274: Seq[Int]
+  var pg1: Seq[Int]
   var tmp275: Seq[Int]
   var tmp276: Ref
   var held277: Perm
@@ -1947,7 +1952,7 @@ method ContractAuthority_String(a: Ref) returns (res0: Seq[Int])
   var held289: Perm
   var held290: Perm
   var tmp291: Seq[Int]
-  tmp274 := a.ContractAuthority_contractPath
+  pg1 := a.ContractAuthority_contractPath
   tmp275 := canonicalAuthorityString(a.ContractAuthority_proposer)
   if (perm(a.ContractAuthority_proposer) > none) {
     tmp276 := a.ContractAuthority_proposer
@@ -2003,7 +2008,7 @@ method ContractAuthority_String(a: Ref) returns (res0: Seq[Int])
   label opq_w14
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
-  tmp291 := ufmt_Sprintf_3(strLit_7ad3f04ff63f35bb(), boxStr(tmp274), boxStr(tmp275))
+  tmp291 := ufmt_Sprintf_3(strLit_7ad3f04ff63f35bb(), boxStr(pg1), boxStr(tmp275))
   res0 := tmp291
 }
 

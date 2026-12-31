@@ -62,6 +62,13 @@ package-level name is spelled like one of these, a postcondition that uses it is
 refused: rename that, or name the result. A clause that mentions a parameter means the value
 passed in; the body may rename it freely.
 
+A call that names the function checks each `requires` where it stands. Where no
+call can check it, the function is refused: it is used as a value, run through
+an interface, or run by the first value of a package variable. Test the
+condition inside the function instead. What outside callers owe an entry,
+another realm of the same run included, is printed on the `REQUIRES` line, with
+what a ticket says beside itself: `owns(t.n)` says `t != nil`.
+
 <!-- gnoprove: translates -->
 ```go
 package clauses
@@ -76,7 +83,7 @@ func Next(n int) int {
 ### `invariant`
 
 Inside a body, above a `for`, it is the loop invariant: it holds on entry and
-is preserved by every iteration. At the margin of the file, with a type name
+is preserved by every iteration; above anything else it is refused. At the margin of the file, with a type name
 followed by `:`, it is a **type invariant**:
 
 ```text
@@ -85,7 +92,7 @@ type-invariant = "// @ invariant" Type ["(" binder ")"] ":" expr
 
 Every exported entry that receives or returns a `*Type` owes it on exit; a
 margin `invariant` with no type name is a realm invariant, owed by every
-exported entry and established by package initialization: the initializers
+exported entry and every function literal, and established by package initialization: the initializers
 of the globals it names run at the head of the last `init` (one is
 synthesized when there is none), whose exit owes it. A predicate conjunct
 `init` does not `fold` is assumed there and listed on PREMISES as `assumed
@@ -214,6 +221,11 @@ the call runs in (`// nopanic: callee condition`); if it cannot prove it, it is
 not listed. A caller that is not nopanic owes nothing: C is not a requires.
 Globals C names join F's frame, and so every caller's.
 
+The VM looks at what a call stored only when the call ends, and stops it if a
+stored value holds a realm value, or something a private realm made. So a
+nopanic function that keeps what it was given prints a line on PREMISES:
+`nopanic: what Keep gets from x may be stored: ...`.
+
 Ghost text in a nopanic body is an allow-list, so nothing the author writes can
 cut the path to a panic. A `raw` line is accepted only as `assert E`,
 `fold E`, `unfold E`, `label Ident`, or exactly one call `Name(args)`. The
@@ -283,6 +295,13 @@ evaluates it once. A compound assignment is checked as the expanded
 `p.f` or `a[i]` carries the same nil and bounds assert as the load, whatever
 the stored value's size.
 
+**Order inside one statement.** Before translation (`plain.go`), a statement
+that reads something a later call in it may change is split, in the VM's order:
+`r = f(c.N, c.Put(1))` becomes `pg1 := c.N; r = f(pg1, c.Put(1))` on the same
+line. Where Go text cannot show that order (a loop condition, an `else if`, a
+struct the VM copies only once the whole list is read), the statement is
+refused: put its parts on lines of their own.
+
 Calls resolve through the type checker's own objects: a package-level function
 is a call, while a function variable or an interface method is refused. Taking
 a value-receiver method value on a pointer asserts `p != null`, as calling it
@@ -319,6 +338,10 @@ checked; `assume` (and `inhale`) is taken on trust and reported on PREMISES as
 open and close a predicate, `inhale`/`exhale` are the raw permission moves, and `after <stmt>` places a ghost statement after
 the `return` below it, once its operands have been read; above any other
 statement it is refused.
+
+A rule is about a line. Two statements that begin on the line below a rule, or
+two loops that begin on one line, are refused: put each on its own. Blanks in a
+rule are plain spaces and tabs; any other blank is refused by its number.
 
 <!-- gnoprove: translates -->
 ```go
@@ -383,6 +406,11 @@ methods a clause calls, as uninterpreted pure functions, and replaces the
 module its import would imply. The premise that they are reads is the
 author's; a call in a body still promises nothing, so its effects are
 forgotten.
+
+A model such as `avl/ledger` says what every stored value is: there, an int64 of
+at least 0. That holds while only the model's own contracts write the tree. So a
+library call without a contract that may write one is refused, and so is a call
+that may run code of others while they may hold a tree this package reads.
 
 <!-- gnoprove: translates -->
 ```go
@@ -470,6 +498,13 @@ A predicate that says what a field holds (`acc(t.n) && t.n == 0`) is forgotten t
 says so keeps the ticket for the field, but not what the field held. A claim about a hidden field no checked code
 sets after the struct is built (`setonce.go`) stays, since nothing can change it.
 
+**Exported variables.** Outside code can take the address of a realm's exported variable, and a library value or
+closure that holds it writes with the authority of the realm that runs it, so every exported variable of a realm is
+forgotten at each re-entry point. A `/p/` package's variables are frozen once it is deployed. A file with no
+`// PKGPATH:` line and no gnomod.toml is read as a library, and the output names the exported variables taken as fixed
+(`READ AS A LIBRARY`), unless it can only be a realm: it declares a crossing function, imports a realm, or lies in a
+`gno.land/r/` folder.
+
 **The exposed set** (gnoprove-realms.md §3), in realm code, is a flow-insensitive points-to fixpoint per package:
 abstract objects (allocation sites, each package variable's own storage, `ext` for what came from outside) flow
 between cells (package variables, every function's parameters, receivers and results, objects' fields and contents)
@@ -505,14 +540,16 @@ else is kept, and the invariant is assumed again. A realm invariant whose terms 
 (`unsupported: invariant ... names ..., which left the realm by ...`): a holder may change it between
 transactions with no entry running (borrow rule #2). An `ensures` of an entry may name one: at its return it
 holds, and the next re-entry forgets it. A `/p/` method with a spec-module contract stores and returns only
-what its contract says: a premise, which the module's oracle tests on the VM. An outside object reached only as an
-argument (a parameter or receiver of an entry, a held literal's or library callback's parameter) is `ext:fresh`
-instead of `ext`: an invariant naming a variable that holds only such objects is not refused but premised
-(`holds only objects passed to this realm's entries: unreal at entry and this realm's once stored (fresh-argument
-premise, gno-interrealm-v2 §3.2)`; a caller realm passing a persisted object of its own is outside this
-certificate), and the chalfresh oracle tests it; a variable that may also hold `ext` from a library result, a
-realm call's result or a holder's write is refused (`unsupported: invariant ... names ..., which may hold an object
-from another realm ...`). Known limit: the analysis is context-insensitive (one cell per
+what its contract says: a premise, which the module's oracle tests on the VM. An object a caller passed in stays the
+caller's to write: a direct `m[0] = 1` on an unnamed slice, map or pointer, a method of a `/p/` type, or, for a type
+of ours whose fields are all exported, a write through the caller's own struct it was converted from. An invariant
+naming a variable that may hold one is refused (`unsupported: invariant ... names ..., which may hold an object a
+caller passed in ...`; `oracle/realms/chalfresh` shows it on the VM): store a copy. A variable that may hold `ext` from
+a library result, a realm call's result or a holder's write is refused too (`..., which may hold an object from another
+realm ...`). Besides the values it follows, the rule asks the types alone (`typeout.go`): an object of a `/p/` or
+unnamed type is out when an outsider can reach that type from an exported signature, an exported variable, another
+realm's name or a call that may run another realm's code. A private variable whose every use is a harmless shape is
+exempt (`confined.go`). Known limit: the analysis is context-insensitive (one cell per
 parameter and allocation site) except that an entry called from outside is its own copy. A permission-only `requires` of an entry over package state is an
 assumption no caller can establish: REQUIRES lists it with its `// assumed at entry:` reason, or `(no reason given)`.
 
@@ -559,7 +596,7 @@ permission it never had, which is what lets an imported realm's foreign write be
 `rlm(o) == ctx` with `rlm(o)` fixed to that realm, so it fails by construction. Only where the assertion sits and
 which reference it names changed; the condition it asserts did not.
 
-**Writes through a `/p/` call** (T107c). A contract-less `/p/` or stdlib function or method runs under the caller's ctx, so it may write the object it is handed, and the VM refuses a write to another realm's object. At such a call, every pointer, slice, map or tree argument whose cell may hold a foreign object (`ext`: a realm call's result, a value read from another realm's variable, a `/p/` object a holder may have written, a non-crossing parameter from another realm) asserts `rlm(arg) == 1` (`a /p/ call may write its argument <arg>: the VM rejects a write to another realm's object`), and so does the receiver when its type is not the one that borrows the receiver (a `/p/` method on another realm's object borrows it and owes nothing). The assertion is emitted only when the Viper encoding holds the argument as a Ref (a pointer, slice, map or tree), never for a struct value, a basic value, a string or an interface holding a value, and never for `ext:fresh`: an entry's argument is unreal until the realm persists it, and then it is the realm's own (T115). A library result (a fresh, unreal object), an own allocation (even one handed out: it still carries this realm's stamp) and an empty cell are not foreign and are never asserted. The assertion carries a `// write check:` comment, so a failing one is reported as the VM's panic at that write. The same is asked, field by field and element by element, of each object held inside a receiver or an argument, for the kinds of object the callee may write (`writekinds.go`). A dot call on another realm's object asks it against that realm, `rlm(x.f) == rlm(x)`. Contents the caller has no permission to read fail the check, since they may be anyone's (FP-57). A callee with a spec-module contract, and a standard-library function the hand-written stubs model (`strings.Join`, `strings.Split`, `strconv.*`), is governed by that contract and gets no assertion. A write-through scanner (`writes.go`, shared with T107b) proves that a `/p/` callee whose body, transitively, never writes through the parameter needs none, so a read-only `/p/` function handed a foreign pointer verifies. The same scanner also proves when a `/p/` callee returns a closure (or a local function value holding one, transitively) whose body writes through a captured parameter: the closure carries the authority of the realm whose call created it, not the realm that stores or runs it, so the creating call owes the same assertion, `rlm(arg) == 1` (`the closure returned by <callee> may write its argument <arg> with this realm's authority: the VM rejects a write to another realm's object`). The certificate carries a WRITES-THROUGH line naming the callee and the argument. Pinned by `testdata/realms/c107c-launder-direct`, `c107c-launder-recv`, `c107c-launder_ok`, `c107c-readonly_ok`, `c107c-libresult_ok` and `c121-closureauth*`.
+**Writes through a `/p/` call** (T107c). A contract-less `/p/` or stdlib function or method runs under the caller's ctx, so it may write the object it is handed, and the VM refuses a write to another realm's object. At such a call, every pointer, slice, map or tree argument whose cell may hold a foreign object (`ext`: a realm call's result, a value read from another realm's variable, a `/p/` object a holder may have written, a non-crossing parameter from another realm) asserts `rlm(arg) == 1` (`a /p/ call may write its argument <arg>: the VM rejects a write to another realm's object`), and so does the receiver when its type is not the one that borrows the receiver (a `/p/` method on another realm's object borrows it and owes nothing). The assertion is emitted only when the Viper encoding holds the argument as a Ref (a pointer, slice, map or tree), never for a struct value, a basic value, a string or an interface holding a value, and never for `ext:fresh`, an entry's argument (T115): the realm that stores a new one owns it, and a stored one of another realm makes the write panic, which the reading "if it returns" allows. A library result (a fresh, unreal object), an own allocation (even one handed out: it still carries this realm's stamp) and an empty cell are not foreign and are never asserted. The assertion carries a `// write check:` comment, so a failing one is reported as the VM's panic at that write. The same is asked, field by field and element by element, of each object held inside a receiver or an argument, for the kinds of object the callee may write (`writekinds.go`). A dot call on another realm's object asks it against that realm, `rlm(x.f) == rlm(x)`. Contents the caller has no permission to read fail the check, since they may be anyone's (FP-57). A place that may hold another realm's object and that no check can name is refused (`... which may be another realm's object and has no form a check can take`): a silent pass is never the default. What another realm hands to a function literal of ours counts as foreign, and so does what a library lends to one (`ext:lib`). `scripts/check-foreign-grid.sh` generates every way to hold, reach and write such an object, up to a depth, and requires a refusal or a check for each case the VM panics on. A callee with a spec-module contract, and a standard-library function the hand-written stubs model (`strings.Join`, `strings.Split`, `strconv.*`), is governed by that contract and gets no assertion. A write-through scanner (`writes.go`, shared with T107b) proves that a `/p/` callee whose body, transitively, never writes through the parameter needs none, so a read-only `/p/` function handed a foreign pointer verifies. The same scanner also proves when a `/p/` callee returns a closure (or a local function value holding one, transitively) whose body writes through a captured parameter: the closure carries the authority of the realm whose call created it, not the realm that stores or runs it, so the creating call owes the same assertion, `rlm(arg) == 1` (`the closure returned by <callee> may write its argument <arg> with this realm's authority: the VM rejects a write to another realm's object`). The certificate carries a WRITES-THROUGH line naming the callee and the argument. Pinned by `testdata/realms/c107c-launder-direct`, `c107c-launder-recv`, `c107c-launder_ok`, `c107c-readonly_ok`, `c107c-libresult_ok` and `c121-closureauth*`.
 
 **Frames** (T120). In realm code the translator tracks realm identity as an uninterpreted
 `frameOf(r): Int` (gnoprove-realms.md §2). Every crossing function (first parameter `cur realm`)
@@ -674,7 +711,11 @@ func N(s string) int {
 The escape hatch: `// @ raw <Viper>` passes the rest of the line through
 verbatim, and a `/*@raw ... @*/` block passes a whole block. A raw assume is
 still reported as a premise, named by the `// reason` after it. A clause that
-fails to translate is reported, never silently passed through.
+fails to translate is reported, never silently passed through. A raw call of a
+function of the program runs in the proof only, and is printed as a premise
+(`F: five is called here in the proof only (raw call)`). Above a
+function a raw line is a whole `requires`, `ensures`, `invariant` or
+`decreases`: text that would go on with the line above it is refused.
 
 ## Expressions
 
@@ -720,7 +761,7 @@ sugar       = "owns" "(" loc {"," loc} ")" | "reads" "(" loc {"," loc} ["," perm
   number, which asks for more.
 - **`old(e)`** is the value at entry, in postconditions. It is about memory, not
   variables: in a body, `old` of a local, or of a parameter the body assigns, is
-  refused.
+  refused, and in a function literal, which runs later, wherever the set stands.
 - **`for each`** is a quantifier over a collection, by its type:
   `for each s in t: P` over a package `*avl.Tree` under `use "avl/objects" T`
   is `forall k string :: {obj(t, k)} has(t, k) ==> P[obj(t, k)/s]`, and
@@ -783,11 +824,14 @@ sugar       = "owns" "(" loc {"," loc} ")" | "reads" "(" loc {"," loc} ["," perm
   Any entry (exported or escaping) whose requires grants one field through two
   parameter-rooted receivers with shares summing past whole prints the same
   premise naming them (`s.p != s.q`, `p != p.next`, `s[i] != s[j]`, three or more
-  as `p, q, r not all one object`), including the automatic `*int` grants of a
+  as `p, q, r not all one object`, or `no 3 of p, q, r, s are one object`; places
+  of a slice as `the granted slots of s and t[0] are different places`), including the automatic `*int` grants of a
   function with no contract and such a grant beside a global's (`p != g`).
+  A grant for each element (`forall i int :: ... ==> owns(ps[i].n)`) prints
+  `separation: ps[i] is no other object granted n`.
   A recursive predicate's unfoldings print once: `Tree(n) assumed to have no
   cycle and no shared node`. Grants under a guard (`b ==> owns(p.n) && owns(q.n)`)
-  get no separation premise yet. A file writing `acc` outside `raw` gets
+  print the same premises. A file writing `acc` outside `raw` gets
   a one-line notice naming `owns`/`reads` (`testdata/infer.gno` beside
   `infer_old.gno`).
 - **`has(m, k)`** is whether a map holds the key; `m[k]` is the zero value for a
@@ -1724,10 +1768,10 @@ chain/banker
     ensures forall d string :: {result.AmountOf(d)} result.AmountOf(d) == originSend().AmountOf(d)
     ensures validCoins(result)
   pure func canonicalBanker(b banker.Banker) bool
-  assume pure func btype(b *banker.Banker) int
-  assume pure func bpkgaddr(b *banker.Banker) address
-  assume pure func bpkgpath(b *banker.Banker) string
-  assume func banker.NewBanker(bt banker.BankerType, rlm realm) *banker.Banker
+  assume pure func btype(b banker.Banker) int
+  assume pure func bpkgaddr(b banker.Banker) address
+  assume pure func bpkgpath(b banker.Banker) string
+  assume func banker.NewBanker(bt banker.BankerType, rlm realm) banker.Banker
     requires bt != 0
     requires bt < 4
     requires bt == 1 ==> rlm.Previous().IsUserCall()
@@ -1735,7 +1779,7 @@ chain/banker
     ensures  btype(result) == bt
     ensures  bpkgaddr(result) == rlm.Address()
     ensures  bpkgpath(result) == rlm.PkgPath()
-  assume func banker.NewReadonlyBanker() *banker.Banker
+  assume func banker.NewReadonlyBanker() banker.Banker
     ensures  canonicalBanker(result)
     ensures  btype(result) == 0
   assume func (b banker.Banker) SendCoins(from address, to address, amt chain.Coins)
@@ -1787,7 +1831,7 @@ chain/banker
 
 chain/banker_slice
   pure func canonicalBanker(b banker.Banker) bool
-  assume func banker.NewReadonlyBanker() *banker.Banker
+  assume func banker.NewReadonlyBanker() banker.Banker
     ensures result != nil && canonicalBanker(result)
   assume func (b banker.Banker) GetCoins(addr address) chain.Coins
     requires canonicalBanker(b)
@@ -2709,7 +2753,9 @@ Code of others may recover too. Three places are refused, because what was
 written before the panic would stay: `defer f()` where nobody knows `f`, a
 function handed to a library that recovers, and, in a package with a rule, a
 call into code of others while a function they can reach panics halfway through
-a change of what the rule reads.
+a change of what the rule reads. An exported function that panics halfway
+itself is not refused: someone who calls it may recover and go on, so that
+nobody does is printed on PREMISES as `panics:`, and `// @ nopanic` proves it.
 
 <!-- gnoprove: refuses "it is a function value, which may call recover" -->
 ```go
@@ -2773,11 +2819,16 @@ reason about.
 | --- | --- |
 | `` %T is not in the ghost language yet; use `// @raw` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s %s; the call is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
-| `%s is a variable of this function here and the package's elsewhere, which is unsupported: rename the variable` | give the variable a name nothing else in the package has |
-| `%s is also a variable of this function, so which one the call means is not known, which is unsupported: rename the variable` | give the variable a name nothing else in the package has |
+| `%s holds %s by value as a heap object, so it cannot be used by value: a copy would share the object Go copies, which is unsupported` | hold the value where the model gives it a location; a copy shares what Go copies |
+| `%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies, through a value receiver, which is unsupported` | keep the value behind an address; a copy would share what Go copies |
+| `%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies, which is unsupported` | keep the value behind an address; a copy would share what Go copies |
+| `%s holds an array this package slices, so it cannot be used by value: a copy would share the buffer that Go copies, which is unsupported` | hold the value where the model gives it a location; a copy shares what Go copies |
+| `%s is a variable of this function here and the package's elsewhere, which is unsupported: rename the variable` | give it a name nothing else in the package has |
+| `%s is also a variable of this function, so which one the call means is not known, which is unsupported: rename the variable` | give it a name nothing else in the package has |
 | `%s is not a basic type: nothing to unbox` | rewrite the Gno so the construct is expressible; the message names the model's limit |
-| `%s is the package's here and a variable of this function elsewhere, which is unsupported: rename the variable` | give the variable a name nothing else in the package has |
-| `%s is the unnamed result here and also %s, so which one it means is not known, which is unsupported: rename that or name the result` | give the variable a name nothing else in the package has |
+| `%s is the package's here and a variable of this function elsewhere, which is unsupported: rename the variable` | give it a name nothing else in the package has |
+| `%s is the unnamed result here and also %s, so which one it means is not known, which is unsupported: rename that or name the result` | give it a name nothing else in the package has |
+| `%s is unsupported here: this function literal's contract calls its parameter %s so, and the code may mean another %s (name the literal's parameter as the contract does)` | supply a function literal, package function or method value that fits the contract |
 | `%s is unsupported inside a verified loop` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s is unsupported: %s is an imported type whose fields its own methods own` | import the package that declares the name |
 | `%s is unsupported: field %s is a struct held by reference` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2799,9 +2850,11 @@ reason about.
 | `` `%s` cannot be compared here: it is held as an object; name its fields `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` cannot be compared under %s: it is held as an object; name its fields `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` cannot be compared: == on a tree compares its root, not its entries; compare the entries (bal, has) or the size `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` `%s` does not fit a %s `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` has no field %s `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` has no pure contract (and requires the realm frame model `// PKGPATH:` or `gnomod.toml`), so a specification cannot call it `` | supply a function literal, package function or method value that fits the contract |
 | `` `%s` has no pure contract, so a specification cannot call it `` | supply a function literal, package function or method value that fits the contract |
+| `` `%s` has no value as a %s `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` is a ghost declaration that could not be translated `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` is a variable of %s, which may change it at any call `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` is declared by the specification module %q, which this file does not use `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2902,6 +2955,7 @@ reason about.
 | `assigning an addressed struct local %s in a comma-ok assignment is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `assigning to %s is unsupported: it holds the slot %s, which a value of %s would fill with no fit` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `assigning to a package-level variable is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `assigning to a part of the promoted field .%s is unsupported: name the embedded field it is in (.%s.%s)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `assigning to a struct-value field, array element, or map entry in %s is unsupported` | use a map key and value type the ghost language carries |
 | `assigning to the promoted field .%s is unsupported: it sits in an embedded value, which has no location of its own here` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `assignment operator %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2916,6 +2970,7 @@ reason about.
 | `calling the variadic %s is unsupported here: its arguments cannot be packed into a slice` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `cannot assert to %s in a specification` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``cannot dereference `%s` in a specification`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` cannot parse `%s` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `cannot parse: %v` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `cannot quantify over %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``cannot tell what `%s` is`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2938,6 +2993,7 @@ reason about.
 | `defer in a nopanic function is unsupported` | move the deferred work into the body, or state it only in `// @raw` |
 | `defer of a function literal with result parameters is unsupported: lift it into a named function` | move the deferred work into the body, or state it only in `// @raw` |
 | `equality on a type holding a float or a blank field is unsupported: fEq cannot encode this shape` | keep floats out of the proved code, or state the fact only in `// @raw` |
+| `fallthrough is unsupported here: its clause declares %s, a variable of the switch header, and the VM lets the next clause read the new one (rename one)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `for loop variable %s of array type whose address is taken or captured is unsupported: GnoVM shallow-copies the array across iterations, aliasing pointers captured in earlier turns` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `for loop variable %s of struct type whose address is taken or captured is unsupported: GnoVM shallow-copies the struct across iterations, aliasing pointers captured in earlier turns` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `for loop variable %s of struct/array type whose address is taken or captured is unsupported: GnoVM shallow-copies it across iterations, aliasing pointers captured in earlier turns` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2963,6 +3019,7 @@ reason about.
 | `mutating an element of chain.Coins via copy is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `new of this type is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `new of this type is unsupported: no zero value` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `nopanic %s calls %s with an argument that may invoke String()/Error(), which is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `nopanic if: %s in %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `nopanic if: a call to %s in %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `nopanic: %s in %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3033,6 +3090,7 @@ reason about.
 | `storing %s in %s is unsupported: it is read through the package-level %s, whose permission and env the store does not carry` | hold the share the contract asks for, and give it back unchanged |
 | `storing %s in %s, a slot bound to %s, is unsupported: %s` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `storing %s, bound to %s, in %s is unsupported: it is a slot bound to %s` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `storing a %s into an interface here is unsupported: take it into a variable of its type first` | keep the dynamic type known where the clause reads it |
 | `storing a value that is not statically a *%s in %s is unsupported: avl/objects holds *%s objects only` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `storing into a part of %s is unsupported here: %s may assign a whole new value over it, and the Gno VM then stores into the old one (compute the right side on its own line first)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `storing into the slot %s in a multiple assignment is unsupported: write it on its own` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
@@ -3054,11 +3112,13 @@ reason about.
 | `the builtin %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `the conversion %s is unsupported: only between string, bool, int and int64 kinds of the same encoding` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `the field %s of %s has no Viper type` | rewrite the Gno so the construct is expressible; the message names the model's limit |
-| `the package and this function both declare %s, so which one it means is not known, which is unsupported: rename the local` | give the variable a name nothing else in the package has |
+| `the package and this function both declare %s, so which one it means is not known, which is unsupported: rename the local` | give it a name nothing else in the package has |
+| `the package-level %s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies, which is unsupported` | keep the value behind an address; a copy would share what Go copies |
 | `the program declares its own %s, so a contract cannot use that name` | rename the declaration, or write the contract without that name |
 | `the program gives %s a meaning of its own here, and a rule could not tell it from Gno's, which is unsupported` | rename the declaration of `true`, `false` or `nil` |
 | `the result of %s on the opaque %s has no Viper type` | rewrite the Gno so the construct is expressible; the message names the model's limit |
-| `this function declares %s with more than one type, so which one it means is not known, which is unsupported: rename one` | give the variable a name nothing else in the package has |
+| `this function declares %s with more than one type, so which one it means is not known, which is unsupported: rename one` | give it a name nothing else in the package has |
+| `this statement is unsupported: its translation would make %d calls and the source makes %d (give the parts names on their own lines)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `this statement is unsupported: its translation would run %s %d times and the source runs it %d times (give the parts names on their own lines)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `three-index slicing is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `two different array literals hash to %s; refusing rather than give one the other's elements` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3122,18 +3182,45 @@ reason about.
 | `unsupported%s: for each over %s, a map: there is no map form; write forall k K :: {...} has(%s, k) ==> ...` | write the forall over has(m, k) the message gives |
 | `unsupported%s: for each over %s, which is not an avl tree, a bptree, a slice or an array` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
-| `unsupported: %s is a word of the contract language and also a local of this function, so which one it means is not known: rename the local` | give the variable a name nothing else in the package has |
+| `unsupported: %s gets a new value inside the loop that ranges over it, and the VM keeps walking the old map: range over a copy of the variable (old := %[1]s)` | range over a copy of the variable, as the message says |
+| ``unsupported: %s has the fields of %s, whose %s is bound to %s, and a value of the one can become the other, where nobody checks a call of %s against %s: write `// @ slot %s` above that field too, or let the types differ`` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `unsupported: %s is a type of this package, and also a word of the contract language or a ghost: rename the type` | give it a name nothing else in the package has |
+| `unsupported: %s is a variable of this package, and a specification cannot call what it holds: rename the variable if a word of the contract language or a ghost is meant` | give it a name nothing else in the package has |
+| `unsupported: %s is a word of the contract language and also a local of this function, so which one it means is not known: rename the local` | give it a name nothing else in the package has |
+| `unsupported: %s is bound to %s, and here it becomes a plain value, whose calls nobody checks against %s: call it, or hand it on where %s is asked for` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s is the receiver, and no call checks what a receiver is: pass the function as a parameter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may run a method of %s that writes through %s as the owner of its receiver, which may be another realm: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s may write %s, which may be another realm's object and has no form a check can take: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s may write what %s returns to it, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s may write what %s stores in an object it is lent, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s may write what it is handed in a method it calls on %s, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s requires %s, and %s, where no call checks that: test it inside the function instead, and ask for its tickets where it holds` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s takes any number of arguments (...), which a specification cannot gather into a slice: pass it one, as %s(xs...)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` unsupported: %s with a count that is not 64 bits wide: the VM reads memory beside the count; write it out, as in `x = x << n (or >>)` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s writes the frozen state of %s (a /p/ package variable after init; §3.3, §6 row 3)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: /p/ method %s on a potentially foreign value receiver writes through argument %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: `%s` goes into an interface, and the VM may hold it as an int or an int32: write int(...) or int32(...) around it`` | keep the dynamic type known where the clause reads it |
+| ``unsupported: `%s` in a float32: the VM rounds a whole number this big twice, so write float32(float64(...)) around it`` | keep floats out of the proved code, or state the fact only in `// @raw` |
+| ``unsupported: `%s` is a %s and a %s is wanted here`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: `%s` is a choice between constants, and a %s rounds each: compare inside each branch`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: `%s` may hold another realm's object, and the VM looks when it is written: give the new value a name on a line before, and assign it alone`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` on the same line is read as a note: put it on a line of its own`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: `%s` reads what an embedded pointer points to: name the embedded field`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: `%s` takes the address of `%s`, and a specification reads its value: call it on a pointer`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `use "avl/map" %s`, because %s is not a struct: name the struct whose avl.Tree fields are maps`` | use a map key and value type the ghost language carries |
 | ``unsupported: `use "avl/map" %s`, because %s is not a type this package declares`` | use a map key and value type the ghost language carries |
 | ``unsupported: `use "avl/objects" %s`, because %s`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `use "avl/pkgmap"` needs a package-level *avl.Tree variable, and this package declares none`` | use a map key and value type the ghost language carries |
 | `unsupported: a %s held in the %s operand reaches an invariant that cannot be checked at a call that may re-enter` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: a call that may run code of others beside the coins in %s, which that code may hold and change: AmountOf and validCoins are read off the slice, not its elements` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: a callback bound to %s changes %s, which the call that runs it is not told` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: a callback supplied where %s is required must be a function literal, a package function, or a parameter bound to %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: a contract-less call may write through its %s argument, whose reach the model cannot bound` | supply a function literal, package function or method value that fits the contract |
+| `unsupported: a contract-less call may write through its %s argument, whose reach the model cannot bound: %s` | supply a function literal, package function or method value that fits the contract |
+| `unsupported: a package variable's first value calls %s, which requires %s, and no call checks that there: give the variable its value in init()` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: a package variable's start value shares %s, by its address or a slice of it, because %s is a value here that has no address` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: a quantifier put in an interface` | keep the dynamic type known where the clause reads it |
 | `` unsupported: a result is `result` or `result2` onwards, not `%s` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: a second `use "avl/map" %s`, because a package holds one map model (it already uses %s)`` | use a map key and value type the ghost language carries |
 | ``unsupported: a second `use "avl/objects" %s`, because a package holds one type of object per model (it already uses %s)`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3145,14 +3232,21 @@ reason about.
 | `unsupported: calling %s inside an iteration callback in %s writes %s (mutation during iteration)` | do not write the walked structure from inside the callback |
 | `unsupported: calling %s on a tree inside an iteration callback (mutation during iteration)` | do not write the walked structure from inside the callback |
 | `unsupported: cannot cur-call %s: a crossing function of %s called with the caller's cur from %s; use cross(cur)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: cannot tell what type `%s` has, and it goes into an interface`` | keep the dynamic type known where the clause reads it |
+| ``unsupported: cannot tell what type `%s` has, and it is compared with nil`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: changing a map while ranging over it: %s may delete a key and put it back, and the VM then visits it again; delete after the loop` | use a map key and value type the ghost language carries |
 | `unsupported: constructing a value of %s, a type of another realm (%s): the VM rejects foreign realm construction (§6 row 6)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: copying the realm value %s into %s: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: handing the coins in %s to a call that may change them: AmountOf and validCoins are read off the slice, not its elements` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: invariant %s names %s, %s` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: invariant %s names %s, which left the realm by %s and may change between transactions (borrow rule #2); state it as a type invariant of %s (T105+) or drop it` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: invariant %s names %s, which may hold an object from another realm (a library result, a realm call's result or a holder's write) that changes between transactions; drop it or restate it over what this realm allocates` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported: nothing reads `%s` inside a pure function: put what it promises above the function`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: passing the realm value %s to %s alongside package storage: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: passing the realm value %s to %s, which may store it in package state: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: rule %s names cur, but escaping closure in %s writes %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: rule %s names cur, but non-crossing entry %s may write %s through %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: rule %s names cur, but non-crossing entry %s writes %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: storing the realm value %s as a map key in %s: realm values are ephemeral ("cannot persist realm value")` | use a map key and value type the ghost language carries |
 | `unsupported: storing the realm value %s in %s: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: storing the realm value %s in the closure capture: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3165,9 +3259,15 @@ reason about.
 | ``unsupported: the invariant `%s(%s): %s`, because %s`` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported: the invariant `%s(%s): %s`, because no exported entry receives or returns a %s, so nothing owes it`` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: the invariant of %s cannot be stated on %s%s at a call that may re-enter` | state the invariant in a form that translates, or drop what owes it |
+| `unsupported: the method value .%s keeps the address of %s, a value here that has none` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: the nil in `%s` goes into an interface, as nil or as a typed nil: write any(...) around the other branch`` | keep the dynamic type known where the clause reads it |
 | `unsupported: the spread argument of type %s carries a %s, whose invariant cannot be checked at a call that may re-enter` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: the spread argument of type %s hands a slice of %s whose contents cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: the spread argument of type %s reaches a %s, whose reach cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: the tickets %s asks for hold together only where %s, and %s, where no call checks that: call it by name there, or ask for less` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: the two results of ite are a %s and a %s: convert one to the type of the other` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: this function reads as `pure` in one place and not in another: write `pure` on the line above func`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: this statement reads something before a call that may change it, and cannot be split here to show that order (%s): put its parts on lines of their own` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: type invariant on exported struct %s: cannot construct zero value because its fields are not known` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: type invariant on exported struct %s: cannot construct zero value for field %s` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported: zero-value check for exported struct invariant `%s(%s): %s` did not translate`` | state the invariant in a form that translates, or drop what owes it |

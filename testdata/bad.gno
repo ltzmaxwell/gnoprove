@@ -952,6 +952,8 @@ type treeInvWrong struct {
 	bals  avl.Tree
 }
 
+func (l *treeInvWrong) Has(k string) bool { return l.bals.Has(k) }
+
 // @ requires n > 0 && l.total+n <= 9223372036854775807
 func (l *treeInvWrong) Mint(n int64) { l.total += n }
 

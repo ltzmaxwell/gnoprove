@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -756,14 +757,14 @@ function strLit_3d5b8be8a06e011a(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l199(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l199(sk, i) } opqP_opq_l199(sk, i) >= none }
-  function opqP_opq_l205(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l205(sk, i) } opqP_opq_l205(sk, i) >= none }
-  function opqP_opq_l616(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l616(sk, i) } opqP_opq_l616(sk, i) >= none }
-  function opqP_opq_l622(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l622(sk, i) } opqP_opq_l622(sk, i) >= none }
+  function opqP_opq_l211(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l211(sk, i) } opqP_opq_l211(sk, i) >= none }
+  function opqP_opq_l217(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l217(sk, i) } opqP_opq_l217(sk, i) >= none }
+  function opqP_opq_l628(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l628(sk, i) } opqP_opq_l628(sk, i) >= none }
+  function opqP_opq_l634(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l634(sk, i) } opqP_opq_l634(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -986,46 +987,59 @@ method NewFlagStorage() returns (res0: Ref)
   ensures res0 != null
 {
   var tmp3: Ref
-  var tmp12: Ref
+  var tmp15: Ref
   tmp3 := bptree_NewBPTree32()
   slot_reentry()
   label opq_f4
-  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f4](perm(hr0.elem_Bool)))
+  exhale forall hr0: Ref :: { hr0.Flag_Reason } acc(hr0.Flag_Reason, perm(hr0.Flag_Reason)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Flag_Reason } acc(hr0.Flag_Reason, old[opq_f4](perm(hr0.Flag_Reason)))
   label opq_f5
-  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f5](perm(hr0.elem_Int)))
+  exhale forall hr0: Ref :: { hr0.Flag_User } acc(hr0.Flag_User, perm(hr0.Flag_User)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Flag_User } acc(hr0.Flag_User, old[opq_f5](perm(hr0.Flag_User)))
   label opq_f6
-  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f6](perm(hr0.elem_Ref)))
+  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f6](perm(hr0.elem_Bool)))
   label opq_f7
-  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f7](perm(hr0.elem_Str)))
+  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f7](perm(hr0.elem_Int)))
   label opq_f8
-  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f8](perm(hr0.ptr_Bool)))
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f8](perm(hr0.elem_Ref)))
   label opq_f9
-  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f9](perm(hr0.ptr_Int)))
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f9](perm(hr0.elem_Str)))
   label opq_f10
-  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f10](perm(hr0.ptr_Ref)))
+  exhale forall hr0: Ref :: { hr0.anon782c226675b36904_flags } acc(hr0.anon782c226675b36904_flags, perm(hr0.anon782c226675b36904_flags)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.anon782c226675b36904_flags } acc(hr0.anon782c226675b36904_flags, old[opq_f10](perm(hr0.anon782c226675b36904_flags)))
   label opq_f11
+  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f11](perm(hr0.ptr_Bool)))
+  label opq_f12
+  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f12](perm(hr0.ptr_Int)))
+  label opq_f13
+  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f13](perm(hr0.ptr_Ref)))
+  label opq_f14
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f11](perm(hr0.ptr_Str)))
-  tmp12 := new(anon782c226675b36904_flags)
-  inhale typeOf(tmp12) == 1
-  tmp12.anon782c226675b36904_flags := tmp3
-  res0 := (tmp12 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2EflagStorage() : tmp12)
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f14](perm(hr0.ptr_Str)))
+  exhale (forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  tmp15 := new(anon782c226675b36904_flags)
+  inhale typeOf(tmp15) == 1
+  tmp15.anon782c226675b36904_flags := tmp3
+  res0 := (tmp15 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2EflagStorage() : tmp15)
 }
 
 method flagStorage_Exists(s: flagStorage_v, addr: Seq[Int]) returns (res0: Bool)
   requires acc(BTree(s.flagStorage_v_flags), 1/2)
   ensures acc(BTree(s.flagStorage_v_flags), 1/2)
 {
-  var tmp13: Ref
-  tmp13 := s.flagStorage_v_flags
-  res0 := bptree_BPTree_Has(tmp13, gno0p9_address_String(addr))
+  var tmp16: Ref
+  tmp16 := s.flagStorage_v_flags
+  res0 := bptree_BPTree_Has(tmp16, gno0p9_address_String(addr))
 }
 
 method flagStorage_Add(s: Ref, f: Flag_v) returns (res0: Ref)
@@ -1033,159 +1047,178 @@ method flagStorage_Add(s: Ref, f: Flag_v) returns (res0: Ref)
   ensures acc(s.anon782c226675b36904_flags, 1/4) && acc(BTree(s.anon782c226675b36904_flags), 1/2)
   ensures (res0 == null ==> gno0p9_address_IsValid(f.Flag_v_User))
 {
-  var tmp14: Ref
-  var tmp15: Ref
-  var held16: Perm
-  var held17: Perm
-  var held18: Perm
+  var tmp17: Ref
+  var tmp18: Ref
   var held19: Perm
   var held20: Perm
   var held21: Perm
   var held22: Perm
   var held23: Perm
-  var k: Seq[Int]
-  var tmp24: Ref
-  var tmp25: Ref
+  var held24: Perm
+  var held25: Perm
   var held26: Perm
-  var held27: Perm
-  var held28: Perm
+  var k: Seq[Int]
+  var tmp27: Ref
+  var tmp28: Ref
   var held29: Perm
   var held30: Perm
   var held31: Perm
   var held32: Perm
   var held33: Perm
-  var tmp34: Ref
-  var tmp35: Bool
+  var held34: Perm
+  var held35: Perm
   var held36: Perm
-  var held45: Perm
-  var held46: Perm
-  var held47: Perm
-  var held48: Perm
+  var tmp37: Ref
+  var tmp38: Bool
+  var held39: Perm
+  var held51: Perm
+  var held52: Perm
+  var held53: Perm
+  var held54: Perm
+  var held55: Perm
   if ((!gno0p9_address_IsValid(f.Flag_v_User))) {
-    tmp14 := ufmt_Errorf_2(strLit_b462881d28533a72(), boxN_address(f.Flag_v_User))
+    tmp17 := ufmt_Errorf_2(strLit_b462881d28533a72(), boxN_address(f.Flag_v_User))
     if (perm(s.anon782c226675b36904_flags) > none) {
-      tmp15 := s.anon782c226675b36904_flags
+      tmp18 := s.anon782c226675b36904_flags
     } else {
-      tmp15 := null
+      tmp18 := null
     }
     slot_reentry()
-    held16 := perm(BTree(s.anon782c226675b36904_flags))
-    exhale acc(BTree(s.anon782c226675b36904_flags), held16) // a call through an interface can re-enter and change this
-    held17 := perm(s.anon782c226675b36904_flags)
-    exhale acc(s.anon782c226675b36904_flags, held17) // a call through an interface can re-enter and change this
-    inhale acc(s.anon782c226675b36904_flags, held17)
-    if (held16 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held16) }
-    held18 := perm(BTree(s.anon782c226675b36904_flags))
-    exhale acc(BTree(s.anon782c226675b36904_flags), held18) // opaque call: only private locals keep their facts
-    if (held18 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held18) }
-    held19 := perm(s.anon782c226675b36904_flags)
-    exhale acc(s.anon782c226675b36904_flags, held19) // opaque call: only private locals keep their facts
-    inhale acc(s.anon782c226675b36904_flags, held19)
+    held19 := perm(BTree(s.anon782c226675b36904_flags))
+    exhale acc(BTree(s.anon782c226675b36904_flags), held19) // a call through an interface can re-enter and change this
     held20 := perm(s.anon782c226675b36904_flags)
-    exhale acc(s.anon782c226675b36904_flags, held20) // opaque call: only private locals keep their facts
+    exhale acc(s.anon782c226675b36904_flags, held20) // a call through an interface can re-enter and change this
     inhale acc(s.anon782c226675b36904_flags, held20)
-    held21 := perm(tmp15.bptree_BPTree_root)
-    exhale acc(tmp15.bptree_BPTree_root, held21) // opaque call: only private locals keep their facts
-    inhale acc(tmp15.bptree_BPTree_root, held21)
-    held22 := perm(tmp15.bptree_BPTree_size)
-    exhale acc(tmp15.bptree_BPTree_size, held22) // opaque call: only private locals keep their facts
-    inhale acc(tmp15.bptree_BPTree_size, held22)
-    held23 := perm(tmp15.bptree_BPTree_fanout)
-    exhale acc(tmp15.bptree_BPTree_fanout, held23) // opaque call: only private locals keep their facts
-    inhale acc(tmp15.bptree_BPTree_fanout, held23)
-    label opq_w1
-    exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w1](perm(BTree(opq_q0))))
-    label opq_w2
+    if (held19 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held19) }
+    held21 := perm(BTree(s.anon782c226675b36904_flags))
+    exhale acc(BTree(s.anon782c226675b36904_flags), held21) // opaque call: only private locals keep their facts
+    if (held21 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held21) }
+    held22 := perm(s.anon782c226675b36904_flags)
+    exhale acc(s.anon782c226675b36904_flags, held22) // opaque call: only private locals keep their facts
+    inhale acc(s.anon782c226675b36904_flags, held22)
+    held23 := perm(s.anon782c226675b36904_flags)
+    exhale acc(s.anon782c226675b36904_flags, held23) // opaque call: only private locals keep their facts
+    inhale acc(s.anon782c226675b36904_flags, held23)
+    held24 := perm(tmp18.bptree_BPTree_root)
+    exhale acc(tmp18.bptree_BPTree_root, held24) // opaque call: only private locals keep their facts
+    inhale acc(tmp18.bptree_BPTree_root, held24)
+    held25 := perm(tmp18.bptree_BPTree_size)
+    exhale acc(tmp18.bptree_BPTree_size, held25) // opaque call: only private locals keep their facts
+    inhale acc(tmp18.bptree_BPTree_size, held25)
+    held26 := perm(tmp18.bptree_BPTree_fanout)
+    exhale acc(tmp18.bptree_BPTree_fanout, held26) // opaque call: only private locals keep their facts
+    inhale acc(tmp18.bptree_BPTree_fanout, held26)
+    exhale (forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
+    label opq_w4
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-    res0 := tmp14
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+    res0 := tmp17
     goto ret_end
   }
   k := gno0p9_address_String(f.Flag_v_User)
   if (bptree_BPTree_Has(s.anon782c226675b36904_flags, k)) {
-    tmp24 := ufmt_Errorf_2(strLit_3d5b8be8a06e011a(), boxN_address(f.Flag_v_User))
+    tmp27 := ufmt_Errorf_2(strLit_3d5b8be8a06e011a(), boxN_address(f.Flag_v_User))
     if (perm(s.anon782c226675b36904_flags) > none) {
-      tmp25 := s.anon782c226675b36904_flags
+      tmp28 := s.anon782c226675b36904_flags
     } else {
-      tmp25 := null
+      tmp28 := null
     }
     slot_reentry()
-    held26 := perm(BTree(s.anon782c226675b36904_flags))
-    exhale acc(BTree(s.anon782c226675b36904_flags), held26) // a call through an interface can re-enter and change this
-    held27 := perm(s.anon782c226675b36904_flags)
-    exhale acc(s.anon782c226675b36904_flags, held27) // a call through an interface can re-enter and change this
-    inhale acc(s.anon782c226675b36904_flags, held27)
-    if (held26 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held26) }
-    held28 := perm(BTree(s.anon782c226675b36904_flags))
-    exhale acc(BTree(s.anon782c226675b36904_flags), held28) // opaque call: only private locals keep their facts
-    if (held28 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held28) }
-    held29 := perm(s.anon782c226675b36904_flags)
-    exhale acc(s.anon782c226675b36904_flags, held29) // opaque call: only private locals keep their facts
-    inhale acc(s.anon782c226675b36904_flags, held29)
+    held29 := perm(BTree(s.anon782c226675b36904_flags))
+    exhale acc(BTree(s.anon782c226675b36904_flags), held29) // a call through an interface can re-enter and change this
     held30 := perm(s.anon782c226675b36904_flags)
-    exhale acc(s.anon782c226675b36904_flags, held30) // opaque call: only private locals keep their facts
+    exhale acc(s.anon782c226675b36904_flags, held30) // a call through an interface can re-enter and change this
     inhale acc(s.anon782c226675b36904_flags, held30)
-    held31 := perm(tmp25.bptree_BPTree_root)
-    exhale acc(tmp25.bptree_BPTree_root, held31) // opaque call: only private locals keep their facts
-    inhale acc(tmp25.bptree_BPTree_root, held31)
-    held32 := perm(tmp25.bptree_BPTree_size)
-    exhale acc(tmp25.bptree_BPTree_size, held32) // opaque call: only private locals keep their facts
-    inhale acc(tmp25.bptree_BPTree_size, held32)
-    held33 := perm(tmp25.bptree_BPTree_fanout)
-    exhale acc(tmp25.bptree_BPTree_fanout, held33) // opaque call: only private locals keep their facts
-    inhale acc(tmp25.bptree_BPTree_fanout, held33)
-    label opq_w3
-    exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w3](perm(BTree(opq_q0))))
-    label opq_w4
+    if (held29 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held29) }
+    held31 := perm(BTree(s.anon782c226675b36904_flags))
+    exhale acc(BTree(s.anon782c226675b36904_flags), held31) // opaque call: only private locals keep their facts
+    if (held31 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held31) }
+    held32 := perm(s.anon782c226675b36904_flags)
+    exhale acc(s.anon782c226675b36904_flags, held32) // opaque call: only private locals keep their facts
+    inhale acc(s.anon782c226675b36904_flags, held32)
+    held33 := perm(s.anon782c226675b36904_flags)
+    exhale acc(s.anon782c226675b36904_flags, held33) // opaque call: only private locals keep their facts
+    inhale acc(s.anon782c226675b36904_flags, held33)
+    held34 := perm(tmp28.bptree_BPTree_root)
+    exhale acc(tmp28.bptree_BPTree_root, held34) // opaque call: only private locals keep their facts
+    inhale acc(tmp28.bptree_BPTree_root, held34)
+    held35 := perm(tmp28.bptree_BPTree_size)
+    exhale acc(tmp28.bptree_BPTree_size, held35) // opaque call: only private locals keep their facts
+    inhale acc(tmp28.bptree_BPTree_size, held35)
+    held36 := perm(tmp28.bptree_BPTree_fanout)
+    exhale acc(tmp28.bptree_BPTree_fanout, held36) // opaque call: only private locals keep their facts
+    inhale acc(tmp28.bptree_BPTree_fanout, held36)
+    exhale (forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
+    label opq_w6
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-    res0 := tmp24
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+    res0 := tmp27
     goto ret_end
   }
-  tmp34 := s.anon782c226675b36904_flags
-  tmp35 := bptree_BPTree_Set_g(tmp34, k, boxStr(strings_TrimSpace(f.Flag_v_Reason)))
+  tmp37 := s.anon782c226675b36904_flags
+  tmp38 := bptree_BPTree_Set_g(tmp37, k, boxStr(strings_TrimSpace(f.Flag_v_Reason)))
   slot_reentry()
-  held36 := perm(BTree(s.anon782c226675b36904_flags))
-  exhale acc(BTree(s.anon782c226675b36904_flags), held36) // a call through an interface can re-enter and change this
-  label opq_f37
-  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f37](perm(hr0.elem_Bool)))
-  label opq_f38
-  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f38](perm(hr0.elem_Int)))
-  label opq_f39
-  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f39](perm(hr0.elem_Ref)))
+  held39 := perm(BTree(s.anon782c226675b36904_flags))
+  exhale acc(BTree(s.anon782c226675b36904_flags), held39) // a call through an interface can re-enter and change this
   label opq_f40
-  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f40](perm(hr0.elem_Str)))
+  exhale forall hr0: Ref :: { hr0.Flag_Reason } acc(hr0.Flag_Reason, perm(hr0.Flag_Reason)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Flag_Reason } acc(hr0.Flag_Reason, old[opq_f40](perm(hr0.Flag_Reason)))
   label opq_f41
-  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f41](perm(hr0.ptr_Bool)))
+  exhale forall hr0: Ref :: { hr0.Flag_User } acc(hr0.Flag_User, perm(hr0.Flag_User)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Flag_User } acc(hr0.Flag_User, old[opq_f41](perm(hr0.Flag_User)))
   label opq_f42
-  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f42](perm(hr0.ptr_Int)))
+  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f42](perm(hr0.elem_Bool)))
   label opq_f43
-  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f43](perm(hr0.ptr_Ref)))
+  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f43](perm(hr0.elem_Int)))
   label opq_f44
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f44](perm(hr0.elem_Ref)))
+  label opq_f45
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f45](perm(hr0.elem_Str)))
+  label opq_f46
+  exhale forall hr0: Ref :: { hr0.anon782c226675b36904_flags } acc(hr0.anon782c226675b36904_flags, perm(hr0.anon782c226675b36904_flags)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.anon782c226675b36904_flags } acc(hr0.anon782c226675b36904_flags, old[opq_f46](perm(hr0.anon782c226675b36904_flags)))
+  label opq_f47
+  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f47](perm(hr0.ptr_Bool)))
+  label opq_f48
+  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f48](perm(hr0.ptr_Int)))
+  label opq_f49
+  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f49](perm(hr0.ptr_Ref)))
+  label opq_f50
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f44](perm(hr0.ptr_Str)))
-  held45 := perm(s.anon782c226675b36904_flags)
-  exhale acc(s.anon782c226675b36904_flags, held45) // a call through an interface can re-enter and change this
-  inhale acc(s.anon782c226675b36904_flags, held45)
-  held46 := perm(s.anon782c226675b36904_flags.bptree_BPTree_root)
-  exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_root, held46) // a call through an interface can re-enter and change this
-  inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_root, held46)
-  held47 := perm(s.anon782c226675b36904_flags.bptree_BPTree_size)
-  exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_size, held47) // a call through an interface can re-enter and change this
-  inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_size, held47)
-  held48 := perm(s.anon782c226675b36904_flags.bptree_BPTree_fanout)
-  exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_fanout, held48) // a call through an interface can re-enter and change this
-  inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_fanout, held48)
-  if (held36 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held36) }
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f50](perm(hr0.ptr_Str)))
+  held51 := perm(s.anon782c226675b36904_flags)
+  held52 := none
+  held53 := (held52 > none ? perm(s.anon782c226675b36904_flags.bptree_BPTree_root) : none)
+  held54 := (held52 > none ? perm(s.anon782c226675b36904_flags.bptree_BPTree_size) : none)
+  held55 := (held52 > none ? perm(s.anon782c226675b36904_flags.bptree_BPTree_fanout) : none)
+  if (held52 > none) {
+    exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_fanout, held55) // a call through an interface can re-enter and change this
+  }
+  if (held52 > none) {
+    exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_size, held54) // a call through an interface can re-enter and change this
+  }
+  if (held52 > none) {
+    exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_root, held53) // a call through an interface can re-enter and change this
+  }
+  exhale acc(s.anon782c226675b36904_flags, held52) // a call through an interface can re-enter and change this
+  exhale acc(s.anon782c226675b36904_flags, held51) // a call through an interface can re-enter and change this
+  inhale acc(s.anon782c226675b36904_flags, held51)
+  inhale acc(s.anon782c226675b36904_flags, held52)
+  if (held52 > none) { inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_root, held53) }
+  if (held52 > none) { inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_size, held54) }
+  if (held52 > none) { inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_fanout, held55) }
+  if (held39 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held39) }
+  exhale (forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
+  label opq_w8
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
   res0 := null
   label ret_end
 }
@@ -1194,56 +1227,94 @@ method flagStorage_Remove(s: Ref, addr: Seq[Int]) returns (res0: Bool)
   requires acc(s.anon782c226675b36904_flags, 1/4) && acc(BTree(s.anon782c226675b36904_flags), 1/2)
   ensures acc(s.anon782c226675b36904_flags, 1/4) && acc(BTree(s.anon782c226675b36904_flags), 1/2)
 {
-  var tmp50: Ref
+  var pg1: Ref
+  var tmp56: Ref
   var removed: Bool
-  var tmp49: Ref
-  var held51: Perm
-  var held60: Perm
-  var held61: Perm
-  var held62: Perm
-  var held63: Perm
-  tmp49 := s.anon782c226675b36904_flags
-  tmp50, removed := bptree_BPTree_Remove(tmp49, gno0p9_address_String(addr))
+  var held57: Perm
+  var held69: Perm
+  var held70: Perm
+  var held71: Perm
+  var held72: Perm
+  var held73: Perm
+  var held74: Perm
+  var held75: Perm
+  var held76: Perm
+  pg1 := s.anon782c226675b36904_flags
+  tmp56, removed := bptree_BPTree_Remove(pg1, gno0p9_address_String(addr))
   slot_reentry()
-  held51 := perm(BTree(s.anon782c226675b36904_flags))
-  exhale acc(BTree(s.anon782c226675b36904_flags), held51) // a call through an interface can re-enter and change this
-  label opq_f52
-  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f52](perm(hr0.elem_Bool)))
-  label opq_f53
-  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f53](perm(hr0.elem_Int)))
-  label opq_f54
-  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f54](perm(hr0.elem_Ref)))
-  label opq_f55
-  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f55](perm(hr0.elem_Str)))
-  label opq_f56
-  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f56](perm(hr0.ptr_Bool)))
-  label opq_f57
-  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f57](perm(hr0.ptr_Int)))
+  held57 := perm(BTree(s.anon782c226675b36904_flags))
+  exhale acc(BTree(s.anon782c226675b36904_flags), held57) // a call through an interface can re-enter and change this
   label opq_f58
-  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f58](perm(hr0.ptr_Ref)))
+  exhale forall hr0: Ref :: { hr0.Flag_Reason } acc(hr0.Flag_Reason, perm(hr0.Flag_Reason)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Flag_Reason } acc(hr0.Flag_Reason, old[opq_f58](perm(hr0.Flag_Reason)))
   label opq_f59
+  exhale forall hr0: Ref :: { hr0.Flag_User } acc(hr0.Flag_User, perm(hr0.Flag_User)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Flag_User } acc(hr0.Flag_User, old[opq_f59](perm(hr0.Flag_User)))
+  label opq_f60
+  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f60](perm(hr0.elem_Bool)))
+  label opq_f61
+  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f61](perm(hr0.elem_Int)))
+  label opq_f62
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f62](perm(hr0.elem_Ref)))
+  label opq_f63
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f63](perm(hr0.elem_Str)))
+  label opq_f64
+  exhale forall hr0: Ref :: { hr0.anon782c226675b36904_flags } acc(hr0.anon782c226675b36904_flags, perm(hr0.anon782c226675b36904_flags)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.anon782c226675b36904_flags } acc(hr0.anon782c226675b36904_flags, old[opq_f64](perm(hr0.anon782c226675b36904_flags)))
+  label opq_f65
+  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f65](perm(hr0.ptr_Bool)))
+  label opq_f66
+  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f66](perm(hr0.ptr_Int)))
+  label opq_f67
+  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f67](perm(hr0.ptr_Ref)))
+  label opq_f68
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f59](perm(hr0.ptr_Str)))
-  held60 := perm(s.anon782c226675b36904_flags)
-  exhale acc(s.anon782c226675b36904_flags, held60) // a call through an interface can re-enter and change this
-  inhale acc(s.anon782c226675b36904_flags, held60)
-  held61 := perm(s.anon782c226675b36904_flags.bptree_BPTree_root)
-  exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_root, held61) // a call through an interface can re-enter and change this
-  inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_root, held61)
-  held62 := perm(s.anon782c226675b36904_flags.bptree_BPTree_size)
-  exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_size, held62) // a call through an interface can re-enter and change this
-  inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_size, held62)
-  held63 := perm(s.anon782c226675b36904_flags.bptree_BPTree_fanout)
-  exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_fanout, held63) // a call through an interface can re-enter and change this
-  inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_fanout, held63)
-  if (held51 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held51) }
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f68](perm(hr0.ptr_Str)))
+  held69 := perm(s.anon782c226675b36904_flags)
+  held70 := perm(pg1.bptree_BPTree_root)
+  held71 := perm(pg1.bptree_BPTree_size)
+  held72 := perm(pg1.bptree_BPTree_fanout)
+  held73 := none
+  held74 := (held73 > none ? perm(s.anon782c226675b36904_flags.bptree_BPTree_root) : none)
+  held75 := (held73 > none ? perm(s.anon782c226675b36904_flags.bptree_BPTree_size) : none)
+  held76 := (held73 > none ? perm(s.anon782c226675b36904_flags.bptree_BPTree_fanout) : none)
+  if (held73 > none) {
+    exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_fanout, held76) // a call through an interface can re-enter and change this
+  }
+  if (held73 > none) {
+    exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_size, held75) // a call through an interface can re-enter and change this
+  }
+  if (held73 > none) {
+    exhale acc(s.anon782c226675b36904_flags.bptree_BPTree_root, held74) // a call through an interface can re-enter and change this
+  }
+  exhale acc(s.anon782c226675b36904_flags, held73) // a call through an interface can re-enter and change this
+  held72 := perm(pg1.bptree_BPTree_fanout)
+  exhale acc(pg1.bptree_BPTree_fanout, held72) // a call through an interface can re-enter and change this
+  held71 := perm(pg1.bptree_BPTree_size)
+  exhale acc(pg1.bptree_BPTree_size, held71) // a call through an interface can re-enter and change this
+  held70 := perm(pg1.bptree_BPTree_root)
+  exhale acc(pg1.bptree_BPTree_root, held70) // a call through an interface can re-enter and change this
+  exhale acc(s.anon782c226675b36904_flags, held69) // a call through an interface can re-enter and change this
+  inhale acc(s.anon782c226675b36904_flags, held69)
+  inhale acc(pg1.bptree_BPTree_root, held70)
+  inhale acc(pg1.bptree_BPTree_size, held71)
+  inhale acc(pg1.bptree_BPTree_fanout, held72)
+  inhale acc(s.anon782c226675b36904_flags, held73)
+  if (held73 > none) { inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_root, held74) }
+  if (held73 > none) { inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_size, held75) }
+  if (held73 > none) { inhale acc(s.anon782c226675b36904_flags.bptree_BPTree_fanout, held76) }
+  if (held57 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held57) }
+  exhale (forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
+  label opq_w10
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
   res0 := removed
 }
 

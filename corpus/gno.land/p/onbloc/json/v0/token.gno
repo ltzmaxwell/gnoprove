@@ -54,7 +54,6 @@ const (
 	Unknown
 )
 
-// @ requires v >= NotExist && v <= Unknown
 // @ ensures  v == NotExist ==> result == "not-exist"
 // @ ensures  v == String ==> result == "string"
 // @ ensures  v == Number ==> result == "number"

@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -289,7 +290,7 @@ adt launderpkg_Immutable_v {
 
 // launderrvictim_WithEmbed, declared in another package
 adt launderrvictim_WithEmbed_v {
-  launderrvictim_WithEmbed_v_mk(launderrvictim_WithEmbed_v_Immutable: Ref)
+  launderrvictim_WithEmbed_v_mk(launderrvictim_WithEmbed_v_Immutable: launderpkg_Immutable_v)
 }
 
 // What a function value captured, and who may open it.
@@ -351,6 +352,7 @@ method trampoline(fn: Ref, top1: Int)
   var tmp0: Ref
   var held1: Perm
   var held2: Perm
+  var held3: Perm
   fnvalue_r(fn, top1)
   if (perm(globals().glob_captured) > none) {
     tmp0 := globals().glob_captured
@@ -359,11 +361,14 @@ method trampoline(fn: Ref, top1: Int)
   }
   slot_reentry()
   held1 := perm(globals().glob_captured)
-  exhale acc(globals().glob_captured, held1) // opaque call: only private locals keep their facts
+  exhale acc(globals().glob_captured, held1) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_captured, held1)
-  held2 := perm(tmp0.launderpkg_Immutable_Field)
-  exhale acc(tmp0.launderpkg_Immutable_Field, held2) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.launderpkg_Immutable_Field, held2)
+  held2 := perm(globals().glob_captured)
+  exhale acc(globals().glob_captured, held2) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_captured, held2)
+  held3 := perm(tmp0.launderpkg_Immutable_Field)
+  exhale acc(tmp0.launderpkg_Immutable_Field, held3) // opaque call: only private locals keep their facts
+  inhale acc(tmp0.launderpkg_Immutable_Field, held3)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))

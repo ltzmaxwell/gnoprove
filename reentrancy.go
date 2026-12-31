@@ -20,6 +20,7 @@ package main
 // anything". A postcondition that depended on it fails, as it should.
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/token"
@@ -502,7 +503,6 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 	methods := reentrancyScan(vpr)
 	outside := t.reachableFromOutside(methods)
 	preds := predicateBodies(vpr)
-	keys := reachableKeys(outside, preds)
 
 	// A latch the realm declares and upholds rules re-entry out, so a
 	// function that sets it keeps what it knows across a dynamic
@@ -560,22 +560,10 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 			// nothing stops the callee calling the function it is
 			// already inside -- on this object or on any alias of it.
 			loc := accLocation(h)
-			if kept[name][loc] || t.immutableSliceHeader(loc) || t.immutableStructField(loc) {
+			if kept[name][loc] || t.immutableSliceHeader(loc) || t.immutableStructField(loc) || t.initOnlyObject(loc) {
 				continue
 			}
-			hit := false
-			for _, k := range locKeys(loc, preds, map[string]bool{}) {
-				if keys[k] {
-					hit = true
-					break
-				}
-			}
-			if !hit && t.externallyWritableStructLoc(loc) {
-				hit = true
-			}
-			if hit {
-				reach = append(reach, emitHeld(h, loc))
-			}
+			reach = append(reach, emitHeld(h, loc))
 		}
 		// what left the realm with a /p/ or unnamed type: any holder writes it
 		for _, loc := range t.ewHeld(f.held) {
@@ -603,14 +591,6 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 			}
 		}
 	}
-	if len(keys) > 0 {
-		ks := make([]string, 0, len(keys))
-		for k := range keys {
-			ks = append(ks, k)
-		}
-		sort.Strings(ks)
-		out[reentryKeysKey] = ks
-	}
 	for name, gs := range latchedGuards {
 		out[latchKey(name)] = gs
 	}
@@ -621,7 +601,6 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 	return out, guardErrs
 }
 
-const reentryKeysKey = "\x00rkeys"
 const latchPremiseKey = "\x00lprem"
 
 func isPreludePtrField(f string) bool {
@@ -876,7 +855,7 @@ func (t *translator) externallyAddressableStruct(name string) bool {
 			return false
 		case *types.Struct:
 			for i := 0; i < u.NumFields(); i++ {
-				if f := u.Field(i); f.Exported() && exposes(f.Type(), seen) {
+				if f := u.Field(i); (f.Exported() || f.Embedded()) && exposes(f.Type(), seen) {
 					return true
 				}
 			}
@@ -965,81 +944,6 @@ func (t *translator) sameShapeStructNames(st *types.Struct) []string {
 		}
 	}
 	return out
-}
-
-// externallyWritableStructField reports whether external code can mutate
-// fieldName on a heap object of struct type elemTyp without calling an
-// exported method of this package (either because the field is exported, the
-// struct is anonymous/imported, or the struct — or any same-shape sibling —
-// can be whole-overwritten externally).
-func (t *translator) externallyWritableStructField(elemTyp types.Type, fieldName string) bool {
-	if token.IsExported(fieldName) || elemTyp == nil {
-		return true
-	}
-	u := types.Unalias(elemTyp)
-	n, ok := u.(*types.Named)
-	if !ok {
-		return true // anonymous struct: constructible externally
-	}
-	if n.Obj() == nil || !t.isLocalPkg(n.Obj().Pkg()) {
-		return true // imported struct: external package can write its fields
-	}
-	if t.externallyAddressableStruct(n.Obj().Name()) {
-		return true
-	}
-	if st, ok := n.Underlying().(*types.Struct); ok {
-		for _, sib := range t.sameShapeStructNames(st) {
-			if t.externallyAddressableStruct(sib) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// externallyWritableStructLoc reports whether a Viper field location `x.Owner_f`
-// names a field of a struct that external code can overwrite directly.
-func (t *translator) externallyWritableStructLoc(loc string) bool {
-	if strings.Contains(loc, "(") && !strings.HasPrefix(loc, "globals()") {
-		return false
-	}
-	dot := strings.LastIndex(loc, ".")
-	if dot < 0 {
-		return false
-	}
-	seg := loc[dot+1:]
-	if strings.HasPrefix(seg, "glob_") || strings.HasPrefix(seg, "ptr_") ||
-		strings.HasPrefix(seg, "elem_") || strings.HasPrefix(seg, "map_") ||
-		strings.HasPrefix(seg, "slice_") {
-		return false
-	}
-	for k, fs := range t.fields {
-		for _, f := range fs {
-			if k+"_"+f.name != seg {
-				continue
-			}
-			if token.IsExported(f.name) {
-				return true
-			}
-			if t.ti != nil && t.ti.pkg != nil {
-				if obj, ok := t.ti.pkg.Scope().Lookup(k).(*types.TypeName); ok {
-					if t.externallyAddressableStruct(obj.Name()) {
-						return true
-					}
-					if st, ok := obj.Type().Underlying().(*types.Struct); ok {
-						for _, sib := range t.sameShapeStructNames(st) {
-							if t.externallyAddressableStruct(sib) {
-								return true
-							}
-						}
-					}
-					return false
-				}
-			}
-			return true
-		}
-	}
-	return false
 }
 
 // immutableStructField reports whether loc is an unexported, never-written,
@@ -1220,10 +1124,6 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 		sort.Strings(locs)
 	}
 	if !opaque {
-		rkSet := map[string]bool{}
-		for _, k := range t.reentrantHavoc[reentryKeysKey] {
-			rkSet[k] = true
-		}
 		// Non-private locals (e.g. `a := &A{x: 1}; held = a; sort.Sort(d)` or
 		// `b := &Box{secret: 42}; Exported = b; cb()`) hold freshly allocated
 		// permissions absent from the method's requires, so reentrantState's
@@ -1232,19 +1132,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 		// through struct pointers, primitive pointers, slices, and maps to
 		// havoc any reachable non-immutable heap location -- including direct
 		// external writes (`*b = pkg.Box{}`, `b.Val = ...`, `*p = ...`,
-		// `s[i] = ...`, `m[k] = ...`) even when rkSet has no entry for them.
-		shapeKeyReachable := func(st *types.Struct, fieldName string) bool {
-			if st == nil {
-				return false
-			}
-			sh := identityTypeString(st)
-			for owner, sf := range t.fieldShapes {
-				if sf.shape == sh && rkSet["field "+owner+"_"+fieldName] {
-					return true
-				}
-			}
-			return false
-		}
+		// `s[i] = ...`, `m[k] = ...`).
 		addLoc := func(loc string) {
 			if loc != "" && !t.immutableStructField(loc) && !slices.Contains(locs, loc) {
 				locs = append(locs, loc)
@@ -1275,8 +1163,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					wseen[owner] = true
 					for idx, f := range t.fields[owner] {
 						fk := owner + "_" + f.name
-						if !t.immutableStructField("x."+fk) &&
-							(rkSet["field "+fk] || shapeKeyReachable(st, f.name) || t.externallyWritableStructField(uu.Elem(), f.name)) {
+						if !t.immutableStructField("x." + fk) {
 							t.heapFieldsFor(owner, st, noSpan)
 							addWide(fk)
 						}
@@ -1331,8 +1218,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					}
 					for _, f := range t.fields[owner] {
 						fk := owner + "_" + f.name
-						if !t.immutableStructField("x."+fk) &&
-							(rkSet["field "+fk] || shapeKeyReachable(st, f.name) || (stTyp != nil && t.externallyWritableStructField(stTyp, f.name))) {
+						if !t.immutableStructField("x." + fk) {
 							if st != nil {
 								t.heapFieldsFor(owner, st, noSpan)
 							}
@@ -1409,10 +1295,8 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 							}
 							continue
 						}
-						if rkSet["field "+fk] || shapeKeyReachable(st, f.name) || t.externallyWritableStructField(uu.Elem(), f.name) {
-							t.heapFieldsFor(owner, st, noSpan)
-							addLoc(loc)
-						}
+						t.heapFieldsFor(owner, st, noSpan)
+						addLoc(loc)
 						if ftyp != nil {
 							walkLocalHeap(loc, ftyp, depth+1, seen)
 						}
@@ -2532,6 +2416,9 @@ var rePredName = regexp.MustCompile(`^(?:acc\()?([A-Za-z_]\w*)\(`)
 // handsInvariant: a library call with no contract is handed memory of a kind
 // the invariant reads. It owes nothing: no entry has to run for it to write there.
 func (t *translator) handsInvariant(callee string, call *gnolang.CallExpr) bool {
+	if t.libWritesRule(call) {
+		return true
+	}
 	locs := t.argLocs[call]
 	if len(locs) == 0 || !(t.noContract[callee] || t.mutatesArgs[callee]) {
 		return false
@@ -2544,6 +2431,161 @@ func (t *translator) handsInvariant(callee string, call *gnolang.CallExpr) bool 
 		m := reLastField.FindStringSubmatch(l)
 		return m != nil && regexp.MustCompile(`\.`+m[1]+`\b`).MatchString(inv)
 	})
+}
+
+// libWritesRule: library code that call runs may write what a rule of this
+// package reads, by an argument, its receiver, or what either keeps hidden. No
+// entry runs for that write, so nothing gives the rule back (FP-263).
+func (t *translator) libWritesRule(call *gnolang.CallExpr) bool {
+	if t.pt == nil || t.ti == nil || len(t.invariants) == 0 && len(t.tinv.invs) == 0 {
+		return false
+	}
+	rule := t.ruleObjects()
+	if len(rule) == 0 {
+		return false
+	}
+	// writes: from objs the code may reach a rule's object of the kinds k. Of no
+	// object known, it may be any.
+	writes := func(objs []string, typ types.Type, k *writeKinds) bool {
+		if typ != nil && !holdsRef(typ) || k.none() {
+			return false
+		}
+		if len(objs) == 0 {
+			objs = sortedKeys(rule)
+		}
+		return slices.ContainsFunc(t.pt.leadTo(objs), func(o string) bool { return rule[o] && k.hitsObject(t.pt.objs[o].typ) })
+	}
+	not := func(objs []string, skip func(o string) bool) ([]string, bool) {
+		left := slices.DeleteFunc(slices.Clone(objs), skip)
+		return left, len(objs) > 0 && len(left) == 0
+	}
+	args := func(kinds func(i int) *writeKinds) bool {
+		if inner, isig := t.multiArg(call); inner != nil {
+			for i := range isig.Results().Len() {
+				if writes(t.launderCallResultObjects(inner, i), isig.Results().At(i).Type(), kinds(i)) {
+					return true
+				}
+			}
+			return false
+		}
+		for i, a := range call.Args {
+			if writes(t.launderObjects(a), t.ti.at(a.GetSpan()), kinds(i)) {
+				return true
+			}
+		}
+		return false
+	}
+	sel, isSel := call.Func.(*gnolang.SelectorExpr)
+	fn := t.calleeFunc(call)
+	if fn == nil { // a function value: a library may have made it
+		if t.bagRule(call, rule) {
+			return true
+		}
+		made, ours := not(t.launderObjects(call.Func), func(o string) bool { return isExt(o) || t.pt.isFn(o) && t.pt.mvRecv[o] == "" })
+		return !ours && (writes(made, nil, nil) || args(func(int) *writeKinds { return nil }))
+	}
+	sig := fn.Type().(*types.Signature)
+	fns := []*types.Func{fn}
+	if sig.Recv() != nil && types.IsInterface(sig.Recv().Type()) {
+		fns = nil
+		for _, m := range t.libMethods(fn) {
+			fns = append(fns, m.fn)
+		}
+	} else if lib, _ := t.libCallSite(call); !lib {
+		return false
+	}
+	byExpr := isSel && sig.Recv() != nil && t.ti.denotesType(sel.X.GetSpan())
+	var on []string // what the method runs on, embedded fields passed
+	if sig.Recv() != nil && !byExpr {
+		on = t.launderObjects(sel.X)
+		for _, e := range t.ti.embedPath(sel.GetSpan(), string(sel.Sel)) {
+			on = t.launderFieldObjects(on, e.Name())
+		}
+		if types.IsInterface(sig.Recv().Type()) {
+			on = t.promotedOn(on, fn)
+		}
+	}
+	for _, f := range fns {
+		if sig.Recv() != nil && !byExpr {
+			recv, ours := not(on, func(o string) bool { return isExt(o) || t.pt.ownTyped(o) })
+			if !ours && writes(recv, nil, t.writeKindsVia(f, -1, false, whole)) {
+				return true
+			}
+		}
+		if args(func(i int) *writeKinds {
+			if byExpr {
+				i--
+			}
+			return t.writeKindsVia(f, i, false, whole)
+		}) {
+			return true
+		}
+	}
+	return t.bagRule(call, rule)
+}
+
+// ruleObjects are the objects the package's rules read, and all that one of
+// another package's type leads to: what a rule says of it may look inside.
+func (t *translator) ruleObjects() map[string]bool {
+	if t.ruleObjs != nil {
+		return t.ruleObjs
+	}
+	t.ruleObjs = map[string]bool{}
+	add := func(clause string, binder map[string]string) {
+		for _, c := range t.clauseObjects(clause, binder) {
+			for _, o := range t.pt.objectsAt(c.path) {
+				t.ruleObjs[o] = true
+				if !t.pt.ownTyped(o) {
+					for _, in := range t.pt.leadTo([]string{o}) {
+						t.ruleObjs[in] = true
+					}
+				}
+			}
+		}
+	}
+	for _, inv := range t.invariants {
+		add(inv, nil)
+	}
+	for _, ti := range t.tinv.invs {
+		for _, o := range sortedKeys(t.pt.objs) {
+			if typ := t.pt.objs[o].typ; typ != nil && strings.TrimPrefix(t.typeNameOf(typ), "*") == ti.typ {
+				add(ti.clause, map[string]string{ti.binder: "@" + o})
+			}
+		}
+	}
+	return t.ruleObjs
+}
+
+// writesRuleObject: what fd is handed (its name) by which it may write an
+// object rule reads (how the rule calls it).
+func (t *translator) writesRuleObject(fd *gnolang.FuncDecl, rule string) (via, obj string) {
+	f := t.funcObject(fd)
+	if f == nil || t.pt == nil {
+		return "", ""
+	}
+	sig := f.Type().(*types.Signature)
+	reads := t.clauseObjects(rule, nil)
+	by := func(v *types.Var, i int) bool {
+		k := t.writeKindsVia(f, i, true, everything)
+		for _, r := range reads {
+			for _, o := range t.pt.objectsAt(r.path) {
+				if k.hitsObject(t.pt.objs[o].typ) {
+					via, obj = cmp.Or(v.Name(), "an unnamed parameter"), r.spelled
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if r := sig.Recv(); r != nil && by(r, -1) {
+		return via, obj
+	}
+	for i := range sig.Params().Len() {
+		if by(sig.Params().At(i), i) {
+			break
+		}
+	}
+	return via, obj
 }
 
 // ownKeepsNoInv: an own private body that does not promise the invariant
@@ -2740,6 +2782,12 @@ func (t *translator) noteHiddenCalls() {
 
 // noteElsewhere marks as entries the functions sibling files use as values.
 func (t *translator) noteElsewhere(tis []*typeIndex) {
+	run := map[string]bool{} // these files record what they hand out themselves
+	for _, ti := range tis {
+		if ti != nil {
+			run[ti.self] = true
+		}
+	}
 	for _, ti := range tis {
 		if ti == nil {
 			continue
@@ -2749,12 +2797,17 @@ func (t *translator) noteElsewhere(tis []*typeIndex) {
 				t.escInto[p] = site
 			}
 		}
-		for _, f := range ti.escapesElsewhere {
+		for f, files := range ti.escapesElsewhere {
 			name := ident(f.Name())
 			if sig, _ := f.Type().(*types.Signature); sig != nil && sig.Recv() != nil {
 				name = methodName(t.typeNameOf(sig.Recv().Type()), f.Name())
 			}
 			t.leaves(name)
+			for file := range files {
+				if !run[file] {
+					t.ti.codeIndexOf().handed[name] = true
+				}
+			}
 		}
 	}
 }
@@ -2779,6 +2832,7 @@ func (t *translator) escape(g string, at gnolang.Expr, pre *[]string, indent str
 	}
 	if t.declared[g] {
 		t.leaves(g)
+		t.ti.codeIndexOf().handed[g] = true
 	}
 	return t.namedClosure(pre, indent)
 }
@@ -2849,6 +2903,7 @@ func (t *translator) findInitEscapes(files []*gnolang.FileNode, srcs [][]string,
 					}
 					if !strings.HasPrefix(g, "the function value in ") {
 						t.leaves(g)
+						t.ti.codeIndexOf().handed[g] = true
 					}
 					return n, gnolang.TRANS_CONTINUE
 				})
@@ -2905,7 +2960,7 @@ func (t *translator) invAtCall() []string {
 	if t.callInv == nil && t.invFd != nil {
 		t.callInv = []string{}
 		for _, inv := range t.invariants {
-			out := t.packageClause("requires "+renameBoundK(inv, t.invFd), t.invScope, t.invFd)
+			out := t.packageClause("requires "+t.renameBoundK(inv, t.invFd), t.invScope, t.invFd)
 			if r, ok := strings.CutPrefix(strings.TrimSpace(out), "requires "); ok {
 				t.callInv = append(t.callInv, strings.TrimSpace(r))
 			} else {
@@ -3100,8 +3155,11 @@ func (t *translator) invArgsAtCall(call *gnolang.CallExpr, args []string) []stri
 				sc.names, sc.pkg = maps.Clone(t.invScope.names), t.invScope.pkg
 			}
 			sc.names[ph] = typ
-			re := regexp.MustCompile(`(^|[^.\w])` + regexp.QuoteMeta(inv.binder) + `\b`)
-			raw := t.packageClause("requires "+re.ReplaceAllString(inv.clause, "${1}"+ph+path), sc, t.invFd, ph)
+			src, ok := readPromise(inv.clause).renamed(inv.binder, ph)
+			if !ok { // not Go: its tokens still tell a name from quoted text (FP-199)
+				src = renameBare(inv.clause, inv.binder, ph)
+			}
+			raw := t.packageClause("requires "+renameBare(src, ph, ph+path), sc, t.invFd, ph)
 			c, ok := strings.CutPrefix(strings.TrimSpace(raw), "requires ")
 			if !ok || strings.TrimSpace(c) == "" {
 				t.errorf(span, "unsupported: the invariant of %s cannot be stated on %s%s at a call that may re-enter", name, typ, path)
@@ -3352,7 +3410,7 @@ func (t *translator) callsIntoFor(name string, call *gnolang.CallExpr) string {
 		return f.Pkg().Path()
 	}
 	if _, ok := t.escInto[everyPkg]; ok {
-		if name != "" && (t.assumedLib[name] || t.assumedVariadic[strings.TrimRight(strings.TrimRight(name, "0123456789"), "_")]) && !strings.Contains(f.Pkg().Path(), "/r/") && t.inertArgs(call) {
+		if name != "" && (t.assumedLib[name] || t.assumedVariadic[strings.TrimRight(strings.TrimRight(name, "0123456789"), "_")]) && !isRealmPath(f.Pkg().Path()) && t.inertArgs(call) {
 			return ""
 		}
 		return f.Pkg().Path()
@@ -3594,8 +3652,11 @@ func (t *translator) reenteringContracts() map[string]bool {
 		}
 	}
 	for sf, c := range t.slotFields {
-		if _, field, ok := strings.Cut(sf, "_"); ok && token.IsExported(field) {
-			out[c] = true
+		// Either part may hold underscores: one exported ending is enough.
+		for i := range sf {
+			if sf[i] == '_' && token.IsExported(sf[i+1:]) {
+				out[c] = true
+			}
 		}
 	}
 	// reach: methods reaching a re-entering call, through own calls and
@@ -3689,16 +3750,15 @@ func (t *translator) invKeepers() map[string]bool {
 func (t *translator) ifaceCallees(called []string) []string {
 	var out []string
 	for _, c := range called {
-		typ, m, ok := strings.Cut(c, "_")
-		if !ok || !t.dynamic[c] || t.ti == nil || t.ti.pkg == nil {
+		if !t.dynamic[c] || t.ti == nil || t.ti.pkg == nil {
 			continue
 		}
-		tn, ok := t.ti.pkg.Scope().Lookup(typ).(*types.TypeName)
-		if !ok || !types.IsInterface(tn.Type()) {
-			continue
-		}
-		if h := typ + "." + m; !slices.Contains(out, h) {
-			out = append(out, h)
+		for _, name := range t.ti.pkg.Scope().Names() {
+			tn, ok := t.ti.pkg.Scope().Lookup(name).(*types.TypeName)
+			m, mine := strings.CutPrefix(c, dblUnderscore(name)+"_")
+			if h := name + "." + m; ok && mine && types.IsInterface(tn.Type()) && !slices.Contains(out, h) {
+				out = append(out, h)
+			}
 		}
 	}
 	sort.Strings(out)

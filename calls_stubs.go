@@ -251,7 +251,7 @@ func isStringBasic(t types.Type) bool {
 // share this predicate so the two passes never disagree.
 func (t *translator) isInertVariadicAssume(obj *types.Func, sig *types.Signature) bool {
 	return obj != nil && obj.Pkg() != nil &&
-		!strings.Contains(obj.Pkg().Path(), "/r/") &&
+		!isRealmPath(obj.Pkg().Path()) &&
 		t.assumedVariadic[t.viperForeignName(obj)] &&
 		clauselessVariadicSigInert(sig)
 }
@@ -690,11 +690,15 @@ func (t *translator) fnvalueRequires(decl string, reqs map[int][]string) string 
 		if !strings.HasPrefix(strings.TrimSpace(line), "method ") {
 			continue
 		}
-		out := append([]string{}, lines[:i+1]...)
+		at := i + 1
+		if at < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[at]), "returns ") {
+			at++ // Viper reads requires only after returns
+		}
+		out := slices.Clone(lines[:at])
 		for _, c := range clauses {
 			out = append(out, "  "+c)
 		}
-		out = append(out, lines[i+1:]...)
+		out = append(out, lines[at:]...)
 		return strings.Join(out, "\n")
 	}
 	return decl
@@ -716,14 +720,14 @@ func (t *translator) checkValueRecv(fd *gnolang.FuncDecl) {
 		return
 	}
 	st, isStruct := nonNil(typ).(*types.Struct)
-	bare := structNameOfGo(typ)
+	bare := t.structOwner(typ)
 	refused := false
 	refuse := func(span gnolang.Span, ft string) {
 		if ft == "" {
 			ft = ftype
 		}
 		refused = true
-		t.errorf(span, "%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies, through a value receiver",
+		t.errorf(span, "%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies, through a value receiver, which is unsupported",
 			structNameOfGo(typ), ft, ft)
 	}
 	gnolang.Transcribe(&gnolang.BlockStmt{Body: fd.Body}, func(ns []gnolang.Node, ftyp gnolang.TransField, index int,
@@ -1019,6 +1023,10 @@ func (t *translator) unslottedValue(what string, rhs gnolang.Expr) bool {
 // be nil. A package-level one may re-enter, as an interface call may.
 func (t *translator) slotCall(call *gnolang.CallExpr, c string, pre *[]string, indent string) (string, string) {
 	v := t.expr(call.Func, pre, indent)
+	if slices.ContainsFunc(call.Args, t.hasUserCall) {
+		// The VM reads the function before the arguments, which may replace it.
+		v = t.snapValueForced(v, "Ref", pre, indent, true)
+	}
 	*pre = append(*pre, fmt.Sprintf("%sassert %s != null // calling a nil slot panics", indent, v))
 	if _, global := call.Func.(*gnolang.NameExpr); global {
 		t.reenterCalls[call] = true

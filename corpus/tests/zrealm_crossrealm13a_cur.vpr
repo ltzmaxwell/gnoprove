@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -501,15 +502,19 @@ method PrintRealm(cur: Ref)
 {
   var top5: Int
   var tmp21: Seq[Int]
+  var pg1: Seq[Int]
   var tmp22: Seq[Int]
   var tmp23: Seq[Int]
+  var pg2: Seq[Int]
   var tmp24: Seq[Int]
   inhale frameOf(cur) == top5
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 100, 101, 109, 111, 47, 103, 114, 111, 117, 112, 115) // the crossing entry runs in its own realm
   tmp21 := pad(strLit_359a980ffe44ce31(), top5)
+  pg1 := tmp21
   assert frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 100, 101, 109, 111, 47, 103, 114, 111, 117, 112, 115) // renderCur assumes it at its start: it runs in its own realm
   tmp22 := renderCur(cur)
   tmp23 := pad(strLit_15d12273cc1b202f(), top5)
+  pg2 := tmp23
   assert frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 100, 101, 109, 111, 47, 103, 114, 111, 117, 112, 115) // renderPrev assumes it at its start: it runs in its own realm
   tmp24 := renderPrev(cur)
   slot_reentry()

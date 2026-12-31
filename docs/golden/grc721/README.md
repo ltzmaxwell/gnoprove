@@ -56,7 +56,7 @@ are new.
 
 The certificate `result.verdict` is `PARTIAL` and `result.summary` is:
 
-> 8 of 8 functions proved on 5 premises assumed that nothing checks, 20 premises assumed and tested on the VM by an oracle (check-premises.sh), 12 nopanic stub premises, 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/p/nt/grc721/v0, not the package
+> 8 of 8 functions proved on 6 premises assumed that nothing checks, 20 premises assumed and tested on the VM by an oracle (check-premises.sh), 12 nopanic stub premises, 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/p/nt/grc721/v0, not the package
 
 The `result.vacuity` field, verbatim:
 
@@ -75,7 +75,7 @@ The `-recheck` run printed:
 
 ```
 reproduced: PARTIAL
-  8 of 8 functions proved on 5 premises assumed that nothing checks, 20 premises assumed and tested on the VM by an oracle (check-premises.sh), 12 nopanic stub premises, 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/p/nt/grc721/v0, not the package
+  8 of 8 functions proved on 6 premises assumed that nothing checks, 20 premises assumed and tested on the VM by an oracle (check-premises.sh), 12 nopanic stub premises, 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/p/nt/grc721/v0, not the package
 cache: 0 hits, 4 runs
 ```
 
@@ -119,6 +119,8 @@ are listed nowhere: a pure function is a premise only when a proof reaches it):
 - separation: tok assumed disjoint from package state and from the other permissions of (*Token).GetApproved
 - separation: tok assumed disjoint from package state and from the other permissions of (*Token).IsApprovedForAll
 - separation: tok assumed disjoint from package state and from the other permissions of (*Token).OwnerOf
+- separation: tok.ledger.owners != tok.ledger.tokenApprovals assumed by (*Token).GetApproved (grants on MapTree() sum above whole): the caller
+  owes it, and no caller here is checked
 
 Its `nopanicPremises` list has 12 entries: the library flags `(*avl.Tree).Get`
 and `Has` (`if t != nil`), `(address).IsValid` and `(address).String`, per

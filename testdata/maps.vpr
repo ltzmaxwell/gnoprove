@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -281,15 +282,6 @@ function wrapI64(a: Int): Int
   ensures inI64(result)
 { inI64(a) ? a : (a + 9223372036854775808) % 18446744073709551616 - 9223372036854775808 }
 
-// The package's own state. Gno has package-level variables and
-// Viper has none, so they are fields of one object -- which gives
-// them a location, and so lets them be assigned to.
-function globals(): Ref
-
-field glob_a: Int
-
-field glob_b: Int
-
 // A Gno map is a reference, so its contents sit in an object.
 field map_Str_Int: Map[Seq[Int], Int]
 
@@ -308,8 +300,6 @@ method empty() returns (res: Ref)
 }
 
 method one() returns (res: Ref)
-  requires acc(globals().glob_a, 1/2)
-  ensures acc(globals().glob_a, 1/2)
   ensures acc(res.map_Str_Int) && |res.map_Str_Int| == 1
   ensures (Seq(97) in domain(res.map_Str_Int) ? res.map_Str_Int[Seq(97)] : 0) == 1
 {
@@ -358,8 +348,6 @@ method aliases() returns (res0: Int)
 }
 
 method fromLiteral() returns (res: Ref)
-  requires acc(globals().glob_a, 1/2) && acc(globals().glob_b, 1/2)
-  ensures acc(globals().glob_a, 1/2) && acc(globals().glob_b, 1/2)
   ensures acc(res.map_Str_Int) && |res.map_Str_Int| == 2
   ensures (Seq(97) in domain(res.map_Str_Int) ? res.map_Str_Int[Seq(97)] : 0) == 1 && (Seq(98) in domain(res.map_Str_Int) ? res.map_Str_Int[Seq(98)] : 0) == 2 && (Seq(122) in domain(res.map_Str_Int) ? res.map_Str_Int[Seq(122)] : 0) == 0
 {
@@ -376,15 +364,16 @@ method countKeys(m: Ref) returns (res0: Int)
   ensures acc(m.map_Str_Int)
 {
   var n: Int
+  var tmp5_walk: Int
   var tmp5: Seq[Seq[Int]]
   var tmp6: Int
   n := 0
-  tmp5 := enum(m.map_Str_Int)
+  tmp5 := enum(m.map_Str_Int, tmp5_walk)
   tmp6 := 0
   while (tmp6 < |tmp5|)
     invariant acc(m.map_Str_Int)
     invariant 0 <= tmp6
-    invariant tmp5 == enum(m.map_Str_Int)
+    invariant tmp5 == enum(m.map_Str_Int, tmp5_walk)
   {
     n := wrapI64((n + 1))
     tmp6 := tmp6 + 1
@@ -396,15 +385,16 @@ method keysAreKeys(m: Ref)
   requires acc(m.map_Str_Int)
   ensures acc(m.map_Str_Int)
 {
+  var tmp7_walk: Int
   var tmp7: Seq[Seq[Int]]
   var tmp8: Int
   var k: Seq[Int]
-  tmp7 := enum(m.map_Str_Int)
+  tmp7 := enum(m.map_Str_Int, tmp7_walk)
   tmp8 := 0
   while (tmp8 < |tmp7|)
     invariant acc(m.map_Str_Int)
     invariant 0 <= tmp8
-    invariant tmp7 == enum(m.map_Str_Int)
+    invariant tmp7 == enum(m.map_Str_Int, tmp7_walk)
   {
     k := tmp7[tmp8]
     assert k in domain(m.map_Str_Int)

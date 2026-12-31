@@ -17,8 +17,8 @@
   },
   "prover": {
     "name": "gnoprove",
-    "version": "v0.6.3-0.20261222031540-2d34541392ed",
-    "commit": "2d34541392ed",
+    "version": "v0.7.4-0.20261231084448-84e124514270",
+    "commit": "84e124514270",
     "args": [
       "-excerpt=true",
       "-no-cache=true"
@@ -40,14 +40,14 @@
     "verdict": "PARTIAL",
     "grade": "conditional",
     "uncheckedAssumptions": [
-      "5 unchecked premises (ErrInvalidTokenId holds a pointer (errors.New returns *errorString); ErrTokenIdNotApproved holds a pointer (errors.New returns *errorString); separation: tok assumed disjoint from package state and from the other permissions of (*Token).GetApproved; separation: tok assumed disjoint from package state and from the other permissions of (*Token).IsApprovedForAll; separation: tok assumed disjoint from package state and from the other permissions of (*Token).OwnerOf)",
+      "6 unchecked premises (ErrInvalidTokenId holds a pointer (errors.New returns *errorString); ErrTokenIdNotApproved holds a pointer (errors.New returns *errorString); separation: tok assumed disjoint from package state and from the other permissions of (*Token).GetApproved; separation: tok assumed disjoint from package state and from the other permissions of (*Token).IsApprovedForAll; separation: tok assumed disjoint from package state and from the other permissions of (*Token).OwnerOf; separation: tok.ledger.owners != tok.ledger.tokenApprovals assumed by (*Token).GetApproved (grants on MapTree() sum above whole))",
       "12 nopanic stub premises",
       "20 oracle-tested premises (VM-sampled, not formally proved)",
       "1 pure-read assumption assumed functional",
       "4 external callback contracts bound",
       "package excerpt (not the full package)"
     ],
-    "summary": "8 of 8 functions proved on 5 premises assumed that nothing checks, 20 premises assumed and tested on the VM by an oracle (check-premises.sh), 12 nopanic stub premises, 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/p/nt/grc721/v0, not the package",
+    "summary": "8 of 8 functions proved on 6 premises assumed that nothing checks, 20 premises assumed and tested on the VM by an oracle (check-premises.sh), 12 nopanic stub premises, 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/p/nt/grc721/v0, not the package",
     "viperScanned": true,
     "proved": [
       "(*PrivateLedger).exists",
@@ -66,7 +66,8 @@
       "ErrTokenIdNotApproved holds a pointer (errors.New returns *errorString)",
       "separation: tok assumed disjoint from package state and from the other permissions of (*Token).GetApproved",
       "separation: tok assumed disjoint from package state and from the other permissions of (*Token).IsApprovedForAll",
-      "separation: tok assumed disjoint from package state and from the other permissions of (*Token).OwnerOf"
+      "separation: tok assumed disjoint from package state and from the other permissions of (*Token).OwnerOf",
+      "separation: tok.ledger.owners != tok.ledger.tokenApprovals assumed by (*Token).GetApproved (grants on MapTree() sum above whole)"
     ],
     "premisesTested": [
       "ErrInvalidTokenId is not nil (errors.New never returns it)",
@@ -155,12 +156,48 @@
         "clause": "for each k, a in tok.ledger.tokenApprovals: a == nil || (a == any(a.(address)) \u0026\u0026 stored(tok.ledger.owners, k) != nil)"
       },
       {
+        "func": "(*Token).GetApproved",
+        "clause": "tok != nil"
+      },
+      {
+        "func": "(*Token).GetApproved",
+        "clause": "tok.ledger != nil"
+      },
+      {
+        "func": "(*Token).GetApproved",
+        "clause": "for each k: !(stored(tok.ledger.tokenApprovals, k) == nil) ==\u003e stored(tok.ledger.tokenApprovals, k) holds a address"
+      },
+      {
         "func": "(*Token).IsApprovedForAll",
         "clause": "for each k, b in tok.ledger.operatorApprovals: b == nil || b == any(true)"
       },
       {
+        "func": "(*Token).IsApprovedForAll",
+        "clause": "tok != nil"
+      },
+      {
+        "func": "(*Token).IsApprovedForAll",
+        "clause": "tok.ledger != nil"
+      },
+      {
         "func": "(*Token).OwnerOf",
         "clause": "for each k, o in tok.ledger.owners: o == nil || (o == any(o.(address)) \u0026\u0026 o.(address).IsValid())"
+      },
+      {
+        "func": "(*Token).OwnerOf",
+        "clause": "tok != nil"
+      },
+      {
+        "func": "(*Token).OwnerOf",
+        "clause": "tok.ledger != nil"
+      },
+      {
+        "func": "(*Token).OwnerOf",
+        "clause": "for each k: !(stored(tok.ledger.owners, k) == nil) ==\u003e stored(tok.ledger.owners, k) holds a address"
+      },
+      {
+        "func": "(*Token).OwnerOf",
+        "clause": "for each k: !(stored(tok.ledger.owners, k) == nil) ==\u003e stored(tok.ledger.owners, k) == boxN_address(unboxStr(stored(tok.ledger.owners, k))) ==\u003e stored(tok.ledger.owners, k) holds a address"
       }
     ],
     "nopanic": [

@@ -149,12 +149,6 @@ func TestRefuses(t *testing.T) {
 			"taking the address of the array local a",
 		},
 		{
-			// Read and written separately, the index call would run twice.
-			"op= on an element whose index makes a call",
-			"func k() int { return 0 }\nfunc f(a [2]int) [2]int {\n\ta[k()] += 1\n\treturn a\n}",
-			"whose target makes a call",
-		},
-		{
 			"++ on a promoted field",
 			"type In struct{ G int }\ntype Out struct{ In }\nfunc f(o Out) Out {\n\to.G++\n\treturn o\n}",
 			"assigning to the promoted field .G",
@@ -163,6 +157,21 @@ func TestRefuses(t *testing.T) {
 			"op= on a promoted field",
 			"type In struct{ G int }\ntype Out struct{ In }\nfunc f(o Out) Out {\n\to.G += 1\n\treturn o\n}",
 			"assigning to the promoted field .G",
+		},
+		{
+			"an element of a promoted array field",
+			"type In struct{ V [2]int; S struct{ X int } }\ntype Out struct{ *In }\nfunc f(o Out) { o.V[0] = 1 }",
+			"assigning to a part of the promoted field .V is unsupported: name the embedded field it is in (.In.V)",
+		},
+		{
+			"the same through a pointer, which holds another object",
+			"type In struct{ V [2]int; S struct{ X int } }\ntype Out struct{ *In }\nfunc f(o *Out) { o.V[0]++ }",
+			"assigning to a part of the promoted field .V is unsupported",
+		},
+		{
+			"a field of a promoted struct field, in a swap",
+			"type In struct{ V [2]int; S struct{ X int } }\ntype Out struct{ *In }\nfunc f(o Out) { o.S.X, o.V[1] = o.V[1], o.S.X }",
+			"assigning to a part of the promoted field .S is unsupported",
 		},
 
 		{
@@ -227,7 +236,7 @@ func TestRefuses(t *testing.T) {
 			"a local holding a function is written twice",
 			"/*@\ncontract C() int\n  ensures result > 0\n@*/\n// @ requires cb is C\nfunc run(cb func() int) int { return cb() }\n" +
 				"func one() int { return 1 }\nfunc use(k func() int) int {\n\th := one\n\tif k != nil {\n\t\th = k\n\t}\n\treturn run(h)\n}",
-			"15: a callback supplied where C is required", // h may hold k, which no fit covers
+			"15: unsupported: a callback supplied where C is required", // h may hold k, which no fit covers
 		},
 		{
 			// A latch that is claimed and not upheld is refused, not
@@ -569,6 +578,16 @@ func TestEmits(t *testing.T) {
 			"C_call keeps a contract's clauses beside one on self",
 			"/*@\ncontract S(d int) int\n  requires acc(self.n, 1/2)\n  requires d > 0\n  ensures  acc(self.n, 1/2)\n@*/\n// @ requires cb is S\nfunc run(cb func(int) int) int { return cb(1) }",
 			"  requires d > 0\n",
+		},
+		{
+			"nil enters the case of an interface without methods",
+			"type E interface{ any }\nfunc f(a any) int {\n\tswitch a.(type) {\n\tcase E:\n\t\treturn 1\n\t}\n\treturn 0\n}",
+			"if ((a == null || (a != null && implIface(",
+		},
+		{
+			"nil does not enter the case of one with methods",
+			"type I interface{ M() }\nfunc f(a any) int {\n\tswitch a.(type) {\n\tcase I:\n\t\treturn 1\n\t}\n\treturn 0\n}",
+			"if ((a != null && implIface(",
 		},
 		{
 			"case nil tests the reference, not a tag",

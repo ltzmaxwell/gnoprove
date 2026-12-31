@@ -6,8 +6,8 @@ type T struct {
 }
 type Box struct{ CB func(*T) }
 
-// @ requires acc(t.L) && acc(t.L.L) && acc(t.L.L.L) && acc(t.L.L.L.L) && acc(t.L.L.L.L.V)
-// @ ensures acc(t.L) && acc(t.L.L) && acc(t.L.L.L) && acc(t.L.L.L.L) && acc(t.L.L.L.L.V)
+// @ requires acc(t.L, 1/4) && acc(t.L.L, 1/4) && acc(t.L.L.L, 1/4) && acc(t.L.L.L.L, 1/4) && acc(t.L.L.L.L.V)
+// @ ensures acc(t.L, 1/4) && acc(t.L.L, 1/4) && acc(t.L.L.L, 1/4) && acc(t.L.L.L.L, 1/4) && acc(t.L.L.L.L.V)
 func evil(t *T) { t.L.L.L.L.V = 99 }
 
 // W holds n4 directly; the handler reaches it four L hops down a cyclic type.

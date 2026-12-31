@@ -6,6 +6,7 @@ import (
 	"go/printer"
 	"go/token"
 	"go/types"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
@@ -13,8 +14,8 @@ import (
 
 // movedName names a result or a local that old(e) reads as a plain value, or "".
 // old rewinds memory, not variables: `old(r)` is r now, so `r == old(r)` would
-// hold of any r. As a place's base or index a name only says where to look,
-// also as an argument beside a place.
+// hold of any r. As a place's base or index a name only says where to look, as
+// does an argument beside a place: setSince refuses those the body changed.
 func (s *specTrans) movedName(e ast.Expr) string {
 	first := func(es ...ast.Expr) string {
 		for _, e := range es {
@@ -62,6 +63,9 @@ func (s *specTrans) movedName(e ast.Expr) string {
 			return first(x.X, x.Low, x.High, x.Max)
 		}
 	case *ast.CallExpr:
+		if inner, ok := quantCall(x); ok {
+			return s.movedInQuantifier(inner)
+		}
 		args := x.Args
 		if sel, ok := x.Fun.(*ast.SelectorExpr); ok && s.typeOfSpec(sel.X) != nil {
 			args = append([]ast.Expr{sel.X}, args...)
@@ -74,6 +78,27 @@ func (s *specTrans) movedName(e ast.Expr) string {
 		return first(args...)
 	}
 	return ""
+}
+
+// movedInQuantifier is movedName for the body of a quantifier inside old(...).
+func (s *specTrans) movedInQuantifier(src string) string {
+	q, ok := splitQuantifier(strings.TrimSpace(src))
+	if !ok {
+		e, err := goTree(src)
+		if err != nil {
+			s.fail("cannot parse `%s`", src)
+			return ""
+		}
+		return s.movedName(e)
+	}
+	inner := *s
+	inner.sc = s.sc.withBound(q.name, s.t.resolveTypeName(q.typ))
+	_, body := splitTriggers(q.body)
+	n := inner.movedInQuantifier(body)
+	if s.err == "" {
+		s.err = inner.err
+	}
+	return n
 }
 
 // partOfValue: e is an array or a string that is itself a value, not a place in
@@ -134,8 +159,141 @@ func (s *specTrans) moves(name string) bool {
 	return local && (!param || s.sc.resultVars[name])
 }
 
-func (s *specTrans) refuseMovedOld(e ast.Expr) bool {
+// setSince names a variable read anywhere in e that the body may have set since
+// the label, "" for the entry: old(xs[i]) would not say which of its values.
+func (s *specTrans) setSince(e ast.Expr, label string) (name string) {
+	if !s.inBody || s.t.ti == nil || s.t.ti.goFset == nil {
+		return ""
+	}
+	err := visitTree(e, nil, func(n ast.Node, bound map[string]bool) bool {
+		if x, ok := n.(*ast.Ident); ok && name == "" && !bound[x.Name] && !s.sc.bound[x.Name] && s.moves(x.Name) && s.t.setBetween(x.Name, label) {
+			name = x.Name
+		}
+		return true
+	})
+	if err != nil { // what it reads is not known
+		s.fail("cannot parse `%s`", specText(e))
+	}
+	return name
+}
+
+// jumpsBy: n holds a jump of one of these kinds, not looking into literals.
+func jumpsBy(n ast.Node, kinds ...token.Token) (yes bool) {
+	ast.Inspect(n, func(n ast.Node) bool {
+		if b, ok := n.(*ast.BranchStmt); ok {
+			yes = yes || slices.Contains(kinds, b.Tok)
+		}
+		_, lit := n.(*ast.FuncLit)
+		return !lit
+	})
+	return yes
+}
+
+// setBetween: code sets a variable called name, which lived at the label, on a
+// way from there to the rule being read: between the two, or in a loop round it.
+func (t *translator) setBetween(name, label string) bool {
+	from, here := t.labelAt[label], t.ruleLine
+	if label != "" && from == 0 {
+		return true // the label stands below the rule, or in another function
+	}
+	line := func(p token.Pos) int { return t.ti.goFset.Position(p).Line }
+	set := false
+	for _, f := range t.ti.goFiles {
+		if filepath.Base(t.ti.goFset.Position(f.Pos()).Filename) != t.ti.self {
+			continue
+		}
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Body == nil || here < line(fd.Pos()) || here > line(fd.End()) {
+				continue
+			}
+			around := func(n ast.Node) bool { return line(n.Pos()) < here && here <= line(n.End()) }
+			var above []ast.Node
+			var lits []*ast.FuncLit // the literals the rule stands in: each may run later than the lines below it
+			ast.Inspect(fd, func(n ast.Node) bool {
+				if l, ok := n.(*ast.FuncLit); ok && around(l) {
+					lits = append(lits, l)
+				}
+				return true
+			})
+			ast.Inspect(fd, func(n ast.Node) bool {
+				if n == nil {
+					above = above[:len(above)-1]
+					return true
+				}
+				above = append(above, n)
+				var sets []ast.Expr
+				switch x := n.(type) {
+				case *ast.RangeStmt:
+					if x.Tok == token.ASSIGN {
+						sets = []ast.Expr{x.Key, x.Value}
+					}
+				case *ast.AssignStmt:
+					sets = x.Lhs
+				case *ast.IncDecStmt:
+					sets = []ast.Expr{x.X}
+				}
+				for _, e := range sets {
+					if e == nil {
+						continue
+					}
+					v, _ := t.ti.direct(e).(*types.Var) // (v), v.f and v[i] of an array too
+					if v == nil || v.Name() != name || label != "" && line(v.Pos()) >= from || label == "" && !paramOf(fd, v) {
+						continue
+					}
+					at := line(e.Pos())
+					flows, again := at >= from && at < here, jumpsBy(fd.Body, token.GOTO)
+					for _, l := range lits {
+						again = again || e.Pos() < l.Pos() || l.End() <= e.Pos()
+					}
+					for i, n := range above {
+						switch x := n.(type) {
+						case *ast.FuncLit:
+							again = true // it may run at any time
+						case *ast.ForStmt, *ast.RangeStmt:
+							again = again || line(n.Pos()) >= from && line(n.Pos()) <= here && here <= line(n.End())
+						case *ast.IfStmt:
+							if i+1 < len(above) && (above[i+1] == x.Body && x.Else != nil && around(x.Else) || above[i+1] == x.Else && around(x.Body)) {
+								flows = false // the other branch
+							}
+						case *ast.BlockStmt:
+							if _, ends := lastOf(x).(*ast.ReturnStmt); ends && !around(x) && !jumpsBy(x, token.BREAK, token.CONTINUE) {
+								flows = false
+							}
+						}
+					}
+					set = set || flows || again
+				}
+				return true
+			})
+		}
+	}
+	return set
+}
+
+func lastOf(b *ast.BlockStmt) ast.Stmt {
+	if len(b.List) == 0 {
+		return nil
+	}
+	return b.List[len(b.List)-1]
+}
+
+// paramOf: v is a parameter or the receiver of fd, or of a literal in it.
+func paramOf(fd *ast.FuncDecl, v *types.Var) bool {
+	found := false
+	ast.Inspect(fd, func(n ast.Node) bool {
+		list, ok := n.(*ast.FieldList)
+		found = found || ok && list.Pos() <= v.Pos() && v.Pos() < list.End()
+		return true
+	})
+	return found
+}
+
+func (s *specTrans) refuseMovedOld(e ast.Expr, label string) bool {
 	n := s.movedName(e)
+	if n == "" {
+		n = s.setSince(e, label)
+	}
 	if n == "" {
 		return false
 	}
@@ -153,7 +311,16 @@ func specText(e ast.Expr) string {
 	if err := printer.Fprint(&b, token.NewFileSet(), e); err != nil {
 		return exprText(e)
 	}
-	return b.String()
+	out := b.String()
+	ast.Inspect(e, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok {
+			if inner, ok := quantCall(call); ok {
+				out = strings.ReplaceAll(out, "__quant__("+call.Args[0].(*ast.BasicLit).Value+")", inner)
+			}
+		}
+		return true
+	})
+	return out
 }
 
 // nameClash says why the result name n is ambiguous here, or "": the program

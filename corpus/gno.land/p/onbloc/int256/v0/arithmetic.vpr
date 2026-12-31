@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -562,6 +563,7 @@ method Int_Mul(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   var held44: Perm
   var held45: Perm
   var held46: Perm
+  var pg7: Ref
   var tmp47: Ref
   var tmp48: Int
   var tmp49: Ref
@@ -591,6 +593,7 @@ method Int_Mul(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   var held66: Perm
   var held67: Perm
   var held68: Perm
+  var pg8: Ref
   var tmp69: Ref
   var tmp70: Int
   var tmp71: Ref
@@ -668,7 +671,8 @@ method Int_Mul(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  tmp47 := tmp38
+  pg7 := tmp38
+  tmp47 := pg7
   if (perm(x.Int_value) > none) {
     tmp49 := x.Int_value
   } else {
@@ -753,7 +757,8 @@ method Int_Mul(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   label opq_w7
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-  tmp69 := tmp60
+  pg8 := tmp60
+  tmp69 := pg8
   if (perm(y.Int_value) > none) {
     tmp71 := y.Int_value
   } else {
@@ -908,6 +913,7 @@ method Int_Abs(z: Ref) returns (res0: Ref)
   var held124: Perm
   var held125: Perm
   var held126: Perm
+  var pg6: Ref
   var tmp127: Ref
   var tmp138: Perm
   var tmp139: Perm
@@ -980,11 +986,12 @@ method Int_Abs(z: Ref) returns (res0: Ref)
   label opq_w12
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
+  pg6 := tmp122
   tmp138 := perm(z.Int_value)
   exhale acc(z.Int_value, tmp138) // z's address left the frame: a re-entry may write it
   tmp139 := perm(absValue_c.uint256_Uint_arr)
   exhale acc(absValue_c.uint256_Uint_arr, tmp139) // absValue's address left the frame: a re-entry may write it
-  tmp127 := uint256_Uint_Neg(tmp122, z.Int_value)
+  tmp127 := uint256_Uint_Neg(pg6, z.Int_value)
   inhale acc(z.Int_value, tmp138)
   inhale acc(absValue_c.uint256_Uint_arr, tmp139)
   held140 := perm(z.Int_value.uint256_Uint_arr)

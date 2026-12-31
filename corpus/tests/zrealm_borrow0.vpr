@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -512,15 +513,17 @@ method main(cur: Ref)
   var held30: Perm
   var held31: Perm
   var held32: Perm
-  var tmp33: Int
-  var tmp40: Perm
-  var held41: Perm
-  var tmp34: Ref
+  var held33: Perm
+  var tmp34: Int
+  var tmp42: Perm
+  var held43: Perm
   var tmp35: Ref
-  var held36: Perm
+  var tmp36: Ref
   var held37: Perm
   var held38: Perm
   var held39: Perm
+  var held40: Perm
+  var held41: Perm
   inhale frameOf(cur) == top9
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 98, 111, 114, 114, 111, 119) // the crossing entry runs in its own realm
   tmp21 := new(Passthrough_S)
@@ -554,53 +557,59 @@ method main(cur: Ref)
   held28 := perm(tmp24.Struct_A)
   exhale acc(tmp24.Struct_A, held28) // a call with no contract can change this
   inhale acc(tmp24.Struct_A, held28)
-  held29 := perm(p.Passthrough_S)
-  exhale acc(p.Passthrough_S, held29) // opaque call: only private locals keep their facts
-  inhale acc(p.Passthrough_S, held29)
-  held30 := perm(tmp25.Struct_A)
-  exhale acc(tmp25.Struct_A, held30) // opaque call: only private locals keep their facts
-  inhale acc(tmp25.Struct_A, held30)
-  held31 := perm(globals().glob_s)
-  exhale acc(globals().glob_s, held31) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_s, held31)
-  held32 := perm(tmp26.Struct_A)
-  exhale acc(tmp26.Struct_A, held32) // opaque call: only private locals keep their facts
-  inhale acc(tmp26.Struct_A, held32)
+  held29 := perm(globals().glob_s)
+  exhale acc(globals().glob_s, held29) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_s, held29)
+  held30 := perm(p.Passthrough_S)
+  exhale acc(p.Passthrough_S, held30) // opaque call: only private locals keep their facts
+  inhale acc(p.Passthrough_S, held30)
+  held31 := perm(tmp25.Struct_A)
+  exhale acc(tmp25.Struct_A, held31) // opaque call: only private locals keep their facts
+  inhale acc(tmp25.Struct_A, held31)
+  held32 := perm(globals().glob_s)
+  exhale acc(globals().glob_s, held32) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_s, held32)
+  held33 := perm(tmp26.Struct_A)
+  exhale acc(tmp26.Struct_A, held33) // opaque call: only private locals keep their facts
+  inhale acc(tmp26.Struct_A, held33)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
   Passthrough_Mutate(p, top9)
-  tmp33 := Passthrough_Get(p, top9)
-  tmp40 := perm(p.Passthrough_S)
-  exhale acc(p.Passthrough_S, tmp40) // p's address left the frame: a re-entry may write it
+  tmp34 := Passthrough_Get(p, top9)
+  tmp42 := perm(p.Passthrough_S)
+  exhale acc(p.Passthrough_S, tmp42) // p's address left the frame: a re-entry may write it
   Passthrough_PrintRealms(p, top9)
-  inhale acc(p.Passthrough_S, tmp40)
-  held41 := perm(p.Passthrough_S.Struct_A)
-  exhale acc(p.Passthrough_S.Struct_A, held41) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(p.Passthrough_S.Struct_A, held41)
+  inhale acc(p.Passthrough_S, tmp42)
+  held43 := perm(p.Passthrough_S.Struct_A)
+  exhale acc(p.Passthrough_S.Struct_A, held43) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(p.Passthrough_S.Struct_A, held43)
   if (perm(p.Passthrough_S) > none) {
-    tmp34 := p.Passthrough_S
-  } else {
-    tmp34 := null
-  }
-  if (perm(globals().glob_s) > none) {
-    tmp35 := globals().glob_s
+    tmp35 := p.Passthrough_S
   } else {
     tmp35 := null
   }
+  if (perm(globals().glob_s) > none) {
+    tmp36 := globals().glob_s
+  } else {
+    tmp36 := null
+  }
   slot_reentry()
-  held36 := perm(p.Passthrough_S)
-  exhale acc(p.Passthrough_S, held36) // opaque call: only private locals keep their facts
-  inhale acc(p.Passthrough_S, held36)
-  held37 := perm(tmp34.Struct_A)
-  exhale acc(tmp34.Struct_A, held37) // opaque call: only private locals keep their facts
-  inhale acc(tmp34.Struct_A, held37)
-  held38 := perm(globals().glob_s)
-  exhale acc(globals().glob_s, held38) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_s, held38)
+  held37 := perm(globals().glob_s)
+  exhale acc(globals().glob_s, held37) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_s, held37)
+  held38 := perm(p.Passthrough_S)
+  exhale acc(p.Passthrough_S, held38) // opaque call: only private locals keep their facts
+  inhale acc(p.Passthrough_S, held38)
   held39 := perm(tmp35.Struct_A)
   exhale acc(tmp35.Struct_A, held39) // opaque call: only private locals keep their facts
   inhale acc(tmp35.Struct_A, held39)
+  held40 := perm(globals().glob_s)
+  exhale acc(globals().glob_s, held40) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_s, held40)
+  held41 := perm(tmp36.Struct_A)
+  exhale acc(tmp36.Struct_A, held41) // opaque call: only private locals keep their facts
+  inhale acc(tmp36.Struct_A, held41)
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))

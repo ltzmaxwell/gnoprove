@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -318,12 +319,15 @@ method fnlib_Run(a0: Ref)
 method slot_reentry()
 
 method Inner_bump(s: Ref)
-  requires acc(s.Inner_n) && s.Inner_n < 100
-  ensures acc(s.Inner_n) && s.Inner_n == old(s.Inner_n) + 1
+  requires acc(s.Inner_n)
+  ensures acc(s.Inner_n) && ((old(s.Inner_n) < 100 ==> s.Inner_n == old(s.Inner_n) + 1))
 {
   inhale perm(s.Inner_n) > none ==> inI64(s.Inner_n)
   inhale inI64(s.Inner_n)
-  s.Inner_n := wrapI64(s.Inner_n + 1)
+  if ((s.Inner_n < 100)) {
+    inhale inI64(s.Inner_n)
+    s.Inner_n := wrapI64(s.Inner_n + 1)
+  }
 }
 
 method Do3(o: Ref) returns (res0: Int)
@@ -362,11 +366,14 @@ method Do3(o: Ref) returns (res0: Int)
 }
 
 method Node_deep(p: Ref)
-  requires acc(p.Node_child) && acc(p.Node_child.Inner_n) && p.Node_child.Inner_n < 100
-  ensures acc(p.Node_child) && acc(p.Node_child.Inner_n) && p.Node_child.Inner_n == old(p.Node_child.Inner_n) + 1
+  requires acc(p.Node_child) && acc(p.Node_child.Inner_n)
+  ensures acc(p.Node_child) && acc(p.Node_child.Inner_n) && ((old(p.Node_child.Inner_n) < 100 ==> p.Node_child.Inner_n == old(p.Node_child.Inner_n) + 1))
 {
   inhale inI64(p.Node_child.Inner_n)
-  p.Node_child.Inner_n := wrapI64(p.Node_child.Inner_n + 1)
+  if ((p.Node_child.Inner_n < 100)) {
+    inhale inI64(p.Node_child.Inner_n)
+    p.Node_child.Inner_n := wrapI64(p.Node_child.Inner_n + 1)
+  }
 }
 
 method Do3b() returns (res0: Int)

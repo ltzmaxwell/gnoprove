@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -484,31 +485,47 @@ method init()
   var tmp3: Ref
   var held4: Perm
   var held5: Perm
-  var tmp6: Ref
+  var held6: Perm
   var held7: Perm
-  var held8: Perm
+  var tmp8: Ref
+  var held9: Perm
+  var held10: Perm
+  var held11: Perm
+  var held12: Perm
   tmp3 := poa_NewPoA_0()
   slot_reentry()
   held4 := perm(globals().glob_changes)
-  exhale acc(globals().glob_changes, held4) // opaque call: only private locals keep their facts
+  exhale acc(globals().glob_changes, held4) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_changes, held4)
   held5 := perm(globals().glob_vp)
-  exhale acc(globals().glob_vp, held5) // opaque call: only private locals keep their facts
+  exhale acc(globals().glob_vp, held5) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_vp, held5)
+  held6 := perm(globals().glob_changes)
+  exhale acc(globals().glob_changes, held6) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_changes, held6)
+  held7 := perm(globals().glob_vp)
+  exhale acc(globals().glob_vp, held7) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_vp, held7)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
   globals().glob_vp := (tmp3 == null ? nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fpoa_X2Fv0_X2EPoA() : tmp3)
-  tmp6 := bptree_NewBPTree32()
+  tmp8 := bptree_NewBPTree32()
   slot_reentry()
-  held7 := perm(globals().glob_changes)
-  exhale acc(globals().glob_changes, held7) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_changes, held7)
-  held8 := perm(globals().glob_vp)
-  exhale acc(globals().glob_vp, held8) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_vp, held8)
+  held9 := perm(globals().glob_changes)
+  exhale acc(globals().glob_changes, held9) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_changes, held9)
+  held10 := perm(globals().glob_vp)
+  exhale acc(globals().glob_vp, held10) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_vp, held10)
+  held11 := perm(globals().glob_changes)
+  exhale acc(globals().glob_changes, held11) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_changes, held11)
+  held12 := perm(globals().glob_vp)
+  exhale acc(globals().glob_vp, held12) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_vp, held12)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  globals().glob_changes := tmp6
+  globals().glob_changes := tmp8
 }

@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -277,6 +278,25 @@ domain Arr {
 
 // Sized integers: the VM wraps on overflow, and so does this model.
 function inU8(a: Int): Bool { 0 <= a && a <= 255 }
+
+// The package's own state. Gno has package-level variables and
+// Viper has none, so they are fields of one object -- which gives
+// them a location, and so lets them be assigned to.
+function globals(): Ref
+
+field glob_ErrArgLenAndSentLenMismatch: Ref
+
+field glob_ErrInvalidAddress: Ref
+
+field glob_ErrInvalidAmount: Ref
+
+field glob_ErrMismatchBetweenSentAndParams: Ref
+
+field glob_ErrNegativeCoinAmount: Ref
+
+field glob_ErrNotEnoughCoin: Ref
+
+field glob_ErrNumAddrValMismatch: Ref
 
 // ---- std/errors ----
 // The standard errors package: errors.New allocates a fresh non-nil error

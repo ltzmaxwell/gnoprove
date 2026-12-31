@@ -107,7 +107,7 @@ func dedupClauses(lines []string) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, l := range lines {
-		key := strings.Join(strings.Fields(l), " ")
+		key := oneBlank(l)
 		if seen[key] {
 			continue
 		}
@@ -448,18 +448,35 @@ type accToken struct {
 	share string
 }
 
+// unguarded is the ticket inside `(base != null ==> acc(base.f))`, or term.
+func unguarded(term string) string {
+	in, ok := strings.CutPrefix(term, "(")
+	if !ok || matchClose(term, 1) != len(term) {
+		return term
+	}
+	base, acc, ok := strings.Cut(in[:len(in)-1], " != null ==> ")
+	if !ok || !strings.HasPrefix(acc, "acc("+base+".") {
+		return term
+	}
+	return acc
+}
+
 // pureAccTerms reports whether a clause line is only a conjunction of acc
-// terms, and returns them.
+// terms, each perhaps guarded by its own object, and returns them.
 func pureAccTerms(l string) ([]accToken, bool) {
 	_, body, ok := splitClauseLine(l)
 	if !ok {
 		return nil, false
 	}
-	accs, segs := splitAccBody(body)
-	for _, s := range segs {
-		if strings.Trim(s, " &") != "" {
+	var accs []accToken
+	for _, c := range topConjuncts(body) {
+		c = strings.TrimSpace(c)
+		text := unguarded(c)
+		if !strings.HasPrefix(text, "acc(") || matchClose(text, 4) != len(text) {
 			return nil, false
 		}
+		loc, share := splitAcc(text)
+		accs = append(accs, accToken{text: c, loc: loc, share: share})
 	}
 	if len(accs) == 0 {
 		return nil, false
@@ -705,6 +722,20 @@ func (t *translator) pushFrame(loop bool) *branchFrame {
 	return f
 }
 
+// aliases is a copy of where the pointers lead now.
+func (t *translator) aliases() aliasState {
+	return aliasState{cloneStrMap(t.refAlias), cloneSetMap(t.refAliasGlobal), cloneStrMap(t.boxAlias)}
+}
+
+// mergeJumps adds, at a label, what the pointers named at each jump to it.
+func (t *translator) mergeJumps(from []aliasState) {
+	for _, a := range from {
+		t.refAlias = intersectStrMap(t.refAlias, a.ref)
+		t.refAliasGlobal = unionSetMap(t.refAliasGlobal, a.global)
+		t.boxAlias = unionStrMap(a.box, t.boxAlias)
+	}
+}
+
 func (t *translator) popFrame() { t.frames = t.frames[:len(t.frames)-1] }
 
 func (t *translator) frameFor(continuing bool) *branchFrame {
@@ -776,6 +807,7 @@ func (t *translator) defineBoxedStruct(b *strings.Builder, indent, name, key str
 // keeps its identity, which is what an address taken elsewhere aliases.
 func (t *translator) storeIntoBox(b *strings.Builder, indent, loc, key string, values []string) {
 	owner := t.heapOwner(key)
+	var stores []string
 	for i, f := range t.fields[key] {
 		if i >= len(values) {
 			break
@@ -784,7 +816,16 @@ func (t *translator) storeIntoBox(b *strings.Builder, indent, loc, key string, v
 		if f.cell != "" {
 			slot += "." + f.cell // the value, not the cell it sits in
 		}
-		fmt.Fprintf(b, "%s%s := %s\n", indent, slot, values[i])
+		v := values[i]
+		if i > 0 && strings.ContainsAny(v, ".(") { // it may read a field written above
+			v = t.fresh(f.viper)
+			t.locals[v], t.types[v] = true, f.viper
+			fmt.Fprintf(b, "%svar %s: %s\n%s%s := %s\n", indent, v, f.viper, indent, v, values[i])
+		}
+		stores = append(stores, fmt.Sprintf("%s%s := %s\n", indent, slot, v))
+	}
+	for _, s := range stores {
+		b.WriteString(s)
 	}
 }
 
@@ -958,6 +999,7 @@ func (t *translator) ghostStmt(clause string, fd *gnolang.FuncDecl) string {
 	out, recorded := t.ghostStmtInner(clause, fd)
 	if out != "" && !recorded {
 		t.noteEmittedGhostStmt(out, fd)
+		t.noteGhostCalls(out, fd)
 	}
 	if t.nopanicOn() && out != "" {
 		if kw := ghostKeyword(out); kw != "" {
@@ -979,6 +1021,12 @@ func ghostKeyword(text string) string {
 		}
 	}
 	return ""
+}
+
+// strayInvariant: Viper takes an invariant after a label for the label's, which
+// nothing checks, and a loop that is left early ends in one.
+func strayInvariant(clause string) string {
+	return fmt.Sprintf("in `%s`: unsupported: an invariant that stands above no loop is checked by nobody: write assert", clause)
 }
 
 func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string, bool) {
@@ -1008,8 +1056,25 @@ func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string
 			t.errorf(fd.GetSpan(), "in `%s`: unclosed block comment in raw ghost statement", clause)
 			return "", false
 		}
+		if _, inv := cutSpecKW(strings.TrimSpace(stripViperComments(rest)), "invariant"); inv && !t.aboveLoop {
+			t.errorf(fd.GetSpan(), "%s", strayInvariant(clause))
+			return "", false
+		}
+		whole := rest
+		if t.rawWhole != nil {
+			whole = *t.rawWhole
+		}
+		if why := goesOn(whole, false); why != "" {
+			t.errorf(fd.GetSpan(), "in `%s`: %s", clause, why)
+			return "", false
+		}
+		t.rawTexts = append(t.rawTexts, rest)
 		t.noteUserRawViper("raw stmt: " + rest)
 		return rest, false
+	}
+	if _, inv := cutSpecKW(strings.TrimSpace(stripViperComments(clause)), "invariant"); inv && !t.aboveLoop {
+		t.errorf(fd.GetSpan(), "%s", strayInvariant(clause))
+		return "", false
 	}
 	// `label L` names this point for old[L](e) further down.
 	if l, ok := cutSpecKW(clause, "label"); ok {
@@ -1017,6 +1082,7 @@ func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string
 			t.errorf(fd.GetSpan(), "in `%s`: expected a valid identifier label name", clause)
 			return "", false
 		}
+		t.labelAt[l] = t.ruleLine
 		return "label " + ident(l), false
 	}
 	for _, kw := range []string{"invariant", "decreases", "fold", "unfold", "assert", "assume", "inhale", "exhale"} {
@@ -1038,7 +1104,9 @@ func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string
 		if kw == "decreases" || kw == "fold" || kw == "unfold" {
 			out, err = t.specStmt(trimmed, t.ghostScope(fd), fd)
 		} else {
-			out, err = t.specBoolStmt(trimmed, t.ghostScope(fd), fd)
+			sc := t.ghostScope(fd)
+			sc.given = kw == "assume" || kw == "inhale"
+			out, err = t.specBoolStmt(trimmed, sc, fd)
 		}
 		if err != "" {
 			t.errorf(fd.GetSpan(), "in `%s`: %s", clause, err)
@@ -1059,6 +1127,11 @@ func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string
 		t.errorf(fd.GetSpan(), "in `%s`: unbalanced braces in ghost statement", clause)
 		return "", false
 	}
+	if why := goesOn(clause, false); why != "" {
+		t.errorf(fd.GetSpan(), "in `%s`: %s", clause, why)
+		return "", false
+	}
+	t.rawTexts = append(t.rawTexts, clause)
 	t.noteUserRawViper("raw stmt: " + clause)
 	return t.rawStmt(clause, fd), false
 }
@@ -1162,7 +1235,7 @@ func (t *translator) rebuildValue(sel *gnolang.SelectorExpr, rhs string, pre *[]
 	value = fmt.Sprintf("%s(%s)", ctorName(owner), strings.Join(args, ", "))
 
 	// The base is itself a field of a value or an array element: rebuild outward.
-	if inner, ok := sel.X.(*gnolang.SelectorExpr); ok && isStructValue(t.ti.at(inner.X.GetSpan())) {
+	if inner, ok := sel.X.(*gnolang.SelectorExpr); ok && isStructValue(t.ti.at(inner.X.GetSpan())) && !t.boxedBase(inner) {
 		return t.rebuildValue(inner, value, pre, indent)
 	}
 	if ix, ok := sel.X.(*gnolang.IndexExpr); ok && t.isArrayExpr(ix.X) {
@@ -1205,7 +1278,10 @@ func (t *translator) pointeeStruct(e gnolang.Expr) string {
 // refStructOf names the struct a selector's field holds when that field is
 // stored as a heap object, or "" when it is not one.
 func (t *translator) refStructOf(sel *gnolang.SelectorExpr) string {
-	owner := structNameOfGo(t.ti.at(sel.X.GetSpan()))
+	if path := t.ti.embedPath(sel.GetSpan(), string(sel.Sel)); len(path) > 0 {
+		return t.promotedStruct(t.ti.at(sel.X.GetSpan()), t.encodedType(sel.X), path, string(sel.Sel))
+	}
+	owner := t.structOwner(t.ti.at(sel.X.GetSpan()))
 	if owner == "" {
 		return ""
 	}

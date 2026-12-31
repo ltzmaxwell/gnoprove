@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -389,11 +390,13 @@ method Write(cur: Ref)
 {
   var top3: Int
   var tmp9: Ref
+  var pg1: Ref
   inhale frameOf(cur) == top3
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 103, 110, 111, 112, 114, 111, 118, 101, 47, 114, 101, 97, 108, 109, 115, 47, 99, 49, 49, 48, 108, 105, 116, 102, 105, 101, 108, 100) // the crossing entry runs in its own realm
   tmp9 := get(top3)
-  assert rlm(tmp9) == 1 // write check: cannot directly modify readonly tainted object
-  tmp9.royalty_RoyaltyInfo_Bps := 2
+  pg1 := tmp9
+  assert rlm(pg1) == 1 // write check: cannot directly modify readonly tainted object
+  pg1.royalty_RoyaltyInfo_Bps := 2
 }
 
 // a function literal, lifted out of c110litfield

@@ -150,7 +150,6 @@ contract PtrRunner(p *int)
 
 type box struct { x int }
 
-// @ requires owned(b)
 func (b *box) mutate() { b.x = 999 }
 
 // @ requires run is Runner

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 	"go/types"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -265,14 +264,18 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 			if iterMethod(name) {
 				iterGlobal = t.globalVar(fn.X)
 			}
-			t.locUse = fn.X
-			base := t.selectorBase(fn.X, pre, indent)
-			t.locUse = nil
+			// Below, locationOf runs fn.X for its address: its calls must not run twice.
+			path := t.ti.embedPath(fn.GetSpan(), string(fn.Sel))
+			base := ""
+			if len(path) > 0 || !t.hasUserCall(fn.X) || !t.takesAddr(fn, t.ti.at(fn.X.GetSpan()), t.encodedType(fn.X)) {
+				t.locUse = fn.X
+				base = t.selectorBase(fn.X, pre, indent)
+				t.locUse = nil
+			}
 			// A promoted method's receiver is the embedded field, not the
 			// struct that embeds it.
 			baseType := t.ti.at(fn.X.GetSpan())
 			baseEnc := t.encodedType(fn.X)
-			path := t.ti.embedPath(fn.GetSpan(), string(fn.Sel))
 			if len(path) > 0 {
 				var ok bool
 				base, baseType, baseEnc, ok = t.projectEmbedded(base, baseType, baseEnc, path)
@@ -287,12 +290,10 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 			// A pointer-receiver method on a value: Go takes the address,
 			// so the call needs the location, not a copy of what is in it.
 			// Only where the RECEIVER -- after any projection down to an
-			// embedded field -- is a value here. A struct this does not
-			// model is already a Ref, so its address is itself; and no type
-			// information is not the same as not a pointer.
-			if _, isPtr := nonNil(baseType).(*types.Pointer); baseType != nil && !isPtr &&
-				baseEnc != "Ref" && baseEnc != "" &&
-				!types.IsInterface(nonNil(baseType)) && t.pointerReceiver(fn) {
+			// embedded field -- is a value here. A struct is a Ref when it is
+			// its own address; a slice, map or func is a Ref too and is not
+			// (FP-205). No type information is not the same as not a pointer.
+			if t.takesAddr(fn, baseType, baseEnc) {
 				// The implicit &receiver puts the value on the heap.
 				if t.refuseSiblingUse(baseType, fn.GetSpan(), true) {
 					return "", nil, false
@@ -334,7 +335,11 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 						// A chain/runtime.Realm value is the realm Ref in frame
 						// mode, so its value receiver gets the Ref itself, not a
 						// struct this encoding does not carry.
-						v, ok := t.derefToValue(base, sig.Recv().Type())
+						read := t.receiverCopy
+						if m.Pkg() != t.ti.pkg && (t.noContract[name] || !t.declared[name]) {
+							read = t.copiedOut
+						}
+						v, ok := read(base, sig.Recv().Type())
 						if !ok {
 							t.errorf(call.GetSpan(), "a value-receiver method reached through a pointer needs the struct %s as a value, which this cannot build", t.typeNameOf(sig.Recv().Type()))
 							return "", nil, false
@@ -407,7 +412,6 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 		}
 		args = append(args, results...)
 	} else {
-		defer t.snapOperands(call.Args, pre, indent)()
 		for i, a := range call.Args {
 			// A walk's context parameters are the call's arguments; when one
 			// is a constant, the lifted callback is proved with it, so an
@@ -445,7 +449,7 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 		obj := t.objModelAt(methodExprValRecv)
 		if !(obj != nil && obj.opaque) && !t.assumedRefRecv[name] {
 			if isStructValue(methodExprValRecv) && !(t.frameMode() && isRuntimeRealmType(methodExprValRecv)) {
-				v, ok := t.derefToValue(args[argBase], methodExprValRecv)
+				v, ok := t.receiverCopy(args[argBase], methodExprValRecv)
 				if !ok {
 					t.errorf(call.GetSpan(), "method expression (*%s) calling value-receiver method needs the struct as a value, which this cannot build", t.typeNameOf(methodExprValRecv))
 					return "", nil, false
@@ -553,8 +557,6 @@ type calleeFieldTerm struct {
 	gno   string
 	write bool
 }
-
-var calleeAccRe = regexp.MustCompile(`\bacc\(\s*\*?([A-Za-z_]\w*)((?:\.\s*[A-Za-z_]\w*)+)\s*(?:,\s*([^()]*))?\s*\)`)
 
 // noteCalleeGlobalFields adds, to the caller's inferred entry permissions,
 // the fields a declared callee's contract requires of a package-variable
@@ -676,16 +678,11 @@ func (t *translator) globalActualName(a gnolang.Expr, recv bool) string {
 func (t *translator) calleeClauseFields(clauses []string, sc *specScope, fd *gnolang.FuncDecl, param, global string) []calleeFieldTerm {
 	var out []calleeFieldTerm
 	for _, c := range clauses {
-		for _, m := range calleeAccRe.FindAllStringSubmatch(c, -1) {
-			if m[1] != param {
+		for _, k := range tickets(readClause(c).src) {
+			path, write := k.path, k.full
+			if k.pred != "" || k.root != param || path == "" || strings.Contains(path, "[") {
 				continue
 			}
-			path := strings.ReplaceAll(m[2], " ", "")
-			if path == "" {
-				continue
-			}
-			share := strings.TrimSpace(m[3])
-			write := share == "" || share == "write" || share == "1"
 			if !write && t.invariantFieldFull(global, path) {
 				write = true
 			}
@@ -714,18 +711,11 @@ func (t *translator) calleeClauseFields(clauses []string, sc *specScope, fd *gno
 // generated requires whenever the callee owes the invariant, and the caller
 // must match that share.
 func (t *translator) invariantFieldFull(global, path string) bool {
-	loc := regexp.QuoteMeta(global + path)
-	owns := regexp.MustCompile(`\bowns\(\s*` + loc + `\s*\)`)
-	full := regexp.MustCompile(`\bacc\(\s*` + loc + `\s*(?:,\s*([^()]*?))?\s*\)`)
 	for _, inv := range t.invariants {
-		if owns.MatchString(inv) {
+		if slices.ContainsFunc(tickets(inv), func(k ticket) bool {
+			return k.full && k.pred == "" && k.root == global && k.path == path
+		}) {
 			return true
-		}
-		for _, m := range full.FindAllStringSubmatch(inv, -1) {
-			switch strings.TrimSpace(m[1]) {
-			case "", "write", "1":
-				return true
-			}
 		}
 	}
 	return false
@@ -832,7 +822,7 @@ func (t *translator) callArg(a gnolang.Expr, contract string, ctx []string, iter
 		}
 	}
 	t.errorf(a.GetSpan(),
-		"a callback supplied where %s is required must be a function literal, a package function, or a parameter bound to %s",
+		"unsupported: a callback supplied where %s is required must be a function literal, a package function, or a parameter bound to %s",
 		contract, contract)
 	return "0"
 }
@@ -929,7 +919,7 @@ func (t *translator) methodValue(v *gnolang.SelectorExpr, m *types.Func, contrac
 	t.fitRecv[fitReq{contract, name}] = recvT
 	recv := t.expr(v.X, pre, indent)
 	if !rPtr && (xPtr || t.encodedType(v.X) == "Ref") {
-		if recv, ok = t.derefToValue(recv, recvT); !ok {
+		if recv, ok = t.derefToValue(v.X.GetSpan(), recv, recvT); !ok {
 			return refuse("its value receiver cannot be read out of the object it sits in")
 		}
 	}
@@ -965,7 +955,7 @@ type fitReq struct{ contract, fn string }
 // pkgFuncNamed is the Viper name of the package function x names, or "".
 func (t *translator) pkgFuncNamed(x *gnolang.NameExpr) string {
 	name := ident(string(x.Name))
-	if t.locals[string(x.Name)] || !t.declared[name] || t.pure[name] {
+	if t.locals[string(x.Name)] || t.ti.isLocalVar(x.GetSpan()) || !t.declared[name] || t.pure[name] {
 		return ""
 	}
 	if fn := t.ti.externFuncAt(x.GetSpan(), string(x.Name)); fn != nil && (t.ti.pkg == nil || fn.Pkg() != t.ti.pkg) {
@@ -1020,7 +1010,7 @@ func (t *translator) boxArgs(call *gnolang.CallExpr, args []string) {
 		// copies it, so the callee gets the fields, not the object.
 		if sel, isSel := call.Args[min(i, len(call.Args)-1)].(*gnolang.SelectorExpr); isSel && isig == nil {
 			if key := t.refStructOf(sel); key != "" {
-				if v, ok := t.derefToValue(args[offset+i], t.ti.at(sel.GetSpan())); ok {
+				if v, ok := t.derefToValue(sel.GetSpan(), args[offset+i], t.ti.at(sel.GetSpan())); ok {
 					args[offset+i] = v
 				}
 			}
@@ -1307,7 +1297,7 @@ domain Box_%s {
 // variables as they were; any other package may assign its own at any call.
 func frozenPkg(pkg *types.Package) bool {
 	first, _, _ := strings.Cut(pkg.Path(), "/")
-	return strings.Contains(pkg.Path(), "/p/") || !strings.Contains(first, ".")
+	return isLibPath(pkg.Path()) || !strings.Contains(first, ".")
 }
 
 // importedVarName is the one Viper name of another package's variable, by
@@ -1389,4 +1379,12 @@ func (t *translator) globalValue(name string, span gnolang.Span) string {
 		return t.globalSlot(name)
 	}
 	return t.constGlobal(name, t.ti.at(span))
+}
+
+// takesAddr: fn is a pointer method called on a value of type typ, encoded as
+// enc, so Go passes the value's address.
+func (t *translator) takesAddr(fn *gnolang.SelectorExpr, typ types.Type, enc string) bool {
+	_, isPtr := nonNil(typ).(*types.Pointer)
+	return typ != nil && !isPtr && (enc != "Ref" || !isStructValue(typ)) && enc != "" &&
+		!types.IsInterface(nonNil(typ)) && t.pointerReceiver(fn)
 }

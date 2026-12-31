@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -692,14 +693,6 @@ method overflow_Sub64p(a: Int, b: Int) returns (res0: Int)
 method errors_New(text: Seq[Int]) returns (res0: Ref)
   ensures res0 != null
 
-method Votes_DelegateOf(v: Ref, account: Seq[Int]) returns (res0: Seq[Int])
-  requires acc(v.Votes_delegates, 1/4)
-  ensures acc(v.Votes_delegates, 1/4)
-
-method Votes_movePower(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount: Int) returns (res0: Ref)
-  requires acc(v.Votes_delegates, 1/4) && acc(v.Votes_power, 1/4) && acc(v.Votes_total, 1/4)
-  ensures acc(v.Votes_delegates, 1/4) && acc(v.Votes_power, 1/4) && acc(v.Votes_total, 1/4)
-
 // a held object is a *game: what Get's result is asserted to be
 function isT_game(r: Ref): Bool { typeOf(r) == 2 }
 
@@ -929,17 +922,33 @@ method PrivateLedger_Mint(led: Ref, addr: Seq[Int], amount: Int) returns (res0: 
   label ret_end
 }
 
+method Votes_DelegateOf(v: Ref, account: Seq[Int]) returns (res0: Seq[Int])
+  requires acc(v.Votes_delegates, 1/4)
+  ensures acc(v.Votes_delegates, 1/4)
+{
+  res0 := account
+}
+
+method Votes_movePower(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount: Int) returns (res0: Ref)
+  requires acc(v.Votes_delegates, 1/4) && acc(v.Votes_power, 1/4) && acc(v.Votes_total, 1/4)
+  ensures acc(v.Votes_delegates, 1/4) && acc(v.Votes_power, 1/4) && acc(v.Votes_total, 1/4)
+{
+  inhale inI64(height)
+  inhale inI64(amount)
+  res0 := null
+}
+
 method Votes_Balance(v: Ref, account: Seq[Int]) returns (res0: Int)
   requires acc(v.Votes_balances, 1/4) && acc(Tree(v.Votes_balances), 1/2)
   ensures acc(v.Votes_balances, 1/4) && acc(Tree(v.Votes_balances), 1/2)
   ensures res0 == bal(v.Votes_balances, account)
 {
+  var pg4: Ref
   var tmp9: Ref
-  var tmp10: Ref
   var raw: Ref
-  tmp9 := v.Votes_balances
-  tmp10 := avl_Tree_Get(tmp9, gno0p9_address_String(account))
-  raw := tmp10
+  pg4 := v.Votes_balances
+  tmp9 := avl_Tree_Get(pg4, gno0p9_address_String(account))
+  raw := tmp9
   if ((raw != null)) {
     assert typeOf(raw) == -10
     res0 := unboxInt(raw)
@@ -957,19 +966,19 @@ method Votes_setBalance(v: Ref, account: Seq[Int], amount: Int)
   ensures (forall k: Seq[Int] :: {bal(v.Votes_balances, k)} (k != account ==> bal(v.Votes_balances, k) == old(bal(v.Votes_balances, k))))
   ensures sum(v.Votes_balances) == old(sum(v.Votes_balances)) - old(bal(v.Votes_balances, account)) + amount
 {
-  var tmp11: Ref
-  var tmp12: Ref
-  var tmp13: Bool
-  var tmp14: Ref
-  var tmp15: Bool
+  var pg2: Ref
+  var tmp10: Ref
+  var tmp11: Bool
+  var pg3: Ref
+  var tmp12: Bool
   inhale inI64(amount)
   if ((amount == 0)) {
-    tmp11 := v.Votes_balances
-    tmp12, tmp13 := avl_Tree_Remove(tmp11, gno0p9_address_String(account))
+    pg2 := v.Votes_balances
+    tmp10, tmp11 := avl_Tree_Remove(pg2, gno0p9_address_String(account))
     goto ret_end
   }
-  tmp14 := v.Votes_balances
-  tmp15 := avl_Tree_Set_g(tmp14, gno0p9_address_String(account), boxN_int64(amount))
+  pg3 := v.Votes_balances
+  tmp12 := avl_Tree_Set_g(pg3, gno0p9_address_String(account), boxN_int64(amount))
   label ret_end
 }
 
@@ -998,14 +1007,15 @@ method Votes_Transfer(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount:
   ensures acc(Tree(v.Votes_balances))
   ensures sum(v.Votes_balances) == old(sum(v.Votes_balances))
 {
-  var tmp16: Int
+  var tmp13: Int
   var fromBalance: Int
   var toBalance: Int
   var ok: Bool
-  var tmp17: Int
-  var tmp18: Seq[Int]
-  var tmp19: Seq[Int]
-  var tmp20: Ref
+  var tmp14: Int
+  var tmp15: Seq[Int]
+  var pg1: Seq[Int]
+  var tmp16: Seq[Int]
+  var tmp17: Ref
   var err: Ref
   inhale inI64(height)
   inhale inI64(amount)
@@ -1013,8 +1023,8 @@ method Votes_Transfer(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount:
     res0 := glob_ErrNegativeAmount()
     goto ret_end
   }
-  tmp16 := Votes_Balance(v, from)
-  fromBalance := tmp16
+  tmp13 := Votes_Balance(v, from)
+  fromBalance := tmp13
   if ((fromBalance < amount)) {
     res0 := glob_ErrInsufficientBalance()
     goto ret_end
@@ -1023,16 +1033,17 @@ method Votes_Transfer(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount:
     res0 := null
     goto ret_end
   }
-  tmp17 := Votes_Balance(v, to)
-  toBalance, ok := addChecked(tmp17, amount)
+  tmp14 := Votes_Balance(v, to)
+  toBalance, ok := addChecked(tmp14, amount)
   if ((!ok)) {
     res0 := glob_ErrOverflow()
     goto ret_end
   }
-  tmp18 := Votes_DelegateOf(v, from)
-  tmp19 := Votes_DelegateOf(v, to)
-  tmp20 := Votes_movePower(v, height, tmp18, tmp19, amount)
-  err := tmp20
+  tmp15 := Votes_DelegateOf(v, from)
+  pg1 := tmp15
+  tmp16 := Votes_DelegateOf(v, to)
+  tmp17 := Votes_movePower(v, height, pg1, tmp16, amount)
+  err := tmp17
   if ((err != null)) {
     res0 := err
     goto ret_end
@@ -1054,9 +1065,9 @@ method Bump(a: Seq[Int]) returns (res: Seq[Int])
 }
 
 method Put(s: Ref, i: Int, v: Int)
-  requires acc(s.slice_arr) && acc(s.slice_off) && acc(s.slice_len) && acc(s.slice_cap) && (forall q21: Int :: { aloc(s.slice_arr, q21) } s.slice_off <= q21 && q21 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, q21).elem_Int)) && 0 <= i && i < s.slice_len
+  requires acc(s.slice_arr) && acc(s.slice_off) && acc(s.slice_len) && acc(s.slice_cap) && (forall q18: Int :: { aloc(s.slice_arr, q18) } s.slice_off <= q18 && q18 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, q18).elem_Int)) && 0 <= i && i < s.slice_len
   requires s.slice_len >= 0 && s.slice_off >= 0 && s.slice_len <= s.slice_cap
-  ensures acc(s.slice_arr) && acc(s.slice_off) && acc(s.slice_len) && acc(s.slice_cap) && (forall q22: Int :: { aloc(s.slice_arr, q22) } s.slice_off <= q22 && q22 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, q22).elem_Int)) && 0 <= i && i < s.slice_len
+  ensures acc(s.slice_arr) && acc(s.slice_off) && acc(s.slice_len) && acc(s.slice_cap) && (forall q19: Int :: { aloc(s.slice_arr, q19) } s.slice_off <= q19 && q19 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, q19).elem_Int)) && 0 <= i && i < s.slice_len
   ensures s.slice_len >= 0 && s.slice_off >= 0 && s.slice_len <= s.slice_cap
   ensures s.slice_len <= s.slice_cap
   ensures aloc(s.slice_arr, s.slice_off + i).elem_Int == v
@@ -1078,10 +1089,10 @@ method typeInvZero_PrivateLedger()
   r := new(PrivateLedger_totalSupply, PrivateLedger_balances, PrivateLedger_allowances)
   inhale typeOf(r) == 3
   r.PrivateLedger_totalSupply := 0
-  var tmp23: Ref
-  tmp23 := avl_NewTree()
-  inhale typeOf(tmp23) == 4
-  r.PrivateLedger_balances := tmp23
+  var tmp20: Ref
+  tmp20 := avl_NewTree()
+  inhale typeOf(tmp20) == 4
+  r.PrivateLedger_balances := tmp20
   r.PrivateLedger_allowances := avl_Tree_v_mk(null)
   assert r.PrivateLedger_totalSupply == sum(r.PrivateLedger_balances)
   assert (forall k: Seq[Int] :: {bal(r.PrivateLedger_balances, k)} bal(r.PrivateLedger_balances, k) <= r.PrivateLedger_totalSupply)

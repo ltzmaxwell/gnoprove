@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -575,20 +576,20 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l8(sk, i) } opqP_opq_l8(sk, i) >= none }
   function opqP_opq_l55(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l55(sk, i) } opqP_opq_l55(sk, i) >= none }
-  function opqP_opq_l80(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l80(sk, i) } opqP_opq_l80(sk, i) >= none }
-  function opqP_opq_l116(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l116(sk, i) } opqP_opq_l116(sk, i) >= none }
-  function opqP_opq_l146(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l146(sk, i) } opqP_opq_l146(sk, i) >= none }
-  function opqP_opq_l197(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l197(sk, i) } opqP_opq_l197(sk, i) >= none }
-  function opqP_opq_l259(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l259(sk, i) } opqP_opq_l259(sk, i) >= none }
-  function opqP_opq_l265(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l265(sk, i) } opqP_opq_l265(sk, i) >= none }
-  function opqP_opq_l271(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l271(sk, i) } opqP_opq_l271(sk, i) >= none }
+  function opqP_opq_l79(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l79(sk, i) } opqP_opq_l79(sk, i) >= none }
+  function opqP_opq_l115(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l115(sk, i) } opqP_opq_l115(sk, i) >= none }
+  function opqP_opq_l145(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l145(sk, i) } opqP_opq_l145(sk, i) >= none }
+  function opqP_opq_l196(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l196(sk, i) } opqP_opq_l196(sk, i) >= none }
+  function opqP_opq_l256(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l256(sk, i) } opqP_opq_l256(sk, i) >= none }
+  function opqP_opq_l262(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l262(sk, i) } opqP_opq_l262(sk, i) >= none }
+  function opqP_opq_l268(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l268(sk, i) } opqP_opq_l268(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -648,45 +649,45 @@ method MustNew(rawURL: Seq[Int], totalItems: Int, options: Ref) returns (res0: P
 {
   var p: Pager_v
   var err: Ref
-  var opqh192: Ref
+  var opqh191: Ref
+  var opqh192: Int
   var opqh193: Int
   var opqh194: Int
-  var opqh195: Int
-  var opqg196: Bool
-  var opqs197: Ref
+  var opqg195: Bool
+  var opqs196: Ref
   inhale inI64(totalItems)
   p, err := New(rawURL, totalItems, options)
   slot_reentry()
   if (options != null) {
     if (perm(options.slice_arr) > none && perm(options.slice_off) > none && perm(options.slice_len) > none && perm(options.slice_cap) > none) {
-      opqg196 := true
-      opqh192 := options.slice_arr
-      opqh193 := options.slice_off
-      opqh194 := options.slice_len
-      opqh195 := options.slice_cap
+      opqg195 := true
+      opqh191 := options.slice_arr
+      opqh192 := options.slice_off
+      opqh193 := options.slice_len
+      opqh194 := options.slice_cap
     } else {
-      opqg196 := false
-      opqh192 := null
+      opqg195 := false
+      opqh191 := null
+      opqh192 := 0
       opqh193 := 0
       opqh194 := 0
-      opqh195 := 0
     }
   } else {
-    opqg196 := false
-    opqh192 := null
+    opqg195 := false
+    opqh191 := null
+    opqh192 := 0
     opqh193 := 0
     opqh194 := 0
-    opqh195 := 0
   }
-  opqs197 := new()
-  if (opqg196) {
-    inhale (options != null ==> (forall hq17: Int :: { aloc(opqh192, hq17) } opqh193 <= hq17 && hq17 < opqh193 + opqh195 ==> opqP_opq_l197(opqs197, hq17) == perm(aloc(opqh192, hq17).elem_Ref)))
-    label opq_l197 // opaque call: only private locals keep their facts
-    exhale (options != null ==> (forall hq17: Int :: { aloc(opqh192, hq17) } opqh193 <= hq17 && hq17 < opqh193 + opqh195 ==> acc(aloc(opqh192, hq17).elem_Ref, opqP_opq_l197(opqs197, hq17)))) // opaque call: only private locals keep their facts
-    inhale (options != null ==> (forall hq17: Int :: { aloc(opqh192, hq17) } opqh193 <= hq17 && hq17 < opqh193 + opqh195 ==> acc(aloc(opqh192, hq17).elem_Ref, opqP_opq_l197(opqs197, hq17))))
+  opqs196 := new()
+  if (opqg195) {
+    inhale (options != null ==> (forall hq19: Int :: { aloc(opqh191, hq19) } opqh192 <= hq19 && hq19 < opqh192 + opqh194 ==> opqP_opq_l196(opqs196, hq19) == perm(aloc(opqh191, hq19).elem_Ref)))
+    label opq_l196 // opaque call: only private locals keep their facts
+    exhale (options != null ==> (forall hq19: Int :: { aloc(opqh191, hq19) } opqh192 <= hq19 && hq19 < opqh192 + opqh194 ==> acc(aloc(opqh191, hq19).elem_Ref, opqP_opq_l196(opqs196, hq19)))) // opaque call: only private locals keep their facts
+    inhale (options != null ==> (forall hq19: Int :: { aloc(opqh191, hq19) } opqh192 <= hq19 && hq19 < opqh192 + opqh194 ==> acc(aloc(opqh191, hq19).elem_Ref, opqP_opq_l196(opqs196, hq19))))
   } else {
-    exhale (options != null ==> (forall hq17: Int :: { aloc(options.slice_arr, hq17) } options.slice_off <= hq17 && hq17 < options.slice_off + options.slice_cap ==> acc(aloc(options.slice_arr, hq17).elem_Ref))) // opaque call: only private locals keep their facts
-    inhale (options != null ==> (forall hq17: Int :: { aloc(options.slice_arr, hq17) } options.slice_off <= hq17 && hq17 < options.slice_off + options.slice_cap ==> acc(aloc(options.slice_arr, hq17).elem_Ref)))
+    exhale (options != null ==> (forall hq19: Int :: { aloc(options.slice_arr, hq19) } options.slice_off <= hq19 && hq19 < options.slice_off + options.slice_cap ==> acc(aloc(options.slice_arr, hq19).elem_Ref))) // opaque call: only private locals keep their facts
+    inhale (options != null ==> (forall hq19: Int :: { aloc(options.slice_arr, hq19) } options.slice_off <= hq19 && hq19 < options.slice_off + options.slice_cap ==> acc(aloc(options.slice_arr, hq19).elem_Ref)))
   }
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
@@ -767,143 +768,141 @@ method Pager_HasPages(p: Pager_v) returns (res0: Bool)
 method Pager_GetPageURI(p: Pager_v, page: Int) returns (res0: Seq[Int])
   ensures ((page < 1 || page > p.Pager_v_pageCount) ==> res0 == Seq[Int]())
 {
-  var tmp198: Bool
-  var tmp199: Int
+  var tmp197: Bool
+  var tmp198: Int
   var values: Ref
-  var tmp200: Ref
+  var tmp199: Ref
+  var held205: Perm
   var held206: Perm
-  var tmp207: Seq[Int]
-  var held208: Perm
+  var held212: Perm
+  var tmp213: Seq[Int]
   var held214: Perm
-  var tmp215: Seq[Int]
-  var held216: Perm
-  var held222: Perm
+  var held220: Perm
   inhale inI64(p.Pager_v_pageSize)
   inhale inI64(p.Pager_v_page)
   inhale inI64(p.Pager_v_pageCount)
   inhale inI64(p.Pager_v_totalItems)
   inhale inI64(page)
-  tmp198 := (page < 1)
-  if (!(tmp198)) {
-    tmp199 := Pager_PageCount(p)
+  tmp197 := (page < 1)
+  if (!(tmp197)) {
+    tmp198 := Pager_PageCount(p)
   }
-  if ((tmp198 || (page > tmp199))) {
+  if ((tmp197 || (page > tmp198))) {
     res0 := Seq[Int]()
     goto ret_end
   }
-  values, tmp200 := url_ParseQuery(p.Pager_v_query)
+  values, tmp199 := url_ParseQuery(p.Pager_v_query)
   slot_reentry()
-  label opq_f201
+  label opq_f200
   exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f201](perm(hr0.elem_Str)))
-  label opq_f202
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f200](perm(hr0.elem_Str)))
+  label opq_f201
   exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f202](perm(hr0.slice_arr)))
-  label opq_f203
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f201](perm(hr0.slice_arr)))
+  label opq_f202
   exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f203](perm(hr0.slice_cap)))
-  label opq_f204
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f202](perm(hr0.slice_cap)))
+  label opq_f203
   exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f204](perm(hr0.slice_len)))
-  label opq_f205
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f203](perm(hr0.slice_len)))
+  label opq_f204
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f205](perm(hr0.slice_off)))
-  held206 := perm(values.map_Str_Ref)
-  exhale acc(values.map_Str_Ref, held206) // opaque call: only private locals keep their facts
-  inhale acc(values.map_Str_Ref, held206)
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f204](perm(hr0.slice_off)))
+  held205 := perm(values.map_Str_Ref)
+  exhale acc(values.map_Str_Ref, held205) // opaque call: only private locals keep their facts
+  inhale acc(values.map_Str_Ref, held205)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  tmp207 := p.Pager_v_pageQueryParam
-  url_Values_Set_g(values, tmp207, strconv_Itoa(page))
+  url_Values_Set_g(values, p.Pager_v_pageQueryParam, strconv_Itoa(page))
   slot_reentry()
-  held208 := perm(values.map_Str_Ref)
-  exhale acc(values.map_Str_Ref, held208) // a call with no contract can change this
-  inhale acc(values.map_Str_Ref, held208)
-  label opq_f209
+  held206 := perm(values.map_Str_Ref)
+  exhale acc(values.map_Str_Ref, held206) // a call with no contract can change this
+  inhale acc(values.map_Str_Ref, held206)
+  label opq_f207
   exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f209](perm(hr0.elem_Str)))
-  label opq_f210
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f207](perm(hr0.elem_Str)))
+  label opq_f208
   exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f210](perm(hr0.slice_arr)))
-  label opq_f211
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f208](perm(hr0.slice_arr)))
+  label opq_f209
   exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f211](perm(hr0.slice_cap)))
-  label opq_f212
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f209](perm(hr0.slice_cap)))
+  label opq_f210
   exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f212](perm(hr0.slice_len)))
-  label opq_f213
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f210](perm(hr0.slice_len)))
+  label opq_f211
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f213](perm(hr0.slice_off)))
-  held214 := perm(values.map_Str_Ref)
-  exhale acc(values.map_Str_Ref, held214) // opaque call: only private locals keep their facts
-  inhale acc(values.map_Str_Ref, held214)
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f211](perm(hr0.slice_off)))
+  held212 := perm(values.map_Str_Ref)
+  exhale acc(values.map_Str_Ref, held212) // opaque call: only private locals keep their facts
+  inhale acc(values.map_Str_Ref, held212)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  tmp215 := url_Values_Encode(values)
+  tmp213 := url_Values_Encode(values)
   slot_reentry()
-  held216 := perm(values.map_Str_Ref)
-  exhale acc(values.map_Str_Ref, held216) // a call with no contract can change this
-  inhale acc(values.map_Str_Ref, held216)
-  label opq_f217
+  held214 := perm(values.map_Str_Ref)
+  exhale acc(values.map_Str_Ref, held214) // a call with no contract can change this
+  inhale acc(values.map_Str_Ref, held214)
+  label opq_f215
   exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f217](perm(hr0.elem_Str)))
-  label opq_f218
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f215](perm(hr0.elem_Str)))
+  label opq_f216
   exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f218](perm(hr0.slice_arr)))
-  label opq_f219
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f216](perm(hr0.slice_arr)))
+  label opq_f217
   exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f219](perm(hr0.slice_cap)))
-  label opq_f220
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f217](perm(hr0.slice_cap)))
+  label opq_f218
   exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f220](perm(hr0.slice_len)))
-  label opq_f221
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f218](perm(hr0.slice_len)))
+  label opq_f219
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f221](perm(hr0.slice_off)))
-  held222 := perm(values.map_Str_Ref)
-  exhale acc(values.map_Str_Ref, held222) // opaque call: only private locals keep their facts
-  inhale acc(values.map_Str_Ref, held222)
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f219](perm(hr0.slice_off)))
+  held220 := perm(values.map_Str_Ref)
+  exhale acc(values.map_Str_Ref, held220) // opaque call: only private locals keep their facts
+  inhale acc(values.map_Str_Ref, held220)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  res0 := (Seq(63) ++ tmp215)
+  res0 := (Seq(63) ++ tmp213)
   label ret_end
 }
 
 method Pager_PrevPageURI(p: Pager_v) returns (res0: Seq[Int])
   ensures ((p.Pager_v_page == 1 || !((p.Pager_v_pageCount > 1))) ==> res0 == Seq[Int]())
 {
-  var tmp223: Bool
-  var tmp224: Bool
-  var tmp225: Seq[Int]
+  var tmp221: Bool
+  var tmp222: Bool
+  var tmp223: Seq[Int]
   inhale inI64(p.Pager_v_pageSize)
   inhale inI64(p.Pager_v_page)
   inhale inI64(p.Pager_v_pageCount)
   inhale inI64(p.Pager_v_totalItems)
   inhale inI64(p.Pager_v_page)
-  tmp223 := (p.Pager_v_page == 1)
-  if (!(tmp223)) {
-    tmp224 := Pager_HasPages(p)
+  tmp221 := (p.Pager_v_page == 1)
+  if (!(tmp221)) {
+    tmp222 := Pager_HasPages(p)
   }
-  if ((tmp223 || (!tmp224))) {
+  if ((tmp221 || (!tmp222))) {
     res0 := Seq[Int]()
     goto ret_end
   }
   inhale inI64(p.Pager_v_page)
-  tmp225 := Pager_GetPageURI(p, wrapI64((p.Pager_v_page - 1)))
+  tmp223 := Pager_GetPageURI(p, wrapI64((p.Pager_v_page - 1)))
   slot_reentry()
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  res0 := tmp225
+  res0 := tmp223
   label ret_end
 }
 
 method Pager_NextPageURI(p: Pager_v) returns (res0: Seq[Int])
   ensures (p.Pager_v_page == p.Pager_v_pageCount ==> res0 == Seq[Int]())
 {
-  var tmp226: Seq[Int]
+  var tmp224: Seq[Int]
   inhale inI64(p.Pager_v_pageSize)
   inhale inI64(p.Pager_v_page)
   inhale inI64(p.Pager_v_pageCount)
@@ -915,12 +914,12 @@ method Pager_NextPageURI(p: Pager_v) returns (res0: Seq[Int])
     goto ret_end
   }
   inhale inI64(p.Pager_v_page)
-  tmp226 := Pager_GetPageURI(p, wrapI64((p.Pager_v_page + 1)))
+  tmp224 := Pager_GetPageURI(p, wrapI64((p.Pager_v_page + 1)))
   slot_reentry()
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  res0 := tmp226
+  res0 := tmp224
   label ret_end
 }
 
@@ -928,12 +927,12 @@ method Pager_Iterate(p: Pager_v, fn: Ref) returns (res0: Bool)
   ensures (p.Pager_v_totalItems == 0 ==> res0)
 {
   var opq_via: Bool
-  var tmp227: Int
+  var tmp225: Int
   var start: Int
-  var tmp228: Int
+  var tmp226: Int
   var end: Int
   var i: Int
-  var tmp229: Bool
+  var tmp227: Bool
   inhale inI64(p.Pager_v_pageSize)
   inhale inI64(p.Pager_v_page)
   inhale inI64(p.Pager_v_pageCount)
@@ -944,10 +943,10 @@ method Pager_Iterate(p: Pager_v, fn: Ref) returns (res0: Bool)
     res0 := true
     goto ret_end
   }
-  tmp227 := Pager_Offset(p)
-  start := tmp227
-  tmp228 := Pager_PageSize(p)
-  end := wrapI64((start + tmp228))
+  tmp225 := Pager_Offset(p)
+  start := tmp225
+  tmp226 := Pager_PageSize(p)
+  end := wrapI64((start + tmp226))
   inhale inI64(p.Pager_v_totalItems)
   if ((end > p.Pager_v_totalItems)) {
     inhale inI64(p.Pager_v_totalItems)
@@ -956,12 +955,12 @@ method Pager_Iterate(p: Pager_v, fn: Ref) returns (res0: Bool)
   i := start
   while ((i < end))
   {
-    tmp229 := fnvalue_Int_r_Bool(fn, i)
+    tmp227 := fnvalue_Int_r_Bool(fn, i)
     slot_reentry()
     label opq_w7
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-    if (tmp229) {
+    if (tmp227) {
       opq_via := true
       res0 := true
       goto ret_end
@@ -984,207 +983,207 @@ method Pager_Iterate(p: Pager_v, fn: Ref) returns (res0: Bool)
 method Picker(p: Pager_v) returns (res0: Seq[Int])
   ensures (!((p.Pager_v_pageCount > 1)) ==> res0 == Seq[Int]())
 {
-  var tmp230: Bool
+  var tmp228: Bool
   var out_c: Ref
-  var tmp231: Ref
-  var tmp232: Seq[Int]
-  var held233: Perm
-  var held234: Perm
+  var tmp229: Ref
+  var tmp230: Seq[Int]
+  var held231: Perm
+  var held232: Perm
   var s: Seq[Int]
+  var tmp233: Int
+  var tmp234: Ref
   var tmp235: Int
   var tmp236: Ref
   var tmp237: Int
-  var tmp238: Ref
+  var pg1: Seq[Int]
+  var tmp238: Int
   var tmp239: Int
-  var tmp240: Seq[Int]
-  var tmp241: Int
-  var tmp242: Int
-  var tmp243: Ref
-  var tmp244: Seq[Int]
-  var tmp252: Perm
-  var tmp253: Perm
-  var opqh254: Ref
-  var opqh255: Int
-  var opqh256: Int
-  var opqh257: Int
-  var opqg258: Bool
-  var opqs259: Ref
-  var opqh260: Ref
-  var opqh261: Int
-  var opqh262: Int
-  var opqh263: Int
-  var opqg264: Bool
-  var opqs265: Ref
-  var opqh266: Ref
-  var opqh267: Int
-  var opqh268: Int
-  var opqh269: Int
-  var opqg270: Bool
-  var opqs271: Ref
-  var held245: Perm
-  var held246: Perm
-  var tmp247: Int
-  var tmp248: Ref
-  var tmp249: Int
-  var tmp250: Ref
-  var tmp251: Seq[Int]
+  var tmp240: Ref
+  var tmp241: Seq[Int]
+  var tmp249: Perm
+  var tmp250: Perm
+  var opqh251: Ref
+  var opqh252: Int
+  var opqh253: Int
+  var opqh254: Int
+  var opqg255: Bool
+  var opqs256: Ref
+  var opqh257: Ref
+  var opqh258: Int
+  var opqh259: Int
+  var opqh260: Int
+  var opqg261: Bool
+  var opqs262: Ref
+  var opqh263: Ref
+  var opqh264: Int
+  var opqh265: Int
+  var opqh266: Int
+  var opqg267: Bool
+  var opqs268: Ref
+  var held242: Perm
+  var held243: Perm
+  var tmp244: Int
+  var tmp245: Ref
+  var tmp246: Int
+  var tmp247: Ref
+  var tmp248: Seq[Int]
   inhale inI64(p.Pager_v_pageSize)
   inhale inI64(p.Pager_v_page)
   inhale inI64(p.Pager_v_pageCount)
   inhale inI64(p.Pager_v_totalItems)
-  tmp230 := Pager_HasPages(p)
-  if ((!tmp230)) {
+  tmp228 := Pager_HasPages(p)
+  if ((!tmp228)) {
     res0 := Seq[Int]()
     goto ret_end
   }
   out_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(out_c) == 2
   out_c.strings_Builder_addr := null
-  tmp231 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp231.slice_off := 0
-  tmp231.slice_len := 0
-  tmp231.slice_cap := 0
-  inhale isNilSlice(tmp231)
-  out_c.strings_Builder_buf := tmp231
-  tmp232 := Pager_PrevPageURI(p)
+  tmp229 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp229.slice_off := 0
+  tmp229.slice_len := 0
+  tmp229.slice_cap := 0
+  inhale isNilSlice(tmp229)
+  out_c.strings_Builder_buf := tmp229
+  tmp230 := Pager_PrevPageURI(p)
   slot_reentry()
-  held233 := perm(out_c.strings_Builder_addr)
-  exhale acc(out_c.strings_Builder_addr, held233) // opaque call: only private locals keep their facts
-  inhale acc(out_c.strings_Builder_addr, held233)
-  held234 := perm(out_c.strings_Builder_buf)
-  exhale acc(out_c.strings_Builder_buf, held234) // opaque call: only private locals keep their facts
-  inhale acc(out_c.strings_Builder_buf, held234)
+  held231 := perm(out_c.strings_Builder_addr)
+  exhale acc(out_c.strings_Builder_addr, held231) // opaque call: only private locals keep their facts
+  inhale acc(out_c.strings_Builder_addr, held231)
+  held232 := perm(out_c.strings_Builder_buf)
+  exhale acc(out_c.strings_Builder_buf, held232) // opaque call: only private locals keep their facts
+  inhale acc(out_c.strings_Builder_buf, held232)
   label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  s := tmp232
+  s := tmp230
   if ((s != Seq[Int]())) {
-    tmp235, tmp236 := strings_Builder_WriteString(out_c, ((strLit_47116ad1a92b5a4c() ++ s) ++ Seq(41, 32, 124, 32)))
+    tmp233, tmp234 := strings_Builder_WriteString(out_c, ((strLit_47116ad1a92b5a4c() ++ s) ++ Seq(41, 32, 124, 32)))
   } else {
-    tmp237, tmp238 := strings_Builder_WriteString(out_c, strLit_0448b6abf934af6a())
+    tmp235, tmp236 := strings_Builder_WriteString(out_c, strLit_0448b6abf934af6a())
   }
-  tmp239 := Pager_Page(p)
-  tmp240 := ((strLit_ab01aba76a4826c2() ++ strconv_Itoa(tmp239)) ++ Seq(32, 111, 102, 32))
-  tmp241 := Pager_PageCount(p)
-  tmp242, tmp243 := strings_Builder_WriteString(out_c, (tmp240 ++ strconv_Itoa(tmp241)))
-  tmp252 := perm(out_c.strings_Builder_addr)
-  exhale acc(out_c.strings_Builder_addr, tmp252) // out's address left the frame: a re-entry may write it
-  tmp253 := perm(out_c.strings_Builder_buf)
-  exhale acc(out_c.strings_Builder_buf, tmp253) // out's address left the frame: a re-entry may write it
-  tmp244 := Pager_NextPageURI(p)
-  inhale acc(out_c.strings_Builder_addr, tmp252)
-  inhale acc(out_c.strings_Builder_buf, tmp253)
+  tmp237 := Pager_Page(p)
+  pg1 := ((strLit_ab01aba76a4826c2() ++ strconv_Itoa(tmp237)) ++ Seq(32, 111, 102, 32))
+  tmp238 := Pager_PageCount(p)
+  tmp239, tmp240 := strings_Builder_WriteString(out_c, (pg1 ++ strconv_Itoa(tmp238)))
+  tmp249 := perm(out_c.strings_Builder_addr)
+  exhale acc(out_c.strings_Builder_addr, tmp249) // out's address left the frame: a re-entry may write it
+  tmp250 := perm(out_c.strings_Builder_buf)
+  exhale acc(out_c.strings_Builder_buf, tmp250) // out's address left the frame: a re-entry may write it
+  tmp241 := Pager_NextPageURI(p)
+  inhale acc(out_c.strings_Builder_addr, tmp249)
+  inhale acc(out_c.strings_Builder_buf, tmp250)
   if (out_c != null && perm(out_c.strings_Builder_buf) > none && out_c.strings_Builder_buf != null) {
     if (perm(out_c.strings_Builder_buf.slice_arr) > none && perm(out_c.strings_Builder_buf.slice_off) > none && perm(out_c.strings_Builder_buf.slice_len) > none && perm(out_c.strings_Builder_buf.slice_cap) > none) {
-      opqg258 := true
-      opqh254 := out_c.strings_Builder_buf.slice_arr
-      opqh255 := out_c.strings_Builder_buf.slice_off
-      opqh256 := out_c.strings_Builder_buf.slice_len
-      opqh257 := out_c.strings_Builder_buf.slice_cap
+      opqg255 := true
+      opqh251 := out_c.strings_Builder_buf.slice_arr
+      opqh252 := out_c.strings_Builder_buf.slice_off
+      opqh253 := out_c.strings_Builder_buf.slice_len
+      opqh254 := out_c.strings_Builder_buf.slice_cap
     } else {
-      opqg258 := false
-      opqh254 := null
-      opqh255 := 0
-      opqh256 := 0
-      opqh257 := 0
+      opqg255 := false
+      opqh251 := null
+      opqh252 := 0
+      opqh253 := 0
+      opqh254 := 0
     }
   } else {
-    opqg258 := false
-    opqh254 := null
-    opqh255 := 0
-    opqh256 := 0
-    opqh257 := 0
+    opqg255 := false
+    opqh251 := null
+    opqh252 := 0
+    opqh253 := 0
+    opqh254 := 0
   }
-  opqs259 := new()
-  if (opqg258) {
-    inhale (opqh254 != null ==> ((forall hq28: Int :: { aloc(opqh254, hq28) } opqh255 <= hq28 && hq28 < opqh255 + opqh257 ==> opqP_opq_l259(opqs259, hq28) == perm(aloc(opqh254, hq28).elem_Int))))
-    label opq_l259 // an escaped receiver or address left the frame: a re-entry may write it
-    exhale (opqh254 != null ==> ((forall hq28: Int :: { aloc(opqh254, hq28) } opqh255 <= hq28 && hq28 < opqh255 + opqh257 ==> acc(aloc(opqh254, hq28).elem_Int, opqP_opq_l259(opqs259, hq28))))) // an escaped receiver or address left the frame: a re-entry may write it
-    inhale (opqh254 != null ==> ((forall hq28: Int :: { aloc(opqh254, hq28) } opqh255 <= hq28 && hq28 < opqh255 + opqh257 ==> acc(aloc(opqh254, hq28).elem_Int, opqP_opq_l259(opqs259, hq28)))))
-  } else {
-    exhale (out_c.strings_Builder_buf != null ==> (perm(out_c.strings_Builder_buf.slice_arr) > none && perm(out_c.strings_Builder_buf.slice_off) > none && perm(out_c.strings_Builder_buf.slice_len) > none && perm(out_c.strings_Builder_buf.slice_cap) > none ==> (forall hq28: Int :: { aloc(out_c.strings_Builder_buf.slice_arr, hq28) } out_c.strings_Builder_buf.slice_off <= hq28 && hq28 < out_c.strings_Builder_buf.slice_off + out_c.strings_Builder_buf.slice_cap ==> acc(aloc(out_c.strings_Builder_buf.slice_arr, hq28).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
-    inhale (out_c.strings_Builder_buf != null ==> (perm(out_c.strings_Builder_buf.slice_arr) > none && perm(out_c.strings_Builder_buf.slice_off) > none && perm(out_c.strings_Builder_buf.slice_len) > none && perm(out_c.strings_Builder_buf.slice_cap) > none ==> (forall hq28: Int :: { aloc(out_c.strings_Builder_buf.slice_arr, hq28) } out_c.strings_Builder_buf.slice_off <= hq28 && hq28 < out_c.strings_Builder_buf.slice_off + out_c.strings_Builder_buf.slice_cap ==> acc(aloc(out_c.strings_Builder_buf.slice_arr, hq28).elem_Int))))
-  }
-  if (out_c != null && perm(out_c.strings_Builder_buf) > none && out_c.strings_Builder_buf != null) {
-    if (perm(out_c.strings_Builder_buf.slice_arr) > none && perm(out_c.strings_Builder_buf.slice_off) > none && perm(out_c.strings_Builder_buf.slice_len) > none && perm(out_c.strings_Builder_buf.slice_cap) > none) {
-      opqg264 := true
-      opqh260 := out_c.strings_Builder_buf.slice_arr
-      opqh261 := out_c.strings_Builder_buf.slice_off
-      opqh262 := out_c.strings_Builder_buf.slice_len
-      opqh263 := out_c.strings_Builder_buf.slice_cap
-    } else {
-      opqg264 := false
-      opqh260 := null
-      opqh261 := 0
-      opqh262 := 0
-      opqh263 := 0
-    }
-  } else {
-    opqg264 := false
-    opqh260 := null
-    opqh261 := 0
-    opqh262 := 0
-    opqh263 := 0
-  }
-  opqs265 := new()
-  if (opqg264) {
-    inhale (opqh260 != null ==> ((forall hq29: Int :: { aloc(opqh260, hq29) } opqh261 <= hq29 && hq29 < opqh261 + opqh263 ==> opqP_opq_l265(opqs265, hq29) == perm(aloc(opqh260, hq29).elem_Int))))
-    label opq_l265 // an escaped receiver or address left the frame: a re-entry may write it
-    exhale (opqh260 != null ==> ((forall hq29: Int :: { aloc(opqh260, hq29) } opqh261 <= hq29 && hq29 < opqh261 + opqh263 ==> acc(aloc(opqh260, hq29).elem_Int, opqP_opq_l265(opqs265, hq29))))) // an escaped receiver or address left the frame: a re-entry may write it
-    inhale (opqh260 != null ==> ((forall hq29: Int :: { aloc(opqh260, hq29) } opqh261 <= hq29 && hq29 < opqh261 + opqh263 ==> acc(aloc(opqh260, hq29).elem_Int, opqP_opq_l265(opqs265, hq29)))))
-  } else {
-    exhale (out_c.strings_Builder_buf != null ==> (perm(out_c.strings_Builder_buf.slice_arr) > none && perm(out_c.strings_Builder_buf.slice_off) > none && perm(out_c.strings_Builder_buf.slice_len) > none && perm(out_c.strings_Builder_buf.slice_cap) > none ==> (forall hq29: Int :: { aloc(out_c.strings_Builder_buf.slice_arr, hq29) } out_c.strings_Builder_buf.slice_off <= hq29 && hq29 < out_c.strings_Builder_buf.slice_off + out_c.strings_Builder_buf.slice_cap ==> acc(aloc(out_c.strings_Builder_buf.slice_arr, hq29).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
-    inhale (out_c.strings_Builder_buf != null ==> (perm(out_c.strings_Builder_buf.slice_arr) > none && perm(out_c.strings_Builder_buf.slice_off) > none && perm(out_c.strings_Builder_buf.slice_len) > none && perm(out_c.strings_Builder_buf.slice_cap) > none ==> (forall hq29: Int :: { aloc(out_c.strings_Builder_buf.slice_arr, hq29) } out_c.strings_Builder_buf.slice_off <= hq29 && hq29 < out_c.strings_Builder_buf.slice_off + out_c.strings_Builder_buf.slice_cap ==> acc(aloc(out_c.strings_Builder_buf.slice_arr, hq29).elem_Int))))
-  }
-  if (out_c != null && perm(out_c.strings_Builder_buf) > none && out_c.strings_Builder_buf != null) {
-    if (perm(out_c.strings_Builder_buf.slice_arr) > none && perm(out_c.strings_Builder_buf.slice_off) > none && perm(out_c.strings_Builder_buf.slice_len) > none && perm(out_c.strings_Builder_buf.slice_cap) > none) {
-      opqg270 := true
-      opqh266 := out_c.strings_Builder_buf.slice_arr
-      opqh267 := out_c.strings_Builder_buf.slice_off
-      opqh268 := out_c.strings_Builder_buf.slice_len
-      opqh269 := out_c.strings_Builder_buf.slice_cap
-    } else {
-      opqg270 := false
-      opqh266 := null
-      opqh267 := 0
-      opqh268 := 0
-      opqh269 := 0
-    }
-  } else {
-    opqg270 := false
-    opqh266 := null
-    opqh267 := 0
-    opqh268 := 0
-    opqh269 := 0
-  }
-  opqs271 := new()
-  if (opqg270) {
-    inhale (opqh266 != null ==> ((forall hq30: Int :: { aloc(opqh266, hq30) } opqh267 <= hq30 && hq30 < opqh267 + opqh269 ==> opqP_opq_l271(opqs271, hq30) == perm(aloc(opqh266, hq30).elem_Int))))
-    label opq_l271 // an escaped receiver or address left the frame: a re-entry may write it
-    exhale (opqh266 != null ==> ((forall hq30: Int :: { aloc(opqh266, hq30) } opqh267 <= hq30 && hq30 < opqh267 + opqh269 ==> acc(aloc(opqh266, hq30).elem_Int, opqP_opq_l271(opqs271, hq30))))) // an escaped receiver or address left the frame: a re-entry may write it
-    inhale (opqh266 != null ==> ((forall hq30: Int :: { aloc(opqh266, hq30) } opqh267 <= hq30 && hq30 < opqh267 + opqh269 ==> acc(aloc(opqh266, hq30).elem_Int, opqP_opq_l271(opqs271, hq30)))))
+  opqs256 := new()
+  if (opqg255) {
+    inhale (opqh251 != null ==> ((forall hq30: Int :: { aloc(opqh251, hq30) } opqh252 <= hq30 && hq30 < opqh252 + opqh254 ==> opqP_opq_l256(opqs256, hq30) == perm(aloc(opqh251, hq30).elem_Int))))
+    label opq_l256 // an escaped receiver or address left the frame: a re-entry may write it
+    exhale (opqh251 != null ==> ((forall hq30: Int :: { aloc(opqh251, hq30) } opqh252 <= hq30 && hq30 < opqh252 + opqh254 ==> acc(aloc(opqh251, hq30).elem_Int, opqP_opq_l256(opqs256, hq30))))) // an escaped receiver or address left the frame: a re-entry may write it
+    inhale (opqh251 != null ==> ((forall hq30: Int :: { aloc(opqh251, hq30) } opqh252 <= hq30 && hq30 < opqh252 + opqh254 ==> acc(aloc(opqh251, hq30).elem_Int, opqP_opq_l256(opqs256, hq30)))))
   } else {
     exhale (out_c.strings_Builder_buf != null ==> (perm(out_c.strings_Builder_buf.slice_arr) > none && perm(out_c.strings_Builder_buf.slice_off) > none && perm(out_c.strings_Builder_buf.slice_len) > none && perm(out_c.strings_Builder_buf.slice_cap) > none ==> (forall hq30: Int :: { aloc(out_c.strings_Builder_buf.slice_arr, hq30) } out_c.strings_Builder_buf.slice_off <= hq30 && hq30 < out_c.strings_Builder_buf.slice_off + out_c.strings_Builder_buf.slice_cap ==> acc(aloc(out_c.strings_Builder_buf.slice_arr, hq30).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
     inhale (out_c.strings_Builder_buf != null ==> (perm(out_c.strings_Builder_buf.slice_arr) > none && perm(out_c.strings_Builder_buf.slice_off) > none && perm(out_c.strings_Builder_buf.slice_len) > none && perm(out_c.strings_Builder_buf.slice_cap) > none ==> (forall hq30: Int :: { aloc(out_c.strings_Builder_buf.slice_arr, hq30) } out_c.strings_Builder_buf.slice_off <= hq30 && hq30 < out_c.strings_Builder_buf.slice_off + out_c.strings_Builder_buf.slice_cap ==> acc(aloc(out_c.strings_Builder_buf.slice_arr, hq30).elem_Int))))
   }
+  if (out_c != null && perm(out_c.strings_Builder_buf) > none && out_c.strings_Builder_buf != null) {
+    if (perm(out_c.strings_Builder_buf.slice_arr) > none && perm(out_c.strings_Builder_buf.slice_off) > none && perm(out_c.strings_Builder_buf.slice_len) > none && perm(out_c.strings_Builder_buf.slice_cap) > none) {
+      opqg261 := true
+      opqh257 := out_c.strings_Builder_buf.slice_arr
+      opqh258 := out_c.strings_Builder_buf.slice_off
+      opqh259 := out_c.strings_Builder_buf.slice_len
+      opqh260 := out_c.strings_Builder_buf.slice_cap
+    } else {
+      opqg261 := false
+      opqh257 := null
+      opqh258 := 0
+      opqh259 := 0
+      opqh260 := 0
+    }
+  } else {
+    opqg261 := false
+    opqh257 := null
+    opqh258 := 0
+    opqh259 := 0
+    opqh260 := 0
+  }
+  opqs262 := new()
+  if (opqg261) {
+    inhale (opqh257 != null ==> ((forall hq31: Int :: { aloc(opqh257, hq31) } opqh258 <= hq31 && hq31 < opqh258 + opqh260 ==> opqP_opq_l262(opqs262, hq31) == perm(aloc(opqh257, hq31).elem_Int))))
+    label opq_l262 // an escaped receiver or address left the frame: a re-entry may write it
+    exhale (opqh257 != null ==> ((forall hq31: Int :: { aloc(opqh257, hq31) } opqh258 <= hq31 && hq31 < opqh258 + opqh260 ==> acc(aloc(opqh257, hq31).elem_Int, opqP_opq_l262(opqs262, hq31))))) // an escaped receiver or address left the frame: a re-entry may write it
+    inhale (opqh257 != null ==> ((forall hq31: Int :: { aloc(opqh257, hq31) } opqh258 <= hq31 && hq31 < opqh258 + opqh260 ==> acc(aloc(opqh257, hq31).elem_Int, opqP_opq_l262(opqs262, hq31)))))
+  } else {
+    exhale (out_c.strings_Builder_buf != null ==> (perm(out_c.strings_Builder_buf.slice_arr) > none && perm(out_c.strings_Builder_buf.slice_off) > none && perm(out_c.strings_Builder_buf.slice_len) > none && perm(out_c.strings_Builder_buf.slice_cap) > none ==> (forall hq31: Int :: { aloc(out_c.strings_Builder_buf.slice_arr, hq31) } out_c.strings_Builder_buf.slice_off <= hq31 && hq31 < out_c.strings_Builder_buf.slice_off + out_c.strings_Builder_buf.slice_cap ==> acc(aloc(out_c.strings_Builder_buf.slice_arr, hq31).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
+    inhale (out_c.strings_Builder_buf != null ==> (perm(out_c.strings_Builder_buf.slice_arr) > none && perm(out_c.strings_Builder_buf.slice_off) > none && perm(out_c.strings_Builder_buf.slice_len) > none && perm(out_c.strings_Builder_buf.slice_cap) > none ==> (forall hq31: Int :: { aloc(out_c.strings_Builder_buf.slice_arr, hq31) } out_c.strings_Builder_buf.slice_off <= hq31 && hq31 < out_c.strings_Builder_buf.slice_off + out_c.strings_Builder_buf.slice_cap ==> acc(aloc(out_c.strings_Builder_buf.slice_arr, hq31).elem_Int))))
+  }
+  if (out_c != null && perm(out_c.strings_Builder_buf) > none && out_c.strings_Builder_buf != null) {
+    if (perm(out_c.strings_Builder_buf.slice_arr) > none && perm(out_c.strings_Builder_buf.slice_off) > none && perm(out_c.strings_Builder_buf.slice_len) > none && perm(out_c.strings_Builder_buf.slice_cap) > none) {
+      opqg267 := true
+      opqh263 := out_c.strings_Builder_buf.slice_arr
+      opqh264 := out_c.strings_Builder_buf.slice_off
+      opqh265 := out_c.strings_Builder_buf.slice_len
+      opqh266 := out_c.strings_Builder_buf.slice_cap
+    } else {
+      opqg267 := false
+      opqh263 := null
+      opqh264 := 0
+      opqh265 := 0
+      opqh266 := 0
+    }
+  } else {
+    opqg267 := false
+    opqh263 := null
+    opqh264 := 0
+    opqh265 := 0
+    opqh266 := 0
+  }
+  opqs268 := new()
+  if (opqg267) {
+    inhale (opqh263 != null ==> ((forall hq32: Int :: { aloc(opqh263, hq32) } opqh264 <= hq32 && hq32 < opqh264 + opqh266 ==> opqP_opq_l268(opqs268, hq32) == perm(aloc(opqh263, hq32).elem_Int))))
+    label opq_l268 // an escaped receiver or address left the frame: a re-entry may write it
+    exhale (opqh263 != null ==> ((forall hq32: Int :: { aloc(opqh263, hq32) } opqh264 <= hq32 && hq32 < opqh264 + opqh266 ==> acc(aloc(opqh263, hq32).elem_Int, opqP_opq_l268(opqs268, hq32))))) // an escaped receiver or address left the frame: a re-entry may write it
+    inhale (opqh263 != null ==> ((forall hq32: Int :: { aloc(opqh263, hq32) } opqh264 <= hq32 && hq32 < opqh264 + opqh266 ==> acc(aloc(opqh263, hq32).elem_Int, opqP_opq_l268(opqs268, hq32)))))
+  } else {
+    exhale (out_c.strings_Builder_buf != null ==> (perm(out_c.strings_Builder_buf.slice_arr) > none && perm(out_c.strings_Builder_buf.slice_off) > none && perm(out_c.strings_Builder_buf.slice_len) > none && perm(out_c.strings_Builder_buf.slice_cap) > none ==> (forall hq32: Int :: { aloc(out_c.strings_Builder_buf.slice_arr, hq32) } out_c.strings_Builder_buf.slice_off <= hq32 && hq32 < out_c.strings_Builder_buf.slice_off + out_c.strings_Builder_buf.slice_cap ==> acc(aloc(out_c.strings_Builder_buf.slice_arr, hq32).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
+    inhale (out_c.strings_Builder_buf != null ==> (perm(out_c.strings_Builder_buf.slice_arr) > none && perm(out_c.strings_Builder_buf.slice_off) > none && perm(out_c.strings_Builder_buf.slice_len) > none && perm(out_c.strings_Builder_buf.slice_cap) > none ==> (forall hq32: Int :: { aloc(out_c.strings_Builder_buf.slice_arr, hq32) } out_c.strings_Builder_buf.slice_off <= hq32 && hq32 < out_c.strings_Builder_buf.slice_off + out_c.strings_Builder_buf.slice_cap ==> acc(aloc(out_c.strings_Builder_buf.slice_arr, hq32).elem_Int))))
+  }
   slot_reentry()
-  held245 := perm(out_c.strings_Builder_addr)
-  exhale acc(out_c.strings_Builder_addr, held245) // opaque call: only private locals keep their facts
-  inhale acc(out_c.strings_Builder_addr, held245)
-  held246 := perm(out_c.strings_Builder_buf)
-  exhale acc(out_c.strings_Builder_buf, held246) // opaque call: only private locals keep their facts
-  inhale acc(out_c.strings_Builder_buf, held246)
+  held242 := perm(out_c.strings_Builder_addr)
+  exhale acc(out_c.strings_Builder_addr, held242) // opaque call: only private locals keep their facts
+  inhale acc(out_c.strings_Builder_addr, held242)
+  held243 := perm(out_c.strings_Builder_buf)
+  exhale acc(out_c.strings_Builder_buf, held243) // opaque call: only private locals keep their facts
+  inhale acc(out_c.strings_Builder_buf, held243)
   label opq_w11
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
-  s := tmp244
+  s := tmp241
   if ((s != Seq[Int]())) {
-    tmp247, tmp248 := strings_Builder_WriteString(out_c, ((strLit_8d967351c0e64db2() ++ s) ++ Seq(41)))
+    tmp244, tmp245 := strings_Builder_WriteString(out_c, ((strLit_8d967351c0e64db2() ++ s) ++ Seq(41)))
   } else {
-    tmp249, tmp250 := strings_Builder_WriteString(out_c, strLit_e586618055446158())
+    tmp246, tmp247 := strings_Builder_WriteString(out_c, strLit_e586618055446158())
   }
-  tmp251 := strings_Builder_String(out_c)
-  res0 := tmp251
+  tmp248 := strings_Builder_String(out_c)
+  res0 := tmp248
   label ret_end
 }
 

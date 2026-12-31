@@ -92,7 +92,7 @@ func F() {}
 		}
 	})
 
-	t.Run("H3_unicode_ghost_label_is_mangled_and_passes_selfcheck", func(t *testing.T) {
+	t.Run("H3_unicode_ghost_label_is_refused", func(t *testing.T) {
 		src := `package p
 func F(x int) int {
 	// @ label α
@@ -100,18 +100,12 @@ func F(x int) int {
 	return x
 }
 `
-		vpr, tr, err := translateR5(t, src)
+		_, tr, err := translateR5(t, src)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
-		if len(tr.refusals()) > 0 {
-			t.Fatalf("unexpected refusals: %v", tr.refusals())
-		}
-		if faults := selfCheck(vpr); len(faults) > 0 {
-			t.Fatalf("selfCheck faults: %v", faults)
-		}
-		if strings.Contains(vpr, "label α") || strings.Contains(vpr, "old[α]") {
-			t.Errorf("unmangled non-ASCII label in Viper:\n%s", vpr)
+		if got := strings.Join(tr.refusals(), "\n"); !strings.Contains(got, "the name `α` in a contract") {
+			t.Fatalf("want a refusal of the name α, got %q", got)
 		}
 	})
 

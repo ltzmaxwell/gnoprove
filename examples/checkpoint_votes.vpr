@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -518,12 +519,12 @@ method Votes_Balance(v: Ref, account: Seq[Int]) returns (res0: Int)
   ensures acc(v.Votes_balances, 1/4) && acc(Tree(v.Votes_balances), 1/2)
   ensures res0 == bal(v.Votes_balances, account)
 {
+  var pg4: Ref
   var tmp0: Ref
-  var tmp1: Ref
   var raw: Ref
-  tmp0 := v.Votes_balances
-  tmp1 := avl_Tree_Get(tmp0, gno0p9_address_String(account))
-  raw := tmp1
+  pg4 := v.Votes_balances
+  tmp0 := avl_Tree_Get(pg4, gno0p9_address_String(account))
+  raw := tmp0
   if ((raw != null)) {
     assert typeOf(raw) == -10
     res0 := unboxInt(raw)
@@ -541,19 +542,19 @@ method Votes_setBalance(v: Ref, account: Seq[Int], amount: Int)
   ensures (forall k: Seq[Int] :: {bal(v.Votes_balances, k)} (k != account ==> bal(v.Votes_balances, k) == old(bal(v.Votes_balances, k))))
   ensures sum(v.Votes_balances) == old(sum(v.Votes_balances)) - old(bal(v.Votes_balances, account)) + amount
 {
-  var tmp2: Ref
-  var tmp3: Ref
-  var tmp4: Bool
-  var tmp5: Ref
-  var tmp6: Bool
+  var pg2: Ref
+  var tmp1: Ref
+  var tmp2: Bool
+  var pg3: Ref
+  var tmp3: Bool
   inhale inI64(amount)
   if ((amount == 0)) {
-    tmp2 := v.Votes_balances
-    tmp3, tmp4 := avl_Tree_Remove(tmp2, gno0p9_address_String(account))
+    pg2 := v.Votes_balances
+    tmp1, tmp2 := avl_Tree_Remove(pg2, gno0p9_address_String(account))
     goto ret_end
   }
-  tmp5 := v.Votes_balances
-  tmp6 := avl_Tree_Set_g(tmp5, gno0p9_address_String(account), boxN_int64(amount))
+  pg3 := v.Votes_balances
+  tmp3 := avl_Tree_Set_g(pg3, gno0p9_address_String(account), boxN_int64(amount))
   label ret_end
 }
 
@@ -582,14 +583,15 @@ method Votes_Transfer(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount:
   ensures acc(Tree(v.Votes_balances))
   ensures sum(v.Votes_balances) == old(sum(v.Votes_balances))
 {
-  var tmp7: Int
+  var tmp4: Int
   var fromBalance: Int
   var toBalance: Int
   var ok: Bool
-  var tmp8: Int
-  var tmp9: Seq[Int]
-  var tmp10: Seq[Int]
-  var tmp11: Ref
+  var tmp5: Int
+  var tmp6: Seq[Int]
+  var pg1: Ref
+  var tmp7: Seq[Int]
+  var tmp8: Ref
   var err: Ref
   inhale inI64(height)
   inhale inI64(amount)
@@ -597,8 +599,8 @@ method Votes_Transfer(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount:
     res0 := glob_ErrNegativeAmount()
     goto ret_end
   }
-  tmp7 := Votes_Balance(v, from)
-  fromBalance := tmp7
+  tmp4 := Votes_Balance(v, from)
+  fromBalance := tmp4
   if ((fromBalance < amount)) {
     res0 := glob_ErrInsufficientBalance()
     goto ret_end
@@ -607,16 +609,17 @@ method Votes_Transfer(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount:
     res0 := null
     goto ret_end
   }
-  tmp8 := Votes_Balance(v, to)
-  toBalance, ok := addChecked(tmp8, amount)
+  tmp5 := Votes_Balance(v, to)
+  toBalance, ok := addChecked(tmp5, amount)
   if ((!ok)) {
     res0 := glob_ErrOverflow()
     goto ret_end
   }
-  tmp9 := Votes_DelegateOf(v, from)
-  tmp10 := Votes_DelegateOf(v, to)
-  tmp11 := Votes_movePower(v, height, tmp9, tmp10, amount)
-  err := tmp11
+  tmp6 := Votes_DelegateOf(v, from)
+  pg1 := tmp6
+  tmp7 := Votes_DelegateOf(v, to)
+  tmp8 := Votes_movePower(v, height, pg1, tmp7, amount)
+  err := tmp8
   if ((err != null)) {
     res0 := err
     goto ret_end

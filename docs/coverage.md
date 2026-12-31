@@ -226,19 +226,19 @@ FILETESTS        rows 373
 FILETESTS        verdicts FAILED 60 FAILED-WRITE 39 REFUSED 139 VERIFIES 135
 EXPOSURE_GEN     generated 854
 EXPOSURE_GEN     refused 854
-EXPOSURE_GEN     vm-run 267
-EXPOSURE_GEN     vm-confirmed 267
+EXPOSURE_GEN     vm-run 266
+EXPOSURE_GEN     vm-confirmed 266
 EXPOSURE_GEN     misses 0
-EXPOSURE_DYN     scenarios 59
+EXPOSURE_DYN     scenarios 60
 EXPOSURE_DYN     dynamic-units 69
-EXPOSURE_DYN     static-entries 108
-EXPOSURE_DYN     over-approximation 79
+EXPOSURE_DYN     static-entries 164
+EXPOSURE_DYN     over-approximation 117
 EXPOSURE_DYN     misses 0
 loopholes        5 files
 certificates     30
-refusals         411 templates
+refusals         456 templates
 modules          62
-allowlist        212 premises
+allowlist        213 premises
 replay           5 realms qualified
 replay-proved    32 functions
 ```

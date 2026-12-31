@@ -160,7 +160,7 @@ func OverwriteSlotDirectRange() int {
 			t.Fatal(err)
 		}
 		refs := strings.Join(tr.refusals(), "\n")
-		if !strings.Contains(refs, "slot contract cannot be fit-checked") {
+		if !strings.Contains(refs, "a callback supplied where AlwaysZero is required") {
 			t.Fatalf("expected slot range assignment refusal, got:\n%s", refs)
 		}
 	})

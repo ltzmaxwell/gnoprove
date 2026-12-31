@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -321,18 +322,18 @@ method appendInt(s: Ref, x: Int) returns (r: Ref)
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l14(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l14(sk, i) } opqP_opq_l14(sk, i) >= none }
-  function opqP_opq_l20(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l20(sk, i) } opqP_opq_l20(sk, i) >= none }
-  function opqP_opq_l31(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l31(sk, i) } opqP_opq_l31(sk, i) >= none }
-  function opqP_opq_l51(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l51(sk, i) } opqP_opq_l51(sk, i) >= none }
-  function opqP_opq_l75(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l75(sk, i) } opqP_opq_l75(sk, i) >= none }
-  function opqP_opq_l81(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l81(sk, i) } opqP_opq_l81(sk, i) >= none }
+  function opqP_opq_l13(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l13(sk, i) } opqP_opq_l13(sk, i) >= none }
+  function opqP_opq_l19(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l19(sk, i) } opqP_opq_l19(sk, i) >= none }
+  function opqP_opq_l30(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l30(sk, i) } opqP_opq_l30(sk, i) >= none }
+  function opqP_opq_l49(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l49(sk, i) } opqP_opq_l49(sk, i) >= none }
+  function opqP_opq_l72(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l72(sk, i) } opqP_opq_l72(sk, i) >= none }
+  function opqP_opq_l78(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l78(sk, i) } opqP_opq_l78(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -364,180 +365,180 @@ method W2(o: Ref, cb: Ref) returns (res0: Int)
   requires acc(o.O_s) && acc(o.O_s.slice_arr) && acc(o.O_s.slice_off) && acc(o.O_s.slice_len) && acc(o.O_s.slice_cap) && o.O_s.slice_off >= 0 && 0 <= o.O_s.slice_len && o.O_s.slice_len <= o.O_s.slice_cap && (forall q4: Int :: { aloc(o.O_s.slice_arr, q4) } o.O_s.slice_off <= q4 && q4 < o.O_s.slice_off + o.O_s.slice_cap ==> acc(aloc(o.O_s.slice_arr, q4).elem_Int))
   ensures res0 == 1
 {
-  var tmp5: Ref
-  var tmp6: Int
+  var pg4: Ref
+  var tmp5: Int
+  var tmp6: Ref
   var tmp7: Ref
-  var tmp8: Ref
-  var opqh9: Ref
+  var opqh8: Ref
+  var opqh9: Int
   var opqh10: Int
   var opqh11: Int
-  var opqh12: Int
-  var opqg13: Bool
-  var opqs14: Ref
-  var opqh15: Ref
+  var opqg12: Bool
+  var opqs13: Ref
+  var opqh14: Ref
+  var opqh15: Int
   var opqh16: Int
   var opqh17: Int
-  var opqh18: Int
-  var opqg19: Bool
-  var opqs20: Ref
+  var opqg18: Bool
+  var opqs19: Ref
+  var held20: Perm
   var held21: Perm
   var held22: Perm
   var held23: Perm
   var held24: Perm
-  var held25: Perm
-  var opqh26: Ref
+  var opqh25: Ref
+  var opqh26: Int
   var opqh27: Int
   var opqh28: Int
-  var opqh29: Int
-  var opqg30: Bool
-  var opqs31: Ref
+  var opqg29: Bool
+  var opqs30: Ref
+  var held31: Perm
   var held32: Perm
   var held33: Perm
   var held34: Perm
   var held35: Perm
   var held36: Perm
-  var held37: Perm
-  tmp5 := o.O_s
-  tmp6 := O_Reset(o)
-  fnvalue_Ref_Int_r(cb, tmp5, tmp6)
+  pg4 := o.O_s
+  tmp5 := O_Reset(o)
+  fnvalue_Ref_Int_r(cb, pg4, tmp5)
+  if (perm(o.O_s) > none) {
+    tmp6 := o.O_s
+  } else {
+    tmp6 := null
+  }
   if (perm(o.O_s) > none) {
     tmp7 := o.O_s
   } else {
     tmp7 := null
   }
-  if (perm(o.O_s) > none) {
-    tmp8 := o.O_s
-  } else {
-    tmp8 := null
-  }
   slot_reentry()
-  if (tmp8 != null) {
-    if (perm(tmp8.slice_arr) > none && perm(tmp8.slice_off) > none && perm(tmp8.slice_len) > none && perm(tmp8.slice_cap) > none) {
-      opqg13 := true
-      opqh9 := tmp8.slice_arr
-      opqh10 := tmp8.slice_off
-      opqh11 := tmp8.slice_len
-      opqh12 := tmp8.slice_cap
-    } else {
-      opqg13 := false
-      opqh9 := null
-      opqh10 := 0
-      opqh11 := 0
-      opqh12 := 0
-    }
-  } else {
-    opqg13 := false
-    opqh9 := null
-    opqh10 := 0
-    opqh11 := 0
-    opqh12 := 0
-  }
-  opqs14 := new()
-  if (opqg13) {
-    inhale (forall q4: Int :: { aloc(opqh9, q4) } opqh10 <= q4 && q4 < opqh10 + opqh12 ==> opqP_opq_l14(opqs14, q4) == perm(aloc(opqh9, q4).elem_Int))
-    label opq_l14 // a call through an interface can re-enter and change this
-    exhale (forall q4: Int :: { aloc(opqh9, q4) } opqh10 <= q4 && q4 < opqh10 + opqh12 ==> acc(aloc(opqh9, q4).elem_Int, opqP_opq_l14(opqs14, q4))) // a call through an interface can re-enter and change this
-    inhale (forall q4: Int :: { aloc(opqh9, q4) } opqh10 <= q4 && q4 < opqh10 + opqh12 ==> acc(aloc(opqh9, q4).elem_Int, opqP_opq_l14(opqs14, q4)))
-  } else {
-    exhale (forall q4: Int :: { aloc(tmp8.slice_arr, q4) } tmp8.slice_off <= q4 && q4 < tmp8.slice_off + tmp8.slice_cap ==> acc(aloc(tmp8.slice_arr, q4).elem_Int)) // a call through an interface can re-enter and change this
-    inhale (forall q4: Int :: { aloc(tmp8.slice_arr, q4) } tmp8.slice_off <= q4 && q4 < tmp8.slice_off + tmp8.slice_cap ==> acc(aloc(tmp8.slice_arr, q4).elem_Int))
-  }
-  if (tmp5 != null) {
-    if (perm(tmp5.slice_arr) > none && perm(tmp5.slice_off) > none && perm(tmp5.slice_len) > none && perm(tmp5.slice_cap) > none) {
-      opqg19 := true
-      opqh15 := tmp5.slice_arr
-      opqh16 := tmp5.slice_off
-      opqh17 := tmp5.slice_len
-      opqh18 := tmp5.slice_cap
-    } else {
-      opqg19 := false
-      opqh15 := null
-      opqh16 := 0
-      opqh17 := 0
-      opqh18 := 0
-    }
-  } else {
-    opqg19 := false
-    opqh15 := null
-    opqh16 := 0
-    opqh17 := 0
-    opqh18 := 0
-  }
-  opqs20 := new()
-  if (opqg19) {
-    inhale (tmp5 != null ==> (forall hq6: Int :: { aloc(opqh15, hq6) } opqh16 <= hq6 && hq6 < opqh16 + opqh18 ==> opqP_opq_l20(opqs20, hq6) == perm(aloc(opqh15, hq6).elem_Int)))
-    label opq_l20 // a call through an interface can re-enter and change this
-    exhale (tmp5 != null ==> (forall hq6: Int :: { aloc(opqh15, hq6) } opqh16 <= hq6 && hq6 < opqh16 + opqh18 ==> acc(aloc(opqh15, hq6).elem_Int, opqP_opq_l20(opqs20, hq6)))) // a call through an interface can re-enter and change this
-    inhale (tmp5 != null ==> (forall hq6: Int :: { aloc(opqh15, hq6) } opqh16 <= hq6 && hq6 < opqh16 + opqh18 ==> acc(aloc(opqh15, hq6).elem_Int, opqP_opq_l20(opqs20, hq6))))
-  } else {
-    exhale (tmp5 != null ==> (forall hq6: Int :: { aloc(tmp5.slice_arr, hq6) } tmp5.slice_off <= hq6 && hq6 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, hq6).elem_Int))) // a call through an interface can re-enter and change this
-    inhale (tmp5 != null ==> (forall hq6: Int :: { aloc(tmp5.slice_arr, hq6) } tmp5.slice_off <= hq6 && hq6 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, hq6).elem_Int)))
-  }
-  held21 := perm(o.O_s)
-  exhale acc(o.O_s, held21) // a call through an interface can re-enter and change this
-  inhale acc(o.O_s, held21)
-  held22 := perm(tmp8.slice_arr)
-  exhale acc(tmp8.slice_arr, held22) // a call through an interface can re-enter and change this
-  inhale acc(tmp8.slice_arr, held22)
-  held23 := perm(tmp8.slice_cap)
-  exhale acc(tmp8.slice_cap, held23) // a call through an interface can re-enter and change this
-  inhale acc(tmp8.slice_cap, held23)
-  held24 := perm(tmp8.slice_len)
-  exhale acc(tmp8.slice_len, held24) // a call through an interface can re-enter and change this
-  inhale acc(tmp8.slice_len, held24)
-  held25 := perm(tmp8.slice_off)
-  exhale acc(tmp8.slice_off, held25) // a call through an interface can re-enter and change this
-  inhale acc(tmp8.slice_off, held25)
-  inhale perm(tmp8.slice_off) > none && perm(tmp8.slice_len) > none && perm(tmp8.slice_cap) > none ==> tmp8.slice_off >= 0 && 0 <= tmp8.slice_len && tmp8.slice_len <= tmp8.slice_cap
   if (tmp7 != null) {
     if (perm(tmp7.slice_arr) > none && perm(tmp7.slice_off) > none && perm(tmp7.slice_len) > none && perm(tmp7.slice_cap) > none) {
-      opqg30 := true
-      opqh26 := tmp7.slice_arr
-      opqh27 := tmp7.slice_off
-      opqh28 := tmp7.slice_len
-      opqh29 := tmp7.slice_cap
+      opqg12 := true
+      opqh8 := tmp7.slice_arr
+      opqh9 := tmp7.slice_off
+      opqh10 := tmp7.slice_len
+      opqh11 := tmp7.slice_cap
     } else {
-      opqg30 := false
-      opqh26 := null
-      opqh27 := 0
-      opqh28 := 0
-      opqh29 := 0
+      opqg12 := false
+      opqh8 := null
+      opqh9 := 0
+      opqh10 := 0
+      opqh11 := 0
     }
   } else {
-    opqg30 := false
-    opqh26 := null
+    opqg12 := false
+    opqh8 := null
+    opqh9 := 0
+    opqh10 := 0
+    opqh11 := 0
+  }
+  opqs13 := new()
+  if (opqg12) {
+    inhale (forall q4: Int :: { aloc(opqh8, q4) } opqh9 <= q4 && q4 < opqh9 + opqh11 ==> opqP_opq_l13(opqs13, q4) == perm(aloc(opqh8, q4).elem_Int))
+    label opq_l13 // a call through an interface can re-enter and change this
+    exhale (forall q4: Int :: { aloc(opqh8, q4) } opqh9 <= q4 && q4 < opqh9 + opqh11 ==> acc(aloc(opqh8, q4).elem_Int, opqP_opq_l13(opqs13, q4))) // a call through an interface can re-enter and change this
+    inhale (forall q4: Int :: { aloc(opqh8, q4) } opqh9 <= q4 && q4 < opqh9 + opqh11 ==> acc(aloc(opqh8, q4).elem_Int, opqP_opq_l13(opqs13, q4)))
+  } else {
+    exhale (forall q4: Int :: { aloc(tmp7.slice_arr, q4) } tmp7.slice_off <= q4 && q4 < tmp7.slice_off + tmp7.slice_cap ==> acc(aloc(tmp7.slice_arr, q4).elem_Int)) // a call through an interface can re-enter and change this
+    inhale (forall q4: Int :: { aloc(tmp7.slice_arr, q4) } tmp7.slice_off <= q4 && q4 < tmp7.slice_off + tmp7.slice_cap ==> acc(aloc(tmp7.slice_arr, q4).elem_Int))
+  }
+  if (pg4 != null) {
+    if (perm(pg4.slice_arr) > none && perm(pg4.slice_off) > none && perm(pg4.slice_len) > none && perm(pg4.slice_cap) > none) {
+      opqg18 := true
+      opqh14 := pg4.slice_arr
+      opqh15 := pg4.slice_off
+      opqh16 := pg4.slice_len
+      opqh17 := pg4.slice_cap
+    } else {
+      opqg18 := false
+      opqh14 := null
+      opqh15 := 0
+      opqh16 := 0
+      opqh17 := 0
+    }
+  } else {
+    opqg18 := false
+    opqh14 := null
+    opqh15 := 0
+    opqh16 := 0
+    opqh17 := 0
+  }
+  opqs19 := new()
+  if (opqg18) {
+    inhale (pg4 != null ==> (forall hq6: Int :: { aloc(opqh14, hq6) } opqh15 <= hq6 && hq6 < opqh15 + opqh17 ==> opqP_opq_l19(opqs19, hq6) == perm(aloc(opqh14, hq6).elem_Int)))
+    label opq_l19 // a call through an interface can re-enter and change this
+    exhale (pg4 != null ==> (forall hq6: Int :: { aloc(opqh14, hq6) } opqh15 <= hq6 && hq6 < opqh15 + opqh17 ==> acc(aloc(opqh14, hq6).elem_Int, opqP_opq_l19(opqs19, hq6)))) // a call through an interface can re-enter and change this
+    inhale (pg4 != null ==> (forall hq6: Int :: { aloc(opqh14, hq6) } opqh15 <= hq6 && hq6 < opqh15 + opqh17 ==> acc(aloc(opqh14, hq6).elem_Int, opqP_opq_l19(opqs19, hq6))))
+  } else {
+    exhale (pg4 != null ==> (forall hq6: Int :: { aloc(pg4.slice_arr, hq6) } pg4.slice_off <= hq6 && hq6 < pg4.slice_off + pg4.slice_cap ==> acc(aloc(pg4.slice_arr, hq6).elem_Int))) // a call through an interface can re-enter and change this
+    inhale (pg4 != null ==> (forall hq6: Int :: { aloc(pg4.slice_arr, hq6) } pg4.slice_off <= hq6 && hq6 < pg4.slice_off + pg4.slice_cap ==> acc(aloc(pg4.slice_arr, hq6).elem_Int)))
+  }
+  held20 := perm(o.O_s)
+  exhale acc(o.O_s, held20) // a call through an interface can re-enter and change this
+  inhale acc(o.O_s, held20)
+  held21 := perm(tmp7.slice_arr)
+  exhale acc(tmp7.slice_arr, held21) // a call through an interface can re-enter and change this
+  inhale acc(tmp7.slice_arr, held21)
+  held22 := perm(tmp7.slice_cap)
+  exhale acc(tmp7.slice_cap, held22) // a call through an interface can re-enter and change this
+  inhale acc(tmp7.slice_cap, held22)
+  held23 := perm(tmp7.slice_len)
+  exhale acc(tmp7.slice_len, held23) // a call through an interface can re-enter and change this
+  inhale acc(tmp7.slice_len, held23)
+  held24 := perm(tmp7.slice_off)
+  exhale acc(tmp7.slice_off, held24) // a call through an interface can re-enter and change this
+  inhale acc(tmp7.slice_off, held24)
+  inhale perm(tmp7.slice_off) > none && perm(tmp7.slice_len) > none && perm(tmp7.slice_cap) > none ==> tmp7.slice_off >= 0 && 0 <= tmp7.slice_len && tmp7.slice_len <= tmp7.slice_cap
+  if (tmp6 != null) {
+    if (perm(tmp6.slice_arr) > none && perm(tmp6.slice_off) > none && perm(tmp6.slice_len) > none && perm(tmp6.slice_cap) > none) {
+      opqg29 := true
+      opqh25 := tmp6.slice_arr
+      opqh26 := tmp6.slice_off
+      opqh27 := tmp6.slice_len
+      opqh28 := tmp6.slice_cap
+    } else {
+      opqg29 := false
+      opqh25 := null
+      opqh26 := 0
+      opqh27 := 0
+      opqh28 := 0
+    }
+  } else {
+    opqg29 := false
+    opqh25 := null
+    opqh26 := 0
     opqh27 := 0
     opqh28 := 0
-    opqh29 := 0
   }
-  opqs31 := new()
-  if (opqg30) {
-    inhale (tmp7 != null ==> (forall hq2: Int :: { aloc(opqh26, hq2) } opqh27 <= hq2 && hq2 < opqh27 + opqh29 ==> opqP_opq_l31(opqs31, hq2) == perm(aloc(opqh26, hq2).elem_Int)))
-    label opq_l31 // opaque call: only private locals keep their facts
-    exhale (tmp7 != null ==> (forall hq2: Int :: { aloc(opqh26, hq2) } opqh27 <= hq2 && hq2 < opqh27 + opqh29 ==> acc(aloc(opqh26, hq2).elem_Int, opqP_opq_l31(opqs31, hq2)))) // opaque call: only private locals keep their facts
-    inhale (tmp7 != null ==> (forall hq2: Int :: { aloc(opqh26, hq2) } opqh27 <= hq2 && hq2 < opqh27 + opqh29 ==> acc(aloc(opqh26, hq2).elem_Int, opqP_opq_l31(opqs31, hq2))))
+  opqs30 := new()
+  if (opqg29) {
+    inhale (tmp6 != null ==> (forall hq2: Int :: { aloc(opqh25, hq2) } opqh26 <= hq2 && hq2 < opqh26 + opqh28 ==> opqP_opq_l30(opqs30, hq2) == perm(aloc(opqh25, hq2).elem_Int)))
+    label opq_l30 // opaque call: only private locals keep their facts
+    exhale (tmp6 != null ==> (forall hq2: Int :: { aloc(opqh25, hq2) } opqh26 <= hq2 && hq2 < opqh26 + opqh28 ==> acc(aloc(opqh25, hq2).elem_Int, opqP_opq_l30(opqs30, hq2)))) // opaque call: only private locals keep their facts
+    inhale (tmp6 != null ==> (forall hq2: Int :: { aloc(opqh25, hq2) } opqh26 <= hq2 && hq2 < opqh26 + opqh28 ==> acc(aloc(opqh25, hq2).elem_Int, opqP_opq_l30(opqs30, hq2))))
   } else {
-    exhale (tmp7 != null ==> (forall hq2: Int :: { aloc(tmp7.slice_arr, hq2) } tmp7.slice_off <= hq2 && hq2 < tmp7.slice_off + tmp7.slice_cap ==> acc(aloc(tmp7.slice_arr, hq2).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (tmp7 != null ==> (forall hq2: Int :: { aloc(tmp7.slice_arr, hq2) } tmp7.slice_off <= hq2 && hq2 < tmp7.slice_off + tmp7.slice_cap ==> acc(aloc(tmp7.slice_arr, hq2).elem_Int)))
+    exhale (tmp6 != null ==> (forall hq2: Int :: { aloc(tmp6.slice_arr, hq2) } tmp6.slice_off <= hq2 && hq2 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq2).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (tmp6 != null ==> (forall hq2: Int :: { aloc(tmp6.slice_arr, hq2) } tmp6.slice_off <= hq2 && hq2 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq2).elem_Int)))
   }
+  held31 := perm(o.O_s)
+  exhale acc(o.O_s, held31) // opaque call: only private locals keep their facts
+  inhale acc(o.O_s, held31)
   held32 := perm(o.O_s)
   exhale acc(o.O_s, held32) // opaque call: only private locals keep their facts
   inhale acc(o.O_s, held32)
-  held33 := perm(o.O_s)
-  exhale acc(o.O_s, held33) // opaque call: only private locals keep their facts
-  inhale acc(o.O_s, held33)
-  held34 := perm(tmp8.slice_arr)
-  exhale acc(tmp8.slice_arr, held34) // opaque call: only private locals keep their facts
-  inhale acc(tmp8.slice_arr, held34)
-  held35 := perm(tmp8.slice_cap)
-  exhale acc(tmp8.slice_cap, held35) // opaque call: only private locals keep their facts
-  inhale acc(tmp8.slice_cap, held35)
-  held36 := perm(tmp8.slice_len)
-  exhale acc(tmp8.slice_len, held36) // opaque call: only private locals keep their facts
-  inhale acc(tmp8.slice_len, held36)
-  held37 := perm(tmp8.slice_off)
-  exhale acc(tmp8.slice_off, held37) // opaque call: only private locals keep their facts
-  inhale acc(tmp8.slice_off, held37)
+  held33 := perm(tmp7.slice_arr)
+  exhale acc(tmp7.slice_arr, held33) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.slice_arr, held33)
+  held34 := perm(tmp7.slice_cap)
+  exhale acc(tmp7.slice_cap, held34) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.slice_cap, held34)
+  held35 := perm(tmp7.slice_len)
+  exhale acc(tmp7.slice_len, held35) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.slice_len, held35)
+  held36 := perm(tmp7.slice_off)
+  exhale acc(tmp7.slice_off, held36) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.slice_off, held36)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
@@ -559,87 +560,87 @@ method bump(i: Ref) returns (res0: Int)
 method E(cb: Ref) returns (res0: Int)
   ensures res0 == 1
 {
+  var tmp37: Ref
   var tmp38: Ref
   var tmp39: Ref
-  var tmp40: Ref
   var es: Ref
   var i_c: Ref
-  var tmp42: Ref
-  var tmp43: Int
-  var held44: Perm
-  var opqh46: Ref
+  var pg3: Ref
+  var tmp41: Int
+  var held42: Perm
+  var opqh44: Ref
+  var opqh45: Int
+  var opqh46: Int
   var opqh47: Int
-  var opqh48: Int
-  var opqh49: Int
-  var opqg50: Bool
-  var opqs51: Ref
-  var held52: Perm
-  var held53: Perm
+  var opqg48: Bool
+  var opqs49: Ref
+  var held50: Perm
+  var held51: Perm
+  tmp37 := new(K_X)
+  inhale typeOf(tmp37) == 1
+  tmp37.K_X := 5
   tmp38 := new(K_X)
   inhale typeOf(tmp38) == 1
-  tmp38.K_X := 5
-  tmp39 := new(K_X)
-  inhale typeOf(tmp39) == 1
-  tmp39.K_X := 1
-  tmp40 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp40.slice_off := 0
-  tmp40.slice_len := 2
-  tmp40.slice_cap := 2
-  inhale 0 <= tmp40.slice_len && tmp40.slice_len <= tmp40.slice_cap
-  inhale forall q41: Int :: { aloc(tmp40.slice_arr, q41) } 0 <= q41 && q41 < 2 ==> acc(aloc(tmp40.slice_arr, q41).elem_Ref)
-  aloc(tmp40.slice_arr, 0).elem_Ref := tmp38
-  aloc(tmp40.slice_arr, 1).elem_Ref := tmp39
-  es := tmp40
+  tmp38.K_X := 1
+  tmp39 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp39.slice_off := 0
+  tmp39.slice_len := 2
+  tmp39.slice_cap := 2
+  inhale 0 <= tmp39.slice_len && tmp39.slice_len <= tmp39.slice_cap
+  inhale forall q40: Int :: { aloc(tmp39.slice_arr, q40) } 0 <= q40 && q40 < 2 ==> acc(aloc(tmp39.slice_arr, q40).elem_Ref)
+  aloc(tmp39.slice_arr, 0).elem_Ref := tmp37
+  aloc(tmp39.slice_arr, 1).elem_Ref := tmp38
+  es := tmp39
   i_c := new(ptr_Int)
   i_c.ptr_Int := 0
   inhale inI64(i_c.ptr_Int)
-  tmp42 := aloc(es.slice_arr, es.slice_off + i_c.ptr_Int).elem_Ref
-  tmp43 := bump(i_c)
-  fnvalue_Ref_Int_r(cb, tmp42, tmp43)
+  pg3 := aloc(es.slice_arr, es.slice_off + i_c.ptr_Int).elem_Ref
+  tmp41 := bump(i_c)
+  fnvalue_Ref_Int_r(cb, pg3, tmp41)
   slot_reentry()
-  held44 := perm(tmp42.K_X)
-  exhale acc(tmp42.K_X, held44) // a call through an interface can re-enter and change this
-  inhale acc(tmp42.K_X, held44)
-  label opq_f45
+  held42 := perm(pg3.K_X)
+  exhale acc(pg3.K_X, held42) // a call through an interface can re-enter and change this
+  inhale acc(pg3.K_X, held42)
+  label opq_f43
   exhale forall hr0: Ref :: { hr0.K_X } acc(hr0.K_X, perm(hr0.K_X)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.K_X } acc(hr0.K_X, old[opq_f45](perm(hr0.K_X)))
+  inhale forall hr0: Ref :: { hr0.K_X } acc(hr0.K_X, old[opq_f43](perm(hr0.K_X)))
   if (es != null) {
     if (perm(es.slice_arr) > none && perm(es.slice_off) > none && perm(es.slice_len) > none && perm(es.slice_cap) > none) {
-      opqg50 := true
-      opqh46 := es.slice_arr
-      opqh47 := es.slice_off
-      opqh48 := es.slice_len
-      opqh49 := es.slice_cap
+      opqg48 := true
+      opqh44 := es.slice_arr
+      opqh45 := es.slice_off
+      opqh46 := es.slice_len
+      opqh47 := es.slice_cap
     } else {
-      opqg50 := false
-      opqh46 := null
+      opqg48 := false
+      opqh44 := null
+      opqh45 := 0
+      opqh46 := 0
       opqh47 := 0
-      opqh48 := 0
-      opqh49 := 0
     }
   } else {
-    opqg50 := false
-    opqh46 := null
+    opqg48 := false
+    opqh44 := null
+    opqh45 := 0
+    opqh46 := 0
     opqh47 := 0
-    opqh48 := 0
-    opqh49 := 0
   }
-  opqs51 := new()
-  if (opqg50) {
-    inhale (es != null ==> (forall hq8: Int :: { aloc(opqh46, hq8) } opqh47 <= hq8 && hq8 < opqh47 + opqh49 ==> opqP_opq_l51(opqs51, hq8) == perm(aloc(opqh46, hq8).elem_Ref)))
-    label opq_l51 // opaque call: only private locals keep their facts
-    exhale (es != null ==> (forall hq8: Int :: { aloc(opqh46, hq8) } opqh47 <= hq8 && hq8 < opqh47 + opqh49 ==> acc(aloc(opqh46, hq8).elem_Ref, opqP_opq_l51(opqs51, hq8)))) // opaque call: only private locals keep their facts
-    inhale (es != null ==> (forall hq8: Int :: { aloc(opqh46, hq8) } opqh47 <= hq8 && hq8 < opqh47 + opqh49 ==> acc(aloc(opqh46, hq8).elem_Ref, opqP_opq_l51(opqs51, hq8))))
+  opqs49 := new()
+  if (opqg48) {
+    inhale (es != null ==> (forall hq8: Int :: { aloc(opqh44, hq8) } opqh45 <= hq8 && hq8 < opqh45 + opqh47 ==> opqP_opq_l49(opqs49, hq8) == perm(aloc(opqh44, hq8).elem_Ref)))
+    label opq_l49 // opaque call: only private locals keep their facts
+    exhale (es != null ==> (forall hq8: Int :: { aloc(opqh44, hq8) } opqh45 <= hq8 && hq8 < opqh45 + opqh47 ==> acc(aloc(opqh44, hq8).elem_Ref, opqP_opq_l49(opqs49, hq8)))) // opaque call: only private locals keep their facts
+    inhale (es != null ==> (forall hq8: Int :: { aloc(opqh44, hq8) } opqh45 <= hq8 && hq8 < opqh45 + opqh47 ==> acc(aloc(opqh44, hq8).elem_Ref, opqP_opq_l49(opqs49, hq8))))
   } else {
     exhale (es != null ==> (forall hq8: Int :: { aloc(es.slice_arr, hq8) } es.slice_off <= hq8 && hq8 < es.slice_off + es.slice_cap ==> acc(aloc(es.slice_arr, hq8).elem_Ref))) // opaque call: only private locals keep their facts
     inhale (es != null ==> (forall hq8: Int :: { aloc(es.slice_arr, hq8) } es.slice_off <= hq8 && hq8 < es.slice_off + es.slice_cap ==> acc(aloc(es.slice_arr, hq8).elem_Ref)))
   }
-  held52 := perm(i_c.ptr_Int)
-  exhale acc(i_c.ptr_Int, held52) // opaque call: only private locals keep their facts
-  inhale acc(i_c.ptr_Int, held52)
-  held53 := perm(tmp42.K_X)
-  exhale acc(tmp42.K_X, held53) // opaque call: only private locals keep their facts
-  inhale acc(tmp42.K_X, held53)
+  held50 := perm(i_c.ptr_Int)
+  exhale acc(i_c.ptr_Int, held50) // opaque call: only private locals keep their facts
+  inhale acc(i_c.ptr_Int, held50)
+  held51 := perm(pg3.K_X)
+  exhale acc(pg3.K_X, held51) // opaque call: only private locals keep their facts
+  inhale acc(pg3.K_X, held51)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
@@ -653,11 +654,11 @@ method repoint(p: Ref) returns (res0: Int)
   ensures acc(p.ptr_Ref)
   ensures res0 == 0
 {
-  var tmp54: Ref
-  tmp54 := new(K_X)
-  inhale typeOf(tmp54) == 1
-  tmp54.K_X := 1
-  p.ptr_Ref := tmp54
+  var tmp52: Ref
+  tmp52 := new(K_X)
+  inhale typeOf(tmp52) == 1
+  tmp52.K_X := 1
+  p.ptr_Ref := tmp52
   res0 := 0
 }
 
@@ -666,45 +667,45 @@ method D(o: Ref, cb: Ref) returns (res0: Int)
   ensures res0 == 1
 {
   var p_c: Ref
-  var tmp55: Ref
-  var tmp56: Int
-  var tmp57: Ref
+  var pg2: Ref
+  var tmp53: Int
+  var tmp54: Ref
+  var held55: Perm
+  var held56: Perm
+  var held57: Perm
   var held58: Perm
   var held59: Perm
   var held60: Perm
-  var held61: Perm
-  var held62: Perm
-  var held63: Perm
   inhale perm(o.K_X) > none ==> inI64(o.K_X)
   p_c := new(ptr_Ref)
   p_c.ptr_Ref := o
-  tmp55 := p_c.ptr_Ref
-  tmp56 := repoint(p_c)
-  fnvalue_Ref_Int_r(cb, tmp55, tmp56)
+  pg2 := p_c.ptr_Ref
+  tmp53 := repoint(p_c)
+  fnvalue_Ref_Int_r(cb, pg2, tmp53)
   if (perm(p_c.ptr_Ref) > none) {
-    tmp57 := p_c.ptr_Ref
+    tmp54 := p_c.ptr_Ref
   } else {
-    tmp57 := null
+    tmp54 := null
   }
   slot_reentry()
-  held58 := perm(o.K_X)
-  exhale acc(o.K_X, held58) // a call through an interface can re-enter and change this
-  inhale acc(o.K_X, held58)
-  held59 := perm(tmp55.K_X)
-  exhale acc(tmp55.K_X, held59) // a call through an interface can re-enter and change this
-  inhale acc(tmp55.K_X, held59)
-  held60 := perm(o.K_X)
-  exhale acc(o.K_X, held60) // opaque call: only private locals keep their facts
-  inhale acc(o.K_X, held60)
-  held61 := perm(tmp55.K_X)
-  exhale acc(tmp55.K_X, held61) // opaque call: only private locals keep their facts
-  inhale acc(tmp55.K_X, held61)
-  held62 := perm(p_c.ptr_Ref)
-  exhale acc(p_c.ptr_Ref, held62) // opaque call: only private locals keep their facts
-  inhale acc(p_c.ptr_Ref, held62)
-  held63 := perm(tmp57.K_X)
-  exhale acc(tmp57.K_X, held63) // opaque call: only private locals keep their facts
-  inhale acc(tmp57.K_X, held63)
+  held55 := perm(o.K_X)
+  exhale acc(o.K_X, held55) // a call through an interface can re-enter and change this
+  inhale acc(o.K_X, held55)
+  held56 := perm(pg2.K_X)
+  exhale acc(pg2.K_X, held56) // a call through an interface can re-enter and change this
+  inhale acc(pg2.K_X, held56)
+  held57 := perm(o.K_X)
+  exhale acc(o.K_X, held57) // opaque call: only private locals keep their facts
+  inhale acc(o.K_X, held57)
+  held58 := perm(pg2.K_X)
+  exhale acc(pg2.K_X, held58) // opaque call: only private locals keep their facts
+  inhale acc(pg2.K_X, held58)
+  held59 := perm(p_c.ptr_Ref)
+  exhale acc(p_c.ptr_Ref, held59) // opaque call: only private locals keep their facts
+  inhale acc(p_c.ptr_Ref, held59)
+  held60 := perm(tmp54.K_X)
+  exhale acc(tmp54.K_X, held60) // opaque call: only private locals keep their facts
+  inhale acc(tmp54.K_X, held60)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
@@ -717,9 +718,9 @@ method grow(s: Ref) returns (res0: Int)
   ensures acc(s.ptr_Ref)
   ensures res0 == 0
 {
-  var tmp64: Ref
-  tmp64 := appendInt(s.ptr_Ref, 0)
-  s.ptr_Ref := tmp64
+  var tmp61: Ref
+  tmp61 := appendInt(s.ptr_Ref, 0)
+  s.ptr_Ref := tmp61
   res0 := 0
 }
 
@@ -727,112 +728,114 @@ method R(cb: Ref) returns (res0: Int)
   ensures res0 == 1
 {
   var s_s_c: Ref
-  var tmp65: Ref
+  var tmp62: Ref
   var n: Int
-  var tmp67: Ref
-  var tmp68: Int
-  var tmp69: Ref
-  var opqh70: Ref
-  var opqh71: Int
-  var opqh72: Int
-  var opqh73: Int
-  var opqg74: Bool
-  var opqs75: Ref
-  var opqh76: Ref
-  var opqh77: Int
-  var opqh78: Int
-  var opqh79: Int
-  var opqg80: Bool
-  var opqs81: Ref
-  var held82: Perm
+  var tmp64: Ref
+  var pg1: Ref
+  var tmp65: Int
+  var tmp66: Ref
+  var opqh67: Ref
+  var opqh68: Int
+  var opqh69: Int
+  var opqh70: Int
+  var opqg71: Bool
+  var opqs72: Ref
+  var opqh73: Ref
+  var opqh74: Int
+  var opqh75: Int
+  var opqh76: Int
+  var opqg77: Bool
+  var opqs78: Ref
+  var held79: Perm
   s_s_c := new(ptr_Ref)
-  tmp65 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp65.slice_off := 0
-  tmp65.slice_len := 1
-  tmp65.slice_cap := 1
-  inhale 0 <= tmp65.slice_len && tmp65.slice_len <= tmp65.slice_cap
-  inhale forall q66: Int :: { aloc(tmp65.slice_arr, q66) } 0 <= q66 && q66 < 1 ==> acc(aloc(tmp65.slice_arr, q66).elem_Int)
-  aloc(tmp65.slice_arr, 0).elem_Int := 1
-  s_s_c.ptr_Ref := tmp65
+  tmp62 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp62.slice_off := 0
+  tmp62.slice_len := 1
+  tmp62.slice_cap := 1
+  inhale 0 <= tmp62.slice_len && tmp62.slice_len <= tmp62.slice_cap
+  inhale forall q63: Int :: { aloc(tmp62.slice_arr, q63) } 0 <= q63 && q63 < 1 ==> acc(aloc(tmp62.slice_arr, q63).elem_Int)
+  aloc(tmp62.slice_arr, 0).elem_Int := 1
+  s_s_c.ptr_Ref := tmp62
   n := 0
-  tmp67 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp67.slice_arr := s_s_c.ptr_Ref.slice_arr
-  tmp67.slice_off := s_s_c.ptr_Ref.slice_off + 0
-  tmp67.slice_len := n - 0
-  tmp67.slice_cap := s_s_c.ptr_Ref.slice_cap - 0
-  tmp68 := grow(s_s_c)
-  fnvalue_Ref_Int_r(cb, tmp67, tmp68)
+  tmp64 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp64.slice_arr := s_s_c.ptr_Ref.slice_arr
+  tmp64.slice_off := s_s_c.ptr_Ref.slice_off + 0
+  tmp64.slice_len := n - 0
+  tmp64.slice_cap := s_s_c.ptr_Ref.slice_cap - 0
+  pg1 := tmp64
+  tmp65 := grow(s_s_c)
+  fnvalue_Ref_Int_r(cb, pg1, tmp65)
   if (perm(s_s_c.ptr_Ref) > none) {
-    tmp69 := s_s_c.ptr_Ref
+    tmp66 := s_s_c.ptr_Ref
   } else {
-    tmp69 := null
+    tmp66 := null
   }
   slot_reentry()
-  if (tmp67 != null) {
-    if (perm(tmp67.slice_arr) > none && perm(tmp67.slice_off) > none && perm(tmp67.slice_len) > none && perm(tmp67.slice_cap) > none) {
-      opqg74 := true
-      opqh70 := tmp67.slice_arr
-      opqh71 := tmp67.slice_off
-      opqh72 := tmp67.slice_len
-      opqh73 := tmp67.slice_cap
+  if (pg1 != null) {
+    if (perm(pg1.slice_arr) > none && perm(pg1.slice_off) > none && perm(pg1.slice_len) > none && perm(pg1.slice_cap) > none) {
+      opqg71 := true
+      opqh67 := pg1.slice_arr
+      opqh68 := pg1.slice_off
+      opqh69 := pg1.slice_len
+      opqh70 := pg1.slice_cap
     } else {
-      opqg74 := false
-      opqh70 := null
-      opqh71 := 0
-      opqh72 := 0
-      opqh73 := 0
+      opqg71 := false
+      opqh67 := null
+      opqh68 := 0
+      opqh69 := 0
+      opqh70 := 0
     }
   } else {
-    opqg74 := false
-    opqh70 := null
-    opqh71 := 0
-    opqh72 := 0
-    opqh73 := 0
+    opqg71 := false
+    opqh67 := null
+    opqh68 := 0
+    opqh69 := 0
+    opqh70 := 0
   }
-  opqs75 := new()
-  if (opqg74) {
-    inhale (tmp67 != null ==> (forall hq14: Int :: { aloc(opqh70, hq14) } opqh71 <= hq14 && hq14 < opqh71 + opqh73 ==> opqP_opq_l75(opqs75, hq14) == perm(aloc(opqh70, hq14).elem_Int)))
-    label opq_l75 // a call through an interface can re-enter and change this
-    exhale (tmp67 != null ==> (forall hq14: Int :: { aloc(opqh70, hq14) } opqh71 <= hq14 && hq14 < opqh71 + opqh73 ==> acc(aloc(opqh70, hq14).elem_Int, opqP_opq_l75(opqs75, hq14)))) // a call through an interface can re-enter and change this
-    inhale (tmp67 != null ==> (forall hq14: Int :: { aloc(opqh70, hq14) } opqh71 <= hq14 && hq14 < opqh71 + opqh73 ==> acc(aloc(opqh70, hq14).elem_Int, opqP_opq_l75(opqs75, hq14))))
+  opqs72 := new()
+  if (opqg71) {
+    inhale (pg1 != null ==> (forall hq14: Int :: { aloc(opqh67, hq14) } opqh68 <= hq14 && hq14 < opqh68 + opqh70 ==> opqP_opq_l72(opqs72, hq14) == perm(aloc(opqh67, hq14).elem_Int)))
+    label opq_l72 // a call through an interface can re-enter and change this
+    exhale (pg1 != null ==> (forall hq14: Int :: { aloc(opqh67, hq14) } opqh68 <= hq14 && hq14 < opqh68 + opqh70 ==> acc(aloc(opqh67, hq14).elem_Int, opqP_opq_l72(opqs72, hq14)))) // a call through an interface can re-enter and change this
+    inhale (pg1 != null ==> (forall hq14: Int :: { aloc(opqh67, hq14) } opqh68 <= hq14 && hq14 < opqh68 + opqh70 ==> acc(aloc(opqh67, hq14).elem_Int, opqP_opq_l72(opqs72, hq14))))
   } else {
-    exhale (tmp67 != null ==> (forall hq14: Int :: { aloc(tmp67.slice_arr, hq14) } tmp67.slice_off <= hq14 && hq14 < tmp67.slice_off + tmp67.slice_cap ==> acc(aloc(tmp67.slice_arr, hq14).elem_Int))) // a call through an interface can re-enter and change this
-    inhale (tmp67 != null ==> (forall hq14: Int :: { aloc(tmp67.slice_arr, hq14) } tmp67.slice_off <= hq14 && hq14 < tmp67.slice_off + tmp67.slice_cap ==> acc(aloc(tmp67.slice_arr, hq14).elem_Int)))
+    exhale (pg1 != null ==> (forall hq14: Int :: { aloc(pg1.slice_arr, hq14) } pg1.slice_off <= hq14 && hq14 < pg1.slice_off + pg1.slice_cap ==> acc(aloc(pg1.slice_arr, hq14).elem_Int))) // a call through an interface can re-enter and change this
+    inhale (pg1 != null ==> (forall hq14: Int :: { aloc(pg1.slice_arr, hq14) } pg1.slice_off <= hq14 && hq14 < pg1.slice_off + pg1.slice_cap ==> acc(aloc(pg1.slice_arr, hq14).elem_Int)))
   }
-  if (tmp69 != null) {
-    if (perm(tmp69.slice_arr) > none && perm(tmp69.slice_off) > none && perm(tmp69.slice_len) > none && perm(tmp69.slice_cap) > none) {
-      opqg80 := true
-      opqh76 := tmp69.slice_arr
-      opqh77 := tmp69.slice_off
-      opqh78 := tmp69.slice_len
-      opqh79 := tmp69.slice_cap
+  if (tmp66 != null) {
+    if (perm(tmp66.slice_arr) > none && perm(tmp66.slice_off) > none && perm(tmp66.slice_len) > none && perm(tmp66.slice_cap) > none) {
+      opqg77 := true
+      opqh73 := tmp66.slice_arr
+      opqh74 := tmp66.slice_off
+      opqh75 := tmp66.slice_len
+      opqh76 := tmp66.slice_cap
     } else {
-      opqg80 := false
-      opqh76 := null
-      opqh77 := 0
-      opqh78 := 0
-      opqh79 := 0
+      opqg77 := false
+      opqh73 := null
+      opqh74 := 0
+      opqh75 := 0
+      opqh76 := 0
     }
   } else {
-    opqg80 := false
-    opqh76 := null
-    opqh77 := 0
-    opqh78 := 0
-    opqh79 := 0
+    opqg77 := false
+    opqh73 := null
+    opqh74 := 0
+    opqh75 := 0
+    opqh76 := 0
   }
-  opqs81 := new()
-  if (opqg80) {
-    inhale (tmp69 != null ==> (forall hq10: Int :: { aloc(opqh76, hq10) } opqh77 <= hq10 && hq10 < opqh77 + opqh79 ==> opqP_opq_l81(opqs81, hq10) == perm(aloc(opqh76, hq10).elem_Int)))
-    label opq_l81 // opaque call: only private locals keep their facts
-    exhale (tmp69 != null ==> (forall hq10: Int :: { aloc(opqh76, hq10) } opqh77 <= hq10 && hq10 < opqh77 + opqh79 ==> acc(aloc(opqh76, hq10).elem_Int, opqP_opq_l81(opqs81, hq10)))) // opaque call: only private locals keep their facts
-    inhale (tmp69 != null ==> (forall hq10: Int :: { aloc(opqh76, hq10) } opqh77 <= hq10 && hq10 < opqh77 + opqh79 ==> acc(aloc(opqh76, hq10).elem_Int, opqP_opq_l81(opqs81, hq10))))
+  opqs78 := new()
+  if (opqg77) {
+    inhale (tmp66 != null ==> (forall hq12: Int :: { aloc(opqh73, hq12) } opqh74 <= hq12 && hq12 < opqh74 + opqh76 ==> opqP_opq_l78(opqs78, hq12) == perm(aloc(opqh73, hq12).elem_Int)))
+    label opq_l78 // opaque call: only private locals keep their facts
+    exhale (tmp66 != null ==> (forall hq12: Int :: { aloc(opqh73, hq12) } opqh74 <= hq12 && hq12 < opqh74 + opqh76 ==> acc(aloc(opqh73, hq12).elem_Int, opqP_opq_l78(opqs78, hq12)))) // opaque call: only private locals keep their facts
+    inhale (tmp66 != null ==> (forall hq12: Int :: { aloc(opqh73, hq12) } opqh74 <= hq12 && hq12 < opqh74 + opqh76 ==> acc(aloc(opqh73, hq12).elem_Int, opqP_opq_l78(opqs78, hq12))))
   } else {
-    exhale (tmp69 != null ==> (forall hq10: Int :: { aloc(tmp69.slice_arr, hq10) } tmp69.slice_off <= hq10 && hq10 < tmp69.slice_off + tmp69.slice_cap ==> acc(aloc(tmp69.slice_arr, hq10).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (tmp69 != null ==> (forall hq10: Int :: { aloc(tmp69.slice_arr, hq10) } tmp69.slice_off <= hq10 && hq10 < tmp69.slice_off + tmp69.slice_cap ==> acc(aloc(tmp69.slice_arr, hq10).elem_Int)))
+    exhale (tmp66 != null ==> (forall hq12: Int :: { aloc(tmp66.slice_arr, hq12) } tmp66.slice_off <= hq12 && hq12 < tmp66.slice_off + tmp66.slice_cap ==> acc(aloc(tmp66.slice_arr, hq12).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (tmp66 != null ==> (forall hq12: Int :: { aloc(tmp66.slice_arr, hq12) } tmp66.slice_off <= hq12 && hq12 < tmp66.slice_off + tmp66.slice_cap ==> acc(aloc(tmp66.slice_arr, hq12).elem_Int)))
   }
-  held82 := perm(s_s_c.ptr_Ref)
-  exhale acc(s_s_c.ptr_Ref, held82) // opaque call: only private locals keep their facts
-  inhale acc(s_s_c.ptr_Ref, held82)
+  held79 := perm(s_s_c.ptr_Ref)
+  exhale acc(s_s_c.ptr_Ref, held79) // opaque call: only private locals keep their facts
+  inhale acc(s_s_c.ptr_Ref, held79)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))

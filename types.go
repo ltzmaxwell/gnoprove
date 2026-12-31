@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -87,6 +88,8 @@ type typeIndex struct {
 	// pointed is every pointer and slice type this package or an import has a
 	// value of, by name.
 	pointed map[string]bool
+	// takes are the types outside code hands to this package: see setOutside.
+	takes []types.Type
 	// badLen holds lines whose array length is built from one.
 	badConst map[*types.Const]bool
 	badLen   []int
@@ -96,6 +99,8 @@ type typeIndex struct {
 	vmTypes     []lineMsg
 	swallowed   *swallowed      // see findSwallowed
 	modelWrites []modelWrite    // see findModelWrites
+	libWrites   map[string]map[string]bool // file -> library types it may write
+	modelHeld   map[string]bool // library types whose stored values the package reads and others may hold
 	heldRuns    map[string]bool // see noteHeldRuns
 	once        []onceField     // of this package and those it imports
 	// Package names by their whole span, for the same reason.
@@ -195,7 +200,9 @@ type typeIndex struct {
 	// Types and type-switch variables of those files, and the index of every body (whowrites.go).
 	impTypes     map[ast.Expr]types.TypeAndValue
 	impImplicits map[ast.Node]types.Object
-	code         *codeIndex
+	putAs        map[ast.Node][]retype // the imports' (noteRetypes)
+	ownPutAs     map[ast.Node][]retype // see retypesOf
+	shares       *packageCheck // with its sibling files
 	// Uses of locals holding a /p/ package variable's pointer, and names of
 	// /p/ packages: a method call that writes through one writes frozen
 	// state (frozen.go).
@@ -205,19 +212,26 @@ type typeIndex struct {
 	hits, misses int
 	// This package's functions and methods used as values in its OTHER
 	// files: each escapes, and is proved as an entry where it is declared.
-	escapesElsewhere []*types.Func
-	siblings         []string // the package's other files, by base name (T110)
+	escapesElsewhere map[*types.Func]map[string]bool // and the files that use each
+	siblings         []string                        // the package's other files, by base name (T110)
 	// Imported packages one of this package's function values escapes into
 	// (handed to, or stored in one of their types), by path, to the site.
 	escapedInto map[string]string
 	// Spans (any file) where a function-holding value becomes an interface.
 	funcIface map[[4]int]bool
 	self      string // the file's base name
+	dir       string // and its directory
 	// This package's parsed go/ast and type info, kept so the nopanic walk
 	// can inspect a body's forms before translation (it only refuses more).
 	goFiles []*ast.File
 	goFset  *token.FileSet
 	goInfo  *types.Info
+	stands  map[string]string // names the plain layer made: the text each stands for
+	// Lines the plain layer has no form for, and why.
+	notPlain map[int]string
+	crowded  []string // crowded's refusals: of the source as it was written
+	asPure   map[int]bool // functions the layer left alone as pure
+	goErrs   int          // what the checker complained of, and went on
 	// The package file carrying a line directive (or one that could not be
 	// read): every position keyed from this package is then untrustworthy.
 	lineDirective string
@@ -577,26 +591,69 @@ func after(a, b [2]int) bool {
 	return a[0] > b[0] || (a[0] == b[0] && a[1] > b[1])
 }
 
-// checkTypes type-checks the package the file belongs to -- every .gno in its
-// directory, since a type is usually declared in a sibling file -- the way
-// GnoVM does: as a mem package through gnolang.GoParseMemPackage, then
-// go/types. Type errors are tolerated: a partially typed package still gives
-// the translator far more than it can infer on its own.
-func checkTypes(path string, src []byte) *typeIndex {
-	files, directive := packageFilesInfo(path, src)
-	mpkg := &std.MemPackage{
-		Name:  packageName(src),
-		Path:  "gno.land/p/translated/" + packageName(src),
-		Files: files,
-		Type:  gnolang.MPUserProd,
-	}
+// packageCheck is one type-check of a whole package. Its files share it, so a
+// type, a function or a mark on one is the same thing in each of them.
+type packageCheck struct {
+	files     []*std.MemFile
+	directive string // see packageFilesInfo
+	path      string
+	gofset    *token.FileSet
+	gofs      []*ast.File
+	info      *types.Info
+	imp       *gnoImporter
+	pkg       *types.Package
+	errs      int
+	code      *codeIndex // see codeIndexOf
+}
 
+// checkTypes is checkFiles for a file translated alone.
+func checkTypes(path string, src []byte) *typeIndex {
+	return checkFiles([]string{path}, [][]byte{src})[0]
+}
+
+// checkFiles type-checks the package the files at paths belong to -- every
+// .gno in their directory, since a type is usually declared in a sibling file
+// -- the way GnoVM does: as a mem package through gnolang.GoParseMemPackage,
+// then go/types. Type errors are tolerated: a partially typed package still
+// gives the translator far more than it can infer on its own.
+func checkFiles(paths []string, srcs [][]byte) []*typeIndex {
+	out := make([]*typeIndex, len(paths))
+	for i, path := range paths {
+		if out[i] != nil {
+			continue
+		}
+		abs, _ := filepath.Abs(path)
+		var with []int // the files of one package: a -realms file is one alone
+		for j := i; j < len(paths); j++ {
+			other, _ := filepath.Abs(paths[j])
+			if j == i || filepath.Dir(other) == filepath.Dir(abs) && packageName(srcs[j]) == packageName(srcs[i]) &&
+				!realmFileSet[abs] && !realmFileSet[other] {
+				with = append(with, j)
+			}
+		}
+		given := make([]*std.MemFile, len(with))
+		for k, j := range with {
+			given[k] = &std.MemFile{Name: filepath.Base(paths[j]), Body: string(srcs[j])}
+		}
+		pc := checkPackage(path, given)
+		for _, j := range with {
+			out[j] = pc.index(paths[j], srcs[j])
+		}
+	}
+	return out
+}
+
+func checkPackage(path string, given []*std.MemFile) *packageCheck {
+	name := packageName([]byte(given[0].Body))
+	c := &packageCheck{path: "gno.land/p/translated/" + name}
+	c.files, c.directive = packageFilesInfo(path, given)
+	mpkg := &std.MemPackage{Name: name, Path: c.path, Files: c.files, Type: gnolang.MPUserProd}
 	gofset, _, gofs, _, _, err := gnolang.GoParseMemPackage(mpkg, nil)
 	if err != nil || len(gofs) == 0 {
-		return &typeIndex{lineDirective: directive}
+		return c
 	}
-
-	info := &types.Info{
+	c.gofset, c.gofs = gofset, gofs
+	c.info = &types.Info{
 		Types:     map[ast.Expr]types.TypeAndValue{},
 		Defs:      map[*ast.Ident]types.Object{},
 		Implicits: map[ast.Node]types.Object{},
@@ -604,18 +661,28 @@ func checkTypes(path string, src []byte) *typeIndex {
 		// x.M(): a method selection is recorded here rather than in Uses.
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 	}
-	imp := newGnoImporter(path)
+	c.imp = newGnoImporter(path)
 	conf := types.Config{
-		Error:                    func(error) {}, // keep going on what cannot be resolved
-		Importer:                 imp,
+		Error:                    func(error) { c.errs++ }, // keep going on what cannot be resolved
+		Importer:                 c.imp,
 		DisableUnusedImportCheck: true,
 	}
-	checked, _ := conf.Check(mpkg.Path, gofset, gofs, info)
+	c.pkg, _ = conf.Check(c.path, gofset, gofs, c.info)
+	return c
+}
+
+// index is what the translator asks by position in the file at path.
+func (c *packageCheck) index(path string, src []byte) *typeIndex {
+	if c.info == nil {
+		return &typeIndex{lineDirective: c.directive}
+	}
+	files, directive, gofset, gofs, info, imp, checked, errs := c.files, c.directive, c.gofset, c.gofs, c.info, c.imp, c.pkg, c.errs
 
 	// Index only this file's positions: the fset spans the whole package, and
 	// line/column repeat across its files.
 	self := filepath.Base(path)
 	idx := &typeIndex{
+		shares:        c,
 		self:          self,
 		bySpan:        map[[4]int]types.Type{},
 		narrowest:     map[[2]int]types.Type{},
@@ -649,11 +716,14 @@ func checkTypes(path string, src []byte) *typeIndex {
 		shimFiles:     imp.shimFiles,
 		impTypes:      imp.types,
 		impImplicits:  imp.implicits,
+		putAs:         imp.putAs,
 		goFiles:       gofs,
 		goFset:        gofset,
 		goInfo:        info,
+		goErrs:        errs,
 		ok:            true,
 		realm:         realmPathOf(path, src),
+		dir:           filepath.Dir(path),
 		lineDirective: directive,
 	}
 	// The synthetic names the builtins file adds are not dynamic types.
@@ -926,7 +996,7 @@ func checkTypes(path string, src []byte) *typeIndex {
 	idx.badLen = badLenLines(gofs, gofset, info, self, imp)
 	mr := &mixedRune{info: info, mixed: imp.mixedRunes, badPkg: imp.runeIntPkg}
 	mr.mark(gofs)
-	idx.runeInts = mr.lines(gofs, gofset, mpkg.Path, self, imp)
+	idx.runeInts = mr.lines(gofs, gofset, c.path, self, imp)
 	idx.vmTypes = otherOnVM(gofs, gofset, info, checked, self)
 	notePointed(info, imp.pointed)
 	idx.pointed, idx.heldRuns = imp.pointed, imp.heldRuns
@@ -948,8 +1018,9 @@ func checkTypes(path string, src []byte) *typeIndex {
 	for _, f := range files {
 		texts = append(texts, f.Body)
 	}
-	idx.swallowed = findSwallowed(gofs, gofset, info, checked, self, imp.swallows, imp.heldRuns, boundNames(texts))
-	idx.modelWrites = findModelWrites(gofs, gofset, info, checked, self, imp.swallows)
+	idx.swallowed = findSwallowed(gofs, gofset, info, checked, self, idx.realm, imp.swallows, imp.heldRuns, boundNames(texts))
+	idx.modelWrites, idx.modelHeld = findModelWrites(gofs, gofset, info, checked, self, imp.swallows, imp.heldRuns)
+	idx.libWrites = findLibWrites(gofs, gofset, info, checked, imp.swallows)
 	idx.localRename = buildLocalRenames(gofs, gofset, info, self)
 	return idx
 }
@@ -1093,7 +1164,7 @@ func (ti *typeIndex) pStateMarks(gofs []*ast.File, fset *token.FileSet, info *ty
 	pPkgAt := map[[2]int]bool{}
 	for id, obj := range info.Uses {
 		pn, ok := obj.(*types.PkgName)
-		if !ok || !strings.Contains(pn.Imported().Path(), "/p/") {
+		if !ok || !isLibPath(pn.Imported().Path()) {
 			continue
 		}
 		if p := fset.Position(id.Pos()); filepath.Base(p.Filename) == self {
@@ -1136,7 +1207,7 @@ func (ti *typeIndex) pStateMarks(gofs []*ast.File, fset *token.FileSet, info *ty
 			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
 				if fn, ok := info.Uses[sel.Sel].(*types.Func); ok && fn.Pkg() != nil {
 					p := fn.Pkg().Path()
-					if !isRealmPath(p) && strings.Contains(p, "/p/") && ti.funcReturnsPStateSlotAST(fn, slot, map[string]bool{}) {
+					if isLibPath(p) && ti.funcReturnsPStateSlotAST(fn, slot, map[string]bool{}) {
 						return true
 					}
 				}
@@ -1239,7 +1310,7 @@ func markPState(info *types.Info, stateObjs map[types.Object]bool, lhs, rhs ast.
 // packageFiles is the file under translation plus its siblings, which is what
 // makes a type declared in another file of the same package visible.
 func packageFiles(path string, src []byte) []*std.MemFile {
-	files, _ := packageFilesInfo(path, src)
+	files, _ := packageFilesInfo(path, []*std.MemFile{{Name: filepath.Base(path), Body: string(src)}})
 	return files
 }
 
@@ -1348,13 +1419,14 @@ func specModuleGhostNames(src []byte, valueMap bool) []string {
 // packageFilesInfo is packageFiles and the first package file it found with a
 // line directive, or a file it could not read. A directive anywhere in the
 // package moves positions every type index in it is keyed on.
-func packageFilesInfo(path string, src []byte) ([]*std.MemFile, string) {
-	self := filepath.Base(path)
-	name := packageName(src)
-	files := []*std.MemFile{{Name: self, Body: string(src)}}
+func packageFilesInfo(path string, given []*std.MemFile) ([]*std.MemFile, string) {
+	name := packageName([]byte(given[0].Body))
+	files := slices.Clone(given)
 	directive := ""
-	if hasLineDirectiveText(files[0].Body) {
-		directive = self
+	for _, f := range given {
+		if directive == "" && hasLineDirectiveText(f.Body) {
+			directive = f.Name
+		}
 	}
 	if abs, _ := filepath.Abs(path); realmFileSet[abs] {
 		return append(files, builtinsFile(name)), directive
@@ -1369,7 +1441,7 @@ func packageFilesInfo(path string, src []byte) ([]*std.MemFile, string) {
 	}
 	for _, e := range entries {
 		file := e.Name()
-		if e.IsDir() || file == self || !strings.HasSuffix(file, ".gno") ||
+		if e.IsDir() || slices.ContainsFunc(given, func(f *std.MemFile) bool { return f.Name == file }) || !strings.HasSuffix(file, ".gno") ||
 			strings.HasSuffix(file, "_test.gno") || strings.HasSuffix(file, "_filetest.gno") {
 			continue
 		}
@@ -1442,6 +1514,7 @@ type gnoImporter struct {
 	shimFiles map[*ast.File]bool
 	types     map[ast.Expr]types.TypeAndValue
 	implicits map[ast.Node]types.Object
+	putAs     map[ast.Node][]retype // see noteRetypes
 	// Constants, of any package checked so far, built from a rounded value.
 	badConst map[*types.Const]bool
 	// Constants, of any package, and packages with a variable whose type
@@ -1498,7 +1571,7 @@ func newGnoImporter(from string) *gnoImporter {
 	root := gnoRoot(from)
 	imp := &gnoImporter{cache: map[string]*types.Package{}, missing: map[string]bool{},
 		astFiles: map[string][]*ast.File{}, objects: map[*ast.Ident]types.Object{},
-		types: map[ast.Expr]types.TypeAndValue{}, implicits: map[ast.Node]types.Object{},
+		types: map[ast.Expr]types.TypeAndValue{}, implicits: map[ast.Node]types.Object{}, putAs: map[ast.Node][]retype{},
 		shimFiles: map[*ast.File]bool{}, stdlib: map[string]bool{},
 		badConst: map[*types.Const]bool{}, mixedRunes: map[*types.Const]bool{}, runeIntPkg: map[string]bool{}, heldRuns: map[string]bool{}, set: map[types.Object]bool{}, swallows: newSwallows(), badLenPkg: map[string]bool{}, pointed: map[string]bool{},
 		retypes: map[*ast.CallExpr]string{}}
@@ -1606,6 +1679,7 @@ func (imp *gnoImporter) checkSource(path, name string, files []*std.MemFile) (*t
 		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Implicits: map[ast.Node]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{}}
 	pkg, _ := conf.Check(path, gofset, gofs, info)
+	writePrints(gofs, info, pkg)
 	maps.Copy(imp.types, info.Types)
 	maps.Copy(imp.implicits, info.Implicits)
 	maps.Copy(imp.objects, info.Uses)
@@ -1614,6 +1688,7 @@ func (imp *gnoImporter) checkSource(path, name string, files []*std.MemFile) (*t
 		if filepath.Base(gofset.Position(f.Pos()).Filename) == ".gnobuiltins.gno" {
 			imp.shimFiles[f] = true
 		}
+		noteRetypes(f, info, imp.putAs)
 		eachRetype(f, info, func(call *ast.CallExpr, _, _ types.Type) {
 			at := gofset.Position(call.Pos())
 			imp.retypes[call] = fmt.Sprintf("the conversion to %s at %s/%s:%d", types.ExprString(call.Fun), path, filepath.Base(at.Filename), at.Line)
@@ -2067,17 +2142,20 @@ func selectedName(e ast.Expr) string {
 
 // funcValuesIn lists the package's own functions and methods that files
 // other than self use as values rather than call.
-func funcValuesIn(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, self string) []*types.Func {
-	var out []*types.Func
-	seen := map[*types.Func]bool{}
+func funcValuesIn(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, self string) map[*types.Func]map[string]bool {
+	out := map[*types.Func]map[string]bool{}
+	in := ""
 	add := func(f *types.Func) {
-		if f != nil && f.Pkg() == pkg && !seen[f] {
-			seen[f] = true
-			out = append(out, f)
+		if f == nil || f.Pkg() != pkg {
+			return
 		}
+		if out[f] == nil {
+			out[f] = map[string]bool{}
+		}
+		out[f][in] = true
 	}
 	for _, f := range gofs {
-		if filepath.Base(fset.Position(f.Pos()).Filename) == self {
+		if in = filepath.Base(fset.Position(f.Pos()).Filename); in == self {
 			continue
 		}
 		callee, sel := map[ast.Expr]bool{}, map[*ast.Ident]bool{}
@@ -2318,6 +2396,7 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 				if t == nil {
 					return true
 				}
+				t = litType(t)
 				owner := foreignOf(t)
 				for idx, el := range x.Elts {
 					v := el
@@ -2482,15 +2561,16 @@ func inexactVal(v constant.Value) bool {
 }
 
 // taintedBy reports whether constant expression e holds, or is built from, a
-// rounded value or a constant in bad.
+// rounded value, a rune past 32 bits or a constant in bad.
 func taintedBy(e ast.Expr, info *types.Info, bad map[*types.Const]bool) bool {
 	hit := false
+	runes := &mixedRune{info: info}
 	ast.Inspect(e, func(n ast.Node) bool {
 		if hit {
 			return false
 		}
 		if x, ok := n.(ast.Expr); ok {
-			if tv, ok := info.Types[x]; ok && tv.Value != nil && inexactVal(tv.Value) {
+			if tv, ok := info.Types[x]; ok && tv.Value != nil && (inexactVal(tv.Value) || runes.wraps(x, tv.Value)) {
 				hit = true
 			}
 		}

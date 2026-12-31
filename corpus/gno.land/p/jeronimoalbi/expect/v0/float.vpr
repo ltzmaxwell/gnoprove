@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -768,20 +769,20 @@ method FloatChecker_ToEqual(c: FloatChecker_v, value: Flt)
   var tmp5: Ref
   var held6: Perm
   var held7: Perm
+  var pg5: Ref
   var tmp8: Ref
   var tmp9: Ref
   var held10: Perm
   var held11: Perm
   var held12: Perm
   var tmp13: Context_v
-  var tmp14: Bool
-  var tmp40: Ref
-  var tmp41: Bool
+  var tmp39: Ref
+  var tmp40: Bool
+  var tmp41: Ref
   var tmp42: Ref
-  var tmp43: Ref
+  var held43: Perm
   var held44: Perm
   var held45: Perm
-  var held46: Perm
   if (perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf) > none) {
     tmp4 := c.FloatChecker_v_ctx.Context_v_t.testingT_buf
   } else {
@@ -799,441 +800,441 @@ method FloatChecker_ToEqual(c: FloatChecker_v, value: Flt)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  if (perm(tmp3.testingT_buf) > none) {
-    tmp8 := tmp3.testingT_buf
+  pg5 := tmp3
+  if (perm(pg5.testingT_buf) > none) {
+    tmp8 := pg5.testingT_buf
   } else {
     tmp8 := null
   }
-  tmp9 := unbox_testingT(tmp3).testingT_v_buf
-  TestingT_Helper(tmp3)
+  tmp9 := unbox_testingT(pg5).testingT_v_buf
+  TestingT_Helper(pg5)
   slot_reentry()
-  held10 := perm(tmp3.testingT_buf)
-  exhale acc(tmp3.testingT_buf, held10) // a call with no contract can change this
-  inhale acc(tmp3.testingT_buf, held10)
+  held10 := perm(pg5.testingT_buf)
+  exhale acc(pg5.testingT_buf, held10) // a call with no contract can change this
+  inhale acc(pg5.testingT_buf, held10)
   held11 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held11) // opaque call: only private locals keep their facts
   inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held11)
-  held12 := perm(tmp3.testingT_buf)
-  exhale acc(tmp3.testingT_buf, held12) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.testingT_buf, held12)
+  held12 := perm(pg5.testingT_buf)
+  exhale acc(pg5.testingT_buf, held12) // opaque call: only private locals keep their facts
+  inhale acc(pg5.testingT_buf, held12)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   tmp13 := c.FloatChecker_v_ctx
-  tmp14 := fEq(c.FloatChecker_v_value, value)
-  tmp40 := new(lit1_env_c, lit1_env_value)
-  inhale closureTag(tmp40) == 1
-  tmp40.lit1_env_c := c
-  tmp40.lit1_env_value := value
-  fold ClosureEnv(tmp40)
+  tmp39 := new(lit1_env_c, lit1_env_value)
+  inhale closureTag(tmp39) == 1
+  tmp39.lit1_env_c := c
+  tmp39.lit1_env_value := value
+  fold ClosureEnv(tmp39)
   if (perm(tmp13.Context_v_t.testingT_buf) > none) {
-    tmp42 := tmp13.Context_v_t.testingT_buf
+    tmp41 := tmp13.Context_v_t.testingT_buf
   } else {
-    tmp42 := null
+    tmp41 := null
   }
-  tmp43 := unbox_testingT(tmp13.Context_v_t).testingT_v_buf
-  tmp41 := Context_CheckExpectation(tmp13, tmp14, tmp40)
+  tmp42 := unbox_testingT(tmp13.Context_v_t).testingT_v_buf
+  tmp40 := Context_CheckExpectation(tmp13, fEq(c.FloatChecker_v_value, value), tmp39)
   slot_reentry()
-  held44 := (tmp13.Context_v_t != null ? perm(tmp13.Context_v_t.testingT_buf) : none)
-  exhale acc(tmp13.Context_v_t.testingT_buf, held44) // a call with no contract can change this
-  inhale acc(tmp13.Context_v_t.testingT_buf, held44)
-  held45 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held45) // opaque call: only private locals keep their facts
-  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held45)
-  held46 := perm(tmp3.testingT_buf)
-  exhale acc(tmp3.testingT_buf, held46) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.testingT_buf, held46)
+  held43 := (tmp13.Context_v_t != null ? perm(tmp13.Context_v_t.testingT_buf) : none)
+  exhale acc(tmp13.Context_v_t.testingT_buf, held43) // a call with no contract can change this
+  inhale acc(tmp13.Context_v_t.testingT_buf, held43)
+  held44 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held44) // opaque call: only private locals keep their facts
+  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held44)
+  held45 := perm(pg5.testingT_buf)
+  exhale acc(pg5.testingT_buf, held45) // opaque call: only private locals keep their facts
+  inhale acc(pg5.testingT_buf, held45)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp40)
+  unfold ClosureEnv(tmp39)
 }
 
 method FloatChecker_ToBeGreaterThan(c: FloatChecker_v, value: Flt)
   requires c.FloatChecker_v_ctx.Context_v_t != null
 {
+  var tmp46: Ref
   var tmp47: Ref
   var tmp48: Ref
-  var tmp49: Ref
+  var held49: Perm
   var held50: Perm
-  var held51: Perm
+  var pg4: Ref
+  var tmp51: Ref
   var tmp52: Ref
-  var tmp53: Ref
+  var held53: Perm
   var held54: Perm
   var held55: Perm
-  var held56: Perm
-  var tmp57: Context_v
-  var tmp58: Bool
+  var tmp56: Context_v
+  var tmp82: Ref
+  var tmp83: Bool
   var tmp84: Ref
-  var tmp85: Bool
-  var tmp86: Ref
-  var tmp87: Ref
+  var tmp85: Ref
+  var held86: Perm
+  var held87: Perm
   var held88: Perm
-  var held89: Perm
-  var held90: Perm
   if (perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf) > none) {
-    tmp48 := c.FloatChecker_v_ctx.Context_v_t.testingT_buf
+    tmp47 := c.FloatChecker_v_ctx.Context_v_t.testingT_buf
   } else {
-    tmp48 := null
+    tmp47 := null
   }
-  tmp49 := unbox_testingT(c.FloatChecker_v_ctx.Context_v_t).testingT_v_buf
-  tmp47 := Context_T(c.FloatChecker_v_ctx)
+  tmp48 := unbox_testingT(c.FloatChecker_v_ctx.Context_v_t).testingT_v_buf
+  tmp46 := Context_T(c.FloatChecker_v_ctx)
   slot_reentry()
-  held50 := (c.FloatChecker_v_ctx.Context_v_t != null ? perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf) : none)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held50) // a call with no contract can change this
+  held49 := (c.FloatChecker_v_ctx.Context_v_t != null ? perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf) : none)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held49) // a call with no contract can change this
+  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held49)
+  held50 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held50) // opaque call: only private locals keep their facts
   inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held50)
-  held51 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held51) // opaque call: only private locals keep their facts
-  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held51)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  if (perm(tmp47.testingT_buf) > none) {
-    tmp52 := tmp47.testingT_buf
+  pg4 := tmp46
+  if (perm(pg4.testingT_buf) > none) {
+    tmp51 := pg4.testingT_buf
   } else {
-    tmp52 := null
+    tmp51 := null
   }
-  tmp53 := unbox_testingT(tmp47).testingT_v_buf
-  TestingT_Helper(tmp47)
+  tmp52 := unbox_testingT(pg4).testingT_v_buf
+  TestingT_Helper(pg4)
   slot_reentry()
-  held54 := perm(tmp47.testingT_buf)
-  exhale acc(tmp47.testingT_buf, held54) // a call with no contract can change this
-  inhale acc(tmp47.testingT_buf, held54)
-  held55 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held55) // opaque call: only private locals keep their facts
-  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held55)
-  held56 := perm(tmp47.testingT_buf)
-  exhale acc(tmp47.testingT_buf, held56) // opaque call: only private locals keep their facts
-  inhale acc(tmp47.testingT_buf, held56)
+  held53 := perm(pg4.testingT_buf)
+  exhale acc(pg4.testingT_buf, held53) // a call with no contract can change this
+  inhale acc(pg4.testingT_buf, held53)
+  held54 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held54) // opaque call: only private locals keep their facts
+  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held54)
+  held55 := perm(pg4.testingT_buf)
+  exhale acc(pg4.testingT_buf, held55) // opaque call: only private locals keep their facts
+  inhale acc(pg4.testingT_buf, held55)
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  tmp57 := c.FloatChecker_v_ctx
-  tmp58 := fLt(value, c.FloatChecker_v_value)
-  tmp84 := new(lit2_env_c, lit2_env_value)
-  inhale closureTag(tmp84) == 2
-  tmp84.lit2_env_c := c
-  tmp84.lit2_env_value := value
-  fold ClosureEnv(tmp84)
-  if (perm(tmp57.Context_v_t.testingT_buf) > none) {
-    tmp86 := tmp57.Context_v_t.testingT_buf
+  tmp56 := c.FloatChecker_v_ctx
+  tmp82 := new(lit2_env_c, lit2_env_value)
+  inhale closureTag(tmp82) == 2
+  tmp82.lit2_env_c := c
+  tmp82.lit2_env_value := value
+  fold ClosureEnv(tmp82)
+  if (perm(tmp56.Context_v_t.testingT_buf) > none) {
+    tmp84 := tmp56.Context_v_t.testingT_buf
   } else {
-    tmp86 := null
+    tmp84 := null
   }
-  tmp87 := unbox_testingT(tmp57.Context_v_t).testingT_v_buf
-  tmp85 := Context_CheckExpectation(tmp57, tmp58, tmp84)
+  tmp85 := unbox_testingT(tmp56.Context_v_t).testingT_v_buf
+  tmp83 := Context_CheckExpectation(tmp56, fLt(value, c.FloatChecker_v_value), tmp82)
   slot_reentry()
-  held88 := (tmp57.Context_v_t != null ? perm(tmp57.Context_v_t.testingT_buf) : none)
-  exhale acc(tmp57.Context_v_t.testingT_buf, held88) // a call with no contract can change this
-  inhale acc(tmp57.Context_v_t.testingT_buf, held88)
-  held89 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held89) // opaque call: only private locals keep their facts
-  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held89)
-  held90 := perm(tmp47.testingT_buf)
-  exhale acc(tmp47.testingT_buf, held90) // opaque call: only private locals keep their facts
-  inhale acc(tmp47.testingT_buf, held90)
+  held86 := (tmp56.Context_v_t != null ? perm(tmp56.Context_v_t.testingT_buf) : none)
+  exhale acc(tmp56.Context_v_t.testingT_buf, held86) // a call with no contract can change this
+  inhale acc(tmp56.Context_v_t.testingT_buf, held86)
+  held87 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held87) // opaque call: only private locals keep their facts
+  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held87)
+  held88 := perm(pg4.testingT_buf)
+  exhale acc(pg4.testingT_buf, held88) // opaque call: only private locals keep their facts
+  inhale acc(pg4.testingT_buf, held88)
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp84)
+  unfold ClosureEnv(tmp82)
 }
 
 method FloatChecker_ToBeGreaterOrEqualThan(c: FloatChecker_v, value: Flt)
   requires c.FloatChecker_v_ctx.Context_v_t != null
 {
+  var tmp89: Ref
+  var tmp90: Ref
   var tmp91: Ref
-  var tmp92: Ref
-  var tmp93: Ref
-  var held94: Perm
-  var held95: Perm
-  var tmp96: Ref
-  var tmp97: Ref
+  var held92: Perm
+  var held93: Perm
+  var pg3: Ref
+  var tmp94: Ref
+  var tmp95: Ref
+  var held96: Perm
+  var held97: Perm
   var held98: Perm
-  var held99: Perm
-  var held100: Perm
-  var tmp101: Context_v
-  var tmp102: Bool
+  var tmp99: Context_v
+  var tmp125: Ref
+  var tmp126: Bool
+  var tmp127: Ref
   var tmp128: Ref
-  var tmp129: Bool
-  var tmp130: Ref
-  var tmp131: Ref
-  var held132: Perm
-  var held133: Perm
-  var held134: Perm
+  var held129: Perm
+  var held130: Perm
+  var held131: Perm
   if (perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf) > none) {
-    tmp92 := c.FloatChecker_v_ctx.Context_v_t.testingT_buf
+    tmp90 := c.FloatChecker_v_ctx.Context_v_t.testingT_buf
   } else {
-    tmp92 := null
+    tmp90 := null
   }
-  tmp93 := unbox_testingT(c.FloatChecker_v_ctx.Context_v_t).testingT_v_buf
-  tmp91 := Context_T(c.FloatChecker_v_ctx)
+  tmp91 := unbox_testingT(c.FloatChecker_v_ctx.Context_v_t).testingT_v_buf
+  tmp89 := Context_T(c.FloatChecker_v_ctx)
   slot_reentry()
-  held94 := (c.FloatChecker_v_ctx.Context_v_t != null ? perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf) : none)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held94) // a call with no contract can change this
-  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held94)
-  held95 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held95) // opaque call: only private locals keep their facts
-  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held95)
+  held92 := (c.FloatChecker_v_ctx.Context_v_t != null ? perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf) : none)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held92) // a call with no contract can change this
+  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held92)
+  held93 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held93) // opaque call: only private locals keep their facts
+  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held93)
   label opq_w7
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-  if (perm(tmp91.testingT_buf) > none) {
-    tmp96 := tmp91.testingT_buf
+  pg3 := tmp89
+  if (perm(pg3.testingT_buf) > none) {
+    tmp94 := pg3.testingT_buf
   } else {
-    tmp96 := null
+    tmp94 := null
   }
-  tmp97 := unbox_testingT(tmp91).testingT_v_buf
-  TestingT_Helper(tmp91)
+  tmp95 := unbox_testingT(pg3).testingT_v_buf
+  TestingT_Helper(pg3)
   slot_reentry()
-  held98 := perm(tmp91.testingT_buf)
-  exhale acc(tmp91.testingT_buf, held98) // a call with no contract can change this
-  inhale acc(tmp91.testingT_buf, held98)
-  held99 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held99) // opaque call: only private locals keep their facts
-  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held99)
-  held100 := perm(tmp91.testingT_buf)
-  exhale acc(tmp91.testingT_buf, held100) // opaque call: only private locals keep their facts
-  inhale acc(tmp91.testingT_buf, held100)
+  held96 := perm(pg3.testingT_buf)
+  exhale acc(pg3.testingT_buf, held96) // a call with no contract can change this
+  inhale acc(pg3.testingT_buf, held96)
+  held97 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held97) // opaque call: only private locals keep their facts
+  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held97)
+  held98 := perm(pg3.testingT_buf)
+  exhale acc(pg3.testingT_buf, held98) // opaque call: only private locals keep their facts
+  inhale acc(pg3.testingT_buf, held98)
   label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  tmp101 := c.FloatChecker_v_ctx
-  tmp102 := fLe(value, c.FloatChecker_v_value)
-  tmp128 := new(lit3_env_c, lit3_env_value)
-  inhale closureTag(tmp128) == 3
-  tmp128.lit3_env_c := c
-  tmp128.lit3_env_value := value
-  fold ClosureEnv(tmp128)
-  if (perm(tmp101.Context_v_t.testingT_buf) > none) {
-    tmp130 := tmp101.Context_v_t.testingT_buf
+  tmp99 := c.FloatChecker_v_ctx
+  tmp125 := new(lit3_env_c, lit3_env_value)
+  inhale closureTag(tmp125) == 3
+  tmp125.lit3_env_c := c
+  tmp125.lit3_env_value := value
+  fold ClosureEnv(tmp125)
+  if (perm(tmp99.Context_v_t.testingT_buf) > none) {
+    tmp127 := tmp99.Context_v_t.testingT_buf
   } else {
-    tmp130 := null
+    tmp127 := null
   }
-  tmp131 := unbox_testingT(tmp101.Context_v_t).testingT_v_buf
-  tmp129 := Context_CheckExpectation(tmp101, tmp102, tmp128)
+  tmp128 := unbox_testingT(tmp99.Context_v_t).testingT_v_buf
+  tmp126 := Context_CheckExpectation(tmp99, fLe(value, c.FloatChecker_v_value), tmp125)
   slot_reentry()
-  held132 := (tmp101.Context_v_t != null ? perm(tmp101.Context_v_t.testingT_buf) : none)
-  exhale acc(tmp101.Context_v_t.testingT_buf, held132) // a call with no contract can change this
-  inhale acc(tmp101.Context_v_t.testingT_buf, held132)
-  held133 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held133) // opaque call: only private locals keep their facts
-  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held133)
-  held134 := perm(tmp91.testingT_buf)
-  exhale acc(tmp91.testingT_buf, held134) // opaque call: only private locals keep their facts
-  inhale acc(tmp91.testingT_buf, held134)
+  held129 := (tmp99.Context_v_t != null ? perm(tmp99.Context_v_t.testingT_buf) : none)
+  exhale acc(tmp99.Context_v_t.testingT_buf, held129) // a call with no contract can change this
+  inhale acc(tmp99.Context_v_t.testingT_buf, held129)
+  held130 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held130) // opaque call: only private locals keep their facts
+  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held130)
+  held131 := perm(pg3.testingT_buf)
+  exhale acc(pg3.testingT_buf, held131) // opaque call: only private locals keep their facts
+  inhale acc(pg3.testingT_buf, held131)
   label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp128)
+  unfold ClosureEnv(tmp125)
 }
 
 method FloatChecker_ToBeLowerThan(c: FloatChecker_v, value: Flt)
   requires c.FloatChecker_v_ctx.Context_v_t != null
 {
-  var tmp135: Ref
-  var tmp136: Ref
+  var tmp132: Ref
+  var tmp133: Ref
+  var tmp134: Ref
+  var held135: Perm
+  var held136: Perm
+  var pg2: Ref
   var tmp137: Ref
-  var held138: Perm
+  var tmp138: Ref
   var held139: Perm
-  var tmp140: Ref
-  var tmp141: Ref
-  var held142: Perm
-  var held143: Perm
-  var held144: Perm
-  var tmp145: Context_v
-  var tmp146: Bool
-  var tmp172: Ref
-  var tmp173: Bool
-  var tmp174: Ref
-  var tmp175: Ref
-  var held176: Perm
-  var held177: Perm
-  var held178: Perm
+  var held140: Perm
+  var held141: Perm
+  var tmp142: Context_v
+  var tmp168: Ref
+  var tmp169: Bool
+  var tmp170: Ref
+  var tmp171: Ref
+  var held172: Perm
+  var held173: Perm
+  var held174: Perm
   if (perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf) > none) {
-    tmp136 := c.FloatChecker_v_ctx.Context_v_t.testingT_buf
+    tmp133 := c.FloatChecker_v_ctx.Context_v_t.testingT_buf
   } else {
-    tmp136 := null
+    tmp133 := null
   }
-  tmp137 := unbox_testingT(c.FloatChecker_v_ctx.Context_v_t).testingT_v_buf
-  tmp135 := Context_T(c.FloatChecker_v_ctx)
+  tmp134 := unbox_testingT(c.FloatChecker_v_ctx.Context_v_t).testingT_v_buf
+  tmp132 := Context_T(c.FloatChecker_v_ctx)
   slot_reentry()
-  held138 := (c.FloatChecker_v_ctx.Context_v_t != null ? perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf) : none)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held138) // a call with no contract can change this
-  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held138)
-  held139 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held139) // opaque call: only private locals keep their facts
-  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held139)
+  held135 := (c.FloatChecker_v_ctx.Context_v_t != null ? perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf) : none)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held135) // a call with no contract can change this
+  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held135)
+  held136 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held136) // opaque call: only private locals keep their facts
+  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held136)
   label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  if (perm(tmp135.testingT_buf) > none) {
-    tmp140 := tmp135.testingT_buf
+  pg2 := tmp132
+  if (perm(pg2.testingT_buf) > none) {
+    tmp137 := pg2.testingT_buf
   } else {
-    tmp140 := null
+    tmp137 := null
   }
-  tmp141 := unbox_testingT(tmp135).testingT_v_buf
-  TestingT_Helper(tmp135)
+  tmp138 := unbox_testingT(pg2).testingT_v_buf
+  TestingT_Helper(pg2)
   slot_reentry()
-  held142 := perm(tmp135.testingT_buf)
-  exhale acc(tmp135.testingT_buf, held142) // a call with no contract can change this
-  inhale acc(tmp135.testingT_buf, held142)
-  held143 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held143) // opaque call: only private locals keep their facts
-  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held143)
-  held144 := perm(tmp135.testingT_buf)
-  exhale acc(tmp135.testingT_buf, held144) // opaque call: only private locals keep their facts
-  inhale acc(tmp135.testingT_buf, held144)
+  held139 := perm(pg2.testingT_buf)
+  exhale acc(pg2.testingT_buf, held139) // a call with no contract can change this
+  inhale acc(pg2.testingT_buf, held139)
+  held140 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held140) // opaque call: only private locals keep their facts
+  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held140)
+  held141 := perm(pg2.testingT_buf)
+  exhale acc(pg2.testingT_buf, held141) // opaque call: only private locals keep their facts
+  inhale acc(pg2.testingT_buf, held141)
   label opq_w11
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
-  tmp145 := c.FloatChecker_v_ctx
-  tmp146 := fLt(c.FloatChecker_v_value, value)
-  tmp172 := new(lit4_env_c, lit4_env_value)
-  inhale closureTag(tmp172) == 4
-  tmp172.lit4_env_c := c
-  tmp172.lit4_env_value := value
-  fold ClosureEnv(tmp172)
-  if (perm(tmp145.Context_v_t.testingT_buf) > none) {
-    tmp174 := tmp145.Context_v_t.testingT_buf
+  tmp142 := c.FloatChecker_v_ctx
+  tmp168 := new(lit4_env_c, lit4_env_value)
+  inhale closureTag(tmp168) == 4
+  tmp168.lit4_env_c := c
+  tmp168.lit4_env_value := value
+  fold ClosureEnv(tmp168)
+  if (perm(tmp142.Context_v_t.testingT_buf) > none) {
+    tmp170 := tmp142.Context_v_t.testingT_buf
   } else {
-    tmp174 := null
+    tmp170 := null
   }
-  tmp175 := unbox_testingT(tmp145.Context_v_t).testingT_v_buf
-  tmp173 := Context_CheckExpectation(tmp145, tmp146, tmp172)
+  tmp171 := unbox_testingT(tmp142.Context_v_t).testingT_v_buf
+  tmp169 := Context_CheckExpectation(tmp142, fLt(c.FloatChecker_v_value, value), tmp168)
   slot_reentry()
-  held176 := (tmp145.Context_v_t != null ? perm(tmp145.Context_v_t.testingT_buf) : none)
-  exhale acc(tmp145.Context_v_t.testingT_buf, held176) // a call with no contract can change this
-  inhale acc(tmp145.Context_v_t.testingT_buf, held176)
-  held177 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held177) // opaque call: only private locals keep their facts
-  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held177)
-  held178 := perm(tmp135.testingT_buf)
-  exhale acc(tmp135.testingT_buf, held178) // opaque call: only private locals keep their facts
-  inhale acc(tmp135.testingT_buf, held178)
+  held172 := (tmp142.Context_v_t != null ? perm(tmp142.Context_v_t.testingT_buf) : none)
+  exhale acc(tmp142.Context_v_t.testingT_buf, held172) // a call with no contract can change this
+  inhale acc(tmp142.Context_v_t.testingT_buf, held172)
+  held173 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held173) // opaque call: only private locals keep their facts
+  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held173)
+  held174 := perm(pg2.testingT_buf)
+  exhale acc(pg2.testingT_buf, held174) // opaque call: only private locals keep their facts
+  inhale acc(pg2.testingT_buf, held174)
   label opq_w12
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp172)
+  unfold ClosureEnv(tmp168)
 }
 
 method FloatChecker_ToBeLowerOrEqualThan(c: FloatChecker_v, value: Flt)
   requires c.FloatChecker_v_ctx.Context_v_t != null
 {
-  var tmp179: Ref
+  var tmp175: Ref
+  var tmp176: Ref
+  var tmp177: Ref
+  var held178: Perm
+  var held179: Perm
+  var pg1: Ref
   var tmp180: Ref
   var tmp181: Ref
   var held182: Perm
   var held183: Perm
-  var tmp184: Ref
-  var tmp185: Ref
-  var held186: Perm
-  var held187: Perm
-  var held188: Perm
-  var tmp189: Context_v
-  var tmp190: Bool
-  var tmp216: Ref
-  var tmp217: Bool
-  var tmp218: Ref
-  var tmp219: Ref
-  var held220: Perm
-  var held221: Perm
-  var held222: Perm
+  var held184: Perm
+  var tmp185: Context_v
+  var tmp211: Ref
+  var tmp212: Bool
+  var tmp213: Ref
+  var tmp214: Ref
+  var held215: Perm
+  var held216: Perm
+  var held217: Perm
   if (perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf) > none) {
-    tmp180 := c.FloatChecker_v_ctx.Context_v_t.testingT_buf
+    tmp176 := c.FloatChecker_v_ctx.Context_v_t.testingT_buf
   } else {
-    tmp180 := null
+    tmp176 := null
   }
-  tmp181 := unbox_testingT(c.FloatChecker_v_ctx.Context_v_t).testingT_v_buf
-  tmp179 := Context_T(c.FloatChecker_v_ctx)
+  tmp177 := unbox_testingT(c.FloatChecker_v_ctx.Context_v_t).testingT_v_buf
+  tmp175 := Context_T(c.FloatChecker_v_ctx)
   slot_reentry()
-  held182 := (c.FloatChecker_v_ctx.Context_v_t != null ? perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf) : none)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held182) // a call with no contract can change this
-  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held182)
-  held183 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held183) // opaque call: only private locals keep their facts
-  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held183)
+  held178 := (c.FloatChecker_v_ctx.Context_v_t != null ? perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf) : none)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held178) // a call with no contract can change this
+  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held178)
+  held179 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held179) // opaque call: only private locals keep their facts
+  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held179)
   label opq_w13
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w13](perm(ClosureEnv(opq_q0))))
-  if (perm(tmp179.testingT_buf) > none) {
-    tmp184 := tmp179.testingT_buf
+  pg1 := tmp175
+  if (perm(pg1.testingT_buf) > none) {
+    tmp180 := pg1.testingT_buf
   } else {
-    tmp184 := null
+    tmp180 := null
   }
-  tmp185 := unbox_testingT(tmp179).testingT_v_buf
-  TestingT_Helper(tmp179)
+  tmp181 := unbox_testingT(pg1).testingT_v_buf
+  TestingT_Helper(pg1)
   slot_reentry()
-  held186 := perm(tmp179.testingT_buf)
-  exhale acc(tmp179.testingT_buf, held186) // a call with no contract can change this
-  inhale acc(tmp179.testingT_buf, held186)
-  held187 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held187) // opaque call: only private locals keep their facts
-  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held187)
-  held188 := perm(tmp179.testingT_buf)
-  exhale acc(tmp179.testingT_buf, held188) // opaque call: only private locals keep their facts
-  inhale acc(tmp179.testingT_buf, held188)
+  held182 := perm(pg1.testingT_buf)
+  exhale acc(pg1.testingT_buf, held182) // a call with no contract can change this
+  inhale acc(pg1.testingT_buf, held182)
+  held183 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held183) // opaque call: only private locals keep their facts
+  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held183)
+  held184 := perm(pg1.testingT_buf)
+  exhale acc(pg1.testingT_buf, held184) // opaque call: only private locals keep their facts
+  inhale acc(pg1.testingT_buf, held184)
   label opq_w14
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
-  tmp189 := c.FloatChecker_v_ctx
-  tmp190 := fLe(c.FloatChecker_v_value, value)
-  tmp216 := new(lit5_env_c, lit5_env_value)
-  inhale closureTag(tmp216) == 5
-  tmp216.lit5_env_c := c
-  tmp216.lit5_env_value := value
-  fold ClosureEnv(tmp216)
-  if (perm(tmp189.Context_v_t.testingT_buf) > none) {
-    tmp218 := tmp189.Context_v_t.testingT_buf
+  tmp185 := c.FloatChecker_v_ctx
+  tmp211 := new(lit5_env_c, lit5_env_value)
+  inhale closureTag(tmp211) == 5
+  tmp211.lit5_env_c := c
+  tmp211.lit5_env_value := value
+  fold ClosureEnv(tmp211)
+  if (perm(tmp185.Context_v_t.testingT_buf) > none) {
+    tmp213 := tmp185.Context_v_t.testingT_buf
   } else {
-    tmp218 := null
+    tmp213 := null
   }
-  tmp219 := unbox_testingT(tmp189.Context_v_t).testingT_v_buf
-  tmp217 := Context_CheckExpectation(tmp189, tmp190, tmp216)
+  tmp214 := unbox_testingT(tmp185.Context_v_t).testingT_v_buf
+  tmp212 := Context_CheckExpectation(tmp185, fLe(c.FloatChecker_v_value, value), tmp211)
   slot_reentry()
-  held220 := (tmp189.Context_v_t != null ? perm(tmp189.Context_v_t.testingT_buf) : none)
-  exhale acc(tmp189.Context_v_t.testingT_buf, held220) // a call with no contract can change this
-  inhale acc(tmp189.Context_v_t.testingT_buf, held220)
-  held221 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held221) // opaque call: only private locals keep their facts
-  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held221)
-  held222 := perm(tmp179.testingT_buf)
-  exhale acc(tmp179.testingT_buf, held222) // opaque call: only private locals keep their facts
-  inhale acc(tmp179.testingT_buf, held222)
+  held215 := (tmp185.Context_v_t != null ? perm(tmp185.Context_v_t.testingT_buf) : none)
+  exhale acc(tmp185.Context_v_t.testingT_buf, held215) // a call with no contract can change this
+  inhale acc(tmp185.Context_v_t.testingT_buf, held215)
+  held216 := perm(c.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held216) // opaque call: only private locals keep their facts
+  inhale acc(c.FloatChecker_v_ctx.Context_v_t.testingT_buf, held216)
+  held217 := perm(pg1.testingT_buf)
+  exhale acc(pg1.testingT_buf, held217) // opaque call: only private locals keep their facts
+  inhale acc(pg1.testingT_buf, held217)
   label opq_w15
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp216)
+  unfold ClosureEnv(tmp211)
 }
 
 method formatFloat(value: Flt) returns (res0: Seq[Int])
 {
-  var tmp223: Seq[Int]
-  tmp223 := strconv_FormatFloat(value, 103, -1, 64)
+  var tmp218: Seq[Int]
+  tmp218 := strconv_FormatFloat(value, 103, -1, 64)
   slot_reentry()
   label opq_w16
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
-  res0 := tmp223
+  res0 := tmp218
 }
 
 method asFloat(value: Ref) returns (res0: Flt, res1: Ref)
 {
-  var tmp224: Flt
-  var tmp225: Flt
-  var tmp226: Ref
+  var tmp219: Flt
+  var tmp220: Flt
+  var tmp221: Ref
   if (typeOf(value) == -6) {
-    tmp224 := unboxFlt(value)
-    res0 := tmp224
+    tmp219 := unboxFlt(value)
+    res0 := tmp219
     res1 := null
     goto ret_end
   } else {
   if (typeOf(value) == -5) {
-    tmp225 := unboxFlt(value)
-    res0 := tmp225
+    tmp220 := unboxFlt(value)
+    res0 := tmp220
     res1 := null
     goto ret_end
   } else {
-        tmp226 := value
+        tmp221 := value
         res0 := fLit_0()
         res1 := glob_ErrIncompatibleType()
         goto ret_end
@@ -1247,114 +1248,114 @@ method lit1(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
   requires ClosureEnv(fval) && closureTag(fval) == 1
   ensures  ClosureEnv(fval)
 {
-  var tmp15: Seq[Int]
-  var tmp16: Flt
-  var tmp17: FloatChecker_v
+  var tmp14: Seq[Int]
+  var tmp15: Flt
+  var tmp16: FloatChecker_v
+  var held17: Perm
   var held18: Perm
   var held19: Perm
   var held20: Perm
-  var held21: Perm
   var got: Seq[Int]
-  var tmp22: Bool
+  var tmp21: Bool
+  var tmp22: Ref
   var tmp23: Ref
-  var tmp24: Ref
-  var tmp25: FloatChecker_v
+  var tmp24: FloatChecker_v
+  var held25: Perm
   var held26: Perm
   var held27: Perm
   var held28: Perm
   var held29: Perm
-  var held30: Perm
-  var tmp31: Seq[Int]
-  var tmp32: Flt
-  var tmp33: FloatChecker_v
+  var tmp30: Seq[Int]
+  var tmp31: Flt
+  var tmp32: FloatChecker_v
+  var held33: Perm
   var held34: Perm
   var held35: Perm
   var held36: Perm
-  var held37: Perm
   var want: Seq[Int]
+  var tmp37: Seq[Int]
   var tmp38: Seq[Int]
-  var tmp39: Seq[Int]
   unfold ClosureEnv(fval)
-  tmp16 := fval.lit1_env_c.FloatChecker_v_value
-  tmp15 := formatFloat(tmp16)
+  tmp15 := fval.lit1_env_c.FloatChecker_v_value
+  tmp14 := formatFloat(tmp15)
   if (perm(fval.lit1_env_c) > none) {
-    tmp17 := fval.lit1_env_c
+    tmp16 := fval.lit1_env_c
   }
   slot_reentry()
-  held18 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held18) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held18)
-  held19 := perm(fval.lit1_env_value)
-  exhale acc(fval.lit1_env_value, held19) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_value, held19)
-  held20 := perm(fval.lit1_env_c)
-  exhale acc(fval.lit1_env_c, held20) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_c, held20)
-  held21 := perm(tmp17.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp17.FloatChecker_v_ctx.Context_v_t.testingT_buf, held21) // opaque call: only private locals keep their facts
-  inhale acc(tmp17.FloatChecker_v_ctx.Context_v_t.testingT_buf, held21)
+  held17 := perm(ctx.Context_v_t.testingT_buf)
+  exhale acc(ctx.Context_v_t.testingT_buf, held17) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.testingT_buf, held17)
+  held18 := perm(fval.lit1_env_value)
+  exhale acc(fval.lit1_env_value, held18) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit1_env_value, held18)
+  held19 := perm(fval.lit1_env_c)
+  exhale acc(fval.lit1_env_c, held19) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit1_env_c, held19)
+  held20 := perm(tmp16.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(tmp16.FloatChecker_v_ctx.Context_v_t.testingT_buf, held20) // opaque call: only private locals keep their facts
+  inhale acc(tmp16.FloatChecker_v_ctx.Context_v_t.testingT_buf, held20)
   label opq_w17
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w17](perm(ClosureEnv(opq_q0))))
-  got := tmp15
+  got := tmp14
   if (perm(ctx.Context_v_t.testingT_buf) > none) {
-    tmp23 := ctx.Context_v_t.testingT_buf
+    tmp22 := ctx.Context_v_t.testingT_buf
   } else {
-    tmp23 := null
+    tmp22 := null
   }
-  tmp24 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
-  tmp22 := Context_IsNegated(ctx)
+  tmp23 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
+  tmp21 := Context_IsNegated(ctx)
   if (perm(fval.lit1_env_c) > none) {
-    tmp25 := fval.lit1_env_c
+    tmp24 := fval.lit1_env_c
   }
   slot_reentry()
-  held26 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
-  exhale acc(ctx.Context_v_t.testingT_buf, held26) // a call with no contract can change this
+  held25 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
+  exhale acc(ctx.Context_v_t.testingT_buf, held25) // a call with no contract can change this
+  inhale acc(ctx.Context_v_t.testingT_buf, held25)
+  held26 := perm(ctx.Context_v_t.testingT_buf)
+  exhale acc(ctx.Context_v_t.testingT_buf, held26) // opaque call: only private locals keep their facts
   inhale acc(ctx.Context_v_t.testingT_buf, held26)
-  held27 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held27) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held27)
-  held28 := perm(fval.lit1_env_value)
-  exhale acc(fval.lit1_env_value, held28) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_value, held28)
-  held29 := perm(fval.lit1_env_c)
-  exhale acc(fval.lit1_env_c, held29) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_c, held29)
-  held30 := perm(tmp25.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp25.FloatChecker_v_ctx.Context_v_t.testingT_buf, held30) // opaque call: only private locals keep their facts
-  inhale acc(tmp25.FloatChecker_v_ctx.Context_v_t.testingT_buf, held30)
+  held27 := perm(fval.lit1_env_value)
+  exhale acc(fval.lit1_env_value, held27) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit1_env_value, held27)
+  held28 := perm(fval.lit1_env_c)
+  exhale acc(fval.lit1_env_c, held28) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit1_env_c, held28)
+  held29 := perm(tmp24.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(tmp24.FloatChecker_v_ctx.Context_v_t.testingT_buf, held29) // opaque call: only private locals keep their facts
+  inhale acc(tmp24.FloatChecker_v_ctx.Context_v_t.testingT_buf, held29)
   label opq_w18
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
-  if ((!tmp22)) {
-    tmp32 := fval.lit1_env_value
-    tmp31 := formatFloat(tmp32)
+  if ((!tmp21)) {
+    tmp31 := fval.lit1_env_value
+    tmp30 := formatFloat(tmp31)
     if (perm(fval.lit1_env_c) > none) {
-      tmp33 := fval.lit1_env_c
+      tmp32 := fval.lit1_env_c
     }
     slot_reentry()
-    held34 := perm(ctx.Context_v_t.testingT_buf)
-    exhale acc(ctx.Context_v_t.testingT_buf, held34) // opaque call: only private locals keep their facts
-    inhale acc(ctx.Context_v_t.testingT_buf, held34)
-    held35 := perm(fval.lit1_env_value)
-    exhale acc(fval.lit1_env_value, held35) // opaque call: only private locals keep their facts
-    inhale acc(fval.lit1_env_value, held35)
-    held36 := perm(fval.lit1_env_c)
-    exhale acc(fval.lit1_env_c, held36) // opaque call: only private locals keep their facts
-    inhale acc(fval.lit1_env_c, held36)
-    held37 := perm(tmp33.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-    exhale acc(tmp33.FloatChecker_v_ctx.Context_v_t.testingT_buf, held37) // opaque call: only private locals keep their facts
-    inhale acc(tmp33.FloatChecker_v_ctx.Context_v_t.testingT_buf, held37)
+    held33 := perm(ctx.Context_v_t.testingT_buf)
+    exhale acc(ctx.Context_v_t.testingT_buf, held33) // opaque call: only private locals keep their facts
+    inhale acc(ctx.Context_v_t.testingT_buf, held33)
+    held34 := perm(fval.lit1_env_value)
+    exhale acc(fval.lit1_env_value, held34) // opaque call: only private locals keep their facts
+    inhale acc(fval.lit1_env_value, held34)
+    held35 := perm(fval.lit1_env_c)
+    exhale acc(fval.lit1_env_c, held35) // opaque call: only private locals keep their facts
+    inhale acc(fval.lit1_env_c, held35)
+    held36 := perm(tmp32.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+    exhale acc(tmp32.FloatChecker_v_ctx.Context_v_t.testingT_buf, held36) // opaque call: only private locals keep their facts
+    inhale acc(tmp32.FloatChecker_v_ctx.Context_v_t.testingT_buf, held36)
     label opq_w19
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w19](perm(ClosureEnv(opq_q0))))
-    want := tmp31
-    tmp38 := ufmt_Sprintf_3(strLit_e9115455d30d0fc5(), boxStr(got), boxStr(want))
-    res0 := tmp38
+    want := tmp30
+    tmp37 := ufmt_Sprintf_3(strLit_e9115455d30d0fc5(), boxStr(got), boxStr(want))
+    res0 := tmp37
     goto ret_end
   }
-  tmp39 := ufmt_Sprintf_2(strLit_fb8e2de32bba9521(), boxStr(got))
-  res0 := tmp39
+  tmp38 := ufmt_Sprintf_2(strLit_fb8e2de32bba9521(), boxStr(got))
+  res0 := tmp38
   label ret_end
   fold ClosureEnv(fval)
 }
@@ -1364,114 +1365,114 @@ method lit2(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
   requires ClosureEnv(fval) && closureTag(fval) == 2
   ensures  ClosureEnv(fval)
 {
-  var tmp59: Seq[Int]
-  var tmp60: Flt
-  var tmp61: FloatChecker_v
+  var tmp57: Seq[Int]
+  var tmp58: Flt
+  var tmp59: FloatChecker_v
+  var held60: Perm
+  var held61: Perm
   var held62: Perm
   var held63: Perm
-  var held64: Perm
-  var held65: Perm
   var got: Seq[Int]
-  var tmp66: Seq[Int]
-  var tmp67: Flt
-  var tmp68: FloatChecker_v
+  var tmp64: Seq[Int]
+  var tmp65: Flt
+  var tmp66: FloatChecker_v
+  var held67: Perm
+  var held68: Perm
   var held69: Perm
   var held70: Perm
-  var held71: Perm
-  var held72: Perm
   var want: Seq[Int]
-  var tmp73: Bool
-  var tmp74: Ref
-  var tmp75: Ref
-  var tmp76: FloatChecker_v
+  var tmp71: Bool
+  var tmp72: Ref
+  var tmp73: Ref
+  var tmp74: FloatChecker_v
+  var held75: Perm
+  var held76: Perm
   var held77: Perm
   var held78: Perm
   var held79: Perm
-  var held80: Perm
-  var held81: Perm
-  var tmp82: Seq[Int]
-  var tmp83: Seq[Int]
+  var tmp80: Seq[Int]
+  var tmp81: Seq[Int]
   unfold ClosureEnv(fval)
-  tmp60 := fval.lit2_env_c.FloatChecker_v_value
-  tmp59 := formatFloat(tmp60)
+  tmp58 := fval.lit2_env_c.FloatChecker_v_value
+  tmp57 := formatFloat(tmp58)
   if (perm(fval.lit2_env_c) > none) {
-    tmp61 := fval.lit2_env_c
+    tmp59 := fval.lit2_env_c
   }
   slot_reentry()
-  held62 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held62) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held62)
-  held63 := perm(fval.lit2_env_value)
-  exhale acc(fval.lit2_env_value, held63) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit2_env_value, held63)
-  held64 := perm(fval.lit2_env_c)
-  exhale acc(fval.lit2_env_c, held64) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit2_env_c, held64)
-  held65 := perm(tmp61.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp61.FloatChecker_v_ctx.Context_v_t.testingT_buf, held65) // opaque call: only private locals keep their facts
-  inhale acc(tmp61.FloatChecker_v_ctx.Context_v_t.testingT_buf, held65)
+  held60 := perm(ctx.Context_v_t.testingT_buf)
+  exhale acc(ctx.Context_v_t.testingT_buf, held60) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.testingT_buf, held60)
+  held61 := perm(fval.lit2_env_value)
+  exhale acc(fval.lit2_env_value, held61) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit2_env_value, held61)
+  held62 := perm(fval.lit2_env_c)
+  exhale acc(fval.lit2_env_c, held62) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit2_env_c, held62)
+  held63 := perm(tmp59.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(tmp59.FloatChecker_v_ctx.Context_v_t.testingT_buf, held63) // opaque call: only private locals keep their facts
+  inhale acc(tmp59.FloatChecker_v_ctx.Context_v_t.testingT_buf, held63)
   label opq_w20
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w20](perm(ClosureEnv(opq_q0))))
-  got := tmp59
-  tmp67 := fval.lit2_env_value
-  tmp66 := formatFloat(tmp67)
+  got := tmp57
+  tmp65 := fval.lit2_env_value
+  tmp64 := formatFloat(tmp65)
   if (perm(fval.lit2_env_c) > none) {
-    tmp68 := fval.lit2_env_c
+    tmp66 := fval.lit2_env_c
   }
   slot_reentry()
-  held69 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held69) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held69)
-  held70 := perm(fval.lit2_env_value)
-  exhale acc(fval.lit2_env_value, held70) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit2_env_value, held70)
-  held71 := perm(fval.lit2_env_c)
-  exhale acc(fval.lit2_env_c, held71) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit2_env_c, held71)
-  held72 := perm(tmp68.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp68.FloatChecker_v_ctx.Context_v_t.testingT_buf, held72) // opaque call: only private locals keep their facts
-  inhale acc(tmp68.FloatChecker_v_ctx.Context_v_t.testingT_buf, held72)
+  held67 := perm(ctx.Context_v_t.testingT_buf)
+  exhale acc(ctx.Context_v_t.testingT_buf, held67) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.testingT_buf, held67)
+  held68 := perm(fval.lit2_env_value)
+  exhale acc(fval.lit2_env_value, held68) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit2_env_value, held68)
+  held69 := perm(fval.lit2_env_c)
+  exhale acc(fval.lit2_env_c, held69) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit2_env_c, held69)
+  held70 := perm(tmp66.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(tmp66.FloatChecker_v_ctx.Context_v_t.testingT_buf, held70) // opaque call: only private locals keep their facts
+  inhale acc(tmp66.FloatChecker_v_ctx.Context_v_t.testingT_buf, held70)
   label opq_w21
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w21](perm(ClosureEnv(opq_q0))))
-  want := tmp66
+  want := tmp64
   if (perm(ctx.Context_v_t.testingT_buf) > none) {
-    tmp74 := ctx.Context_v_t.testingT_buf
+    tmp72 := ctx.Context_v_t.testingT_buf
   } else {
-    tmp74 := null
+    tmp72 := null
   }
-  tmp75 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
-  tmp73 := Context_IsNegated(ctx)
+  tmp73 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
+  tmp71 := Context_IsNegated(ctx)
   if (perm(fval.lit2_env_c) > none) {
-    tmp76 := fval.lit2_env_c
+    tmp74 := fval.lit2_env_c
   }
   slot_reentry()
-  held77 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
-  exhale acc(ctx.Context_v_t.testingT_buf, held77) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.testingT_buf, held77)
-  held78 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held78) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held78)
-  held79 := perm(fval.lit2_env_value)
-  exhale acc(fval.lit2_env_value, held79) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit2_env_value, held79)
-  held80 := perm(fval.lit2_env_c)
-  exhale acc(fval.lit2_env_c, held80) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit2_env_c, held80)
-  held81 := perm(tmp76.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp76.FloatChecker_v_ctx.Context_v_t.testingT_buf, held81) // opaque call: only private locals keep their facts
-  inhale acc(tmp76.FloatChecker_v_ctx.Context_v_t.testingT_buf, held81)
+  held75 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
+  exhale acc(ctx.Context_v_t.testingT_buf, held75) // a call with no contract can change this
+  inhale acc(ctx.Context_v_t.testingT_buf, held75)
+  held76 := perm(ctx.Context_v_t.testingT_buf)
+  exhale acc(ctx.Context_v_t.testingT_buf, held76) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.testingT_buf, held76)
+  held77 := perm(fval.lit2_env_value)
+  exhale acc(fval.lit2_env_value, held77) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit2_env_value, held77)
+  held78 := perm(fval.lit2_env_c)
+  exhale acc(fval.lit2_env_c, held78) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit2_env_c, held78)
+  held79 := perm(tmp74.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(tmp74.FloatChecker_v_ctx.Context_v_t.testingT_buf, held79) // opaque call: only private locals keep their facts
+  inhale acc(tmp74.FloatChecker_v_ctx.Context_v_t.testingT_buf, held79)
   label opq_w22
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w22](perm(ClosureEnv(opq_q0))))
-  if ((!tmp73)) {
-    tmp82 := ufmt_Sprintf_3(strLit_18576556640add78(), boxStr(want), boxStr(got))
-    res0 := tmp82
+  if ((!tmp71)) {
+    tmp80 := ufmt_Sprintf_3(strLit_18576556640add78(), boxStr(want), boxStr(got))
+    res0 := tmp80
     goto ret_end
   }
-  tmp83 := ufmt_Sprintf_3(strLit_3bbc71490e89d1a7(), boxStr(want), boxStr(got))
-  res0 := tmp83
+  tmp81 := ufmt_Sprintf_3(strLit_3bbc71490e89d1a7(), boxStr(want), boxStr(got))
+  res0 := tmp81
   label ret_end
   fold ClosureEnv(fval)
 }
@@ -1481,114 +1482,114 @@ method lit3(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
   requires ClosureEnv(fval) && closureTag(fval) == 3
   ensures  ClosureEnv(fval)
 {
-  var tmp103: Seq[Int]
-  var tmp104: Flt
-  var tmp105: FloatChecker_v
+  var tmp100: Seq[Int]
+  var tmp101: Flt
+  var tmp102: FloatChecker_v
+  var held103: Perm
+  var held104: Perm
+  var held105: Perm
   var held106: Perm
-  var held107: Perm
-  var held108: Perm
-  var held109: Perm
   var got: Seq[Int]
-  var tmp110: Seq[Int]
-  var tmp111: Flt
-  var tmp112: FloatChecker_v
+  var tmp107: Seq[Int]
+  var tmp108: Flt
+  var tmp109: FloatChecker_v
+  var held110: Perm
+  var held111: Perm
+  var held112: Perm
   var held113: Perm
-  var held114: Perm
-  var held115: Perm
-  var held116: Perm
   var want: Seq[Int]
-  var tmp117: Bool
-  var tmp118: Ref
-  var tmp119: Ref
-  var tmp120: FloatChecker_v
+  var tmp114: Bool
+  var tmp115: Ref
+  var tmp116: Ref
+  var tmp117: FloatChecker_v
+  var held118: Perm
+  var held119: Perm
+  var held120: Perm
   var held121: Perm
   var held122: Perm
-  var held123: Perm
-  var held124: Perm
-  var held125: Perm
-  var tmp126: Seq[Int]
-  var tmp127: Seq[Int]
+  var tmp123: Seq[Int]
+  var tmp124: Seq[Int]
   unfold ClosureEnv(fval)
-  tmp104 := fval.lit3_env_c.FloatChecker_v_value
-  tmp103 := formatFloat(tmp104)
+  tmp101 := fval.lit3_env_c.FloatChecker_v_value
+  tmp100 := formatFloat(tmp101)
   if (perm(fval.lit3_env_c) > none) {
-    tmp105 := fval.lit3_env_c
+    tmp102 := fval.lit3_env_c
   }
   slot_reentry()
-  held106 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held106) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held106)
-  held107 := perm(fval.lit3_env_value)
-  exhale acc(fval.lit3_env_value, held107) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit3_env_value, held107)
-  held108 := perm(fval.lit3_env_c)
-  exhale acc(fval.lit3_env_c, held108) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit3_env_c, held108)
-  held109 := perm(tmp105.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp105.FloatChecker_v_ctx.Context_v_t.testingT_buf, held109) // opaque call: only private locals keep their facts
-  inhale acc(tmp105.FloatChecker_v_ctx.Context_v_t.testingT_buf, held109)
+  held103 := perm(ctx.Context_v_t.testingT_buf)
+  exhale acc(ctx.Context_v_t.testingT_buf, held103) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.testingT_buf, held103)
+  held104 := perm(fval.lit3_env_value)
+  exhale acc(fval.lit3_env_value, held104) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit3_env_value, held104)
+  held105 := perm(fval.lit3_env_c)
+  exhale acc(fval.lit3_env_c, held105) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit3_env_c, held105)
+  held106 := perm(tmp102.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(tmp102.FloatChecker_v_ctx.Context_v_t.testingT_buf, held106) // opaque call: only private locals keep their facts
+  inhale acc(tmp102.FloatChecker_v_ctx.Context_v_t.testingT_buf, held106)
   label opq_w23
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w23](perm(ClosureEnv(opq_q0))))
-  got := tmp103
-  tmp111 := fval.lit3_env_value
-  tmp110 := formatFloat(tmp111)
+  got := tmp100
+  tmp108 := fval.lit3_env_value
+  tmp107 := formatFloat(tmp108)
   if (perm(fval.lit3_env_c) > none) {
-    tmp112 := fval.lit3_env_c
+    tmp109 := fval.lit3_env_c
   }
   slot_reentry()
-  held113 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held113) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held113)
-  held114 := perm(fval.lit3_env_value)
-  exhale acc(fval.lit3_env_value, held114) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit3_env_value, held114)
-  held115 := perm(fval.lit3_env_c)
-  exhale acc(fval.lit3_env_c, held115) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit3_env_c, held115)
-  held116 := perm(tmp112.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp112.FloatChecker_v_ctx.Context_v_t.testingT_buf, held116) // opaque call: only private locals keep their facts
-  inhale acc(tmp112.FloatChecker_v_ctx.Context_v_t.testingT_buf, held116)
+  held110 := perm(ctx.Context_v_t.testingT_buf)
+  exhale acc(ctx.Context_v_t.testingT_buf, held110) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.testingT_buf, held110)
+  held111 := perm(fval.lit3_env_value)
+  exhale acc(fval.lit3_env_value, held111) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit3_env_value, held111)
+  held112 := perm(fval.lit3_env_c)
+  exhale acc(fval.lit3_env_c, held112) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit3_env_c, held112)
+  held113 := perm(tmp109.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(tmp109.FloatChecker_v_ctx.Context_v_t.testingT_buf, held113) // opaque call: only private locals keep their facts
+  inhale acc(tmp109.FloatChecker_v_ctx.Context_v_t.testingT_buf, held113)
   label opq_w24
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
-  want := tmp110
+  want := tmp107
   if (perm(ctx.Context_v_t.testingT_buf) > none) {
-    tmp118 := ctx.Context_v_t.testingT_buf
+    tmp115 := ctx.Context_v_t.testingT_buf
   } else {
-    tmp118 := null
+    tmp115 := null
   }
-  tmp119 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
-  tmp117 := Context_IsNegated(ctx)
+  tmp116 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
+  tmp114 := Context_IsNegated(ctx)
   if (perm(fval.lit3_env_c) > none) {
-    tmp120 := fval.lit3_env_c
+    tmp117 := fval.lit3_env_c
   }
   slot_reentry()
-  held121 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
-  exhale acc(ctx.Context_v_t.testingT_buf, held121) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.testingT_buf, held121)
-  held122 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held122) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held122)
-  held123 := perm(fval.lit3_env_value)
-  exhale acc(fval.lit3_env_value, held123) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit3_env_value, held123)
-  held124 := perm(fval.lit3_env_c)
-  exhale acc(fval.lit3_env_c, held124) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit3_env_c, held124)
-  held125 := perm(tmp120.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp120.FloatChecker_v_ctx.Context_v_t.testingT_buf, held125) // opaque call: only private locals keep their facts
-  inhale acc(tmp120.FloatChecker_v_ctx.Context_v_t.testingT_buf, held125)
+  held118 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
+  exhale acc(ctx.Context_v_t.testingT_buf, held118) // a call with no contract can change this
+  inhale acc(ctx.Context_v_t.testingT_buf, held118)
+  held119 := perm(ctx.Context_v_t.testingT_buf)
+  exhale acc(ctx.Context_v_t.testingT_buf, held119) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.testingT_buf, held119)
+  held120 := perm(fval.lit3_env_value)
+  exhale acc(fval.lit3_env_value, held120) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit3_env_value, held120)
+  held121 := perm(fval.lit3_env_c)
+  exhale acc(fval.lit3_env_c, held121) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit3_env_c, held121)
+  held122 := perm(tmp117.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(tmp117.FloatChecker_v_ctx.Context_v_t.testingT_buf, held122) // opaque call: only private locals keep their facts
+  inhale acc(tmp117.FloatChecker_v_ctx.Context_v_t.testingT_buf, held122)
   label opq_w25
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w25](perm(ClosureEnv(opq_q0))))
-  if ((!tmp117)) {
-    tmp126 := ufmt_Sprintf_3(strLit_5a84a0b84d1d130d(), boxStr(want), boxStr(got))
-    res0 := tmp126
+  if ((!tmp114)) {
+    tmp123 := ufmt_Sprintf_3(strLit_5a84a0b84d1d130d(), boxStr(want), boxStr(got))
+    res0 := tmp123
     goto ret_end
   }
-  tmp127 := ufmt_Sprintf_3(strLit_7f74029585b1db0e(), boxStr(want), boxStr(got))
-  res0 := tmp127
+  tmp124 := ufmt_Sprintf_3(strLit_7f74029585b1db0e(), boxStr(want), boxStr(got))
+  res0 := tmp124
   label ret_end
   fold ClosureEnv(fval)
 }
@@ -1598,114 +1599,114 @@ method lit4(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
   requires ClosureEnv(fval) && closureTag(fval) == 4
   ensures  ClosureEnv(fval)
 {
-  var tmp147: Seq[Int]
-  var tmp148: Flt
-  var tmp149: FloatChecker_v
-  var held150: Perm
-  var held151: Perm
-  var held152: Perm
-  var held153: Perm
+  var tmp143: Seq[Int]
+  var tmp144: Flt
+  var tmp145: FloatChecker_v
+  var held146: Perm
+  var held147: Perm
+  var held148: Perm
+  var held149: Perm
   var got: Seq[Int]
-  var tmp154: Seq[Int]
-  var tmp155: Flt
-  var tmp156: FloatChecker_v
-  var held157: Perm
-  var held158: Perm
-  var held159: Perm
-  var held160: Perm
+  var tmp150: Seq[Int]
+  var tmp151: Flt
+  var tmp152: FloatChecker_v
+  var held153: Perm
+  var held154: Perm
+  var held155: Perm
+  var held156: Perm
   var want: Seq[Int]
-  var tmp161: Bool
-  var tmp162: Ref
-  var tmp163: Ref
-  var tmp164: FloatChecker_v
+  var tmp157: Bool
+  var tmp158: Ref
+  var tmp159: Ref
+  var tmp160: FloatChecker_v
+  var held161: Perm
+  var held162: Perm
+  var held163: Perm
+  var held164: Perm
   var held165: Perm
-  var held166: Perm
-  var held167: Perm
-  var held168: Perm
-  var held169: Perm
-  var tmp170: Seq[Int]
-  var tmp171: Seq[Int]
+  var tmp166: Seq[Int]
+  var tmp167: Seq[Int]
   unfold ClosureEnv(fval)
-  tmp148 := fval.lit4_env_c.FloatChecker_v_value
-  tmp147 := formatFloat(tmp148)
+  tmp144 := fval.lit4_env_c.FloatChecker_v_value
+  tmp143 := formatFloat(tmp144)
   if (perm(fval.lit4_env_c) > none) {
-    tmp149 := fval.lit4_env_c
+    tmp145 := fval.lit4_env_c
   }
   slot_reentry()
-  held150 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held150) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held150)
-  held151 := perm(fval.lit4_env_value)
-  exhale acc(fval.lit4_env_value, held151) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit4_env_value, held151)
-  held152 := perm(fval.lit4_env_c)
-  exhale acc(fval.lit4_env_c, held152) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit4_env_c, held152)
-  held153 := perm(tmp149.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp149.FloatChecker_v_ctx.Context_v_t.testingT_buf, held153) // opaque call: only private locals keep their facts
-  inhale acc(tmp149.FloatChecker_v_ctx.Context_v_t.testingT_buf, held153)
+  held146 := perm(ctx.Context_v_t.testingT_buf)
+  exhale acc(ctx.Context_v_t.testingT_buf, held146) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.testingT_buf, held146)
+  held147 := perm(fval.lit4_env_value)
+  exhale acc(fval.lit4_env_value, held147) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit4_env_value, held147)
+  held148 := perm(fval.lit4_env_c)
+  exhale acc(fval.lit4_env_c, held148) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit4_env_c, held148)
+  held149 := perm(tmp145.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(tmp145.FloatChecker_v_ctx.Context_v_t.testingT_buf, held149) // opaque call: only private locals keep their facts
+  inhale acc(tmp145.FloatChecker_v_ctx.Context_v_t.testingT_buf, held149)
   label opq_w26
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w26](perm(ClosureEnv(opq_q0))))
-  got := tmp147
-  tmp155 := fval.lit4_env_value
-  tmp154 := formatFloat(tmp155)
+  got := tmp143
+  tmp151 := fval.lit4_env_value
+  tmp150 := formatFloat(tmp151)
   if (perm(fval.lit4_env_c) > none) {
-    tmp156 := fval.lit4_env_c
+    tmp152 := fval.lit4_env_c
   }
   slot_reentry()
-  held157 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held157) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held157)
-  held158 := perm(fval.lit4_env_value)
-  exhale acc(fval.lit4_env_value, held158) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit4_env_value, held158)
-  held159 := perm(fval.lit4_env_c)
-  exhale acc(fval.lit4_env_c, held159) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit4_env_c, held159)
-  held160 := perm(tmp156.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp156.FloatChecker_v_ctx.Context_v_t.testingT_buf, held160) // opaque call: only private locals keep their facts
-  inhale acc(tmp156.FloatChecker_v_ctx.Context_v_t.testingT_buf, held160)
+  held153 := perm(ctx.Context_v_t.testingT_buf)
+  exhale acc(ctx.Context_v_t.testingT_buf, held153) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.testingT_buf, held153)
+  held154 := perm(fval.lit4_env_value)
+  exhale acc(fval.lit4_env_value, held154) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit4_env_value, held154)
+  held155 := perm(fval.lit4_env_c)
+  exhale acc(fval.lit4_env_c, held155) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit4_env_c, held155)
+  held156 := perm(tmp152.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(tmp152.FloatChecker_v_ctx.Context_v_t.testingT_buf, held156) // opaque call: only private locals keep their facts
+  inhale acc(tmp152.FloatChecker_v_ctx.Context_v_t.testingT_buf, held156)
   label opq_w27
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w27](perm(ClosureEnv(opq_q0))))
-  want := tmp154
+  want := tmp150
   if (perm(ctx.Context_v_t.testingT_buf) > none) {
-    tmp162 := ctx.Context_v_t.testingT_buf
+    tmp158 := ctx.Context_v_t.testingT_buf
   } else {
-    tmp162 := null
+    tmp158 := null
   }
-  tmp163 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
-  tmp161 := Context_IsNegated(ctx)
+  tmp159 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
+  tmp157 := Context_IsNegated(ctx)
   if (perm(fval.lit4_env_c) > none) {
-    tmp164 := fval.lit4_env_c
+    tmp160 := fval.lit4_env_c
   }
   slot_reentry()
-  held165 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
-  exhale acc(ctx.Context_v_t.testingT_buf, held165) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.testingT_buf, held165)
-  held166 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held166) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held166)
-  held167 := perm(fval.lit4_env_value)
-  exhale acc(fval.lit4_env_value, held167) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit4_env_value, held167)
-  held168 := perm(fval.lit4_env_c)
-  exhale acc(fval.lit4_env_c, held168) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit4_env_c, held168)
-  held169 := perm(tmp164.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp164.FloatChecker_v_ctx.Context_v_t.testingT_buf, held169) // opaque call: only private locals keep their facts
-  inhale acc(tmp164.FloatChecker_v_ctx.Context_v_t.testingT_buf, held169)
+  held161 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
+  exhale acc(ctx.Context_v_t.testingT_buf, held161) // a call with no contract can change this
+  inhale acc(ctx.Context_v_t.testingT_buf, held161)
+  held162 := perm(ctx.Context_v_t.testingT_buf)
+  exhale acc(ctx.Context_v_t.testingT_buf, held162) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.testingT_buf, held162)
+  held163 := perm(fval.lit4_env_value)
+  exhale acc(fval.lit4_env_value, held163) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit4_env_value, held163)
+  held164 := perm(fval.lit4_env_c)
+  exhale acc(fval.lit4_env_c, held164) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit4_env_c, held164)
+  held165 := perm(tmp160.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(tmp160.FloatChecker_v_ctx.Context_v_t.testingT_buf, held165) // opaque call: only private locals keep their facts
+  inhale acc(tmp160.FloatChecker_v_ctx.Context_v_t.testingT_buf, held165)
   label opq_w28
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w28](perm(ClosureEnv(opq_q0))))
-  if ((!tmp161)) {
-    tmp170 := ufmt_Sprintf_3(strLit_0171fff61a39c355(), boxStr(want), boxStr(got))
-    res0 := tmp170
+  if ((!tmp157)) {
+    tmp166 := ufmt_Sprintf_3(strLit_0171fff61a39c355(), boxStr(want), boxStr(got))
+    res0 := tmp166
     goto ret_end
   }
-  tmp171 := ufmt_Sprintf_3(strLit_0e485411e5013324(), boxStr(want), boxStr(got))
-  res0 := tmp171
+  tmp167 := ufmt_Sprintf_3(strLit_0e485411e5013324(), boxStr(want), boxStr(got))
+  res0 := tmp167
   label ret_end
   fold ClosureEnv(fval)
 }
@@ -1715,114 +1716,114 @@ method lit5(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
   requires ClosureEnv(fval) && closureTag(fval) == 5
   ensures  ClosureEnv(fval)
 {
-  var tmp191: Seq[Int]
-  var tmp192: Flt
-  var tmp193: FloatChecker_v
-  var held194: Perm
-  var held195: Perm
+  var tmp186: Seq[Int]
+  var tmp187: Flt
+  var tmp188: FloatChecker_v
+  var held189: Perm
+  var held190: Perm
+  var held191: Perm
+  var held192: Perm
+  var got: Seq[Int]
+  var tmp193: Seq[Int]
+  var tmp194: Flt
+  var tmp195: FloatChecker_v
   var held196: Perm
   var held197: Perm
-  var got: Seq[Int]
-  var tmp198: Seq[Int]
-  var tmp199: Flt
-  var tmp200: FloatChecker_v
-  var held201: Perm
-  var held202: Perm
-  var held203: Perm
-  var held204: Perm
+  var held198: Perm
+  var held199: Perm
   var want: Seq[Int]
-  var tmp205: Bool
-  var tmp206: Ref
-  var tmp207: Ref
-  var tmp208: FloatChecker_v
-  var held209: Perm
-  var held210: Perm
-  var held211: Perm
-  var held212: Perm
-  var held213: Perm
-  var tmp214: Seq[Int]
-  var tmp215: Seq[Int]
+  var tmp200: Bool
+  var tmp201: Ref
+  var tmp202: Ref
+  var tmp203: FloatChecker_v
+  var held204: Perm
+  var held205: Perm
+  var held206: Perm
+  var held207: Perm
+  var held208: Perm
+  var tmp209: Seq[Int]
+  var tmp210: Seq[Int]
   unfold ClosureEnv(fval)
-  tmp192 := fval.lit5_env_c.FloatChecker_v_value
-  tmp191 := formatFloat(tmp192)
+  tmp187 := fval.lit5_env_c.FloatChecker_v_value
+  tmp186 := formatFloat(tmp187)
   if (perm(fval.lit5_env_c) > none) {
-    tmp193 := fval.lit5_env_c
+    tmp188 := fval.lit5_env_c
   }
   slot_reentry()
-  held194 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held194) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held194)
-  held195 := perm(fval.lit5_env_value)
-  exhale acc(fval.lit5_env_value, held195) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit5_env_value, held195)
-  held196 := perm(fval.lit5_env_c)
-  exhale acc(fval.lit5_env_c, held196) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit5_env_c, held196)
-  held197 := perm(tmp193.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp193.FloatChecker_v_ctx.Context_v_t.testingT_buf, held197) // opaque call: only private locals keep their facts
-  inhale acc(tmp193.FloatChecker_v_ctx.Context_v_t.testingT_buf, held197)
+  held189 := perm(ctx.Context_v_t.testingT_buf)
+  exhale acc(ctx.Context_v_t.testingT_buf, held189) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.testingT_buf, held189)
+  held190 := perm(fval.lit5_env_value)
+  exhale acc(fval.lit5_env_value, held190) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit5_env_value, held190)
+  held191 := perm(fval.lit5_env_c)
+  exhale acc(fval.lit5_env_c, held191) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit5_env_c, held191)
+  held192 := perm(tmp188.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(tmp188.FloatChecker_v_ctx.Context_v_t.testingT_buf, held192) // opaque call: only private locals keep their facts
+  inhale acc(tmp188.FloatChecker_v_ctx.Context_v_t.testingT_buf, held192)
   label opq_w29
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w29](perm(ClosureEnv(opq_q0))))
-  got := tmp191
-  tmp199 := fval.lit5_env_value
-  tmp198 := formatFloat(tmp199)
+  got := tmp186
+  tmp194 := fval.lit5_env_value
+  tmp193 := formatFloat(tmp194)
   if (perm(fval.lit5_env_c) > none) {
-    tmp200 := fval.lit5_env_c
+    tmp195 := fval.lit5_env_c
   }
   slot_reentry()
-  held201 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held201) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held201)
-  held202 := perm(fval.lit5_env_value)
-  exhale acc(fval.lit5_env_value, held202) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit5_env_value, held202)
-  held203 := perm(fval.lit5_env_c)
-  exhale acc(fval.lit5_env_c, held203) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit5_env_c, held203)
-  held204 := perm(tmp200.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp200.FloatChecker_v_ctx.Context_v_t.testingT_buf, held204) // opaque call: only private locals keep their facts
-  inhale acc(tmp200.FloatChecker_v_ctx.Context_v_t.testingT_buf, held204)
+  held196 := perm(ctx.Context_v_t.testingT_buf)
+  exhale acc(ctx.Context_v_t.testingT_buf, held196) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.testingT_buf, held196)
+  held197 := perm(fval.lit5_env_value)
+  exhale acc(fval.lit5_env_value, held197) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit5_env_value, held197)
+  held198 := perm(fval.lit5_env_c)
+  exhale acc(fval.lit5_env_c, held198) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit5_env_c, held198)
+  held199 := perm(tmp195.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(tmp195.FloatChecker_v_ctx.Context_v_t.testingT_buf, held199) // opaque call: only private locals keep their facts
+  inhale acc(tmp195.FloatChecker_v_ctx.Context_v_t.testingT_buf, held199)
   label opq_w30
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w30](perm(ClosureEnv(opq_q0))))
-  want := tmp198
+  want := tmp193
   if (perm(ctx.Context_v_t.testingT_buf) > none) {
-    tmp206 := ctx.Context_v_t.testingT_buf
+    tmp201 := ctx.Context_v_t.testingT_buf
   } else {
-    tmp206 := null
+    tmp201 := null
   }
-  tmp207 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
-  tmp205 := Context_IsNegated(ctx)
+  tmp202 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
+  tmp200 := Context_IsNegated(ctx)
   if (perm(fval.lit5_env_c) > none) {
-    tmp208 := fval.lit5_env_c
+    tmp203 := fval.lit5_env_c
   }
   slot_reentry()
-  held209 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
-  exhale acc(ctx.Context_v_t.testingT_buf, held209) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.testingT_buf, held209)
-  held210 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held210) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held210)
-  held211 := perm(fval.lit5_env_value)
-  exhale acc(fval.lit5_env_value, held211) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit5_env_value, held211)
-  held212 := perm(fval.lit5_env_c)
-  exhale acc(fval.lit5_env_c, held212) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit5_env_c, held212)
-  held213 := perm(tmp208.FloatChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp208.FloatChecker_v_ctx.Context_v_t.testingT_buf, held213) // opaque call: only private locals keep their facts
-  inhale acc(tmp208.FloatChecker_v_ctx.Context_v_t.testingT_buf, held213)
+  held204 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
+  exhale acc(ctx.Context_v_t.testingT_buf, held204) // a call with no contract can change this
+  inhale acc(ctx.Context_v_t.testingT_buf, held204)
+  held205 := perm(ctx.Context_v_t.testingT_buf)
+  exhale acc(ctx.Context_v_t.testingT_buf, held205) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.testingT_buf, held205)
+  held206 := perm(fval.lit5_env_value)
+  exhale acc(fval.lit5_env_value, held206) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit5_env_value, held206)
+  held207 := perm(fval.lit5_env_c)
+  exhale acc(fval.lit5_env_c, held207) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit5_env_c, held207)
+  held208 := perm(tmp203.FloatChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(tmp203.FloatChecker_v_ctx.Context_v_t.testingT_buf, held208) // opaque call: only private locals keep their facts
+  inhale acc(tmp203.FloatChecker_v_ctx.Context_v_t.testingT_buf, held208)
   label opq_w31
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w31](perm(ClosureEnv(opq_q0))))
-  if ((!tmp205)) {
-    tmp214 := ufmt_Sprintf_3(strLit_2174d780fc4f8990(), boxStr(want), boxStr(got))
-    res0 := tmp214
+  if ((!tmp200)) {
+    tmp209 := ufmt_Sprintf_3(strLit_2174d780fc4f8990(), boxStr(want), boxStr(got))
+    res0 := tmp209
     goto ret_end
   }
-  tmp215 := ufmt_Sprintf_3(strLit_f20e279b450afe5b(), boxStr(want), boxStr(got))
-  res0 := tmp215
+  tmp210 := ufmt_Sprintf_3(strLit_f20e279b450afe5b(), boxStr(want), boxStr(got))
+  res0 := tmp210
   label ret_end
   fold ClosureEnv(fval)
 }

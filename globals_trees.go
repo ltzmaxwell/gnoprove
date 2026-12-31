@@ -175,14 +175,8 @@ func (t *translator) ptrTreeGuard(structName, field string, files []*gnolang.Fil
 		return fmt.Sprintf("avl/map models %s.%s as a *avl.Tree map only if it is the package's only *avl.Tree, and the package also has %s", structName, field, bad)
 	}
 	st := structIn(pkg, structName)
-	avlNames := map[string]bool{}
-	for _, imp := range pkg.Imports() {
-		if avlPathRe.MatchString(imp.Path()) {
-			avlNames[imp.Name()] = true
-		}
-	}
 	for i, fn := range files {
-		if bad := t.ptrTreeWrites(fn, tis[i], structName, field, st, avlNames); bad != "" {
+		if bad := t.ptrTreeWrites(fn, tis[i], structName, field, st, avlNames(tis[i])); bad != "" {
 			return fmt.Sprintf("avl/map models %s.%s as a *avl.Tree map only if every write gives it nil or a fresh avl.NewTree(), and %s", structName, field, bad)
 		}
 	}
@@ -358,6 +352,17 @@ func freshTreeRhs(r gnolang.Expr, avlNames map[string]bool, ti *typeIndex) bool 
 	return isNewTreeRhs(r, avlNames)
 }
 
+// avlNames is what the file of ti calls the avl package.
+func avlNames(ti *typeIndex) map[string]bool {
+	names := map[string]bool{}
+	if ti != nil {
+		for name, imp := range ti.fileImports {
+			names[name] = avlPathRe.MatchString(imp.Path())
+		}
+	}
+	return names
+}
+
 // isNewTreeRhs is a bare avl.NewTree() with no args, not nil.
 func isNewTreeRhs(r gnolang.Expr, avlNames map[string]bool) bool {
 	call, ok := r.(*gnolang.CallExpr)
@@ -457,14 +462,8 @@ func (t *translator) resolveObjectModel(arg string) (*objModel, string) {
 	base, pkg := arg, t.ti.pkg
 	if i := strings.LastIndex(arg, "."); i >= 0 {
 		name, bare := arg[:i], arg[i+1:]
-		var found *types.Package
-		for _, imp := range t.ti.pkg.Imports() {
-			if imp.Name() == name {
-				found = imp
-				break
-			}
-		}
-		if found == nil {
+		found, other := t.ti.importNamed(name)
+		if found == nil || other != nil {
 			return nil, arg + " is not a type this package imports"
 		}
 		base, pkg = bare, found
@@ -887,11 +886,12 @@ func (t *translator) objectsHavoc(call *gnolang.CallExpr, pre *[]string, indent 
 // namesOnlyGlobal reports whether the only package variable a clause
 // names is name.
 func (t *translator) namesOnlyGlobal(clause, name string) bool {
-	if t.ti == nil || t.ti.pkg == nil || !reWord(name).MatchString(clause) {
+	p := readPromise(clause)
+	if t.ti == nil || t.ti.pkg == nil || !p.names[name] {
 		return false
 	}
-	for _, g := range t.ti.pkg.Scope().Names() {
-		if _, ok := t.ti.pkg.Scope().Lookup(g).(*types.Var); ok && g != name && reWord(g).MatchString(clause) {
+	for g := range p.names {
+		if _, ok := t.ti.pkg.Scope().Lookup(g).(*types.Var); ok && g != name {
 			return false
 		}
 	}
@@ -935,12 +935,10 @@ func (t *translator) ownObjectLoc(method, loc string) bool {
 	return false
 }
 
-var bindsKRe = regexp.MustCompile(`\b(forall|exists)\s+k\b`)
-
 // renameBoundK renames an invariant's bound k where the entry has a
 // parameter, receiver or result k: Viper refuses the two side by side.
-func renameBoundK(clause string, fd *gnolang.FuncDecl) string {
-	if !bindsKRe.MatchString(clause) {
+func (t *translator) renameBoundK(clause string, fd *gnolang.FuncDecl) string {
+	if !readPromise(clause).bound["k"] {
 		return clause
 	}
 	taken := fd.IsMethod && fd.Recv.Name == "k"
@@ -950,7 +948,11 @@ func renameBoundK(clause string, fd *gnolang.FuncDecl) string {
 	if !taken {
 		return clause
 	}
-	return regexp.MustCompile(`\bk\b`).ReplaceAllString(clause, "k_obj")
+	fresh := "k_obj"
+	for p := readPromise(clause); p.names[fresh] || p.bound[fresh] || t.ti.pkg.Scope().Lookup(fresh) != nil; {
+		fresh += "b"
+	}
+	return renameBare(clause, "k", fresh)
 }
 
 // ---------- the base case ----------
@@ -1050,7 +1052,7 @@ func (t *translator) genesisClauses(fd *gnolang.FuncDecl, scope *specScope, cont
 		}
 	}
 	for _, inv := range t.invariants {
-		inv := renameBoundK(inv, fd)
+		inv := t.renameBoundK(inv, fd)
 		out := t.packageClause("ensures "+inv, scope, fd)
 		if strings.TrimSpace(out) == "" {
 			t.errorf(fd.GetSpan(), "unsupported in init: the invariant `%s`, owed when package initialization ends, because it does not translate there", inv)
@@ -1122,14 +1124,14 @@ func (t *translator) genesisClauses(fd *gnolang.FuncDecl, scope *specScope, cont
 // it like the state part rather than assuming it.
 func (t *translator) initFolds(fd *gnolang.FuncDecl, c string) bool {
 	sp := fd.GetSpan()
-	want := strings.Join(strings.Fields(c), "")
+	want := noBlank(c)
 	for i := sp.Pos.Line; i < sp.End.Line && i < len(t.lines); i++ {
 		rest, ok := strings.CutPrefix(strings.TrimSpace(t.lines[i]), "// @")
 		if !ok {
 			continue
 		}
 		f, ok := strings.CutPrefix(strings.TrimSpace(rest), "fold ")
-		if ok && strings.Join(strings.Fields(f), "") == want {
+		if ok && noBlank(f) == want {
 			return true
 		}
 	}

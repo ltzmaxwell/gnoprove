@@ -18,8 +18,8 @@
   },
   "prover": {
     "name": "gnoprove",
-    "version": "v0.6.3-0.20261222031540-2d34541392ed",
-    "commit": "2d34541392ed",
+    "version": "v0.7.4-0.20261231084448-84e124514270",
+    "commit": "84e124514270",
     "args": [
       "-excerpt=true",
       "-no-cache=true"
@@ -41,13 +41,13 @@
     "verdict": "PARTIAL",
     "grade": "conditional",
     "uncheckedAssumptions": [
-      "9 unchecked premises (separation: tok assumed disjoint from package state and from the other permissions of (*Token).BalanceOf; separation: tok assumed disjoint from package state and from the other permissions of (*Token).GetApproved; separation: tok assumed disjoint from package state and from the other permissions of (*Token).GetName; separation: tok assumed disjoint from package state and from the other permissions of (*Token).GetSymbol; separation: tok assumed disjoint from package state and from the other permissions of (*Token).ID; separation: tok assumed disjoint from package state and from the other permissions of (*Token).IsApprovedForAll; separation: tok assumed disjoint from package state and from the other permissions of (*Token).KnownAccounts; separation: tok assumed disjoint from package state and from the other permissions of (*Token).OwnerOf; separation: tok assumed disjoint from package state and from the other permissions of (*Token).TotalSupply)",
+      "11 unchecked premises (separation: tok assumed disjoint from package state and from the other permissions of (*Token).BalanceOf; separation: tok assumed disjoint from package state and from the other permissions of (*Token).GetApproved; separation: tok assumed disjoint from package state and from the other permissions of (*Token).GetName; separation: tok assumed disjoint from package state and from the other permissions of (*Token).GetSymbol; separation: tok assumed disjoint from package state and from the other permissions of (*Token).ID; separation: tok assumed disjoint from package state and from the other permissions of (*Token).IsApprovedForAll; separation: tok assumed disjoint from package state and from the other permissions of (*Token).KnownAccounts; separation: tok assumed disjoint from package state and from the other permissions of (*Token).OwnerOf; separation: tok assumed disjoint from package state and from the other permissions of (*Token).TotalSupply; separation: tok.ledger.owners != tok.ledger.balances assumed by (*Token).BalanceOf (grants on MapTree() sum above whole); separation: tok.ledger.owners != tok.ledger.tokenApprovals assumed by (*Token).GetApproved (grants on MapTree() sum above whole))",
       "42 oracle-tested premises (VM-sampled, not formally proved)",
       "1 pure-read assumption assumed functional",
       "4 external callback contracts bound",
       "package excerpt (not the full package)"
     ],
-    "summary": "18 of 18 functions proved on 9 premises assumed that nothing checks, 42 premises assumed and tested on the VM by an oracle (check-premises.sh), 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/p/nt/grc721/v0, not the package",
+    "summary": "18 of 18 functions proved on 11 premises assumed that nothing checks, 42 premises assumed and tested on the VM by an oracle (check-premises.sh), 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/p/nt/grc721/v0, not the package",
     "viperScanned": true,
     "proved": [
       "(*PrivateLedger).balanceOf",
@@ -80,7 +80,9 @@
       "separation: tok assumed disjoint from package state and from the other permissions of (*Token).IsApprovedForAll",
       "separation: tok assumed disjoint from package state and from the other permissions of (*Token).KnownAccounts",
       "separation: tok assumed disjoint from package state and from the other permissions of (*Token).OwnerOf",
-      "separation: tok assumed disjoint from package state and from the other permissions of (*Token).TotalSupply"
+      "separation: tok assumed disjoint from package state and from the other permissions of (*Token).TotalSupply",
+      "separation: tok.ledger.owners != tok.ledger.balances assumed by (*Token).BalanceOf (grants on MapTree() sum above whole)",
+      "separation: tok.ledger.owners != tok.ledger.tokenApprovals assumed by (*Token).GetApproved (grants on MapTree() sum above whole)"
     ],
     "premisesTested": [
       "ErrInvalidAddress is not nil (errors.New never returns it)",
@@ -203,8 +205,20 @@
         "clause": "for each k, b in tok.ledger.balances: countOf(tok.ledger.owners, any(address(k))) \u003e 0 ==\u003e b == any(int64(countOf(tok.ledger.owners, any(address(k)))))"
       },
       {
+        "func": "(*Token).BalanceOf",
+        "clause": "tok != nil"
+      },
+      {
+        "func": "(*Token).BalanceOf",
+        "clause": "tok.ledger != nil"
+      },
+      {
         "func": "(*Token).GetApproved",
         "clause": "for each k, a in tok.ledger.tokenApprovals: a == nil || (a == any(a.(address)) \u0026\u0026 stored(tok.ledger.owners, k) != nil)"
+      },
+      {
+        "func": "(*Token).GetApproved",
+        "clause": "for each k: !(stored(tok.ledger.tokenApprovals, k) == nil) ==\u003e stored(tok.ledger.tokenApprovals, k) holds a address"
       },
       {
         "func": "(*Token).IsApprovedForAll",
@@ -213,6 +227,14 @@
       {
         "func": "(*Token).OwnerOf",
         "clause": "for each k, o in tok.ledger.owners: o == nil || (o == any(o.(address)) \u0026\u0026 o.(address).IsValid())"
+      },
+      {
+        "func": "(*Token).OwnerOf",
+        "clause": "for each k: !(stored(tok.ledger.owners, k) == nil) ==\u003e stored(tok.ledger.owners, k) holds a address"
+      },
+      {
+        "func": "(*Token).OwnerOf",
+        "clause": "for each k: !(stored(tok.ledger.owners, k) == nil) ==\u003e stored(tok.ledger.owners, k) == boxN_address(unboxStr(stored(tok.ledger.owners, k))) ==\u003e stored(tok.ledger.owners, k) holds a address"
       }
     ],
     "nopanic": [],

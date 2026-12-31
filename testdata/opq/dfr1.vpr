@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -321,7 +322,124 @@ field lib_C2_P: Ref
 field lib_C3_P: Ref
 field lib_C3_V: Int
 
-// F: not translated: its contract below is ASSUMED, not checked
-method F()
-  returns (res0: Ref)
+method F() returns (res0: Ref)
   ensures acc(res0.lib_T_X) && res0.lib_T_X == 1
+{
+  var opq_d1: Bool
+  var tmp1: Ref
+  var p: Ref
+  var held2: Perm
+  var held3: Perm
+  var held4: Perm
+  var tmp5: Ref
+  var held6: Perm
+  var held7: Perm
+  var r: Ref
+  var tmp8: Ref
+  var q: Ref
+  var held0: Perm
+  var tmp9: Ref
+  var tmp10: Ref
+  var held15: Perm
+  var held16: Perm
+  var held17: Perm
+  var held18: Perm
+  var held19: Perm
+  var held20: Perm
+  var held21: Perm
+  opq_d1 := false
+  opq_d1 := true
+  tmp1 := new(lib_T_X)
+  inhale typeOf(tmp1) == 1
+  tmp1.lib_T_X := 0
+  p := tmp1
+  lib_Keep(p)
+  slot_reentry()
+  held2 := perm(p.lib_T_X)
+  exhale acc(p.lib_T_X, held2) // a call with no contract can change this
+  inhale acc(p.lib_T_X, held2)
+  held3 := perm(p.lib_T_X)
+  exhale acc(p.lib_T_X, held3) // opaque call: only private locals keep their facts
+  inhale acc(p.lib_T_X, held3)
+  held4 := perm(res0.lib_T_X)
+  exhale acc(res0.lib_T_X, held4) // opaque call: only private locals keep their facts
+  inhale acc(res0.lib_T_X, held4)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  tmp5 := lib_Get()
+  slot_reentry()
+  held6 := perm(p.lib_T_X)
+  exhale acc(p.lib_T_X, held6) // opaque call: only private locals keep their facts
+  inhale acc(p.lib_T_X, held6)
+  held7 := perm(res0.lib_T_X)
+  exhale acc(res0.lib_T_X, held7) // opaque call: only private locals keep their facts
+  inhale acc(res0.lib_T_X, held7)
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  r := tmp5
+  p.lib_T_X := 1
+  tmp8 := new(lib_C1_P)
+  inhale typeOf(tmp8) == 2
+  tmp8.lib_C1_P := null
+  q := tmp8
+  res0 := p
+  // deferred from line 7
+  if (opq_d1) {
+    lib_Fire()
+    slot_reentry()
+    held0 := perm(res0.lib_T_X)
+    exhale acc(res0.lib_T_X, held0) // opaque call: only private locals keep their facts
+    inhale acc(res0.lib_T_X, held0)
+    label opq_w3
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
+    if (perm(q.lib_C1_P) > none) {
+  tmp9 := q.lib_C1_P
+} else {
+  tmp9 := null
+}
+    if (perm(tmp9.lib_C2_P) > none) {
+  tmp10 := tmp9.lib_C2_P
+} else {
+  tmp10 := null
+}
+    label opq_f11
+    exhale forall hr0: Ref :: { hr0.lib_C1_P } acc(hr0.lib_C1_P, perm(hr0.lib_C1_P)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.lib_C1_P } acc(hr0.lib_C1_P, old[opq_f11](perm(hr0.lib_C1_P)))
+    label opq_f12
+    exhale forall hr0: Ref :: { hr0.lib_C2_P } acc(hr0.lib_C2_P, perm(hr0.lib_C2_P)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.lib_C2_P } acc(hr0.lib_C2_P, old[opq_f12](perm(hr0.lib_C2_P)))
+    label opq_f13
+    exhale forall hr0: Ref :: { hr0.lib_C3_P } acc(hr0.lib_C3_P, perm(hr0.lib_C3_P)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.lib_C3_P } acc(hr0.lib_C3_P, old[opq_f13](perm(hr0.lib_C3_P)))
+    label opq_f14
+    exhale forall hr0: Ref :: { hr0.lib_C3_V } acc(hr0.lib_C3_V, perm(hr0.lib_C3_V)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.lib_C3_V } acc(hr0.lib_C3_V, old[opq_f14](perm(hr0.lib_C3_V)))
+    held15 := perm(p.lib_T_X)
+    exhale acc(p.lib_T_X, held15) // opaque call: only private locals keep their facts
+    inhale acc(p.lib_T_X, held15)
+    held16 := perm(r.lib_T_X)
+    exhale acc(r.lib_T_X, held16) // opaque call: only private locals keep their facts
+    inhale acc(r.lib_T_X, held16)
+    held17 := perm(res0.lib_T_X)
+    exhale acc(res0.lib_T_X, held17) // opaque call: only private locals keep their facts
+    inhale acc(res0.lib_T_X, held17)
+    held18 := perm(q.lib_C1_P)
+    exhale acc(q.lib_C1_P, held18) // opaque call: only private locals keep their facts
+    inhale acc(q.lib_C1_P, held18)
+    held19 := perm(tmp9.lib_C2_P)
+    exhale acc(tmp9.lib_C2_P, held19) // opaque call: only private locals keep their facts
+    inhale acc(tmp9.lib_C2_P, held19)
+    held20 := perm(tmp10.lib_C3_P)
+    exhale acc(tmp10.lib_C3_P, held20) // opaque call: only private locals keep their facts
+    inhale acc(tmp10.lib_C3_P, held20)
+    held21 := perm(tmp10.lib_C3_V)
+    exhale acc(tmp10.lib_C3_V, held21) // opaque call: only private locals keep their facts
+    inhale acc(tmp10.lib_C3_V, held21)
+    label opq_w4
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+  }
+}

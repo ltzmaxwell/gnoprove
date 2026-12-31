@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"go/types"
+	"slices"
 	"strings"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
@@ -15,6 +16,14 @@ import (
 // assign covers single assignment, define, and the multi-value forms, which
 // Viper only allows when the right-hand side is a single call.
 func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
+	if t.refuseNarrowShift(x) {
+		return ""
+	}
+	for _, l := range x.Lhs {
+		if t.refusePromoted(l) {
+			return ""
+		}
+	}
 	if t.refusePersistStore(x) {
 		return ""
 	}
@@ -65,19 +74,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 			if !ok1 || !ok2 {
 				return ""
 			}
-			// Go assigns left-to-right (target before okName). When both targets
-			// may alias (e.g. `b, b = x.(bool)` or field/index targets), stage
-			// test into a fresh Bool so okName wins after target is written.
-			if target == okName || strings.Contains(target, ".") || strings.Contains(okName, ".") {
-				okTmp := t.fresh("Bool")
-				fmt.Fprintf(&b, "%svar %s: Bool\n", indent, okTmp)
-				fmt.Fprintf(&b, "%s%s := %s\n", indent, okTmp, test)
-				fmt.Fprintf(&b, "%s%s := (%s ? %s : %s)\n", indent, target, okTmp, value, zero)
-				fmt.Fprintf(&b, "%s%s := %s\n", indent, okName, okTmp)
-			} else {
-				fmt.Fprintf(&b, "%s%s := %s\n", indent, okName, test)
-				fmt.Fprintf(&b, "%s%s := (%s ? %s : %s)\n", indent, target, okName, value, zero)
-			}
+			b.WriteString(t.storeCommaOk(x, target, okName, test, value, zero, ty, indent))
 			t.noteRefAlias(x.Lhs[0], nil)
 			t.noteGlobalAlias(x.Lhs[0], x.Rhs[0])
 			t.noteRefAlias(x.Lhs[1], nil)
@@ -108,10 +105,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 				if zero := t.zeroOfType(elem); zero != "" {
 					// The key and the map are evaluated once: asking t.expr
 					// for the whole index would hoist any call in them a
-					// second time. The map is read before a call in the key.
-					if !t.stdValueCalls(ix.Index) {
-						defer t.snapOperands([]gnolang.Expr{ix.X, ix.Index}, &pre, indent)()
-					}
+					// second time.
 					base := t.expr(ix.X, &pre, indent)
 					key := t.valueExpr(ix.Index, &pre, indent)
 					key, ok := t.mapKey(mt, key, ix.GetSpan())
@@ -148,18 +142,8 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 					if !ok1 || !ok2 {
 						return ""
 					}
-					if target == okName || strings.Contains(target, ".") || strings.Contains(okName, ".") {
-						okTmp := t.fresh("Bool")
-						fmt.Fprintf(&b, "%svar %s: Bool\n", indent, okTmp)
-						fmt.Fprintf(&b, "%s%s := (%s in domain(%s.%s))\n", indent, okTmp, key, base, field)
-						fmt.Fprintf(&b, "%s%s := (%s ? %s.%s[%s] : %s)\n",
-							indent, target, okTmp, base, field, key, zero)
-						fmt.Fprintf(&b, "%s%s := %s\n", indent, okName, okTmp)
-					} else {
-						fmt.Fprintf(&b, "%s%s := (%s in domain(%s.%s))\n", indent, okName, key, base, field)
-						fmt.Fprintf(&b, "%s%s := (%s ? %s.%s[%s] : %s)\n",
-							indent, target, okName, base, field, key, zero)
-					}
+					b.WriteString(t.storeCommaOk(x, target, okName, fmt.Sprintf("(%s in domain(%s.%s))", key, base, field),
+						fmt.Sprintf("%s.%s[%s]", base, field, key), zero, elem, indent))
 					t.noteRefAlias(x.Lhs[0], nil)
 					t.noteGlobalAlias(x.Lhs[0], x.Rhs[0])
 					t.noteRefAlias(x.Lhs[1], nil)
@@ -504,9 +488,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 		t.noteRefAlias(x.Lhs[i], x.Rhs[i])
 		if name, ok := x.Lhs[i].(*gnolang.NameExpr); ok && name.Name == "_" {
 			// `_ = e` only evaluates e; hoisted calls still run.
-			t.expr(x.Rhs[i], &pre, indent)
-			writeAll(&b, pre)
-			pre = nil
+			t.discard(&b, x.Rhs[i], &pre, indent)
 			continue
 		}
 		// A sliced local array is a header: its elements take the value.
@@ -554,7 +536,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 		}
 		if sel, ok := x.Rhs[i].(*gnolang.SelectorExpr); ok && !targetIsRef {
 			if key := t.refStructOf(sel); key != "" && t.viperTypeAt(x.Lhs[i]) == adtName(key) {
-				if v, ok := t.derefToValue(rhs, t.ti.at(sel.GetSpan())); ok {
+				if v, ok := t.derefToValue(sel.GetSpan(), rhs, t.ti.at(sel.GetSpan())); ok {
 					rhs = v
 				}
 			}
@@ -716,15 +698,7 @@ func (t *translator) mapTreeRefill(l, r gnolang.Expr) bool {
 	if !t.ptrTreeField(l, t.ti, t.tinv.mapStruct, t.tinv.mapPtrField) {
 		return false
 	}
-	names := map[string]bool{}
-	if t.ti != nil && t.ti.pkg != nil {
-		for _, imp := range t.ti.pkg.Imports() {
-			if avlPathRe.MatchString(imp.Path()) {
-				names[imp.Name()] = true
-			}
-		}
-	}
-	return isNewTreeRhs(r, names)
+	return isNewTreeRhs(r, avlNames(t.ti))
 }
 
 // compoundValue is the value `l op= rhs` stores, where lhs reads l: `a += b`
@@ -781,16 +755,32 @@ func (t *translator) inPlaceTarget(l gnolang.Expr) bool {
 	return false
 }
 
-// refusePromoted refuses a write to a promoted field: it is read through
-// the embedded value that holds it, and a write would have to rebuild
-// every value on the way out, which this does not do.
+// refusePromoted refuses a write to a promoted field or a part of it (e.V,
+// e.V[0], e.T.X): it sits in an embedded value or in another object, whose
+// realm the write check must ask for. Naming the embedded field says which.
 func (t *translator) refusePromoted(l gnolang.Expr) bool {
-	sel, ok := l.(*gnolang.SelectorExpr)
-	if !ok || len(t.ti.embedPath(sel.GetSpan(), string(sel.Sel))) == 0 {
-		return false
+	for whole := true; ; whole = false {
+		if ix, ok := l.(*gnolang.IndexExpr); ok && t.isArrayExpr(ix.X) {
+			l = ix.X
+			continue
+		}
+		sel, ok := l.(*gnolang.SelectorExpr)
+		if !ok {
+			return false
+		}
+		if path := t.ti.embedPath(sel.GetSpan(), string(sel.Sel)); len(path) > 0 {
+			if whole {
+				t.errorf(sel.GetSpan(), "assigning to the promoted field .%s is unsupported: it sits in an embedded value, which has no location of its own here", sel.Sel)
+			} else {
+				t.errorf(sel.GetSpan(), "assigning to a part of the promoted field .%s is unsupported: name the embedded field it is in (.%s.%s)", sel.Sel, path[len(path)-1].Name(), sel.Sel)
+			}
+			return true
+		}
+		if !isStructValue(nonNil(t.ti.at(sel.X.GetSpan()))) {
+			return false
+		}
+		l = sel.X
 	}
-	t.errorf(sel.GetSpan(), "assigning to the promoted field .%s is unsupported: it sits in an embedded value, which has no location of its own here", sel.Sel)
-	return true
 }
 
 // hasCall reports whether e makes a call anywhere: reading and writing it
@@ -848,36 +838,19 @@ func (t *translator) hasUserCall(e gnolang.Expr) bool {
 	return found
 }
 
-// stdValueCalls: every call e makes is of a function of the standard library
-// that is given and gives only numbers, strings and bools, so it changes
-// nothing this package reads.
-func (t *translator) stdValueCalls(e gnolang.Expr) bool {
-	plain := func(tup *types.Tuple) bool {
-		for i := range tup.Len() {
-			if _, ok := tup.At(i).Type().Underlying().(*types.Basic); !ok {
-				return false
-			}
+// callsOwn: e runs code this package wrote, or a function value.
+func (t *translator) callsOwn(e gnolang.Expr) bool {
+	found := false
+	gnolang.Transcribe(e, func(_ []gnolang.Node, _ gnolang.TransField, _ int,
+		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if call, ok := n.(*gnolang.CallExpr); ok && stage == gnolang.TRANS_ENTER && !t.ti.denotesType(call.Func.GetSpan()) {
+			fn := t.calleeFunc(call)
+			name, _ := call.Func.(*gnolang.NameExpr)
+			found = found || fn != nil && fn.Pkg() == t.ti.pkg || fn == nil && (name == nil || !t.ti.isBuiltin(name.GetSpan()))
 		}
-		return true
-	}
-	ok := true
-	gnolang.Transcribe(e, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
-		call, isCall := n.(*gnolang.CallExpr)
-		if !isCall || stage != gnolang.TRANS_ENTER || !t.hasUserCall(call) {
-			return n, gnolang.TRANS_CONTINUE
-		}
-		sel, isSel := call.Func.(*gnolang.SelectorExpr)
-		if !isSel || !t.ti.isPackage(sel.X.GetSpan()) {
-			ok = false
-			return n, gnolang.TRANS_SKIP
-		}
-		fn := t.ti.externFuncAt(call.Func.GetSpan(), string(sel.Sel))
-		sig, _ := nonNil(t.ti.at(call.Func.GetSpan())).(*types.Signature)
-		ok = ok && fn != nil && fn.Pkg() != nil && !strings.Contains(fn.Pkg().Path(), ".") &&
-			sig != nil && plain(sig.Params()) && plain(sig.Results())
 		return n, gnolang.TRANS_CONTINUE
 	})
-	return ok
+	return found
 }
 
 // incDecInPlace is `l++` / `l--` on a target with no location of its own,
@@ -1140,6 +1113,17 @@ func (t *translator) globalStructKey(l gnolang.Expr) string {
 	return ""
 }
 
+// discard evaluates e for `_ = e`. A division stays in the text, so that a
+// divisor of zero stops the proof here as it does in `x := e`.
+func (t *translator) discard(b *strings.Builder, e gnolang.Expr, pre *[]string, indent string) {
+	value := t.expr(e, pre, indent)
+	if strings.Contains(value, "gnoQuo(") || strings.Contains(value, "gnoRem(") {
+		*pre = append(*pre, fmt.Sprintf("%sassert %s == %s", indent, value, value))
+	}
+	writeAll(b, *pre)
+	*pre = nil
+}
+
 func (t *translator) parallelAssign(x *gnolang.AssignStmt, indent string) string {
 	var b strings.Builder
 	var pre []string
@@ -1155,9 +1139,7 @@ func (t *translator) parallelAssign(x *gnolang.AssignStmt, indent string) string
 			return ""
 		}
 		if n, ok := x.Lhs[i].(*gnolang.NameExpr); ok && n.Name == "_" {
-			t.expr(x.Rhs[i], &pre, indent) // still evaluated, for its calls
-			writeAll(&b, pre)
-			pre = nil
+			t.discard(&b, x.Rhs[i], &pre, indent) // still evaluated, for its calls
 			continue
 		}
 		typ := t.viperTypeAt(x.Rhs[i])
@@ -1228,6 +1210,21 @@ func (t *translator) parallelAssign(x *gnolang.AssignStmt, indent string) string
 		t.noteRefAlias(x.Lhs[i], x.Rhs[i])
 	}
 	return b.String()
+}
+
+// refuseNarrowShift refuses `x <<= n` for a count n of fewer than 64 bits: the
+// VM reads the count's whole 8-byte slot, and what is left in the rest of it
+// is no part of n. The plain `x << n` converts the count first.
+func (t *translator) refuseNarrowShift(x *gnolang.AssignStmt) bool {
+	if x.Op != gnolang.SHL_ASSIGN && x.Op != gnolang.SHR_ASSIGN || len(x.Rhs) != 1 || t.ti.constantAt(x.Rhs[0].GetSpan()) != nil {
+		return false
+	}
+	typ := t.ti.at(x.Rhs[0].GetSpan())
+	if b, ok := typeUnder(typ).(*types.Basic); ok && (b.Info()&types.IsUntyped != 0 || slices.Contains([]types.BasicKind{types.Int, types.Int64, types.Uint, types.Uint64}, b.Kind())) {
+		return false
+	}
+	t.errorf(x.GetSpan(), "unsupported: %s with a count that is not 64 bits wide: the VM reads memory beside the count; write it out, as in `x = x << n (or >>)`", x.Op.TokenString())
+	return true
 }
 
 // compoundOp is the arithmetic in `a += b` and its siblings, or "" for a
@@ -1359,6 +1356,38 @@ func (t *translator) setNestedElement(ix *gnolang.IndexExpr, value string, pre *
 // holds a reference, so writing the value unboxed is ill-typed.
 func (t *translator) boxInto(lhs, rhs gnolang.Expr, value string) string {
 	return t.boxTo(t.ti.at(lhs.GetSpan()), rhs, value)
+}
+
+// storeCommaOk writes the two results of `v, ok = x.(T)` or `v, ok = m[k]`: v,
+// of type typ, and then ok, as Go orders them. ok waits in a local of its own
+// when writing v could change what it names, or when it goes into an interface.
+func (t *translator) storeCommaOk(x *gnolang.AssignStmt, target, okName, test, value, zero string, typ types.Type, indent string) string {
+	ok, first, last := okName, "", ""
+	boxed := t.boxAs(x.Lhs[1], types.Typ[types.Bool], okName) != okName
+	if boxed || target == okName || strings.Contains(target, ".") || strings.Contains(okName, ".") {
+		ok = t.fresh("Bool")
+		first = fmt.Sprintf("%svar %s: Bool\n", indent, ok)
+		last = fmt.Sprintf("%s%s := %s\n", indent, okName, t.boxAs(x.Lhs[1], types.Typ[types.Bool], ok))
+	}
+	v := t.boxAs(x.Lhs[0], typ, fmt.Sprintf("(%s ? %s : %s)", ok, value, zero))
+	return fmt.Sprintf("%s%s%s := %s\n%s%s := %s\n%s", first, indent, ok, test, indent, target, v, last)
+}
+
+// boxAs is boxInto for a value of type rt that no expression of its own
+// stands for: a comma-ok result, or what a range hands out.
+func (t *translator) boxAs(lhs gnolang.Expr, rt types.Type, value string) string {
+	lt := t.ti.at(lhs.GetSpan())
+	if n, ok := lhs.(*gnolang.NameExpr); ok && n.Name == "_" || lt == nil || rt == nil {
+		return value
+	}
+	if !types.IsInterface(lt) || types.IsInterface(rt) {
+		return t.adaptType(lhs.GetSpan(), lt, rt, value)
+	}
+	if _, isFn := nonNil(rt).Underlying().(*types.Signature); isFn || isStructValue(rt) {
+		t.errorf(lhs.GetSpan(), "storing a %s into an interface here is unsupported: take it into a variable of its type first", rt)
+		return value
+	}
+	return t.box(value, rt)
 }
 
 // adaptType checks implicit/explicit type adaptation from rt -> lt:

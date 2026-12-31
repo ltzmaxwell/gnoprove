@@ -25,7 +25,7 @@ const (
 )
 
 var (
-	reFltUse  = regexp.MustCompile(`\b(?:Flt|boxFlt|unboxFlt|fAdd|fSub|fMul|fDiv|fNeg|fLt|fLe|fEq|fRound32|fZero|fFromInt|fToInt)\b`)
+	reFltUse  = regexp.MustCompile(`\b(?:Flt|boxFlt|unboxFlt|fAdd|fSub|fMul|fDiv|fNeg|fLt|fLe|fEq|fRound32|fZero|fFromInt|fInt32|fToInt)\b`)
 	reBitsUse = regexp.MustCompile(`\b(?:bAnd|bOr|bXor|bShl|bShr|bAndNot|bNot)\b`)
 )
 

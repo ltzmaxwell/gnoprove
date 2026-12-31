@@ -72,6 +72,7 @@ type ogenPkg struct {
 
 	evilEmitted    bool // adversarial String()/Error() re-entry helper emitted
 	panicEmitted   bool // adversarial panicking String()/Error() helper emitted
+	reaches        bool // the helper of ticketGuard emitted
 	samplerNopanic bool // current test checks nopanic, so panicking interface draws apply
 }
 
@@ -244,11 +245,11 @@ func oracleGenerateOpts(path string, src []byte, opts ogenOpts) (*ogenResult, er
 		}
 		// A skipped contract must not leave its imports or samplers behind.
 		used, samplers, nh := maps.Clone(p.used), maps.Clone(p.samplers), len(p.helperSrc)
-		evilWas, panicWas := p.evilEmitted, p.panicEmitted
+		evilWas, panicWas, reachesWas := p.evilEmitted, p.panicEmitted, p.reaches
 		test, why := p.testFor(fd, label, clauses)
 		if why != "" {
 			p.used, p.samplers, p.helperSrc = used, samplers, p.helperSrc[:nh]
-			p.evilEmitted, p.panicEmitted = evilWas, panicWas
+			p.evilEmitted, p.panicEmitted, p.reaches = evilWas, panicWas, reachesWas
 			res.skipped = append(res.skipped, label+": "+why)
 			continue
 		}
@@ -615,7 +616,11 @@ func (p *ogenPkg) testFor(fd *ast.FuncDecl, label string, clauses []string) (str
 				return "", "requires `" + conj + "` is not Go syntax"
 			}
 			if ogenIsAcc(e) {
-				continue // a permission: every sample owns its values
+				// A permission: every sample owns its values, if they are there.
+				if g := p.ticketGuard(e, params, locals); g != "" && kw != "ensures" {
+					requires = append(requires, g)
+				}
+				continue
 			}
 			if kw != "ensures" {
 				var pre []string
@@ -954,6 +959,36 @@ func ogenIsAcc(e ast.Expr) bool {
 	return ok && (id.Name == "acc" || id.Name == "accAll" || id.Name == "owns" || id.Name == "reads")
 }
 
+// ticketGuard asks of a sample that the place a ticket names can be reached:
+// owns(x.(*T).n) says that x holds a *T, and that it is not nil.
+func (p *ogenPkg) ticketGuard(e ast.Expr, params []ogenParam, locals map[string]bool) string {
+	c, ok := ast.Unparen(e).(*ast.CallExpr)
+	if !ok || len(c.Args) == 0 {
+		return ""
+	}
+	at := ast.Unparen(c.Args[0])
+	switch x := at.(type) {
+	case *ast.Ident:
+		for _, q := range params {
+			if _, ptr := q.typ.Underlying().(*types.Pointer); ptr && q.name == x.Name {
+				return x.Name + " != nil"
+			}
+		}
+		return ""
+	case *ast.SelectorExpr, *ast.StarExpr, *ast.IndexExpr:
+	default:
+		return ""
+	}
+	if p.expressible(at, locals, false) != "" {
+		return ""
+	}
+	if !p.reaches {
+		p.reaches = true
+		p.helperSrc = append(p.helperSrc, "func "+ogenPrefix+"Reaches(f func()) (ok bool) {\n\tdefer func() { ok = recover() == nil }()\n\tf()\n\treturn true\n}\n")
+	}
+	return ogenPrefix + "Reaches(func() { _ = " + p.print(at) + " })"
+}
+
 // ogenLenHints records `len(p) == N` and `len(p.f) == N` so a slice sample
 // gets the length its requires asks for.
 func ogenLenHints(e ast.Expr, hint map[string]int) {
@@ -970,7 +1005,8 @@ func ogenLenHints(e ast.Expr, hint map[string]int) {
 		return
 	}
 	const maxOgenSliceLen = 64
-	n, err := strconv.Atoi(lit.Value)
+	n64, err := strconv.ParseInt(lit.Value, 0, 0)
+	n := int(n64)
 	if err != nil || n < 0 || n > maxOgenSliceLen {
 		return
 	}

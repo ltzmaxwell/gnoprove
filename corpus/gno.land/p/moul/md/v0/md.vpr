@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -1139,45 +1140,45 @@ method Link(text: Seq[Int], url: Seq[Int]) returns (res0: Seq[Int])
   ensures |res0| >= 4
 {
   var tmp92: Seq[Int]
+  var pg3: Seq[Int]
   var tmp93: Seq[Int]
-  var tmp94: Seq[Int]
   tmp92 := sanitize_InlineText(text)
   slot_reentry()
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  tmp93 := ((Seq(91) ++ tmp92) ++ Seq(93, 40))
-  tmp94 := sanitize_URL(url)
+  pg3 := ((Seq(91) ++ tmp92) ++ Seq(93, 40))
+  tmp93 := sanitize_URL(url)
   slot_reentry()
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := ((tmp93 ++ tmp94) ++ Seq(41))
+  res0 := ((pg3 ++ tmp93) ++ Seq(41))
 }
 
 method UserLink(user: Seq[Int]) returns (res0: Seq[Int])
   ensures res0 == Seq[Int]() || |res0| >= 6
 {
-  var tmp95: Seq[Int]
+  var tmp94: Seq[Int]
   var addr: Seq[Int]
-  var tmp96: Seq[Int]
+  var tmp95: Seq[Int]
   var name: Seq[Int]
-  tmp95 := sanitize_BechString(user, Seq(103))
+  tmp94 := sanitize_BechString(user, Seq(103))
   slot_reentry()
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  addr := tmp95
+  addr := tmp94
   if ((addr != Seq[Int]())) {
     res0 := ((((Seq(91) ++ addr) ++ strLit_9a616b5334f60715()) ++ addr) ++ Seq(41))
     goto ret_end
   }
-  tmp96 := sanitize_UserName(user)
+  tmp95 := sanitize_UserName(user)
   slot_reentry()
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  name := tmp96
+  name := tmp95
   if ((name != Seq[Int]())) {
     res0 := ((((Seq(91, 64) ++ name) ++ strLit_9a616b5334f60715()) ++ name) ++ Seq(41))
     goto ret_end
@@ -1189,41 +1190,41 @@ method UserLink(user: Seq[Int]) returns (res0: Seq[Int])
 method InlineImageWithLink(altText: Seq[Int], imageUrl: Seq[Int], linkUrl: Seq[Int]) returns (res0: Seq[Int])
   ensures |res0| >= 7
 {
+  var tmp96: Seq[Int]
+  var pg2: Seq[Int]
   var tmp97: Seq[Int]
-  var tmp98: Seq[Int]
-  var tmp99: Seq[Int]
-  tmp97 := Image(altText, imageUrl)
+  tmp96 := Image(altText, imageUrl)
   slot_reentry()
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  tmp98 := ((Seq(91) ++ tmp97) ++ Seq(93, 40))
-  tmp99 := sanitize_URL(linkUrl)
+  pg2 := ((Seq(91) ++ tmp96) ++ Seq(93, 40))
+  tmp97 := sanitize_URL(linkUrl)
   slot_reentry()
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  res0 := ((tmp98 ++ tmp99) ++ Seq(41))
+  res0 := ((pg2 ++ tmp97) ++ Seq(41))
 }
 
 method Image(altText: Seq[Int], url: Seq[Int]) returns (res0: Seq[Int])
   ensures |res0| >= 4
 {
-  var tmp100: Seq[Int]
-  var tmp101: Seq[Int]
-  var tmp102: Seq[Int]
-  tmp100 := sanitize_InlineText(altText)
+  var tmp98: Seq[Int]
+  var pg1: Seq[Int]
+  var tmp99: Seq[Int]
+  tmp98 := sanitize_InlineText(altText)
   slot_reentry()
   label opq_w7
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-  tmp101 := ((Seq(33, 91) ++ tmp100) ++ Seq(93, 40))
-  tmp102 := sanitize_ImageURL(url)
+  pg1 := ((Seq(33, 91) ++ tmp98) ++ Seq(93, 40))
+  tmp99 := sanitize_ImageURL(url)
   slot_reentry()
   label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  res0 := ((tmp101 ++ tmp102) ++ Seq(41))
+  res0 := ((pg1 ++ tmp99) ++ Seq(41))
 }
 
 method Paragraph(content: Seq[Int]) returns (res0: Seq[Int])
@@ -1235,13 +1236,13 @@ method Paragraph(content: Seq[Int]) returns (res0: Seq[Int])
 method CollapsibleSection(title: Seq[Int], content: Seq[Int]) returns (res0: Seq[Int])
   ensures |res0| >= 40
 {
-  var tmp105: Seq[Int]
-  tmp105 := sanitize_HTMLEscape(title)
+  var tmp102: Seq[Int]
+  tmp102 := sanitize_HTMLEscape(title)
   slot_reentry()
   label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
-  res0 := ((((strLit_5583e6052f14e34b() ++ tmp105) ++ strLit_93e953647c279592()) ++ content) ++ strLit_5f53339d90447dfa())
+  res0 := ((((strLit_5583e6052f14e34b() ++ tmp102) ++ strLit_93e953647c279592()) ++ content) ++ strLit_5f53339d90447dfa())
 }
 
 method Columns(contentByColumn: Ref, padded: Bool) returns (res0: Seq[Int])
@@ -1251,27 +1252,27 @@ method Columns(contentByColumn: Ref, padded: Bool) returns (res0: Seq[Int])
   var contentByColumn_l: Ref
   var maxCols: Int
   var missing: Int
-  var tmp108: Ref
-  var tmp110: Ref
+  var tmp105: Ref
+  var tmp107: Ref
   var sb_c: Ref
+  var tmp108: Ref
+  var tmp109: Int
+  var tmp110: Ref
   var tmp111: Ref
   var tmp112: Int
-  var tmp113: Ref
-  var tmp114: Ref
-  var tmp115: Int
   var i: Int
+  var tmp113: Perm
+  var tmp114: Perm
+  var tmp115: Perm
   var tmp116: Perm
-  var tmp117: Perm
-  var tmp118: Perm
-  var tmp119: Perm
   var column: Seq[Int]
-  var tmp121: Int
-  var tmp122: Ref
-  var tmp123: Int
-  var tmp124: Ref
-  var tmp125: Int
-  var tmp126: Ref
-  var tmp127: Seq[Int]
+  var tmp118: Int
+  var tmp119: Ref
+  var tmp120: Int
+  var tmp121: Ref
+  var tmp122: Int
+  var tmp123: Ref
+  var tmp124: Seq[Int]
   contentByColumn_l := contentByColumn
   inhale 0 <= contentByColumn_l.slice_len && contentByColumn_l.slice_len <= 9223372036854775807
   if ((contentByColumn_l.slice_len == 0)) {
@@ -1282,53 +1283,53 @@ method Columns(contentByColumn: Ref, padded: Bool) returns (res0: Seq[Int])
   if ((padded && (gnoRem(contentByColumn_l.slice_len, maxCols) != 0))) {
     inhale 0 <= contentByColumn_l.slice_len && contentByColumn_l.slice_len <= 9223372036854775807
     missing := wrapI64((maxCols - gnoRem(contentByColumn_l.slice_len, maxCols)))
-    tmp108 := new(slice_arr, slice_off, slice_len, slice_cap)
-    tmp108.slice_off := 0
-    tmp108.slice_len := missing
-    tmp108.slice_cap := missing
-    inhale 0 <= tmp108.slice_len && tmp108.slice_len <= tmp108.slice_cap
-    inhale forall q109: Int :: { aloc(tmp108.slice_arr, q109) } 0 <= q109 && q109 < missing ==> acc(aloc(tmp108.slice_arr, q109).elem_Str)
-    tmp110 := appendAllStr(contentByColumn_l, tmp108)
-    contentByColumn_l := tmp110
+    tmp105 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp105.slice_off := 0
+    tmp105.slice_len := missing
+    tmp105.slice_cap := missing
+    inhale 0 <= tmp105.slice_len && tmp105.slice_len <= tmp105.slice_cap
+    inhale forall q106: Int :: { aloc(tmp105.slice_arr, q106) } 0 <= q106 && q106 < missing ==> acc(aloc(tmp105.slice_arr, q106).elem_Str)
+    tmp107 := appendAllStr(contentByColumn_l, tmp105)
+    contentByColumn_l := tmp107
   }
   sb_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(sb_c) == 1
   sb_c.strings_Builder_addr := null
-  tmp111 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp111.slice_off := 0
-  tmp111.slice_len := 0
-  tmp111.slice_cap := 0
-  sb_c.strings_Builder_buf := tmp111
-  tmp112, tmp113 := strings_Builder_WriteString(sb_c, strLit_39e99f2845cca4e5())
-  tmp114 := contentByColumn_l
-  tmp115 := tmp114.slice_len
-  inhale 0 <= tmp115 && tmp115 <= 9223372036854775807
+  tmp108 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp108.slice_off := 0
+  tmp108.slice_len := 0
+  tmp108.slice_cap := 0
+  sb_c.strings_Builder_buf := tmp108
+  tmp109, tmp110 := strings_Builder_WriteString(sb_c, strLit_39e99f2845cca4e5())
+  tmp111 := contentByColumn_l
+  tmp112 := tmp111.slice_len
+  inhale 0 <= tmp112 && tmp112 <= 9223372036854775807
   i := 0
-  tmp116 := perm(tmp114.slice_arr)
-  tmp117 := perm(tmp114.slice_off)
-  tmp118 := perm(tmp114.slice_len)
-  tmp119 := perm(tmp114.slice_cap)
-  while (i < tmp115)
-    invariant tmp116 >= none && acc(tmp114.slice_arr, tmp116)
-    invariant tmp117 >= none && acc(tmp114.slice_off, tmp117)
-    invariant tmp118 >= none && acc(tmp114.slice_len, tmp118)
-    invariant tmp119 >= none && acc(tmp114.slice_cap, tmp119)
-    invariant tmp114.slice_off >= 0 && 0 <= tmp114.slice_len && tmp114.slice_len <= tmp114.slice_cap
-    invariant forall q120: Int :: { aloc(tmp114.slice_arr, q120) } tmp114.slice_off <= q120 && q120 < tmp114.slice_off + tmp114.slice_cap ==> acc(aloc(tmp114.slice_arr, q120).elem_Str, tmp116)
-    invariant tmp115 == tmp114.slice_len
+  tmp113 := perm(tmp111.slice_arr)
+  tmp114 := perm(tmp111.slice_off)
+  tmp115 := perm(tmp111.slice_len)
+  tmp116 := perm(tmp111.slice_cap)
+  while (i < tmp112)
+    invariant tmp113 >= none && acc(tmp111.slice_arr, tmp113)
+    invariant tmp114 >= none && acc(tmp111.slice_off, tmp114)
+    invariant tmp115 >= none && acc(tmp111.slice_len, tmp115)
+    invariant tmp116 >= none && acc(tmp111.slice_cap, tmp116)
+    invariant tmp111.slice_off >= 0 && 0 <= tmp111.slice_len && tmp111.slice_len <= tmp111.slice_cap
+    invariant forall q117: Int :: { aloc(tmp111.slice_arr, q117) } tmp111.slice_off <= q117 && q117 < tmp111.slice_off + tmp111.slice_cap ==> acc(aloc(tmp111.slice_arr, q117).elem_Str, tmp113)
+    invariant tmp112 == tmp111.slice_len
     invariant 0 <= i
   {
-    column := aloc(tmp114.slice_arr, tmp114.slice_off + i).elem_Str
-    inhale 0 <= tmp115 && tmp115 <= 9223372036854775807
+    column := aloc(tmp111.slice_arr, tmp111.slice_off + i).elem_Str
+    inhale 0 <= tmp112 && tmp112 <= 9223372036854775807
     if ((i > 0)) {
-      tmp121, tmp122 := strings_Builder_WriteString(sb_c, strLit_7e61c3c2194c6b30())
+      tmp118, tmp119 := strings_Builder_WriteString(sb_c, strLit_7e61c3c2194c6b30())
     }
-    tmp123, tmp124 := strings_Builder_WriteString(sb_c, (column ++ Seq(10)))
+    tmp120, tmp121 := strings_Builder_WriteString(sb_c, (column ++ Seq(10)))
     i := i + 1
   }
-  tmp125, tmp126 := strings_Builder_WriteString(sb_c, strLit_9d90ba43cc2ccd98())
-  tmp127 := strings_Builder_String(sb_c)
-  res0 := tmp127
+  tmp122, tmp123 := strings_Builder_WriteString(sb_c, strLit_9d90ba43cc2ccd98())
+  tmp124 := strings_Builder_String(sb_c)
+  res0 := tmp124
   label ret_end
 }
 
@@ -1336,23 +1337,23 @@ method ColumnsN(content: Ref, colsPerRow: Int, padded: Bool) returns (res0: Seq[
   requires content.slice_len >= 0 && content.slice_off >= 0 && content.slice_len <= content.slice_cap
   ensures (content.slice_len == 0 ==> res0 == Seq[Int]())
 {
-  var tmp128: Seq[Int]
+  var tmp125: Seq[Int]
   var sb_c: Ref
-  var tmp129: Ref
+  var tmp126: Ref
   var i: Int
+  var tmp127: Perm
+  var tmp128: Perm
+  var tmp129: Perm
   var tmp130: Perm
-  var tmp131: Perm
-  var tmp132: Perm
-  var tmp133: Perm
   var end: Int
-  var tmp135: Ref
+  var tmp132: Ref
   var row: Ref
-  var tmp136: Ref
+  var tmp133: Ref
+  var tmp135: Ref
+  var tmp136: Seq[Int]
+  var tmp137: Int
   var tmp138: Ref
   var tmp139: Seq[Int]
-  var tmp140: Int
-  var tmp141: Ref
-  var tmp142: Seq[Int]
   inhale inI64(colsPerRow)
   inhale 0 <= content.slice_len && content.slice_len <= 9223372036854775807
   if ((content.slice_len == 0)) {
@@ -1360,30 +1361,30 @@ method ColumnsN(content: Ref, colsPerRow: Int, padded: Bool) returns (res0: Seq[
     goto ret_end
   }
   if ((colsPerRow <= 0)) {
-    tmp128 := Columns(content, padded)
-    res0 := tmp128
+    tmp125 := Columns(content, padded)
+    res0 := tmp125
     goto ret_end
   }
   sb_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(sb_c) == 1
   sb_c.strings_Builder_addr := null
-  tmp129 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp129.slice_off := 0
-  tmp129.slice_len := 0
-  tmp129.slice_cap := 0
-  sb_c.strings_Builder_buf := tmp129
+  tmp126 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp126.slice_off := 0
+  tmp126.slice_len := 0
+  tmp126.slice_cap := 0
+  sb_c.strings_Builder_buf := tmp126
   i := 0
-  tmp130 := perm(content.slice_arr)
-  tmp131 := perm(content.slice_off)
-  tmp132 := perm(content.slice_len)
-  tmp133 := perm(content.slice_cap)
+  tmp127 := perm(content.slice_arr)
+  tmp128 := perm(content.slice_off)
+  tmp129 := perm(content.slice_len)
+  tmp130 := perm(content.slice_cap)
   while ((i < content.slice_len))
-    invariant tmp130 >= none && acc(content.slice_arr, tmp130)
-    invariant tmp131 >= none && acc(content.slice_off, tmp131)
-    invariant tmp132 >= none && acc(content.slice_len, tmp132)
-    invariant tmp133 >= none && acc(content.slice_cap, tmp133)
+    invariant tmp127 >= none && acc(content.slice_arr, tmp127)
+    invariant tmp128 >= none && acc(content.slice_off, tmp128)
+    invariant tmp129 >= none && acc(content.slice_len, tmp129)
+    invariant tmp130 >= none && acc(content.slice_cap, tmp130)
     invariant content.slice_off >= 0 && 0 <= content.slice_len && content.slice_len <= content.slice_cap
-    invariant forall q134: Int :: { aloc(content.slice_arr, q134) } content.slice_off <= q134 && q134 < content.slice_off + content.slice_cap ==> acc(aloc(content.slice_arr, q134).elem_Str, tmp130)
+    invariant forall q131: Int :: { aloc(content.slice_arr, q131) } content.slice_off <= q131 && q131 < content.slice_off + content.slice_cap ==> acc(aloc(content.slice_arr, q131).elem_Str, tmp127)
   {
     inhale 0 <= content.slice_len && content.slice_len <= 9223372036854775807
     end := wrapI64((i + colsPerRow))
@@ -1392,29 +1393,29 @@ method ColumnsN(content: Ref, colsPerRow: Int, padded: Bool) returns (res0: Seq[
       inhale 0 <= content.slice_len && content.slice_len <= 9223372036854775807
       end := content.slice_len
     }
-    tmp135 := new(slice_arr, slice_off, slice_len, slice_cap)
-    tmp135.slice_arr := content.slice_arr
-    tmp135.slice_off := content.slice_off + i
-    tmp135.slice_len := end - i
-    tmp135.slice_cap := content.slice_cap - i
-    row := tmp135
+    tmp132 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp132.slice_arr := content.slice_arr
+    tmp132.slice_off := content.slice_off + i
+    tmp132.slice_len := end - i
+    tmp132.slice_cap := content.slice_cap - i
+    row := tmp132
     if ((padded && (row.slice_len < colsPerRow))) {
       inhale 0 <= row.slice_len && row.slice_len <= 9223372036854775807
-      tmp136 := new(slice_arr, slice_off, slice_len, slice_cap)
-      tmp136.slice_off := 0
-      tmp136.slice_len := wrapI64((colsPerRow - row.slice_len))
-      tmp136.slice_cap := wrapI64((colsPerRow - row.slice_len))
-      inhale 0 <= tmp136.slice_len && tmp136.slice_len <= tmp136.slice_cap
-      inhale forall q137: Int :: { aloc(tmp136.slice_arr, q137) } 0 <= q137 && q137 < wrapI64((colsPerRow - row.slice_len)) ==> acc(aloc(tmp136.slice_arr, q137).elem_Str)
-      tmp138 := appendAllStr(row, tmp136)
-      row := tmp138
+      tmp133 := new(slice_arr, slice_off, slice_len, slice_cap)
+      tmp133.slice_off := 0
+      tmp133.slice_len := wrapI64((colsPerRow - row.slice_len))
+      tmp133.slice_cap := wrapI64((colsPerRow - row.slice_len))
+      inhale 0 <= tmp133.slice_len && tmp133.slice_len <= tmp133.slice_cap
+      inhale forall q134: Int :: { aloc(tmp133.slice_arr, q134) } 0 <= q134 && q134 < wrapI64((colsPerRow - row.slice_len)) ==> acc(aloc(tmp133.slice_arr, q134).elem_Str)
+      tmp135 := appendAllStr(row, tmp133)
+      row := tmp135
     }
-    tmp139 := Columns(row, false)
-    tmp140, tmp141 := strings_Builder_WriteString(sb_c, tmp139)
+    tmp136 := Columns(row, false)
+    tmp137, tmp138 := strings_Builder_WriteString(sb_c, tmp136)
     i := wrapI64(i + (colsPerRow))
   }
-  tmp142 := strings_Builder_String(sb_c)
-  res0 := tmp142
+  tmp139 := strings_Builder_String(sb_c)
+  res0 := tmp139
   label ret_end
 }
 

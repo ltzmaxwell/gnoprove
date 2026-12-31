@@ -124,9 +124,6 @@ func (t *translator) reslice(x *gnolang.SliceExpr, pre *[]string, indent string)
 		t.errorf(x.GetSpan(), "slicing a local array is unsupported: it is a value here, so the slice could not write back to it (an array FIELD the package slices does live on the heap)")
 		return "0"
 	}
-	// The sliced operand is read first, then low, high and max: a heap read
-	// before a later bound's call is copied, and a call keeps its place.
-	defer t.snapOperands([]gnolang.Expr{x.X, x.Low, x.High, x.Max}, pre, indent)()
 	base, isStr := "", false
 	if hdr, _, ok := t.arrBox(x.X); ok {
 		base = hdr
@@ -189,6 +186,9 @@ func (t *translator) reslice(x *gnolang.SliceExpr, pre *[]string, indent string)
 // permissions are inhaled because the memory is fresh, which is how any
 // separation-logic front-end models allocation.
 func (t *translator) makeSlice(call *gnolang.CallExpr, pre *[]string, indent string) string {
+	if t.checkConstruct(call.GetSpan(), t.ti.at(call.Args[0].GetSpan()), true) {
+		return "0"
+	}
 	// make(map[K]V) and make(map[K]V, n): the hint says nothing a proof can
 	// use, so both give the same empty map.
 	if _, isMap := nonNil(t.ti.at(call.Args[0].GetSpan())).(*types.Map); isMap {
@@ -213,9 +213,6 @@ func (t *translator) makeSlice(call *gnolang.CallExpr, pre *[]string, indent str
 	if field == "" {
 		t.errorf(call.GetSpan(), "make of a non-slice is unsupported")
 		return "0"
-	}
-	if len(call.Args) > 2 {
-		defer t.snapOperands(call.Args[1:], pre, indent)()
 	}
 	length := t.expr(call.Args[1], pre, indent)
 	// make([]T, n, c) reserves c, and the memory is fresh all the way to it:
@@ -318,7 +315,6 @@ func (t *translator) deleteMap(call *gnolang.CallExpr, pre *[]string, indent str
 		return ""
 	}
 	t.noteGlobalWriteTo(call.Args[0])
-	defer t.snapOperands(call.Args, pre, indent)()
 	m := t.expr(call.Args[0], pre, indent)
 	k := t.valueExpr(call.Args[1], pre, indent)
 	k, ok := t.mapKey(mt, k, call.Args[1].GetSpan())
@@ -526,7 +522,7 @@ func (t *translator) allocStruct(target, name string, values []string, indent st
 
 // bareStruct is the unqualified name heapArray is keyed by.
 func (t *translator) bareStruct(name string) string {
-	if bare := structNameOfGo(t.structType[name]); bare != "" {
+	if bare := t.structOwner(t.structType[name]); bare != "" {
 		return bare
 	}
 	return name
@@ -543,7 +539,7 @@ func (t *translator) heapOwner(key string) string { return key }
 // three different things, so the kind is decided here rather than guessed
 // at further down.
 func (t *translator) compositeLit(x *gnolang.CompositeLitExpr, pre *[]string, indent string) string {
-	if t.checkConstruct(x.GetSpan(), t.ti.at(x.GetSpan())) {
+	if t.checkConstruct(x.GetSpan(), t.ti.at(x.GetSpan()), true) {
 		return "0"
 	}
 	if t.refuseSiblingUse(t.ti.at(x.GetSpan()), x.GetSpan(), false) {
@@ -946,11 +942,11 @@ func litIndices(x *gnolang.CompositeLitExpr) ([]int, bool) {
 func constIndex(e gnolang.Expr) (int, bool) {
 	switch k := e.(type) {
 	case *gnolang.BasicLitExpr:
-		n, err := strconv.Atoi(strings.TrimSpace(k.Value))
-		return n, err == nil
+		n, err := strconv.ParseInt(strings.TrimSpace(k.Value), 0, 0) // 010 is eight
+		return int(n), err == nil
 	case *gnolang.ConstExpr:
-		n, err := strconv.Atoi(strings.TrimSpace(k.Source.String()))
-		return n, err == nil
+		n, err := strconv.ParseInt(strings.TrimSpace(k.Source.String()), 0, 0)
+		return int(n), err == nil
 	}
 	return 0, false
 }
@@ -960,7 +956,7 @@ func constIndex(e gnolang.Expr) (int, bool) {
 func (t *translator) structLit(x *gnolang.CompositeLitExpr, pre *[]string, indent string) string {
 	name := strings.TrimSuffix(t.adtFor(t.ti.at(x.GetSpan())), "_v")
 	if name == "" {
-		name = gnoTypeString(x.Type)
+		name = dblUnderscore(gnoTypeString(x.Type))
 	}
 	fields, ok := t.fields[name]
 	if !ok {
@@ -1064,7 +1060,7 @@ func (t *translator) newObject(call *gnolang.CallExpr, pre *[]string, indent str
 		t.errorf(call.GetSpan(), "new of this type is unsupported")
 		return "0"
 	}
-	if t.checkConstruct(call.GetSpan(), ptr.Elem()) {
+	if t.checkConstruct(call.GetSpan(), ptr.Elem(), true) {
 		return "0"
 	}
 	if t.refuseSiblingUse(ptr.Elem(), call.GetSpan(), true) {
@@ -1131,7 +1127,6 @@ func (t *translator) copySlice(call *gnolang.CallExpr, pre *[]string, indent str
 		t.errorf(call.GetSpan(), "copying into this value is unsupported")
 		return "0"
 	}
-	defer t.snapOperands(call.Args, pre, indent)()
 	srcTyp := t.ti.at(call.Args[1].GetSpan())
 	if t.sliceElem(srcTyp) != field {
 		if field == "elem_Int" && isStringy(srcTyp) {
@@ -1319,9 +1314,6 @@ func (t *translator) isUnaliasedAppendCoinsLocal(arg gnolang.Expr) bool {
 // array. The helper consumes the whole range up to the capacity, so no such
 // slice can exist and the two cases cannot be told apart.
 func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent string) string {
-	if t.refuseLateReads(call.Args) {
-		return "0"
-	}
 	if len(call.Args) >= 2 && (t.persists(call.Args[0]) || t.persistsRef(call.Args[0])) {
 		for _, elem := range call.Args[1:] {
 			if v := t.realmValueIn(elem); v != nil {
@@ -1334,7 +1326,6 @@ func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent s
 		t.errorf(call.GetSpan(), "appending to an aliased or existing chain.Coins slice is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
 		return "0"
 	}
-	defer t.snapOperands(call.Args, pre, indent)()
 	if call.Varg {
 		if len(call.Args) != 2 {
 			t.errorf(call.GetSpan(), "append with ... takes one slice")

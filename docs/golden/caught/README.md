@@ -69,13 +69,13 @@ can hold.
 
 ## What it rests on
 
-The certificate names 14 premises it assumes, and an oracle that
+The certificate names 15 premises it assumes, and an oracle that
 `check-premises.sh` runs tests every one: its `premises` list (nothing checks
 them) is empty. Its `nopanicPremises` list has 6 more, the library flags
 `(*avl.Tree).Get` and `Set` `if t != nil` in `Deposit`, `Refund` and `Release`,
-also tested by the `avl` oracle. The `avl/ledger` module's bodiless `bal` and `sum` are quoted
-and called by `oracle/avl/avl_test.gno`, and `keyCount`/`keyRank` are not
-reached by this excerpt at all. One read is assumed to be a function:
+also tested by the `avl` oracle. The `avl/ledger` module's bodiless `bal`, `sum` and
+`keyCount` (named by the contract of `NewTree`) are quoted and called by
+`oracle/avl/avl_test.gno`; `keyRank` is not reached by this excerpt. One read is assumed to be a function:
 
 - `avl_NewTree`, `avl_Tree_Get`, `avl_Tree_Set_g`, `avl_Tree_Remove`,
   `avl_Tree_Has`, `avl_Tree_Size`, `avl_Tree_GetByIndex`,

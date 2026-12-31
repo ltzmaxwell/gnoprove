@@ -8,6 +8,7 @@ package main
 import (
 	"fmt"
 	"go/types"
+	"maps"
 	"math/big"
 	"slices"
 	"strings"
@@ -28,7 +29,7 @@ func (t *translator) findCallbackParams(files []*gnolang.FileNode, srcs [][]stri
 				continue
 			}
 			for _, line := range t.annotationsAbove(fd.GetSpan().Pos.Line) {
-				rest, ok := strings.CutPrefix(line, "requires ")
+				rest, ok := cutSpecKW(line, "requires")
 				if !ok {
 					continue
 				}
@@ -65,6 +66,7 @@ func (t *translator) findCallbackParams(files []*gnolang.FileNode, srcs [][]stri
 // Only fields, and only when sliced: a local array keeps the sequence,
 // where a copy IS the semantics and the length comes with the type.
 func (t *translator) findSlicedArrays(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
+	owners := map[string]string{}
 	for i, fn := range files {
 		t.lines, t.ti = srcs[i], tis[i]
 		gnolang.Transcribe(fn, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
@@ -85,8 +87,9 @@ func (t *translator) findSlicedArrays(files []*gnolang.FileNode, srcs [][]string
 			if !isArray {
 				return n, gnolang.TRANS_CONTINUE
 			}
-			if owner := structNameOfGo(t.ti.at(sel.X.GetSpan())); owner != "" {
+			if owner := t.ownStruct(t.ti.at(sel.X.GetSpan())); owner != "" {
 				key := owner + "_" + string(sel.Sel)
+				owners[key] = owner
 				t.heapArray[key] = arr.Len()
 				t.heapArrayElem[key] = arr.Elem()
 			}
@@ -100,7 +103,7 @@ func (t *translator) findSlicedArrays(files []*gnolang.FileNode, srcs [][]string
 	// honest refusal for another helps nobody.
 	byValue := t.structsUsedByValue(files, srcs, tis)
 	for key := range t.heapArray {
-		if owner, _, ok := strings.Cut(key, "_"); ok && byValue[owner] {
+		if byValue[owners[key]] {
 			delete(t.heapArray, key)
 		}
 	}
@@ -115,7 +118,7 @@ func (t *translator) structsUsedByValue(files []*gnolang.FileNode, srcs [][]stri
 		if typ == nil || !isStructValue(typ) {
 			return
 		}
-		if name := structNameOfGo(typ); name != "" {
+		if name := t.structOwner(typ); name != "" {
 			out[name] = true
 		}
 	}
@@ -162,7 +165,7 @@ func (t *translator) findAddressedFields(files []*gnolang.FileNode, srcs [][]str
 		if !isStructValue(t.ti.at(sel.GetSpan())) {
 			return
 		}
-		if owner := structNameOfGo(t.ti.at(sel.X.GetSpan())); owner != "" {
+		if owner := t.ownStruct(t.ti.at(sel.X.GetSpan())); owner != "" {
 			t.refField[owner+"_"+string(sel.Sel)] = true
 		}
 	}
@@ -178,7 +181,7 @@ func (t *translator) findAddressedFields(files []*gnolang.FileNode, srcs [][]str
 		if _, isArray := typ.Underlying().(*types.Array); isArray {
 			return
 		}
-		if owner := structNameOfGo(t.ti.at(sel.X.GetSpan())); owner != "" {
+		if owner := t.ownStruct(t.ti.at(sel.X.GetSpan())); owner != "" {
 			t.refField[owner+"_"+string(sel.Sel)] = true
 		}
 	}
@@ -282,7 +285,7 @@ func (t *translator) closureEnv() string {
 func contextClause(clause string, ctx []string, ctxRen map[string]string) string {
 	for _, cn := range ctx {
 		if fresh, ok := ctxRen[cn]; ok {
-			clause = reWord(cn).ReplaceAllString(clause, fresh)
+			clause = renameBare(clause, cn, fresh)
 		}
 	}
 	return clause
@@ -359,6 +362,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	tag := t.litCount
 	name := fmt.Sprintf("lit%d", tag)
 	t.litTagCon[tag] = contract
+	t.gnoLine[name] = x.GetSpan().Pos.Line
 	if t.litEsc[x] != "" {
 		if t.litDoors == nil {
 			t.litDoors = map[string]string{}
@@ -585,10 +589,18 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	t.loopVars = nil
 	// A lifted literal is its own body, so what decls.go clears per body is
 	// cleared here -- except callbackOf, which the literal inherits because
-	// a captured cb is bound on the ENCLOSING function's parameter. A
+	// a captured cb is bound on the ENCLOSING function's parameter, and which
+	// a parameter or result of its own hides. A
 	// closure left pending by the enclosing call unfolded a name this
 	// method cannot see, costing the whole file.
 	t.closeAfter, t.frames = nil, nil
+	defer func(of map[string]string) { t.callbackOf = of }(t.callbackOf)
+	defer func(at map[string]int, only map[string]string) { t.labelAt, t.contractOnly = at, only }(t.labelAt, t.contractOnly)
+	t.labelAt, t.contractOnly = map[string]int{}, map[string]string{}
+	t.callbackOf = maps.Clone(t.callbackOf)
+	for _, f := range slices.Concat(x.Type.Params, x.Type.Results) {
+		delete(t.callbackOf, string(f.Name))
+	}
 
 	ftype := x.Type
 	if contract != "" {
@@ -688,6 +700,9 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 			at := i + len(ctx)
 			pname, ptype = t.contractParams[contract][at], t.contractTypes[contract][at]
 			t.rename[string(p.Name)] = pname
+			if own := string(p.Name); own != pname {
+				t.contractOnly[pname] = own
+			}
 		case pname == "_" || pname == "":
 			// `func(address) bool` names nothing; Viper needs a name.
 			pname = t.escapeDerived(fmt.Sprintf("%s_unused%d", name, len(params)))
@@ -889,6 +904,8 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 		lit = append(lit, t.litInvClausesShare("")...)
 	} else if dyn {
 		lit = append(lit, t.litInvClauses()...)
+	} else if contract == "" { // a call of its value assumes the invariant again
+		lit = append(lit, t.litInvClausesShare("")...)
 	}
 	// A call inside the literal on a package-variable actual owes the callee's
 	// field permissions, as an ordinary method's entry permissions do (T119).
@@ -935,7 +952,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 		}
 		for _, r := range t.entryRules {
 			mentioned := t.ruleMentionedGlobals(r.expr)
-			if reWord("cur").MatchString(r.expr) && !hasCur {
+			if readPromise(r.expr).names["cur"] && !hasCur {
 				var written []string
 				for _, g := range pkgVars {
 					if mentioned[g] &&
@@ -944,7 +961,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 					}
 				}
 				if len(written) > 0 {
-					t.errorf(x.GetSpan(), "rule %s names cur, but escaping closure in %s writes %s",
+					t.errorf(x.GetSpan(), "unsupported: rule %s names cur, but escaping closure in %s writes %s",
 						r.name, who, strings.Join(written, ", "))
 				}
 				continue
@@ -1019,6 +1036,9 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	}
 	for _, c := range dedupClauses(dedupAccLocations(orderContract(t.addTreeFieldReads(lit)))) {
 		fmt.Fprintf(&b, "\n  %s", c)
+	}
+	if loc := t.untoldWrite(contract, lit); loc != "" {
+		t.errorf(x.GetSpan(), "unsupported: a callback bound to %s changes %s, which the call that runs it is not told", contract, loc)
 	}
 	b.WriteString("\n{\n")
 	if len(results) > 0 {
@@ -1190,7 +1210,7 @@ func (t *translator) isStdErrorsNew(sel *gnolang.SelectorExpr, call *gnolang.Cal
 // one either. Viper rejects a jump into a loop, and a jump out of one would
 // leave its invariant unaccounted for, so both ends have to be flat.
 func (t *translator) findFlatLabels(body gnolang.Body) {
-	t.labelsUsed = map[string]bool{}
+	t.labelsUsed, t.labelAt = map[string]bool{}, map[string]int{}
 	flat, nested := map[string]bool{}, map[string]bool{}
 	var walk func(stmts []gnolang.Stmt, inLoop bool)
 	walk = func(stmts []gnolang.Stmt, inLoop bool) {
@@ -1593,14 +1613,8 @@ func initGenesis(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex, d
 	if inits > 1 {
 		return
 	}
-	named := func(n gnolang.Name) bool {
-		for _, inv := range invs {
-			if reWord(string(n)).MatchString(inv) {
-				return true
-			}
-		}
-		return false
-	}
+	read := readAll(invs)
+	named := func(n gnolang.Name) bool { return namesAny(read, string(n)) }
 	if init == nil {
 		// If a single file declares the invariant-named package var(s), place
 		// the synthetic init in that file so genesisAssigns translates their
@@ -1993,9 +2007,7 @@ func (ti *typeIndex) litAppendsTo(x *gnolang.FuncLitExpr, name string) bool {
 		}
 		if call, ok := n.(*gnolang.CallExpr); ok && len(call.Args) >= 1 {
 			if ti.builtin(call.Func) == "append" {
-				if arg0, ok := call.Args[0].(*gnolang.NameExpr); ok && string(arg0.Name) == name {
-					found = true
-				}
+				found = found || ti.heldName(call.Args[0]) == name
 			}
 		}
 		return n, gnolang.TRANS_CONTINUE

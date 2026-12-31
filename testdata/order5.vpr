@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -348,8 +349,8 @@ method MapOpOk() returns (res0: Int)
   var p: Ref
   var tmp1: Ref
   var m: Ref
+  var pg26: Int
   var tmp2: Int
-  var tmp3: Int
   tmp0 := new(T_X)
   inhale typeOf(tmp0) == 1
   tmp0.T_X := 0
@@ -360,10 +361,10 @@ method MapOpOk() returns (res0: Int)
   tmp1.map_Int_Int := tmp1.map_Int_Int[7 := 1]
   m := tmp1
   inhale inI64(p.T_X)
-  tmp2 := p.T_X
-  tmp3 := ret7(p)
-  inhale inI64((tmp2 in domain(m.map_Int_Int) ? m.map_Int_Int[tmp2] : 0))
-  m.map_Int_Int := m.map_Int_Int[tmp2 := wrapI64((tmp2 in domain(m.map_Int_Int) ? m.map_Int_Int[tmp2] : 0) + (tmp3))]
+  pg26 := p.T_X
+  tmp2 := ret7(p)
+  inhale inI64((pg26 in domain(m.map_Int_Int) ? m.map_Int_Int[pg26] : 0))
+  m.map_Int_Int := m.map_Int_Int[pg26 := wrapI64((pg26 in domain(m.map_Int_Int) ? m.map_Int_Int[pg26] : 0) + (tmp2))]
   inhale inI64((0 in domain(m.map_Int_Int) ? m.map_Int_Int[0] : 0))
   res0 := (0 in domain(m.map_Int_Int) ? m.map_Int_Int[0] : 0)
 }
@@ -371,26 +372,26 @@ method MapOpOk() returns (res0: Int)
 method MapOpBad() returns (res0: Int)
   ensures res0 == 1
 {
-  var tmp4: Ref
+  var tmp3: Ref
   var p: Ref
-  var tmp5: Ref
+  var tmp4: Ref
   var m: Ref
-  var tmp6: Int
-  var tmp7: Int
-  tmp4 := new(T_X)
-  inhale typeOf(tmp4) == 1
-  tmp4.T_X := 0
-  p := tmp4
-  tmp5 := new(map_Int_Int)
-  tmp5.map_Int_Int := Map[Int, Int]()
-  tmp5.map_Int_Int := tmp5.map_Int_Int[0 := 1]
-  tmp5.map_Int_Int := tmp5.map_Int_Int[7 := 1]
-  m := tmp5
+  var pg25: Int
+  var tmp5: Int
+  tmp3 := new(T_X)
+  inhale typeOf(tmp3) == 1
+  tmp3.T_X := 0
+  p := tmp3
+  tmp4 := new(map_Int_Int)
+  tmp4.map_Int_Int := Map[Int, Int]()
+  tmp4.map_Int_Int := tmp4.map_Int_Int[0 := 1]
+  tmp4.map_Int_Int := tmp4.map_Int_Int[7 := 1]
+  m := tmp4
   inhale inI64(p.T_X)
-  tmp6 := p.T_X
-  tmp7 := ret7(p)
-  inhale inI64((tmp6 in domain(m.map_Int_Int) ? m.map_Int_Int[tmp6] : 0))
-  m.map_Int_Int := m.map_Int_Int[tmp6 := wrapI64((tmp6 in domain(m.map_Int_Int) ? m.map_Int_Int[tmp6] : 0) + (tmp7))]
+  pg25 := p.T_X
+  tmp5 := ret7(p)
+  inhale inI64((pg25 in domain(m.map_Int_Int) ? m.map_Int_Int[pg25] : 0))
+  m.map_Int_Int := m.map_Int_Int[pg25 := wrapI64((pg25 in domain(m.map_Int_Int) ? m.map_Int_Int[pg25] : 0) + (tmp5))]
   inhale inI64((0 in domain(m.map_Int_Int) ? m.map_Int_Int[0] : 0))
   res0 := (0 in domain(m.map_Int_Int) ? m.map_Int_Int[0] : 0)
 }
@@ -398,28 +399,30 @@ method MapOpBad() returns (res0: Int)
 method MapIncOk() returns (res0: Int)
   ensures res0 == 2
 {
-  var tmp8: Ref
+  var tmp6: Ref
   var p: Ref
-  var tmp9: Ref
+  var tmp7: Ref
   var m: Ref
-  var tmp10: Int
-  var tmp11: Int
-  var tmp12: Int
-  tmp8 := new(T_X)
-  inhale typeOf(tmp8) == 1
-  tmp8.T_X := 0
-  p := tmp8
-  tmp9 := new(map_Int_Int)
-  tmp9.map_Int_Int := Map[Int, Int]()
-  tmp9.map_Int_Int := tmp9.map_Int_Int[0 := 1]
-  tmp9.map_Int_Int := tmp9.map_Int_Int[7 := 1]
-  m := tmp9
+  var pg23: Int
+  var tmp8: Int
+  var tmp9: Int
+  var pg24: Int
+  tmp6 := new(T_X)
+  inhale typeOf(tmp6) == 1
+  tmp6.T_X := 0
+  p := tmp6
+  tmp7 := new(map_Int_Int)
+  tmp7.map_Int_Int := Map[Int, Int]()
+  tmp7.map_Int_Int := tmp7.map_Int_Int[0 := 1]
+  tmp7.map_Int_Int := tmp7.map_Int_Int[7 := 1]
+  m := tmp7
   inhale inI64(p.T_X)
-  tmp10 := p.T_X
-  tmp11 := ret7(p)
-  tmp12 := fst(tmp10, tmp11)
-  inhale inI64((tmp12 in domain(m.map_Int_Int) ? m.map_Int_Int[tmp12] : 0))
-  m.map_Int_Int := m.map_Int_Int[tmp12 := wrapI64((tmp12 in domain(m.map_Int_Int) ? m.map_Int_Int[tmp12] : 0) + (1))]
+  pg23 := p.T_X
+  tmp8 := ret7(p)
+  tmp9 := fst(pg23, tmp8)
+  pg24 := tmp9
+  inhale inI64((pg24 in domain(m.map_Int_Int) ? m.map_Int_Int[pg24] : 0))
+  m.map_Int_Int := m.map_Int_Int[pg24 := wrapI64((pg24 in domain(m.map_Int_Int) ? m.map_Int_Int[pg24] : 0) + (1))]
   inhale inI64((0 in domain(m.map_Int_Int) ? m.map_Int_Int[0] : 0))
   res0 := (0 in domain(m.map_Int_Int) ? m.map_Int_Int[0] : 0)
 }
@@ -427,28 +430,30 @@ method MapIncOk() returns (res0: Int)
 method MapIncBad() returns (res0: Int)
   ensures res0 == 1
 {
-  var tmp13: Ref
+  var tmp10: Ref
   var p: Ref
-  var tmp14: Ref
+  var tmp11: Ref
   var m: Ref
-  var tmp15: Int
-  var tmp16: Int
-  var tmp17: Int
-  tmp13 := new(T_X)
-  inhale typeOf(tmp13) == 1
-  tmp13.T_X := 0
-  p := tmp13
-  tmp14 := new(map_Int_Int)
-  tmp14.map_Int_Int := Map[Int, Int]()
-  tmp14.map_Int_Int := tmp14.map_Int_Int[0 := 1]
-  tmp14.map_Int_Int := tmp14.map_Int_Int[7 := 1]
-  m := tmp14
+  var pg21: Int
+  var tmp12: Int
+  var tmp13: Int
+  var pg22: Int
+  tmp10 := new(T_X)
+  inhale typeOf(tmp10) == 1
+  tmp10.T_X := 0
+  p := tmp10
+  tmp11 := new(map_Int_Int)
+  tmp11.map_Int_Int := Map[Int, Int]()
+  tmp11.map_Int_Int := tmp11.map_Int_Int[0 := 1]
+  tmp11.map_Int_Int := tmp11.map_Int_Int[7 := 1]
+  m := tmp11
   inhale inI64(p.T_X)
-  tmp15 := p.T_X
-  tmp16 := ret7(p)
-  tmp17 := fst(tmp15, tmp16)
-  inhale inI64((tmp17 in domain(m.map_Int_Int) ? m.map_Int_Int[tmp17] : 0))
-  m.map_Int_Int := m.map_Int_Int[tmp17 := wrapI64((tmp17 in domain(m.map_Int_Int) ? m.map_Int_Int[tmp17] : 0) + (1))]
+  pg21 := p.T_X
+  tmp12 := ret7(p)
+  tmp13 := fst(pg21, tmp12)
+  pg22 := tmp13
+  inhale inI64((pg22 in domain(m.map_Int_Int) ? m.map_Int_Int[pg22] : 0))
+  m.map_Int_Int := m.map_Int_Int[pg22 := wrapI64((pg22 in domain(m.map_Int_Int) ? m.map_Int_Int[pg22] : 0) + (1))]
   inhale inI64((0 in domain(m.map_Int_Int) ? m.map_Int_Int[0] : 0))
   res0 := (0 in domain(m.map_Int_Int) ? m.map_Int_Int[0] : 0)
 }
@@ -456,25 +461,25 @@ method MapIncBad() returns (res0: Int)
 method MapOpStrOk() returns (res0: Int)
   ensures res0 == 6
 {
-  var tmp18: Ref
+  var tmp14: Ref
   var p: Ref
-  var tmp19: Ref
+  var tmp15: Ref
   var m: Ref
-  var tmp20: Seq[Int]
-  var tmp21: Int
-  tmp18 := new(S_K)
-  inhale typeOf(tmp18) == 2
-  tmp18.S_K := Seq(97)
-  p := tmp18
-  tmp19 := new(map_Str_Int)
-  tmp19.map_Str_Int := Map[Seq[Int], Int]()
-  tmp19.map_Str_Int := tmp19.map_Str_Int[Seq(97) := 1]
-  tmp19.map_Str_Int := tmp19.map_Str_Int[Seq(98) := 1]
-  m := tmp19
-  tmp20 := p.S_K
-  tmp21 := retStr(p)
-  inhale inI64((tmp20 in domain(m.map_Str_Int) ? m.map_Str_Int[tmp20] : 0))
-  m.map_Str_Int := m.map_Str_Int[tmp20 := wrapI64((tmp20 in domain(m.map_Str_Int) ? m.map_Str_Int[tmp20] : 0) + (tmp21))]
+  var pg20: Seq[Int]
+  var tmp16: Int
+  tmp14 := new(S_K)
+  inhale typeOf(tmp14) == 2
+  tmp14.S_K := Seq(97)
+  p := tmp14
+  tmp15 := new(map_Str_Int)
+  tmp15.map_Str_Int := Map[Seq[Int], Int]()
+  tmp15.map_Str_Int := tmp15.map_Str_Int[Seq(97) := 1]
+  tmp15.map_Str_Int := tmp15.map_Str_Int[Seq(98) := 1]
+  m := tmp15
+  pg20 := p.S_K
+  tmp16 := retStr(p)
+  inhale inI64((pg20 in domain(m.map_Str_Int) ? m.map_Str_Int[pg20] : 0))
+  m.map_Str_Int := m.map_Str_Int[pg20 := wrapI64((pg20 in domain(m.map_Str_Int) ? m.map_Str_Int[pg20] : 0) + (tmp16))]
   inhale inI64((Seq(97) in domain(m.map_Str_Int) ? m.map_Str_Int[Seq(97)] : 0))
   res0 := (Seq(97) in domain(m.map_Str_Int) ? m.map_Str_Int[Seq(97)] : 0)
 }
@@ -482,25 +487,25 @@ method MapOpStrOk() returns (res0: Int)
 method MapOpStrBad() returns (res0: Int)
   ensures res0 == 1
 {
-  var tmp22: Ref
+  var tmp17: Ref
   var p: Ref
-  var tmp23: Ref
+  var tmp18: Ref
   var m: Ref
-  var tmp24: Seq[Int]
-  var tmp25: Int
-  tmp22 := new(S_K)
-  inhale typeOf(tmp22) == 2
-  tmp22.S_K := Seq(97)
-  p := tmp22
-  tmp23 := new(map_Str_Int)
-  tmp23.map_Str_Int := Map[Seq[Int], Int]()
-  tmp23.map_Str_Int := tmp23.map_Str_Int[Seq(97) := 1]
-  tmp23.map_Str_Int := tmp23.map_Str_Int[Seq(98) := 1]
-  m := tmp23
-  tmp24 := p.S_K
-  tmp25 := retStr(p)
-  inhale inI64((tmp24 in domain(m.map_Str_Int) ? m.map_Str_Int[tmp24] : 0))
-  m.map_Str_Int := m.map_Str_Int[tmp24 := wrapI64((tmp24 in domain(m.map_Str_Int) ? m.map_Str_Int[tmp24] : 0) + (tmp25))]
+  var pg19: Seq[Int]
+  var tmp19: Int
+  tmp17 := new(S_K)
+  inhale typeOf(tmp17) == 2
+  tmp17.S_K := Seq(97)
+  p := tmp17
+  tmp18 := new(map_Str_Int)
+  tmp18.map_Str_Int := Map[Seq[Int], Int]()
+  tmp18.map_Str_Int := tmp18.map_Str_Int[Seq(97) := 1]
+  tmp18.map_Str_Int := tmp18.map_Str_Int[Seq(98) := 1]
+  m := tmp18
+  pg19 := p.S_K
+  tmp19 := retStr(p)
+  inhale inI64((pg19 in domain(m.map_Str_Int) ? m.map_Str_Int[pg19] : 0))
+  m.map_Str_Int := m.map_Str_Int[pg19 := wrapI64((pg19 in domain(m.map_Str_Int) ? m.map_Str_Int[pg19] : 0) + (tmp19))]
   inhale inI64((Seq(97) in domain(m.map_Str_Int) ? m.map_Str_Int[Seq(97)] : 0))
   res0 := (Seq(97) in domain(m.map_Str_Int) ? m.map_Str_Int[Seq(97)] : 0)
 }
@@ -508,17 +513,19 @@ method MapOpStrBad() returns (res0: Int)
 method PtrOpOk() returns (res0: Int)
   ensures res0 == 14
 {
-  var tmp26: Ref
+  var tmp20: Ref
   var p: Ref
-  var tmp27: Ref
-  var tmp28: Int
-  tmp26 := new(T_X)
-  inhale typeOf(tmp26) == 1
-  tmp26.T_X := 0
-  p := tmp26
-  tmp27 := id(p)
-  tmp28 := ret7(p)
-  tmp27.T_X := wrapI64(tmp27.T_X + (tmp28))
+  var tmp21: Ref
+  var pg18: Ref
+  var tmp22: Int
+  tmp20 := new(T_X)
+  inhale typeOf(tmp20) == 1
+  tmp20.T_X := 0
+  p := tmp20
+  tmp21 := id(p)
+  pg18 := tmp21
+  tmp22 := ret7(p)
+  pg18.T_X := wrapI64(pg18.T_X + (tmp22))
   inhale inI64(p.T_X)
   res0 := p.T_X
 }
@@ -526,17 +533,19 @@ method PtrOpOk() returns (res0: Int)
 method PtrOpBad() returns (res0: Int)
   ensures res0 == 7
 {
-  var tmp29: Ref
+  var tmp23: Ref
   var p: Ref
-  var tmp30: Ref
-  var tmp31: Int
-  tmp29 := new(T_X)
-  inhale typeOf(tmp29) == 1
-  tmp29.T_X := 0
-  p := tmp29
-  tmp30 := id(p)
-  tmp31 := ret7(p)
-  tmp30.T_X := wrapI64(tmp30.T_X + (tmp31))
+  var tmp24: Ref
+  var pg17: Ref
+  var tmp25: Int
+  tmp23 := new(T_X)
+  inhale typeOf(tmp23) == 1
+  tmp23.T_X := 0
+  p := tmp23
+  tmp24 := id(p)
+  pg17 := tmp24
+  tmp25 := ret7(p)
+  pg17.T_X := wrapI64(pg17.T_X + (tmp25))
   inhale inI64(p.T_X)
   res0 := p.T_X
 }
@@ -544,31 +553,52 @@ method PtrOpBad() returns (res0: Int)
 method Idx2OpOk() returns (res0: Int)
   ensures res0 == 8
 {
-  var tmp32: Ref
+  var tmp26: Ref
   var p: Ref
+  var tmp27: Ref
+  var tmp29: Ref
+  var tmp31: Ref
   var tmp33: Ref
   var tmp35: Ref
   var tmp37: Ref
   var tmp39: Ref
   var tmp41: Ref
   var tmp43: Ref
-  var tmp45: Ref
-  var tmp47: Ref
-  var tmp49: Ref
   var s: Ref
-  var tmp51: Ref
-  var tmp52: Int
-  tmp32 := new(T_X)
-  inhale typeOf(tmp32) == 1
-  tmp32.T_X := 0
-  p := tmp32
+  var pg16: Ref
+  var tmp45: Int
+  tmp26 := new(T_X)
+  inhale typeOf(tmp26) == 1
+  tmp26.T_X := 0
+  p := tmp26
+  tmp27 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp27.slice_off := 0
+  tmp27.slice_len := 1
+  tmp27.slice_cap := 1
+  inhale 0 <= tmp27.slice_len && tmp27.slice_len <= tmp27.slice_cap
+  inhale forall q28: Int :: { aloc(tmp27.slice_arr, q28) } 0 <= q28 && q28 < 1 ==> acc(aloc(tmp27.slice_arr, q28).elem_Int)
+  aloc(tmp27.slice_arr, 0).elem_Int := 1
+  tmp29 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp29.slice_off := 0
+  tmp29.slice_len := 1
+  tmp29.slice_cap := 1
+  inhale 0 <= tmp29.slice_len && tmp29.slice_len <= tmp29.slice_cap
+  inhale forall q30: Int :: { aloc(tmp29.slice_arr, q30) } 0 <= q30 && q30 < 1 ==> acc(aloc(tmp29.slice_arr, q30).elem_Int)
+  aloc(tmp29.slice_arr, 0).elem_Int := 0
+  tmp31 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp31.slice_off := 0
+  tmp31.slice_len := 1
+  tmp31.slice_cap := 1
+  inhale 0 <= tmp31.slice_len && tmp31.slice_len <= tmp31.slice_cap
+  inhale forall q32: Int :: { aloc(tmp31.slice_arr, q32) } 0 <= q32 && q32 < 1 ==> acc(aloc(tmp31.slice_arr, q32).elem_Int)
+  aloc(tmp31.slice_arr, 0).elem_Int := 0
   tmp33 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp33.slice_off := 0
   tmp33.slice_len := 1
   tmp33.slice_cap := 1
   inhale 0 <= tmp33.slice_len && tmp33.slice_len <= tmp33.slice_cap
   inhale forall q34: Int :: { aloc(tmp33.slice_arr, q34) } 0 <= q34 && q34 < 1 ==> acc(aloc(tmp33.slice_arr, q34).elem_Int)
-  aloc(tmp33.slice_arr, 0).elem_Int := 1
+  aloc(tmp33.slice_arr, 0).elem_Int := 0
   tmp35 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp35.slice_off := 0
   tmp35.slice_len := 1
@@ -596,47 +626,26 @@ method Idx2OpOk() returns (res0: Int)
   tmp41.slice_cap := 1
   inhale 0 <= tmp41.slice_len && tmp41.slice_len <= tmp41.slice_cap
   inhale forall q42: Int :: { aloc(tmp41.slice_arr, q42) } 0 <= q42 && q42 < 1 ==> acc(aloc(tmp41.slice_arr, q42).elem_Int)
-  aloc(tmp41.slice_arr, 0).elem_Int := 0
+  aloc(tmp41.slice_arr, 0).elem_Int := 2
   tmp43 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp43.slice_off := 0
-  tmp43.slice_len := 1
-  tmp43.slice_cap := 1
+  tmp43.slice_len := 8
+  tmp43.slice_cap := 8
   inhale 0 <= tmp43.slice_len && tmp43.slice_len <= tmp43.slice_cap
-  inhale forall q44: Int :: { aloc(tmp43.slice_arr, q44) } 0 <= q44 && q44 < 1 ==> acc(aloc(tmp43.slice_arr, q44).elem_Int)
-  aloc(tmp43.slice_arr, 0).elem_Int := 0
-  tmp45 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp45.slice_off := 0
-  tmp45.slice_len := 1
-  tmp45.slice_cap := 1
-  inhale 0 <= tmp45.slice_len && tmp45.slice_len <= tmp45.slice_cap
-  inhale forall q46: Int :: { aloc(tmp45.slice_arr, q46) } 0 <= q46 && q46 < 1 ==> acc(aloc(tmp45.slice_arr, q46).elem_Int)
-  aloc(tmp45.slice_arr, 0).elem_Int := 0
-  tmp47 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp47.slice_off := 0
-  tmp47.slice_len := 1
-  tmp47.slice_cap := 1
-  inhale 0 <= tmp47.slice_len && tmp47.slice_len <= tmp47.slice_cap
-  inhale forall q48: Int :: { aloc(tmp47.slice_arr, q48) } 0 <= q48 && q48 < 1 ==> acc(aloc(tmp47.slice_arr, q48).elem_Int)
-  aloc(tmp47.slice_arr, 0).elem_Int := 2
-  tmp49 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp49.slice_off := 0
-  tmp49.slice_len := 8
-  tmp49.slice_cap := 8
-  inhale 0 <= tmp49.slice_len && tmp49.slice_len <= tmp49.slice_cap
-  inhale forall q50: Int :: { aloc(tmp49.slice_arr, q50) } 0 <= q50 && q50 < 8 ==> acc(aloc(tmp49.slice_arr, q50).elem_Ref)
-  aloc(tmp49.slice_arr, 0).elem_Ref := tmp33
-  aloc(tmp49.slice_arr, 1).elem_Ref := tmp35
-  aloc(tmp49.slice_arr, 2).elem_Ref := tmp37
-  aloc(tmp49.slice_arr, 3).elem_Ref := tmp39
-  aloc(tmp49.slice_arr, 4).elem_Ref := tmp41
-  aloc(tmp49.slice_arr, 5).elem_Ref := tmp43
-  aloc(tmp49.slice_arr, 6).elem_Ref := tmp45
-  aloc(tmp49.slice_arr, 7).elem_Ref := tmp47
-  s := tmp49
+  inhale forall q44: Int :: { aloc(tmp43.slice_arr, q44) } 0 <= q44 && q44 < 8 ==> acc(aloc(tmp43.slice_arr, q44).elem_Ref)
+  aloc(tmp43.slice_arr, 0).elem_Ref := tmp27
+  aloc(tmp43.slice_arr, 1).elem_Ref := tmp29
+  aloc(tmp43.slice_arr, 2).elem_Ref := tmp31
+  aloc(tmp43.slice_arr, 3).elem_Ref := tmp33
+  aloc(tmp43.slice_arr, 4).elem_Ref := tmp35
+  aloc(tmp43.slice_arr, 5).elem_Ref := tmp37
+  aloc(tmp43.slice_arr, 6).elem_Ref := tmp39
+  aloc(tmp43.slice_arr, 7).elem_Ref := tmp41
+  s := tmp43
   inhale inI64(p.T_X)
-  tmp51 := aloc(s.slice_arr, s.slice_off + p.T_X).elem_Ref
-  tmp52 := ret7(p)
-  aloc(tmp51.slice_arr, tmp51.slice_off + 0).elem_Int := wrapI64(aloc(tmp51.slice_arr, tmp51.slice_off + 0).elem_Int + (tmp52))
+  pg16 := aloc(s.slice_arr, s.slice_off + p.T_X).elem_Ref
+  tmp45 := ret7(p)
+  aloc(pg16.slice_arr, pg16.slice_off + 0).elem_Int := wrapI64(aloc(pg16.slice_arr, pg16.slice_off + 0).elem_Int + (tmp45))
   inhale inI64(aloc(aloc(s.slice_arr, s.slice_off + 0).elem_Ref.slice_arr, aloc(s.slice_arr, s.slice_off + 0).elem_Ref.slice_off + 0).elem_Int)
   res0 := aloc(aloc(s.slice_arr, s.slice_off + 0).elem_Ref.slice_arr, aloc(s.slice_arr, s.slice_off + 0).elem_Ref.slice_off + 0).elem_Int
 }
@@ -644,99 +653,99 @@ method Idx2OpOk() returns (res0: Int)
 method Idx2OpBad() returns (res0: Int)
   ensures res0 == 1
 {
-  var tmp53: Ref
+  var tmp46: Ref
   var p: Ref
-  var tmp54: Ref
-  var tmp56: Ref
-  var tmp58: Ref
-  var tmp60: Ref
-  var tmp62: Ref
-  var tmp64: Ref
-  var tmp66: Ref
-  var tmp68: Ref
-  var tmp70: Ref
+  var tmp47: Ref
+  var tmp49: Ref
+  var tmp51: Ref
+  var tmp53: Ref
+  var tmp55: Ref
+  var tmp57: Ref
+  var tmp59: Ref
+  var tmp61: Ref
+  var tmp63: Ref
   var s: Ref
-  var tmp72: Ref
-  var tmp73: Int
-  tmp53 := new(T_X)
-  inhale typeOf(tmp53) == 1
-  tmp53.T_X := 0
-  p := tmp53
-  tmp54 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp54.slice_off := 0
-  tmp54.slice_len := 1
-  tmp54.slice_cap := 1
-  inhale 0 <= tmp54.slice_len && tmp54.slice_len <= tmp54.slice_cap
-  inhale forall q55: Int :: { aloc(tmp54.slice_arr, q55) } 0 <= q55 && q55 < 1 ==> acc(aloc(tmp54.slice_arr, q55).elem_Int)
-  aloc(tmp54.slice_arr, 0).elem_Int := 1
-  tmp56 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp56.slice_off := 0
-  tmp56.slice_len := 1
-  tmp56.slice_cap := 1
-  inhale 0 <= tmp56.slice_len && tmp56.slice_len <= tmp56.slice_cap
-  inhale forall q57: Int :: { aloc(tmp56.slice_arr, q57) } 0 <= q57 && q57 < 1 ==> acc(aloc(tmp56.slice_arr, q57).elem_Int)
-  aloc(tmp56.slice_arr, 0).elem_Int := 0
-  tmp58 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp58.slice_off := 0
-  tmp58.slice_len := 1
-  tmp58.slice_cap := 1
-  inhale 0 <= tmp58.slice_len && tmp58.slice_len <= tmp58.slice_cap
-  inhale forall q59: Int :: { aloc(tmp58.slice_arr, q59) } 0 <= q59 && q59 < 1 ==> acc(aloc(tmp58.slice_arr, q59).elem_Int)
-  aloc(tmp58.slice_arr, 0).elem_Int := 0
-  tmp60 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp60.slice_off := 0
-  tmp60.slice_len := 1
-  tmp60.slice_cap := 1
-  inhale 0 <= tmp60.slice_len && tmp60.slice_len <= tmp60.slice_cap
-  inhale forall q61: Int :: { aloc(tmp60.slice_arr, q61) } 0 <= q61 && q61 < 1 ==> acc(aloc(tmp60.slice_arr, q61).elem_Int)
-  aloc(tmp60.slice_arr, 0).elem_Int := 0
-  tmp62 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp62.slice_off := 0
-  tmp62.slice_len := 1
-  tmp62.slice_cap := 1
-  inhale 0 <= tmp62.slice_len && tmp62.slice_len <= tmp62.slice_cap
-  inhale forall q63: Int :: { aloc(tmp62.slice_arr, q63) } 0 <= q63 && q63 < 1 ==> acc(aloc(tmp62.slice_arr, q63).elem_Int)
-  aloc(tmp62.slice_arr, 0).elem_Int := 0
-  tmp64 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp64.slice_off := 0
-  tmp64.slice_len := 1
-  tmp64.slice_cap := 1
-  inhale 0 <= tmp64.slice_len && tmp64.slice_len <= tmp64.slice_cap
-  inhale forall q65: Int :: { aloc(tmp64.slice_arr, q65) } 0 <= q65 && q65 < 1 ==> acc(aloc(tmp64.slice_arr, q65).elem_Int)
-  aloc(tmp64.slice_arr, 0).elem_Int := 0
-  tmp66 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp66.slice_off := 0
-  tmp66.slice_len := 1
-  tmp66.slice_cap := 1
-  inhale 0 <= tmp66.slice_len && tmp66.slice_len <= tmp66.slice_cap
-  inhale forall q67: Int :: { aloc(tmp66.slice_arr, q67) } 0 <= q67 && q67 < 1 ==> acc(aloc(tmp66.slice_arr, q67).elem_Int)
-  aloc(tmp66.slice_arr, 0).elem_Int := 0
-  tmp68 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp68.slice_off := 0
-  tmp68.slice_len := 1
-  tmp68.slice_cap := 1
-  inhale 0 <= tmp68.slice_len && tmp68.slice_len <= tmp68.slice_cap
-  inhale forall q69: Int :: { aloc(tmp68.slice_arr, q69) } 0 <= q69 && q69 < 1 ==> acc(aloc(tmp68.slice_arr, q69).elem_Int)
-  aloc(tmp68.slice_arr, 0).elem_Int := 2
-  tmp70 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp70.slice_off := 0
-  tmp70.slice_len := 8
-  tmp70.slice_cap := 8
-  inhale 0 <= tmp70.slice_len && tmp70.slice_len <= tmp70.slice_cap
-  inhale forall q71: Int :: { aloc(tmp70.slice_arr, q71) } 0 <= q71 && q71 < 8 ==> acc(aloc(tmp70.slice_arr, q71).elem_Ref)
-  aloc(tmp70.slice_arr, 0).elem_Ref := tmp54
-  aloc(tmp70.slice_arr, 1).elem_Ref := tmp56
-  aloc(tmp70.slice_arr, 2).elem_Ref := tmp58
-  aloc(tmp70.slice_arr, 3).elem_Ref := tmp60
-  aloc(tmp70.slice_arr, 4).elem_Ref := tmp62
-  aloc(tmp70.slice_arr, 5).elem_Ref := tmp64
-  aloc(tmp70.slice_arr, 6).elem_Ref := tmp66
-  aloc(tmp70.slice_arr, 7).elem_Ref := tmp68
-  s := tmp70
+  var pg15: Ref
+  var tmp65: Int
+  tmp46 := new(T_X)
+  inhale typeOf(tmp46) == 1
+  tmp46.T_X := 0
+  p := tmp46
+  tmp47 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp47.slice_off := 0
+  tmp47.slice_len := 1
+  tmp47.slice_cap := 1
+  inhale 0 <= tmp47.slice_len && tmp47.slice_len <= tmp47.slice_cap
+  inhale forall q48: Int :: { aloc(tmp47.slice_arr, q48) } 0 <= q48 && q48 < 1 ==> acc(aloc(tmp47.slice_arr, q48).elem_Int)
+  aloc(tmp47.slice_arr, 0).elem_Int := 1
+  tmp49 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp49.slice_off := 0
+  tmp49.slice_len := 1
+  tmp49.slice_cap := 1
+  inhale 0 <= tmp49.slice_len && tmp49.slice_len <= tmp49.slice_cap
+  inhale forall q50: Int :: { aloc(tmp49.slice_arr, q50) } 0 <= q50 && q50 < 1 ==> acc(aloc(tmp49.slice_arr, q50).elem_Int)
+  aloc(tmp49.slice_arr, 0).elem_Int := 0
+  tmp51 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp51.slice_off := 0
+  tmp51.slice_len := 1
+  tmp51.slice_cap := 1
+  inhale 0 <= tmp51.slice_len && tmp51.slice_len <= tmp51.slice_cap
+  inhale forall q52: Int :: { aloc(tmp51.slice_arr, q52) } 0 <= q52 && q52 < 1 ==> acc(aloc(tmp51.slice_arr, q52).elem_Int)
+  aloc(tmp51.slice_arr, 0).elem_Int := 0
+  tmp53 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp53.slice_off := 0
+  tmp53.slice_len := 1
+  tmp53.slice_cap := 1
+  inhale 0 <= tmp53.slice_len && tmp53.slice_len <= tmp53.slice_cap
+  inhale forall q54: Int :: { aloc(tmp53.slice_arr, q54) } 0 <= q54 && q54 < 1 ==> acc(aloc(tmp53.slice_arr, q54).elem_Int)
+  aloc(tmp53.slice_arr, 0).elem_Int := 0
+  tmp55 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp55.slice_off := 0
+  tmp55.slice_len := 1
+  tmp55.slice_cap := 1
+  inhale 0 <= tmp55.slice_len && tmp55.slice_len <= tmp55.slice_cap
+  inhale forall q56: Int :: { aloc(tmp55.slice_arr, q56) } 0 <= q56 && q56 < 1 ==> acc(aloc(tmp55.slice_arr, q56).elem_Int)
+  aloc(tmp55.slice_arr, 0).elem_Int := 0
+  tmp57 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp57.slice_off := 0
+  tmp57.slice_len := 1
+  tmp57.slice_cap := 1
+  inhale 0 <= tmp57.slice_len && tmp57.slice_len <= tmp57.slice_cap
+  inhale forall q58: Int :: { aloc(tmp57.slice_arr, q58) } 0 <= q58 && q58 < 1 ==> acc(aloc(tmp57.slice_arr, q58).elem_Int)
+  aloc(tmp57.slice_arr, 0).elem_Int := 0
+  tmp59 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp59.slice_off := 0
+  tmp59.slice_len := 1
+  tmp59.slice_cap := 1
+  inhale 0 <= tmp59.slice_len && tmp59.slice_len <= tmp59.slice_cap
+  inhale forall q60: Int :: { aloc(tmp59.slice_arr, q60) } 0 <= q60 && q60 < 1 ==> acc(aloc(tmp59.slice_arr, q60).elem_Int)
+  aloc(tmp59.slice_arr, 0).elem_Int := 0
+  tmp61 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp61.slice_off := 0
+  tmp61.slice_len := 1
+  tmp61.slice_cap := 1
+  inhale 0 <= tmp61.slice_len && tmp61.slice_len <= tmp61.slice_cap
+  inhale forall q62: Int :: { aloc(tmp61.slice_arr, q62) } 0 <= q62 && q62 < 1 ==> acc(aloc(tmp61.slice_arr, q62).elem_Int)
+  aloc(tmp61.slice_arr, 0).elem_Int := 2
+  tmp63 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp63.slice_off := 0
+  tmp63.slice_len := 8
+  tmp63.slice_cap := 8
+  inhale 0 <= tmp63.slice_len && tmp63.slice_len <= tmp63.slice_cap
+  inhale forall q64: Int :: { aloc(tmp63.slice_arr, q64) } 0 <= q64 && q64 < 8 ==> acc(aloc(tmp63.slice_arr, q64).elem_Ref)
+  aloc(tmp63.slice_arr, 0).elem_Ref := tmp47
+  aloc(tmp63.slice_arr, 1).elem_Ref := tmp49
+  aloc(tmp63.slice_arr, 2).elem_Ref := tmp51
+  aloc(tmp63.slice_arr, 3).elem_Ref := tmp53
+  aloc(tmp63.slice_arr, 4).elem_Ref := tmp55
+  aloc(tmp63.slice_arr, 5).elem_Ref := tmp57
+  aloc(tmp63.slice_arr, 6).elem_Ref := tmp59
+  aloc(tmp63.slice_arr, 7).elem_Ref := tmp61
+  s := tmp63
   inhale inI64(p.T_X)
-  tmp72 := aloc(s.slice_arr, s.slice_off + p.T_X).elem_Ref
-  tmp73 := ret7(p)
-  aloc(tmp72.slice_arr, tmp72.slice_off + 0).elem_Int := wrapI64(aloc(tmp72.slice_arr, tmp72.slice_off + 0).elem_Int + (tmp73))
+  pg15 := aloc(s.slice_arr, s.slice_off + p.T_X).elem_Ref
+  tmp65 := ret7(p)
+  aloc(pg15.slice_arr, pg15.slice_off + 0).elem_Int := wrapI64(aloc(pg15.slice_arr, pg15.slice_off + 0).elem_Int + (tmp65))
   inhale inI64(aloc(aloc(s.slice_arr, s.slice_off + 0).elem_Ref.slice_arr, aloc(s.slice_arr, s.slice_off + 0).elem_Ref.slice_off + 0).elem_Int)
   res0 := aloc(aloc(s.slice_arr, s.slice_off + 0).elem_Ref.slice_arr, aloc(s.slice_arr, s.slice_off + 0).elem_Ref.slice_off + 0).elem_Int
 }
@@ -744,36 +753,36 @@ method Idx2OpBad() returns (res0: Int)
 method StructIdxOpOk() returns (res0: Int)
   ensures res0 == 8
 {
-  var tmp74: Ref
+  var tmp66: Ref
   var p: Ref
-  var tmp75: Ref
+  var tmp67: Ref
   var a: Ref
-  var tmp77: Int
-  var tmp78: Int
-  tmp74 := new(T_X)
-  inhale typeOf(tmp74) == 1
-  tmp74.T_X := 0
-  p := tmp74
-  tmp75 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp75.slice_off := 0
-  tmp75.slice_len := 8
-  tmp75.slice_cap := 8
-  inhale 0 <= tmp75.slice_len && tmp75.slice_len <= tmp75.slice_cap
-  inhale forall q76: Int :: { aloc(tmp75.slice_arr, q76) } 0 <= q76 && q76 < 8 ==> acc(aloc(tmp75.slice_arr, q76).elem_T_v)
-  inhale aloc(tmp75.slice_arr, tmp75.slice_off + 0).elem_T_v == T_v_mk(1)
-  inhale aloc(tmp75.slice_arr, tmp75.slice_off + 1).elem_T_v == T_v_mk(0)
-  inhale aloc(tmp75.slice_arr, tmp75.slice_off + 2).elem_T_v == T_v_mk(0)
-  inhale aloc(tmp75.slice_arr, tmp75.slice_off + 3).elem_T_v == T_v_mk(0)
-  inhale aloc(tmp75.slice_arr, tmp75.slice_off + 4).elem_T_v == T_v_mk(0)
-  inhale aloc(tmp75.slice_arr, tmp75.slice_off + 5).elem_T_v == T_v_mk(0)
-  inhale aloc(tmp75.slice_arr, tmp75.slice_off + 6).elem_T_v == T_v_mk(0)
-  inhale aloc(tmp75.slice_arr, tmp75.slice_off + 7).elem_T_v == T_v_mk(2)
-  a := tmp75
+  var pg14: Int
+  var tmp69: Int
+  tmp66 := new(T_X)
+  inhale typeOf(tmp66) == 1
+  tmp66.T_X := 0
+  p := tmp66
+  tmp67 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp67.slice_off := 0
+  tmp67.slice_len := 8
+  tmp67.slice_cap := 8
+  inhale 0 <= tmp67.slice_len && tmp67.slice_len <= tmp67.slice_cap
+  inhale forall q68: Int :: { aloc(tmp67.slice_arr, q68) } 0 <= q68 && q68 < 8 ==> acc(aloc(tmp67.slice_arr, q68).elem_T_v)
+  inhale aloc(tmp67.slice_arr, tmp67.slice_off + 0).elem_T_v == T_v_mk(1)
+  inhale aloc(tmp67.slice_arr, tmp67.slice_off + 1).elem_T_v == T_v_mk(0)
+  inhale aloc(tmp67.slice_arr, tmp67.slice_off + 2).elem_T_v == T_v_mk(0)
+  inhale aloc(tmp67.slice_arr, tmp67.slice_off + 3).elem_T_v == T_v_mk(0)
+  inhale aloc(tmp67.slice_arr, tmp67.slice_off + 4).elem_T_v == T_v_mk(0)
+  inhale aloc(tmp67.slice_arr, tmp67.slice_off + 5).elem_T_v == T_v_mk(0)
+  inhale aloc(tmp67.slice_arr, tmp67.slice_off + 6).elem_T_v == T_v_mk(0)
+  inhale aloc(tmp67.slice_arr, tmp67.slice_off + 7).elem_T_v == T_v_mk(2)
+  a := tmp67
   inhale inI64(p.T_X)
-  tmp77 := p.T_X
-  tmp78 := ret7(p)
-  inhale inI64(aloc(a.slice_arr, a.slice_off + tmp77).elem_T_v.T_v_X)
-  aloc(a.slice_arr, a.slice_off + tmp77).elem_T_v := T_v_mk(wrapI64(aloc(a.slice_arr, a.slice_off + tmp77).elem_T_v.T_v_X + (tmp78)))
+  pg14 := p.T_X
+  tmp69 := ret7(p)
+  inhale inI64(aloc(a.slice_arr, a.slice_off + pg14).elem_T_v.T_v_X)
+  aloc(a.slice_arr, a.slice_off + pg14).elem_T_v := T_v_mk(wrapI64(aloc(a.slice_arr, a.slice_off + pg14).elem_T_v.T_v_X + (tmp69)))
   inhale inI64(aloc(a.slice_arr, a.slice_off + 0).elem_T_v.T_v_X)
   res0 := aloc(a.slice_arr, a.slice_off + 0).elem_T_v.T_v_X
 }
@@ -781,36 +790,36 @@ method StructIdxOpOk() returns (res0: Int)
 method StructIdxOpBad() returns (res0: Int)
   ensures res0 == 1
 {
-  var tmp79: Ref
+  var tmp70: Ref
   var p: Ref
-  var tmp80: Ref
+  var tmp71: Ref
   var a: Ref
-  var tmp82: Int
-  var tmp83: Int
-  tmp79 := new(T_X)
-  inhale typeOf(tmp79) == 1
-  tmp79.T_X := 0
-  p := tmp79
-  tmp80 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp80.slice_off := 0
-  tmp80.slice_len := 8
-  tmp80.slice_cap := 8
-  inhale 0 <= tmp80.slice_len && tmp80.slice_len <= tmp80.slice_cap
-  inhale forall q81: Int :: { aloc(tmp80.slice_arr, q81) } 0 <= q81 && q81 < 8 ==> acc(aloc(tmp80.slice_arr, q81).elem_T_v)
-  inhale aloc(tmp80.slice_arr, tmp80.slice_off + 0).elem_T_v == T_v_mk(1)
-  inhale aloc(tmp80.slice_arr, tmp80.slice_off + 1).elem_T_v == T_v_mk(0)
-  inhale aloc(tmp80.slice_arr, tmp80.slice_off + 2).elem_T_v == T_v_mk(0)
-  inhale aloc(tmp80.slice_arr, tmp80.slice_off + 3).elem_T_v == T_v_mk(0)
-  inhale aloc(tmp80.slice_arr, tmp80.slice_off + 4).elem_T_v == T_v_mk(0)
-  inhale aloc(tmp80.slice_arr, tmp80.slice_off + 5).elem_T_v == T_v_mk(0)
-  inhale aloc(tmp80.slice_arr, tmp80.slice_off + 6).elem_T_v == T_v_mk(0)
-  inhale aloc(tmp80.slice_arr, tmp80.slice_off + 7).elem_T_v == T_v_mk(2)
-  a := tmp80
+  var pg13: Int
+  var tmp73: Int
+  tmp70 := new(T_X)
+  inhale typeOf(tmp70) == 1
+  tmp70.T_X := 0
+  p := tmp70
+  tmp71 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp71.slice_off := 0
+  tmp71.slice_len := 8
+  tmp71.slice_cap := 8
+  inhale 0 <= tmp71.slice_len && tmp71.slice_len <= tmp71.slice_cap
+  inhale forall q72: Int :: { aloc(tmp71.slice_arr, q72) } 0 <= q72 && q72 < 8 ==> acc(aloc(tmp71.slice_arr, q72).elem_T_v)
+  inhale aloc(tmp71.slice_arr, tmp71.slice_off + 0).elem_T_v == T_v_mk(1)
+  inhale aloc(tmp71.slice_arr, tmp71.slice_off + 1).elem_T_v == T_v_mk(0)
+  inhale aloc(tmp71.slice_arr, tmp71.slice_off + 2).elem_T_v == T_v_mk(0)
+  inhale aloc(tmp71.slice_arr, tmp71.slice_off + 3).elem_T_v == T_v_mk(0)
+  inhale aloc(tmp71.slice_arr, tmp71.slice_off + 4).elem_T_v == T_v_mk(0)
+  inhale aloc(tmp71.slice_arr, tmp71.slice_off + 5).elem_T_v == T_v_mk(0)
+  inhale aloc(tmp71.slice_arr, tmp71.slice_off + 6).elem_T_v == T_v_mk(0)
+  inhale aloc(tmp71.slice_arr, tmp71.slice_off + 7).elem_T_v == T_v_mk(2)
+  a := tmp71
   inhale inI64(p.T_X)
-  tmp82 := p.T_X
-  tmp83 := ret7(p)
-  inhale inI64(aloc(a.slice_arr, a.slice_off + tmp82).elem_T_v.T_v_X)
-  aloc(a.slice_arr, a.slice_off + tmp82).elem_T_v := T_v_mk(wrapI64(aloc(a.slice_arr, a.slice_off + tmp82).elem_T_v.T_v_X + (tmp83)))
+  pg13 := p.T_X
+  tmp73 := ret7(p)
+  inhale inI64(aloc(a.slice_arr, a.slice_off + pg13).elem_T_v.T_v_X)
+  aloc(a.slice_arr, a.slice_off + pg13).elem_T_v := T_v_mk(wrapI64(aloc(a.slice_arr, a.slice_off + pg13).elem_T_v.T_v_X + (tmp73)))
   inhale inI64(aloc(a.slice_arr, a.slice_off + 0).elem_T_v.T_v_X)
   res0 := aloc(a.slice_arr, a.slice_off + 0).elem_T_v.T_v_X
 }
@@ -818,20 +827,20 @@ method StructIdxOpBad() returns (res0: Int)
 method SwInitOk() returns (res0: Int)
   ensures res0 == 7
 {
-  var tmp84: Ref
+  var tmp74: Ref
   var p: Ref
-  var tmp85: Int
+  var tmp75: Int
   var x: Int
-  var tmp86: Int
-  tmp84 := new(T_X)
-  inhale typeOf(tmp84) == 1
-  tmp84.T_X := 0
-  p := tmp84
-  tmp85 := ret7(p)
-  x := tmp85
+  var tmp76: Int
+  tmp74 := new(T_X)
+  inhale typeOf(tmp74) == 1
+  tmp74.T_X := 0
+  p := tmp74
+  tmp75 := ret7(p)
+  x := tmp75
   inhale inI64(p.T_X)
-  tmp86 := p.T_X
-  if (tmp86 == 7) {
+  tmp76 := p.T_X
+  if (tmp76 == 7) {
     res0 := x
     goto ret_end
   } else {
@@ -843,20 +852,20 @@ method SwInitOk() returns (res0: Int)
 method SwInitBad() returns (res0: Int)
   ensures res0 == 0
 {
-  var tmp87: Ref
+  var tmp77: Ref
   var p: Ref
-  var tmp88: Int
+  var tmp78: Int
   var x: Int
-  var tmp89: Int
-  tmp87 := new(T_X)
-  inhale typeOf(tmp87) == 1
-  tmp87.T_X := 0
-  p := tmp87
-  tmp88 := ret7(p)
-  x := tmp88
+  var tmp79: Int
+  tmp77 := new(T_X)
+  inhale typeOf(tmp77) == 1
+  tmp77.T_X := 0
+  p := tmp77
+  tmp78 := ret7(p)
+  x := tmp78
   inhale inI64(p.T_X)
-  tmp89 := p.T_X
-  if (tmp89 == 7) {
+  tmp79 := p.T_X
+  if (tmp79 == 7) {
     res0 := x
     goto ret_end
   } else {
@@ -868,40 +877,40 @@ method SwInitBad() returns (res0: Int)
 method ThreeOk() returns (res0: Int)
   ensures res0 == 9
 {
-  var tmp90: Ref
+  var tmp80: Ref
   var s: Ref
-  var tmp92: Int
-  var tmp93: Int
+  var tmp82: Int
+  var tmp83: Int
   var i: Int
   var j: Int
-  var tmp94: Ref
-  var tmp95: Int
-  var tmp96: Int
-  var tmp97: Int
-  var tmp98: Int
-  tmp90 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp90.slice_off := 0
-  tmp90.slice_len := 4
-  tmp90.slice_cap := 4
-  inhale 0 <= tmp90.slice_len && tmp90.slice_len <= tmp90.slice_cap
-  inhale forall q91: Int :: { aloc(tmp90.slice_arr, q91) } 0 <= q91 && q91 < 4 ==> acc(aloc(tmp90.slice_arr, q91).elem_Int)
-  aloc(tmp90.slice_arr, 0).elem_Int := 0
-  aloc(tmp90.slice_arr, 1).elem_Int := 0
-  aloc(tmp90.slice_arr, 2).elem_Int := 0
-  aloc(tmp90.slice_arr, 3).elem_Int := 0
-  s := tmp90
-  tmp92 := 0
-  tmp93 := 0
-  i := tmp92
-  j := tmp93
-  tmp94 := s
-  tmp95 := wrapI64((i + j))
-  tmp96 := 1
-  tmp97 := 2
-  tmp98 := 9
-  i := tmp96
-  j := tmp97
-  aloc(tmp94.slice_arr, tmp94.slice_off + tmp95).elem_Int := tmp98
+  var tmp84: Ref
+  var tmp85: Int
+  var tmp86: Int
+  var tmp87: Int
+  var tmp88: Int
+  tmp80 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp80.slice_off := 0
+  tmp80.slice_len := 4
+  tmp80.slice_cap := 4
+  inhale 0 <= tmp80.slice_len && tmp80.slice_len <= tmp80.slice_cap
+  inhale forall q81: Int :: { aloc(tmp80.slice_arr, q81) } 0 <= q81 && q81 < 4 ==> acc(aloc(tmp80.slice_arr, q81).elem_Int)
+  aloc(tmp80.slice_arr, 0).elem_Int := 0
+  aloc(tmp80.slice_arr, 1).elem_Int := 0
+  aloc(tmp80.slice_arr, 2).elem_Int := 0
+  aloc(tmp80.slice_arr, 3).elem_Int := 0
+  s := tmp80
+  tmp82 := 0
+  tmp83 := 0
+  i := tmp82
+  j := tmp83
+  tmp84 := s
+  tmp85 := wrapI64((i + j))
+  tmp86 := 1
+  tmp87 := 2
+  tmp88 := 9
+  i := tmp86
+  j := tmp87
+  aloc(tmp84.slice_arr, tmp84.slice_off + tmp85).elem_Int := tmp88
   inhale inI64(aloc(s.slice_arr, s.slice_off + 0).elem_Int)
   res0 := aloc(s.slice_arr, s.slice_off + 0).elem_Int
 }
@@ -909,40 +918,40 @@ method ThreeOk() returns (res0: Int)
 method ThreeBad() returns (res0: Int)
   ensures res0 == 0
 {
-  var tmp99: Ref
+  var tmp89: Ref
   var s: Ref
-  var tmp101: Int
-  var tmp102: Int
+  var tmp91: Int
+  var tmp92: Int
   var i: Int
   var j: Int
-  var tmp103: Ref
-  var tmp104: Int
-  var tmp105: Int
-  var tmp106: Int
-  var tmp107: Int
-  tmp99 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp99.slice_off := 0
-  tmp99.slice_len := 4
-  tmp99.slice_cap := 4
-  inhale 0 <= tmp99.slice_len && tmp99.slice_len <= tmp99.slice_cap
-  inhale forall q100: Int :: { aloc(tmp99.slice_arr, q100) } 0 <= q100 && q100 < 4 ==> acc(aloc(tmp99.slice_arr, q100).elem_Int)
-  aloc(tmp99.slice_arr, 0).elem_Int := 0
-  aloc(tmp99.slice_arr, 1).elem_Int := 0
-  aloc(tmp99.slice_arr, 2).elem_Int := 0
-  aloc(tmp99.slice_arr, 3).elem_Int := 0
-  s := tmp99
-  tmp101 := 0
-  tmp102 := 0
-  i := tmp101
-  j := tmp102
-  tmp103 := s
-  tmp104 := wrapI64((i + j))
-  tmp105 := 1
-  tmp106 := 2
-  tmp107 := 9
-  i := tmp105
-  j := tmp106
-  aloc(tmp103.slice_arr, tmp103.slice_off + tmp104).elem_Int := tmp107
+  var tmp93: Ref
+  var tmp94: Int
+  var tmp95: Int
+  var tmp96: Int
+  var tmp97: Int
+  tmp89 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp89.slice_off := 0
+  tmp89.slice_len := 4
+  tmp89.slice_cap := 4
+  inhale 0 <= tmp89.slice_len && tmp89.slice_len <= tmp89.slice_cap
+  inhale forall q90: Int :: { aloc(tmp89.slice_arr, q90) } 0 <= q90 && q90 < 4 ==> acc(aloc(tmp89.slice_arr, q90).elem_Int)
+  aloc(tmp89.slice_arr, 0).elem_Int := 0
+  aloc(tmp89.slice_arr, 1).elem_Int := 0
+  aloc(tmp89.slice_arr, 2).elem_Int := 0
+  aloc(tmp89.slice_arr, 3).elem_Int := 0
+  s := tmp89
+  tmp91 := 0
+  tmp92 := 0
+  i := tmp91
+  j := tmp92
+  tmp93 := s
+  tmp94 := wrapI64((i + j))
+  tmp95 := 1
+  tmp96 := 2
+  tmp97 := 9
+  i := tmp95
+  j := tmp96
+  aloc(tmp93.slice_arr, tmp93.slice_off + tmp94).elem_Int := tmp97
   inhale inI64(aloc(s.slice_arr, s.slice_off + 0).elem_Int)
   res0 := aloc(s.slice_arr, s.slice_off + 0).elem_Int
 }
@@ -950,28 +959,28 @@ method ThreeBad() returns (res0: Int)
 method FieldSwapOk() returns (res0: Int)
   ensures res0 == 5
 {
-  var tmp108: Ref
+  var tmp98: Ref
   var a: Ref
-  var tmp109: Ref
+  var tmp99: Ref
   var b: Ref
   var o: Ref
-  var tmp110: Ref
-  var tmp111: Int
-  var tmp112: Ref
-  tmp108 := new(T_X)
-  inhale typeOf(tmp108) == 1
-  tmp108.T_X := 0
-  a := tmp108
-  tmp109 := new(T_X)
-  inhale typeOf(tmp109) == 1
-  tmp109.T_X := 0
-  b := tmp109
+  var tmp100: Ref
+  var tmp101: Int
+  var tmp102: Ref
+  tmp98 := new(T_X)
+  inhale typeOf(tmp98) == 1
+  tmp98.T_X := 0
+  a := tmp98
+  tmp99 := new(T_X)
+  inhale typeOf(tmp99) == 1
+  tmp99.T_X := 0
+  b := tmp99
   o := a
-  tmp110 := a
-  tmp111 := 5
-  tmp112 := b
-  tmp110.T_X := tmp111
-  a := tmp112
+  tmp100 := a
+  tmp101 := 5
+  tmp102 := b
+  tmp100.T_X := tmp101
+  a := tmp102
   inhale inI64(o.T_X)
   res0 := o.T_X
 }
@@ -979,28 +988,28 @@ method FieldSwapOk() returns (res0: Int)
 method FieldSwapBad() returns (res0: Int)
   ensures res0 == 0
 {
-  var tmp113: Ref
+  var tmp103: Ref
   var a: Ref
-  var tmp114: Ref
+  var tmp104: Ref
   var b: Ref
   var o: Ref
-  var tmp115: Ref
-  var tmp116: Int
-  var tmp117: Ref
-  tmp113 := new(T_X)
-  inhale typeOf(tmp113) == 1
-  tmp113.T_X := 0
-  a := tmp113
-  tmp114 := new(T_X)
-  inhale typeOf(tmp114) == 1
-  tmp114.T_X := 0
-  b := tmp114
+  var tmp105: Ref
+  var tmp106: Int
+  var tmp107: Ref
+  tmp103 := new(T_X)
+  inhale typeOf(tmp103) == 1
+  tmp103.T_X := 0
+  a := tmp103
+  tmp104 := new(T_X)
+  inhale typeOf(tmp104) == 1
+  tmp104.T_X := 0
+  b := tmp104
   o := a
-  tmp115 := a
-  tmp116 := 5
-  tmp117 := b
-  tmp115.T_X := tmp116
-  a := tmp117
+  tmp105 := a
+  tmp106 := 5
+  tmp107 := b
+  tmp105.T_X := tmp106
+  a := tmp107
   inhale inI64(o.T_X)
   res0 := o.T_X
 }
@@ -1008,38 +1017,40 @@ method FieldSwapBad() returns (res0: Int)
 method IncIdxOk() returns (res0: Int)
   ensures res0 == 1
 {
-  var tmp118: Ref
+  var tmp108: Ref
   var p: Ref
-  var tmp119: Ref
+  var tmp109: Ref
   var s: Ref
-  var tmp121: Int
-  var tmp122: Int
-  var tmp123: Int
-  tmp118 := new(T_X)
-  inhale typeOf(tmp118) == 1
-  tmp118.T_X := 0
-  p := tmp118
-  tmp119 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp119.slice_off := 0
-  tmp119.slice_len := 8
-  tmp119.slice_cap := 8
-  inhale 0 <= tmp119.slice_len && tmp119.slice_len <= tmp119.slice_cap
-  inhale forall q120: Int :: { aloc(tmp119.slice_arr, q120) } 0 <= q120 && q120 < 8 ==> acc(aloc(tmp119.slice_arr, q120).elem_Int)
-  aloc(tmp119.slice_arr, 0).elem_Int := 0
-  aloc(tmp119.slice_arr, 1).elem_Int := 0
-  aloc(tmp119.slice_arr, 2).elem_Int := 0
-  aloc(tmp119.slice_arr, 3).elem_Int := 0
-  aloc(tmp119.slice_arr, 4).elem_Int := 0
-  aloc(tmp119.slice_arr, 5).elem_Int := 0
-  aloc(tmp119.slice_arr, 6).elem_Int := 0
-  aloc(tmp119.slice_arr, 7).elem_Int := 0
-  s := tmp119
+  var pg11: Int
+  var tmp111: Int
+  var tmp112: Int
+  var pg12: Int
+  tmp108 := new(T_X)
+  inhale typeOf(tmp108) == 1
+  tmp108.T_X := 0
+  p := tmp108
+  tmp109 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp109.slice_off := 0
+  tmp109.slice_len := 8
+  tmp109.slice_cap := 8
+  inhale 0 <= tmp109.slice_len && tmp109.slice_len <= tmp109.slice_cap
+  inhale forall q110: Int :: { aloc(tmp109.slice_arr, q110) } 0 <= q110 && q110 < 8 ==> acc(aloc(tmp109.slice_arr, q110).elem_Int)
+  aloc(tmp109.slice_arr, 0).elem_Int := 0
+  aloc(tmp109.slice_arr, 1).elem_Int := 0
+  aloc(tmp109.slice_arr, 2).elem_Int := 0
+  aloc(tmp109.slice_arr, 3).elem_Int := 0
+  aloc(tmp109.slice_arr, 4).elem_Int := 0
+  aloc(tmp109.slice_arr, 5).elem_Int := 0
+  aloc(tmp109.slice_arr, 6).elem_Int := 0
+  aloc(tmp109.slice_arr, 7).elem_Int := 0
+  s := tmp109
   inhale inI64(p.T_X)
-  tmp121 := p.T_X
-  tmp122 := ret7(p)
-  tmp123 := fst(tmp121, tmp122)
-  inhale inI64(aloc(s.slice_arr, s.slice_off + tmp123).elem_Int)
-  aloc(s.slice_arr, s.slice_off + tmp123).elem_Int := wrapI64(aloc(s.slice_arr, s.slice_off + tmp123).elem_Int + 1)
+  pg11 := p.T_X
+  tmp111 := ret7(p)
+  tmp112 := fst(pg11, tmp111)
+  pg12 := tmp112
+  inhale inI64(aloc(s.slice_arr, s.slice_off + pg12).elem_Int)
+  aloc(s.slice_arr, s.slice_off + pg12).elem_Int := wrapI64(aloc(s.slice_arr, s.slice_off + pg12).elem_Int + 1)
   inhale inI64(aloc(s.slice_arr, s.slice_off + 0).elem_Int)
   res0 := aloc(s.slice_arr, s.slice_off + 0).elem_Int
 }
@@ -1047,38 +1058,40 @@ method IncIdxOk() returns (res0: Int)
 method IncIdxBad() returns (res0: Int)
   ensures res0 == 0
 {
-  var tmp124: Ref
+  var tmp113: Ref
   var p: Ref
-  var tmp125: Ref
+  var tmp114: Ref
   var s: Ref
-  var tmp127: Int
-  var tmp128: Int
-  var tmp129: Int
-  tmp124 := new(T_X)
-  inhale typeOf(tmp124) == 1
-  tmp124.T_X := 0
-  p := tmp124
-  tmp125 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp125.slice_off := 0
-  tmp125.slice_len := 8
-  tmp125.slice_cap := 8
-  inhale 0 <= tmp125.slice_len && tmp125.slice_len <= tmp125.slice_cap
-  inhale forall q126: Int :: { aloc(tmp125.slice_arr, q126) } 0 <= q126 && q126 < 8 ==> acc(aloc(tmp125.slice_arr, q126).elem_Int)
-  aloc(tmp125.slice_arr, 0).elem_Int := 0
-  aloc(tmp125.slice_arr, 1).elem_Int := 0
-  aloc(tmp125.slice_arr, 2).elem_Int := 0
-  aloc(tmp125.slice_arr, 3).elem_Int := 0
-  aloc(tmp125.slice_arr, 4).elem_Int := 0
-  aloc(tmp125.slice_arr, 5).elem_Int := 0
-  aloc(tmp125.slice_arr, 6).elem_Int := 0
-  aloc(tmp125.slice_arr, 7).elem_Int := 0
-  s := tmp125
+  var pg9: Int
+  var tmp116: Int
+  var tmp117: Int
+  var pg10: Int
+  tmp113 := new(T_X)
+  inhale typeOf(tmp113) == 1
+  tmp113.T_X := 0
+  p := tmp113
+  tmp114 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp114.slice_off := 0
+  tmp114.slice_len := 8
+  tmp114.slice_cap := 8
+  inhale 0 <= tmp114.slice_len && tmp114.slice_len <= tmp114.slice_cap
+  inhale forall q115: Int :: { aloc(tmp114.slice_arr, q115) } 0 <= q115 && q115 < 8 ==> acc(aloc(tmp114.slice_arr, q115).elem_Int)
+  aloc(tmp114.slice_arr, 0).elem_Int := 0
+  aloc(tmp114.slice_arr, 1).elem_Int := 0
+  aloc(tmp114.slice_arr, 2).elem_Int := 0
+  aloc(tmp114.slice_arr, 3).elem_Int := 0
+  aloc(tmp114.slice_arr, 4).elem_Int := 0
+  aloc(tmp114.slice_arr, 5).elem_Int := 0
+  aloc(tmp114.slice_arr, 6).elem_Int := 0
+  aloc(tmp114.slice_arr, 7).elem_Int := 0
+  s := tmp114
   inhale inI64(p.T_X)
-  tmp127 := p.T_X
-  tmp128 := ret7(p)
-  tmp129 := fst(tmp127, tmp128)
-  inhale inI64(aloc(s.slice_arr, s.slice_off + tmp129).elem_Int)
-  aloc(s.slice_arr, s.slice_off + tmp129).elem_Int := wrapI64(aloc(s.slice_arr, s.slice_off + tmp129).elem_Int + 1)
+  pg9 := p.T_X
+  tmp116 := ret7(p)
+  tmp117 := fst(pg9, tmp116)
+  pg10 := tmp117
+  inhale inI64(aloc(s.slice_arr, s.slice_off + pg10).elem_Int)
+  aloc(s.slice_arr, s.slice_off + pg10).elem_Int := wrapI64(aloc(s.slice_arr, s.slice_off + pg10).elem_Int + 1)
   inhale inI64(aloc(s.slice_arr, s.slice_off + 0).elem_Int)
   res0 := aloc(s.slice_arr, s.slice_off + 0).elem_Int
 }
@@ -1086,9 +1099,86 @@ method IncIdxBad() returns (res0: Int)
 method ParenOk() returns (res0: Int)
   ensures res0 == 0
 {
+  var tmp118: Ref
+  var p: Ref
+  var pg8: Int
+  var tmp119: Int
+  var tmp120: Int
+  tmp118 := new(T_X)
+  inhale typeOf(tmp118) == 1
+  tmp118.T_X := 0
+  p := tmp118
+  inhale inI64(p.T_X)
+  pg8 := p.T_X
+  tmp119 := ret7(p)
+  tmp120 := fst(pg8, tmp119)
+  res0 := tmp120
+}
+
+method ParenBad() returns (res0: Int)
+  ensures res0 == 7
+{
+  var tmp121: Ref
+  var p: Ref
+  var pg7: Int
+  var tmp122: Int
+  var tmp123: Int
+  tmp121 := new(T_X)
+  inhale typeOf(tmp121) == 1
+  tmp121.T_X := 0
+  p := tmp121
+  inhale inI64(p.T_X)
+  pg7 := p.T_X
+  tmp122 := ret7(p)
+  tmp123 := fst(pg7, tmp122)
+  res0 := tmp123
+}
+
+method NegOk() returns (res0: Int)
+  ensures res0 == -(1)
+{
+  var tmp124: Ref
+  var p: Ref
+  var pg6: Int
+  var tmp125: Int
+  var tmp126: Int
+  tmp124 := new(T_X)
+  inhale typeOf(tmp124) == 1
+  tmp124.T_X := 0
+  p := tmp124
+  inhale inI64(p.T_X)
+  pg6 := wrapI64((-wrapI64((p.T_X + 1))))
+  tmp125 := ret7(p)
+  tmp126 := fst(pg6, tmp125)
+  res0 := tmp126
+}
+
+method NegBad() returns (res0: Int)
+  ensures res0 == -(8)
+{
+  var tmp127: Ref
+  var p: Ref
+  var pg5: Int
+  var tmp128: Int
+  var tmp129: Int
+  tmp127 := new(T_X)
+  inhale typeOf(tmp127) == 1
+  tmp127.T_X := 0
+  p := tmp127
+  inhale inI64(p.T_X)
+  pg5 := wrapI64((-wrapI64((p.T_X + 1))))
+  tmp128 := ret7(p)
+  tmp129 := fst(pg5, tmp128)
+  res0 := tmp129
+}
+
+method NestedOk() returns (res0: Int)
+  ensures res0 == 0
+{
   var tmp130: Ref
   var p: Ref
   var tmp131: Int
+  var pg4: Int
   var tmp132: Int
   var tmp133: Int
   tmp130 := new(T_X)
@@ -1096,18 +1186,20 @@ method ParenOk() returns (res0: Int)
   tmp130.T_X := 0
   p := tmp130
   inhale inI64(p.T_X)
-  tmp131 := p.T_X
+  tmp131 := fst(p.T_X, 0)
+  pg4 := tmp131
   tmp132 := ret7(p)
-  tmp133 := fst(tmp131, tmp132)
+  tmp133 := fst(pg4, tmp132)
   res0 := tmp133
 }
 
-method ParenBad() returns (res0: Int)
+method NestedBad() returns (res0: Int)
   ensures res0 == 7
 {
   var tmp134: Ref
   var p: Ref
   var tmp135: Int
+  var pg3: Int
   var tmp136: Int
   var tmp137: Int
   tmp134 := new(T_X)
@@ -1115,148 +1207,73 @@ method ParenBad() returns (res0: Int)
   tmp134.T_X := 0
   p := tmp134
   inhale inI64(p.T_X)
-  tmp135 := p.T_X
+  tmp135 := fst(p.T_X, 0)
+  pg3 := tmp135
   tmp136 := ret7(p)
-  tmp137 := fst(tmp135, tmp136)
+  tmp137 := fst(pg3, tmp136)
   res0 := tmp137
-}
-
-method NegOk() returns (res0: Int)
-  ensures res0 == -(1)
-{
-  var tmp138: Ref
-  var p: Ref
-  var tmp139: Int
-  var tmp140: Int
-  var tmp141: Int
-  tmp138 := new(T_X)
-  inhale typeOf(tmp138) == 1
-  tmp138.T_X := 0
-  p := tmp138
-  inhale inI64(p.T_X)
-  tmp139 := wrapI64((-wrapI64((p.T_X + 1))))
-  tmp140 := ret7(p)
-  tmp141 := fst(tmp139, tmp140)
-  res0 := tmp141
-}
-
-method NegBad() returns (res0: Int)
-  ensures res0 == -(8)
-{
-  var tmp142: Ref
-  var p: Ref
-  var tmp143: Int
-  var tmp144: Int
-  var tmp145: Int
-  tmp142 := new(T_X)
-  inhale typeOf(tmp142) == 1
-  tmp142.T_X := 0
-  p := tmp142
-  inhale inI64(p.T_X)
-  tmp143 := wrapI64((-wrapI64((p.T_X + 1))))
-  tmp144 := ret7(p)
-  tmp145 := fst(tmp143, tmp144)
-  res0 := tmp145
-}
-
-method NestedOk() returns (res0: Int)
-  ensures res0 == 0
-{
-  var tmp146: Ref
-  var p: Ref
-  var tmp147: Int
-  var tmp148: Int
-  var tmp149: Int
-  tmp146 := new(T_X)
-  inhale typeOf(tmp146) == 1
-  tmp146.T_X := 0
-  p := tmp146
-  inhale inI64(p.T_X)
-  tmp147 := fst(p.T_X, 0)
-  tmp148 := ret7(p)
-  tmp149 := fst(tmp147, tmp148)
-  res0 := tmp149
-}
-
-method NestedBad() returns (res0: Int)
-  ensures res0 == 7
-{
-  var tmp150: Ref
-  var p: Ref
-  var tmp151: Int
-  var tmp152: Int
-  var tmp153: Int
-  tmp150 := new(T_X)
-  inhale typeOf(tmp150) == 1
-  tmp150.T_X := 0
-  p := tmp150
-  inhale inI64(p.T_X)
-  tmp151 := fst(p.T_X, 0)
-  tmp152 := ret7(p)
-  tmp153 := fst(tmp151, tmp152)
-  res0 := tmp153
 }
 
 method RetConvOk() returns (res0: Int, res1: Int)
   ensures res0 == 0
 {
-  var tmp154: Ref
+  var tmp138: Ref
   var p: Ref
-  var tmp155: Int
-  var tmp156: Int
-  tmp154 := new(T_X)
-  inhale typeOf(tmp154) == 1
-  tmp154.T_X := 0
-  p := tmp154
+  var pg2: Int
+  var tmp139: Int
+  tmp138 := new(T_X)
+  inhale typeOf(tmp138) == 1
+  tmp138.T_X := 0
+  p := tmp138
   inhale inI64(p.T_X)
-  tmp155 := wrapI8(p.T_X)
-  res0 := tmp155
-  tmp156 := ret7(p)
-  res1 := tmp156
+  pg2 := wrapI8(p.T_X)
+  res0 := pg2
+  tmp139 := ret7(p)
+  res1 := tmp139
 }
 
 method RetConvBad() returns (res0: Int, res1: Int)
   ensures res0 == 7
 {
-  var tmp157: Ref
+  var tmp140: Ref
   var p: Ref
-  var tmp158: Int
-  var tmp159: Int
-  tmp157 := new(T_X)
-  inhale typeOf(tmp157) == 1
-  tmp157.T_X := 0
-  p := tmp157
+  var pg1: Int
+  var tmp141: Int
+  tmp140 := new(T_X)
+  inhale typeOf(tmp140) == 1
+  tmp140.T_X := 0
+  p := tmp140
   inhale inI64(p.T_X)
-  tmp158 := wrapI8(p.T_X)
-  res0 := tmp158
-  tmp159 := ret7(p)
-  res1 := tmp159
+  pg1 := wrapI8(p.T_X)
+  res0 := pg1
+  tmp141 := ret7(p)
+  res1 := tmp141
 }
 
 method CaseThreeOk() returns (res0: Int)
   ensures res0 == 0
 {
-  var tmp160: Ref
+  var tmp142: Ref
   var p: Ref
-  var tmp161: Int
-  var tmp162: Bool
-  var tmp164: Bool
-  var tmp163: Int
-  tmp160 := new(T_X)
-  inhale typeOf(tmp160) == 1
-  tmp160.T_X := 0
-  p := tmp160
-  tmp161 := 1
-  tmp162 := false
-  if (!(0 == tmp161)) {
-    tmp162 := 0 == p.T_X
+  var tmp143: Int
+  var tmp144: Bool
+  var tmp146: Bool
+  var tmp145: Int
+  tmp142 := new(T_X)
+  inhale typeOf(tmp142) == 1
+  tmp142.T_X := 0
+  p := tmp142
+  tmp143 := 1
+  tmp144 := false
+  if (!(0 == tmp143)) {
+    tmp144 := 0 == p.T_X
   }
-  tmp164 := false
-  if (!(0 == tmp161) && !(tmp162)) {
-    tmp163 := ret7(p)
-    tmp164 := 0 == tmp163
+  tmp146 := false
+  if (!(0 == tmp143) && !(tmp144)) {
+    tmp145 := ret7(p)
+    tmp146 := 0 == tmp145
   }
-  if (0 == tmp161 || tmp162 || tmp164) {
+  if (0 == tmp143 || tmp144 || tmp146) {
   } else {
   }
   inhale inI64(p.T_X)
@@ -1266,27 +1283,27 @@ method CaseThreeOk() returns (res0: Int)
 method CaseThreeBad() returns (res0: Int)
   ensures res0 == 7
 {
-  var tmp165: Ref
+  var tmp147: Ref
   var p: Ref
-  var tmp166: Int
-  var tmp167: Bool
-  var tmp169: Bool
-  var tmp168: Int
-  tmp165 := new(T_X)
-  inhale typeOf(tmp165) == 1
-  tmp165.T_X := 0
-  p := tmp165
-  tmp166 := 1
-  tmp167 := false
-  if (!(0 == tmp166)) {
-    tmp167 := 0 == p.T_X
+  var tmp148: Int
+  var tmp149: Bool
+  var tmp151: Bool
+  var tmp150: Int
+  tmp147 := new(T_X)
+  inhale typeOf(tmp147) == 1
+  tmp147.T_X := 0
+  p := tmp147
+  tmp148 := 1
+  tmp149 := false
+  if (!(0 == tmp148)) {
+    tmp149 := 0 == p.T_X
   }
-  tmp169 := false
-  if (!(0 == tmp166) && !(tmp167)) {
-    tmp168 := ret7(p)
-    tmp169 := 0 == tmp168
+  tmp151 := false
+  if (!(0 == tmp148) && !(tmp149)) {
+    tmp150 := ret7(p)
+    tmp151 := 0 == tmp150
   }
-  if (0 == tmp166 || tmp167 || tmp169) {
+  if (0 == tmp148 || tmp149 || tmp151) {
   } else {
   }
   inhale inI64(p.T_X)

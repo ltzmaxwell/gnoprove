@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -374,6 +375,9 @@ method use(cb: Ref) returns (res0: Int)
   var r: Ref
   tmp4 := Mk_call(cb)
   slot_reentry()
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   r := tmp4
   inhale inI64(r.lib_T_X)
   res0 := r.lib_T_X
@@ -389,9 +393,9 @@ method C1Ok() returns (res0: Int)
   fold ClosureEnv(tmp10)
   tmp11 := use(tmp10)
   slot_reentry()
-  label opq_w2
+  label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   res0 := tmp11
 }
 
@@ -405,9 +409,9 @@ method C1Bad() returns (res0: Int)
   fold ClosureEnv(tmp17)
   tmp18 := use(tmp17)
   slot_reentry()
-  label opq_w3
+  label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
   res0 := tmp18
 }
 
@@ -421,9 +425,9 @@ method NamedOk() returns (res0: Int)
   fold ClosureEnv(tmp24)
   tmp25 := use(tmp24)
   slot_reentry()
-  label opq_w4
+  label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
   res0 := tmp25
 }
 
@@ -437,9 +441,9 @@ method NamedBad() returns (res0: Int)
   fold ClosureEnv(tmp31)
   tmp32 := use(tmp31)
   slot_reentry()
-  label opq_w5
+  label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
   res0 := tmp32
 }
 
@@ -452,6 +456,9 @@ method useH(cb: Ref) returns (res0: Int)
   var r: lib_H_v
   tmp33 := MkH_call(cb)
   slot_reentry()
+  label opq_w7
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
   r := tmp33
   inhale inI64(r.lib_H_v_P.lib_T_X)
   res0 := r.lib_H_v_P.lib_T_X
@@ -467,9 +474,9 @@ method HValOk() returns (res0: Int)
   fold ClosureEnv(tmp38)
   tmp39 := useH(tmp38)
   slot_reentry()
-  label opq_w6
+  label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
   res0 := tmp39
 }
 
@@ -483,9 +490,9 @@ method HValBad() returns (res0: Int)
   fold ClosureEnv(tmp44)
   tmp45 := useH(tmp44)
   slot_reentry()
-  label opq_w7
+  label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
   res0 := tmp45
 }
 
@@ -493,9 +500,9 @@ method ownFire()
 {
   lib_Fire()
   slot_reentry()
-  label opq_w8
+  label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
 }
 
 method OwnOk() returns (res0: Int)
@@ -508,9 +515,9 @@ method OwnOk() returns (res0: Int)
   fold ClosureEnv(tmp51)
   tmp52 := use(tmp51)
   slot_reentry()
-  label opq_w9
+  label opq_w11
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
   res0 := tmp52
 }
 
@@ -524,9 +531,9 @@ method OwnBad() returns (res0: Int)
   fold ClosureEnv(tmp58)
   tmp59 := use(tmp58)
   slot_reentry()
-  label opq_w10
+  label opq_w12
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
   res0 := tmp59
 }
 
@@ -553,9 +560,9 @@ method M_GBad(m: Ref) returns (res0: Ref)
   held64 := perm(res0.lib_T_X)
   exhale acc(res0.lib_T_X, held64) // opaque call: only private locals keep their facts
   inhale acc(res0.lib_T_X, held64)
-  label opq_w11
+  label opq_w13
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w13](perm(ClosureEnv(opq_q0))))
   res0 := tmp62
   // deferred from line 116
   if (opq_d9) {
@@ -567,9 +574,9 @@ method M_GBad(m: Ref) returns (res0: Ref)
     held61 := perm(res0.lib_T_X)
     exhale acc(res0.lib_T_X, held61) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_T_X, held61)
-    label opq_w12
+    label opq_w14
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
     held65 := perm(m.M_n)
     exhale acc(m.M_n, held65) // opaque call: only private locals keep their facts
     inhale acc(m.M_n, held65)
@@ -579,9 +586,9 @@ method M_GBad(m: Ref) returns (res0: Ref)
     held67 := perm(tmp62.lib_T_X)
     exhale acc(tmp62.lib_T_X, held67) // opaque call: only private locals keep their facts
     inhale acc(tmp62.lib_T_X, held67)
-    label opq_w13
+    label opq_w15
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w13](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
   }
 }
 
@@ -608,9 +615,9 @@ method M_GOk(m: Ref) returns (res0: Ref)
   held72 := perm(res0.lib_T_X)
   exhale acc(res0.lib_T_X, held72) // opaque call: only private locals keep their facts
   inhale acc(res0.lib_T_X, held72)
-  label opq_w14
+  label opq_w16
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
   res0 := tmp70
   // deferred from line 122
   if (opq_d10) {
@@ -622,9 +629,9 @@ method M_GOk(m: Ref) returns (res0: Ref)
     held69 := perm(res0.lib_T_X)
     exhale acc(res0.lib_T_X, held69) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_T_X, held69)
-    label opq_w15
+    label opq_w17
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w17](perm(ClosureEnv(opq_q0))))
     held73 := perm(m.M_n)
     exhale acc(m.M_n, held73) // opaque call: only private locals keep their facts
     inhale acc(m.M_n, held73)
@@ -634,9 +641,9 @@ method M_GOk(m: Ref) returns (res0: Ref)
     held75 := perm(tmp70.lib_T_X)
     exhale acc(tmp70.lib_T_X, held75) // opaque call: only private locals keep their facts
     inhale acc(tmp70.lib_T_X, held75)
-    label opq_w16
+    label opq_w18
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
   }
 }
 
@@ -660,9 +667,9 @@ method WBad(p: Ref) returns (res0: Int)
   held79 := perm(p.lib_T_X)
   exhale acc(p.lib_T_X, held79) // opaque call: only private locals keep their facts
   inhale acc(p.lib_T_X, held79)
-  label opq_w17
+  label opq_w19
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w17](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w19](perm(ClosureEnv(opq_q0))))
   unfold ClosureEnv(tmp76)
   res0 := tmp77
 }
@@ -687,9 +694,9 @@ method WOk(p: Ref) returns (res0: Int)
   held83 := perm(p.lib_T_X)
   exhale acc(p.lib_T_X, held83) // opaque call: only private locals keep their facts
   inhale acc(p.lib_T_X, held83)
-  label opq_w18
+  label opq_w20
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w20](perm(ClosureEnv(opq_q0))))
   unfold ClosureEnv(tmp80)
   res0 := tmp81
 }
@@ -715,9 +722,9 @@ method lit1(fval: Ref) returns (res0: Ref)
   held7 := perm(res0.lib_T_X)
   exhale acc(res0.lib_T_X, held7) // opaque call: only private locals keep their facts
   inhale acc(res0.lib_T_X, held7)
-  label opq_w19
+  label opq_w21
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w19](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w21](perm(ClosureEnv(opq_q0))))
   res0 := tmp6
   label ret_end
   // deferred from line 30
@@ -727,18 +734,18 @@ method lit1(fval: Ref) returns (res0: Ref)
     held5 := perm(res0.lib_T_X)
     exhale acc(res0.lib_T_X, held5) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_T_X, held5)
-    label opq_w20
+    label opq_w22
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w20](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w22](perm(ClosureEnv(opq_q0))))
     held8 := perm(res0.lib_T_X)
     exhale acc(res0.lib_T_X, held8) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_T_X, held8)
     held9 := perm(tmp6.lib_T_X)
     exhale acc(tmp6.lib_T_X, held9) // opaque call: only private locals keep their facts
     inhale acc(tmp6.lib_T_X, held9)
-    label opq_w21
+    label opq_w23
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w21](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w23](perm(ClosureEnv(opq_q0))))
   }
   fold ClosureEnv(fval)
 }
@@ -764,9 +771,9 @@ method lit2(fval: Ref) returns (res0: Ref)
   held14 := perm(res0.lib_T_X)
   exhale acc(res0.lib_T_X, held14) // opaque call: only private locals keep their facts
   inhale acc(res0.lib_T_X, held14)
-  label opq_w22
+  label opq_w24
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w22](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
   res0 := tmp13
   label ret_end
   // deferred from line 38
@@ -776,18 +783,18 @@ method lit2(fval: Ref) returns (res0: Ref)
     held12 := perm(res0.lib_T_X)
     exhale acc(res0.lib_T_X, held12) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_T_X, held12)
-    label opq_w23
+    label opq_w25
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w23](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w25](perm(ClosureEnv(opq_q0))))
     held15 := perm(res0.lib_T_X)
     exhale acc(res0.lib_T_X, held15) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_T_X, held15)
     held16 := perm(tmp13.lib_T_X)
     exhale acc(tmp13.lib_T_X, held16) // opaque call: only private locals keep their facts
     inhale acc(tmp13.lib_T_X, held16)
-    label opq_w24
+    label opq_w26
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w26](perm(ClosureEnv(opq_q0))))
   }
   fold ClosureEnv(fval)
 }
@@ -813,9 +820,9 @@ method lit3(fval: Ref) returns (res0: Ref)
   held21 := perm(res0.lib_T_X)
   exhale acc(res0.lib_T_X, held21) // opaque call: only private locals keep their facts
   inhale acc(res0.lib_T_X, held21)
-  label opq_w25
+  label opq_w27
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w25](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w27](perm(ClosureEnv(opq_q0))))
   res0 := tmp20
   label ret_end
   // deferred from line 47
@@ -825,18 +832,18 @@ method lit3(fval: Ref) returns (res0: Ref)
     held19 := perm(res0.lib_T_X)
     exhale acc(res0.lib_T_X, held19) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_T_X, held19)
-    label opq_w26
+    label opq_w28
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w26](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w28](perm(ClosureEnv(opq_q0))))
     held22 := perm(res0.lib_T_X)
     exhale acc(res0.lib_T_X, held22) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_T_X, held22)
     held23 := perm(tmp20.lib_T_X)
     exhale acc(tmp20.lib_T_X, held23) // opaque call: only private locals keep their facts
     inhale acc(tmp20.lib_T_X, held23)
-    label opq_w27
+    label opq_w29
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w27](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w29](perm(ClosureEnv(opq_q0))))
   }
   fold ClosureEnv(fval)
 }
@@ -862,9 +869,9 @@ method lit4(fval: Ref) returns (res0: Ref)
   held28 := perm(res0.lib_T_X)
   exhale acc(res0.lib_T_X, held28) // opaque call: only private locals keep their facts
   inhale acc(res0.lib_T_X, held28)
-  label opq_w28
+  label opq_w30
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w28](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w30](perm(ClosureEnv(opq_q0))))
   res0 := tmp27
   label ret_end
   // deferred from line 55
@@ -874,18 +881,18 @@ method lit4(fval: Ref) returns (res0: Ref)
     held26 := perm(res0.lib_T_X)
     exhale acc(res0.lib_T_X, held26) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_T_X, held26)
-    label opq_w29
+    label opq_w31
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w29](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w31](perm(ClosureEnv(opq_q0))))
     held29 := perm(res0.lib_T_X)
     exhale acc(res0.lib_T_X, held29) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_T_X, held29)
     held30 := perm(tmp27.lib_T_X)
     exhale acc(tmp27.lib_T_X, held30) // opaque call: only private locals keep their facts
     inhale acc(tmp27.lib_T_X, held30)
-    label opq_w30
+    label opq_w32
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w30](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w32](perm(ClosureEnv(opq_q0))))
   }
   fold ClosureEnv(fval)
 }
@@ -910,9 +917,9 @@ method lit5(fval: Ref) returns (res0: lib_H_v)
   held36 := perm(res0.lib_H_v_P.lib_T_X)
   exhale acc(res0.lib_H_v_P.lib_T_X, held36) // opaque call: only private locals keep their facts
   inhale acc(res0.lib_H_v_P.lib_T_X, held36)
-  label opq_w31
+  label opq_w33
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w31](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w33](perm(ClosureEnv(opq_q0))))
   res0 := lib_H_v_mk(tmp35)
   label ret_end
   // deferred from line 77
@@ -922,15 +929,15 @@ method lit5(fval: Ref) returns (res0: lib_H_v)
     held34 := perm(res0.lib_H_v_P.lib_T_X)
     exhale acc(res0.lib_H_v_P.lib_T_X, held34) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_H_v_P.lib_T_X, held34)
-    label opq_w32
+    label opq_w34
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w32](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w34](perm(ClosureEnv(opq_q0))))
     held37 := perm(res0.lib_H_v_P.lib_T_X)
     exhale acc(res0.lib_H_v_P.lib_T_X, held37) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_H_v_P.lib_T_X, held37)
-    label opq_w33
+    label opq_w35
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w33](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w35](perm(ClosureEnv(opq_q0))))
   }
   fold ClosureEnv(fval)
 }
@@ -955,9 +962,9 @@ method lit6(fval: Ref) returns (res0: lib_H_v)
   held42 := perm(res0.lib_H_v_P.lib_T_X)
   exhale acc(res0.lib_H_v_P.lib_T_X, held42) // opaque call: only private locals keep their facts
   inhale acc(res0.lib_H_v_P.lib_T_X, held42)
-  label opq_w34
+  label opq_w36
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w34](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w36](perm(ClosureEnv(opq_q0))))
   res0 := lib_H_v_mk(tmp41)
   label ret_end
   // deferred from line 85
@@ -967,15 +974,15 @@ method lit6(fval: Ref) returns (res0: lib_H_v)
     held40 := perm(res0.lib_H_v_P.lib_T_X)
     exhale acc(res0.lib_H_v_P.lib_T_X, held40) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_H_v_P.lib_T_X, held40)
-    label opq_w35
+    label opq_w37
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w35](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w37](perm(ClosureEnv(opq_q0))))
     held43 := perm(res0.lib_H_v_P.lib_T_X)
     exhale acc(res0.lib_H_v_P.lib_T_X, held43) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_H_v_P.lib_T_X, held43)
-    label opq_w36
+    label opq_w38
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w36](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w38](perm(ClosureEnv(opq_q0))))
   }
   fold ClosureEnv(fval)
 }
@@ -1001,9 +1008,9 @@ method lit7(fval: Ref) returns (res0: Ref)
   held48 := perm(res0.lib_T_X)
   exhale acc(res0.lib_T_X, held48) // opaque call: only private locals keep their facts
   inhale acc(res0.lib_T_X, held48)
-  label opq_w37
+  label opq_w39
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w37](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w39](perm(ClosureEnv(opq_q0))))
   res0 := tmp47
   label ret_end
   // deferred from line 98
@@ -1013,18 +1020,18 @@ method lit7(fval: Ref) returns (res0: Ref)
     held46 := perm(res0.lib_T_X)
     exhale acc(res0.lib_T_X, held46) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_T_X, held46)
-    label opq_w38
+    label opq_w40
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w38](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w40](perm(ClosureEnv(opq_q0))))
     held49 := perm(res0.lib_T_X)
     exhale acc(res0.lib_T_X, held49) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_T_X, held49)
     held50 := perm(tmp47.lib_T_X)
     exhale acc(tmp47.lib_T_X, held50) // opaque call: only private locals keep their facts
     inhale acc(tmp47.lib_T_X, held50)
-    label opq_w39
+    label opq_w41
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w39](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w41](perm(ClosureEnv(opq_q0))))
   }
   fold ClosureEnv(fval)
 }
@@ -1050,9 +1057,9 @@ method lit8(fval: Ref) returns (res0: Ref)
   held55 := perm(res0.lib_T_X)
   exhale acc(res0.lib_T_X, held55) // opaque call: only private locals keep their facts
   inhale acc(res0.lib_T_X, held55)
-  label opq_w40
+  label opq_w42
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w40](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w42](perm(ClosureEnv(opq_q0))))
   res0 := tmp54
   label ret_end
   // deferred from line 106
@@ -1062,18 +1069,18 @@ method lit8(fval: Ref) returns (res0: Ref)
     held53 := perm(res0.lib_T_X)
     exhale acc(res0.lib_T_X, held53) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_T_X, held53)
-    label opq_w41
+    label opq_w43
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w41](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w43](perm(ClosureEnv(opq_q0))))
     held56 := perm(res0.lib_T_X)
     exhale acc(res0.lib_T_X, held56) // opaque call: only private locals keep their facts
     inhale acc(res0.lib_T_X, held56)
     held57 := perm(tmp54.lib_T_X)
     exhale acc(tmp54.lib_T_X, held57) // opaque call: only private locals keep their facts
     inhale acc(tmp54.lib_T_X, held57)
-    label opq_w42
+    label opq_w44
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w42](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w44](perm(ClosureEnv(opq_q0))))
   }
   fold ClosureEnv(fval)
 }

@@ -20,8 +20,8 @@ func TestLocalAddr(t *testing.T) {
 		"inhale rlm(c_c) == 1",
 		"inhale rlm(globals().glob_b[0]) == 1 // into own package storage",
 		"assert rlm(globals().glob_b[0]) == 1 // write check: cannot directly modify readonly tainted object",
-		"requires acc(globals().glob_b) && |globals().glob_b| == 1 && acc(globals().glob_b[0].B_A)",
-		"ensures acc(globals().glob_b) && |globals().glob_b| == 1 && acc(globals().glob_b[0].B_A)",
+		"requires acc(globals().glob_b) && |globals().glob_b| == 1 && (globals().glob_b[0] != null ==> acc(globals().glob_b[0].B_A))",
+		"ensures acc(globals().glob_b) && |globals().glob_b| == 1 && (globals().glob_b[0] != null ==> acc(globals().glob_b[0].B_A))",
 	} {
 		if !strings.Contains(vpr, want) {
 			t.Errorf("localaddr: missing %q", want)
@@ -30,7 +30,7 @@ func TestLocalAddr(t *testing.T) {
 	if got := strings.Count(vpr, "A_v_n, 1/2)"); got != 0 {
 		t.Errorf("localaddr: value-struct field got a heap permission term (%d):\n%s", got, vpr)
 	}
-	if got := strings.Count(vpr, "acc(globals().glob_b[0].B_A)"); got < 2 {
+	if got := strings.Count(vpr, "(globals().glob_b[0] != null ==> acc(globals().glob_b[0].B_A))"); got < 2 {
 		t.Errorf("localaddr: the value-struct field permission is missing (got %d):\n%s", got, vpr)
 	}
 
@@ -44,8 +44,8 @@ func TestLocalAddr(t *testing.T) {
 		t.Errorf("localaddr2: the two-element b[*] was not stamped at the load:\n%s", vpr)
 	}
 	for _, want := range []string{
-		"requires acc(globals().glob_b) && |globals().glob_b| == 2 && acc(globals().glob_b[0].B_A)",
-		"ensures acc(globals().glob_b) && |globals().glob_b| == 2 && acc(globals().glob_b[0].B_A)",
+		"requires acc(globals().glob_b) && |globals().glob_b| == 2 && (globals().glob_b[0] != null ==> acc(globals().glob_b[0].B_A))",
+		"ensures acc(globals().glob_b) && |globals().glob_b| == 2 && (globals().glob_b[0] != null ==> acc(globals().glob_b[0].B_A))",
 		"ensures globals().glob_b[0].B_A == ",
 	} {
 		if !strings.Contains(vpr, want) {

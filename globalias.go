@@ -30,6 +30,7 @@ type globalGrant struct {
 	cond            bool     // under a guard the caller picks: it still earns a premise
 	guard           string   // the guarded clause, read for a stated `a != b`
 	quant           bool     // receiver references a forall-bound variable (e.g. ownsAll)
+	slot            bool     // with quant: one slice's own cells, one for each index
 }
 
 // refuseAliasedGlobalGrants refuses an entry whose requires holds two grants
@@ -88,7 +89,7 @@ func (t *translator) refuseAliasedGlobalGrants(fd *gnolang.FuncDecl, clauses, au
 					autoGlobal = append(autoGlobal, [2]globalGrant{p, g})
 					continue
 				}
-				if !g.deep && t.confinedGlobal(g.root) {
+				if (!g.deep || g.ownSlots()) && t.confinedGlobal(g.root) {
 					// an unexported, read-only fresh slice of basic values (or direct
 					// non-deep value struct) that never leaves the package cannot alias
 					// any parameter or its backing array
@@ -111,6 +112,11 @@ func (t *translator) refuseAliasedGlobalGrants(fd *gnolang.FuncDecl, clauses, au
 	}
 	t.paramAliasPremises(fd, gs, autoGlobal)
 }
+
+var ownSlotsRe = regexp.MustCompile(`^aloc\(\(*(?:globals\(\)\.glob_\w+|glob_\w+\(\))\)*\.slice_arr, `)
+
+// ownSlots: the grant is on slots of the slice a package variable holds.
+func (g globalGrant) ownSlots() bool { return ownSlotsRe.MatchString(g.recv) }
 
 // sameKey: ".?" is a struct field of an owner not yet known and matches any
 // field; "*" is an opaque predicate's footprint and matches anything.
@@ -361,6 +367,7 @@ func (t *translator) paramReadOnlyConfined(fnName string, argIdx int) bool {
 // predicate whose body this is (nil when not a constant).
 func (t *translator) globalGrants(clause string, depth int, scale *big.Rat) []globalGrant {
 	var out []globalGrant
+	clause = inlineLets(clause)
 	var qvars map[string]bool
 	if ms := forallVarRe.FindAllStringSubmatch(clause, -1); len(ms) > 0 {
 		qvars = map[string]bool{}
@@ -442,20 +449,62 @@ func (t *translator) globalGrants(clause string, depth int, scale *big.Rat) []gl
 		g.amt = mulShare(scale, grantAmount(as))
 		g.recv, g.key, g.vkey = arg[:dot], t.grantField(arg[dot+1:]), t.viperFieldKey(arg[dot+1:])
 		g.quant = usesQuantVar(g.recv)
-		if t.rootGrant(&g) {
+		if in, ok := strings.CutPrefix(g.recv, "aloc("); ok && parenClose(g.recv, 4) == len(g.recv)-1 {
+			g.slot = !usesQuantVar(splitClauseAt(in, ",")[0])
+		}
+		if g.recv != "globals()" { // the variables themselves: no object of anyone
+			t.rootGrant(&g)
 			out = append(out, g)
 		}
 	}
 	return out
 }
 
+// inlineLets reads `let x == (E) in B` as B with E for x, so that a grant
+// through x shows what it is rooted at.
+func inlineLets(clause string) string {
+	for from := 0; ; {
+		m := letHeadRe.FindStringSubmatchIndex(clause[from:])
+		if m == nil {
+			return clause
+		}
+		at, name, open := from+m[0], clause[from+m[2]:from+m[3]], from+m[1]-1
+		end := parenClose(clause, open)
+		if end < 0 || !strings.HasPrefix(clause[end+1:], " in ") {
+			from += m[1]
+			continue
+		}
+		val, rest := stripParens(clause[open:end+1]), clause[end+1+len(" in "):]
+		if len(splitClauseAt(val, " ")) > 1 { // an operator: q.f is about all of it
+			val = "(" + val + ")"
+		}
+		re := regexp.MustCompile(`\b` + name + `\b`)
+		clause = clause[:at] + re.ReplaceAllLiteralString(rest, val)
+		from = at
+	}
+}
+
+var letHeadRe = regexp.MustCompile(`\blet ([A-Za-z_]\w*) == \(`)
+
+// getterGrant: g is on what a pure function returns, some object of the package.
+func (t *translator) getterGrant(g *globalGrant) bool {
+	if !slices.ContainsFunc(callRe.FindAllStringSubmatch(g.recv, -1), func(m []string) bool { return m[1] != "globals" && m[1] != "aloc" && m[1] != "domain" }) {
+		return false
+	}
+	g.root, g.deep = t.grantRecvText(g.recv), true
+	return true
+}
+
 // rootGrant fills g's root from its receiver, false when no global is in it.
-func (t *translator) rootGrant(g *globalGrant) bool {
+func (t *translator) rootGrant(g *globalGrant) {
 	rm := globRootRe.FindStringSubmatchIndex(g.recv)
 	for rm != nil && rm[0] > 0 && isIdentByte(g.recv[rm[0]-1]) {
 		next := globRootRe.FindStringSubmatchIndex(g.recv[rm[1]:])
 		if next == nil {
-			return false
+			if !t.getterGrant(g) {
+				anyGrant(g)
+			}
+			return
 		}
 		for k := range next {
 			if next[k] >= 0 {
@@ -465,7 +514,10 @@ func (t *translator) rootGrant(g *globalGrant) bool {
 		rm = next
 	}
 	if rm == nil {
-		return t.paramGrant(g)
+		if !t.paramGrant(g) && !t.getterGrant(g) {
+			anyGrant(g)
+		}
+		return
 	}
 	if rm[2] >= 0 {
 		g.root = g.recv[rm[2]:rm[3]]
@@ -478,8 +530,10 @@ func (t *translator) rootGrant(g *globalGrant) bool {
 		g.recv[rm[1]+1:] == t.globalCell[g.root] {
 		g.deep = false
 	}
-	return true
 }
+
+// anyGrant roots a grant whose place nothing names (forall p *T :: owns(p.f)).
+func anyGrant(g *globalGrant) { g.root, g.param, g.deep = g.recv, true, true }
 
 // predFootprint is P(args) as the direct grants its body makes, every formal
 // bound. A bodiless P is a resource keyed by its name on each global argument
@@ -499,6 +553,11 @@ func (t *translator) predFootprint(p, args string, g globalGrant, depth int, sca
 	}
 	if bodiless || len(pa.formals) != len(as) || strings.Contains(pa.body, "forall") || depth > 8 || selfRec >= 2 {
 		var out []globalGrant
+		if len(as) == 0 && !bodiless {
+			g.recv, g.key, g.vkey, g.opaque, g.amt = p+"()", "*", "*", true, scale
+			anyGrant(&g)
+			return []globalGrant{g}
+		}
 		for _, a := range as {
 			h := g
 			h.recv, h.key = a, p+"()"
@@ -506,10 +565,9 @@ func (t *translator) predFootprint(p, args string, g globalGrant, depth int, sca
 				h.key, h.opaque, h.amt = "*", true, scale
 			}
 			h.vkey = h.key
-			if t.rootGrant(&h) {
-				h.deep = h.deep || h.opaque
-				out = append(out, h)
-			}
+			t.rootGrant(&h)
+			h.deep = h.deep || h.opaque
+			out = append(out, h)
 		}
 		return out
 	}
@@ -673,18 +731,24 @@ func (t *translator) viperFieldKey(f string) string {
 func (t *translator) paramAliasPremises(fd *gnolang.FuncDecl, gs []globalGrant, autoGlobal [][2]globalGrant) {
 	who := gnoDisplayName(fd)
 	for _, pg := range autoGlobal {
-		t.notePremise(fmt.Sprintf("separation: %s != %s assumed by %s (grants on %s sum above whole)",
+		t.noteApart(who, fmt.Sprintf("%s != %s assumed by %s (grants on %s sum above whole)",
 			t.grantRecvText(pg[0].recv), t.grantRecvText(pg[1].recv), who, strings.TrimPrefix(pg[0].key, ".")))
 	}
 	var keys []string
 	byKey := map[string][]globalGrant{}
 	var opaque []globalGrant
-	for _, g := range gs {
+	slots := map[string]bool{} // the names below that stand for a slot of a slice, or for all of them
+	for i, g := range gs {
 		switch {
-		case !g.param || strings.HasSuffix(g.key, "()"):
-			continue // a bodiless predicate holds no field
-		case g.quant:
-			continue // an ownsAll element: the slices' own premise covers it
+		case !g.param:
+			continue
+		case g.quant && !g.slot:
+			// Viper itself asks that one clause's places differ among each other.
+			if besides := grantedBeside(gs, i); g.amt == nil || g.amt.Cmp(big.NewRat(1, 2)) > 0 || besides == nil || besides.Add(besides, g.amt).Cmp(big.NewRat(1, 1)) > 0 {
+				t.noteApart(who, fmt.Sprintf("%s is no other object granted %s, assumed by %s (a grant for each)",
+					t.grantRecvText(g.recv), strings.TrimPrefix(g.key, "."), who))
+			}
+			continue
 		case g.opaque && g.rec != "":
 			continue // a recursion cut off: its fields are the ones already unfolded
 		case g.opaque:
@@ -706,6 +770,17 @@ func (t *translator) paramAliasPremises(fd *gnolang.FuncDecl, gs []globalGrant, 
 		recvOf := func(g globalGrant) string {
 			if g.rec != "" {
 				return t.grantRecvText(g.rec) // one instance: its unfoldings count once, at the largest share
+			}
+			if g.slot && g.quant {
+				in, _ := strings.CutPrefix(g.recv, "aloc(")
+				all := "the granted slots of " + t.grantRecvText(strings.TrimSuffix(splitClauseAt(in, ",")[0], ".slice_arr"))
+				slots[all] = true
+				return all
+			}
+			if strings.HasPrefix(g.recv, "aloc(") && strings.HasPrefix(g.key, ".elem_") {
+				one := t.grantRecvText(g.recv + g.key)
+				slots[one] = true
+				return one
 			}
 			return t.grantRecvText(g.recv)
 		}
@@ -757,7 +832,7 @@ func (t *translator) paramAliasPremises(fd *gnolang.FuncDecl, gs []globalGrant, 
 		if len(recvs) < 2 || sum != nil && sum.Cmp(big.NewRat(1, 1)) <= 0 {
 			continue
 		}
-		pairs, guarded := 0, 0 // each pair whose two shares alone pass whole gets its own premise
+		// each pair whose two shares alone pass whole gets its own premise
 		for i, a := range recvs {
 			for _, b := range recvs[i+1:] {
 				if !overWhole(share, a, b) {
@@ -765,23 +840,92 @@ func (t *translator) paramAliasPremises(fd *gnolang.FuncDecl, gs []globalGrant, 
 				}
 				// A guard stating a != b holds nothing when the caller aliases them.
 				if !overWhole(shares(func(g globalGrant) bool { return g.cond && statesDistinct(g.guard, a, b) }), a, b) {
-					guarded++
 					continue
 				}
-				pairs++
-				if !t.hasPremise("separation: "+a+" != "+b+" assumed by "+who) &&
-					!t.hasPremise("separation: "+b+" != "+a+" assumed by "+who) {
-					t.notePremise(fmt.Sprintf("separation: %s != %s assumed by %s (grants on %s sum above whole)", a, b, who, field))
+				if slots[a] || slots[b] {
+					t.noteApart(who, fmt.Sprintf("%s and %s are different places, assumed by %s (grants on a slot sum above whole)", a, b, who))
+				} else if !t.hasPremise("separation: "+a+" != "+b+" assumed by "+who+" (") &&
+					!t.hasPremise("separation: "+b+" != "+a+" assumed by "+who+" (") {
+					t.noteApart(who, fmt.Sprintf("%s != %s assumed by %s (grants on %s sum above whole)", a, b, who, field))
 				}
 			}
 		}
-		if pairs == 0 && guarded == 0 {
-			t.notePremise(fmt.Sprintf("separation: %s not all one object, assumed by %s (grants on %s sum above whole)",
-				strings.Join(recvs, ", "), who, field))
+		if n, some := fewestOver(share, recvs); n > 0 {
+			are := fmt.Sprintf("no %d of %s are one object", n, strings.Join(some, ", "))
+			if n == len(some) {
+				are = strings.Join(some, ", ") + " not all one object"
+			}
+			t.noteApart(who, fmt.Sprintf("%s, assumed by %s (grants on %s sum above whole)", are, who, field))
 		}
 	}
 	for _, r := range sortedKeys(recs) {
-		t.notePremise(fmt.Sprintf("separation: %s assumed to have no cycle and no shared node by %s (a recursive predicate's unfoldings are distinct)", r, who))
+		t.noteApart(who, fmt.Sprintf("%s assumed to have no cycle and no shared node by %s (a recursive predicate's unfoldings are distinct)", r, who))
+	}
+}
+
+// grantedBeside sums what the other grants of gs give on gs[i]'s field, nil
+// when that is not a constant.
+func grantedBeside(gs []globalGrant, i int) *big.Rat {
+	sum := new(big.Rat)
+	for j, g := range gs {
+		if j == i || g.vkey != gs[i].vkey && !g.opaque {
+			continue
+		}
+		if g.amt == nil {
+			return nil
+		}
+		sum.Add(sum, g.amt)
+	}
+	return sum
+}
+
+// fewestOver is how few of recvs, no two of them over whole by themselves,
+// pass whole together, and which can be among them; 0 when none do.
+func fewestOver(share map[string]*big.Rat, recvs []string) (int, []string) {
+	whole := big.NewRat(1, 1)
+	by := slices.DeleteFunc(slices.Clone(recvs), func(r string) bool { return share[r] == nil })
+	slices.SortStableFunc(by, func(a, b string) int { return share[b].Cmp(share[a]) })
+	fewest, some := 0, map[string]bool{}
+	for i, a := range by {
+		sum, with := new(big.Rat).Set(share[a]), []string{a}
+		n := 0
+		for _, b := range by[i+1:] {
+			if overWhole(share, a, b) {
+				continue
+			}
+			sum.Add(sum, share[b])
+			with = append(with, b)
+			if n == 0 && sum.Cmp(whole) > 0 {
+				n = len(with)
+			}
+		}
+		if n == 0 {
+			continue
+		}
+		if fewest == 0 || n < fewest {
+			fewest = n
+		}
+		for _, r := range with {
+			some[r] = true
+		}
+	}
+	return fewest, slices.DeleteFunc(slices.Clone(recvs), func(r string) bool { return !some[r] })
+}
+
+// noteApart prints a separation premise of who, and keeps it for a call that
+// checks nothing (refuseOwedUnnamed).
+func (t *translator) noteApart(who, what string) {
+	t.notePremise("separation: " + what)
+	t.holdsApart(who, what)
+}
+
+func (t *translator) holdsApart(who, what string) {
+	if t.apart == nil {
+		t.apart = map[string]string{}
+	}
+	if t.apart[who] == "" {
+		what, _, _ = strings.Cut(what, " assumed ")
+		t.apart[who] = strings.TrimSuffix(what, ",")
 	}
 }
 
@@ -809,7 +953,7 @@ func statesDistinct(clause, a, b string) bool {
 	}
 	want := []string{a + "!=" + b, b + "!=" + a}
 	for _, c := range splitClauseAt(g, "&&") {
-		if slices.Contains(want, strings.Join(strings.Fields(stripParens(c)), "")) {
+		if slices.Contains(want, noBlank(stripParens(c))) {
 			return true
 		}
 	}
@@ -864,7 +1008,17 @@ var (
 // grantRecvText is a grant's Viper receiver as Gno: s.S_v_p is s.p,
 // aloc(s.slice_arr, s.slice_off + i).elem_Ref is s[i], glob_g() is g.
 func (t *translator) grantRecvText(r string) string {
+	for v, g := range t.assertGno {
+		if strings.HasPrefix(v, "(") {
+			r = strings.ReplaceAll(r, v, g)
+		}
+	}
 	r = nilBoxRe.ReplaceAllString(r, "$1")
+	if k, rest, ok := strings.Cut(strings.TrimPrefix(r, "("), " in domain("); ok { // (k in domain(M) ? M[k] : null)
+		if m, rest, ok := strings.Cut(rest, ") ? "); ok && rest == m+"["+k+"] : null)" {
+			r = m[:max(strings.LastIndex(m, ".map_"), 0)] + "[" + k + "]"
+		}
+	}
 	r = alocRe.ReplaceAllString(r, "$1[$3]")
 	r = globTxtRe.ReplaceAllString(r, "$1$2")
 	return fieldTxRe.ReplaceAllStringFunc(r, func(m string) string {

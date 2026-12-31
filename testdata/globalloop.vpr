@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -332,17 +333,18 @@ method SumScores() returns (res0: Int)
 {
   var total: Int
   var tmp1: Ref
+  var tmp2_walk: Int
   var tmp2: Seq[Seq[Int]]
   var tmp3: Int
   var k: Seq[Int]
   total := 0
   tmp1 := globals().glob_scores
-  tmp2 := enum(tmp1.map_Str_Int)
+  tmp2 := enum(tmp1.map_Str_Int, tmp2_walk)
   tmp3 := 0
   while (tmp3 < |tmp2|)
     invariant acc(globals().glob_scores, 1/2) && acc(globals().glob_scores.map_Str_Int, 1/2)
     invariant 0 <= tmp3
-    invariant tmp2 == enum(tmp1.map_Str_Int)
+    invariant tmp2 == enum(tmp1.map_Str_Int, tmp2_walk)
   {
     k := tmp2[tmp3]
     inhale inI64((k in domain(globals().glob_scores.map_Str_Int) ? globals().glob_scores.map_Str_Int[k] : 0))

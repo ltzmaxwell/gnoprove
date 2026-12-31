@@ -1,7 +1,7 @@
 package p
 
 // The consequent's grant is conditional: ==> binds looser than &&, so this
-// clause must earn no separation premise.
+// clause must earn no premise that xs != zs.
 // @ requires ownsAll(zs)
 // @ requires xs != zs ==> len(zs) >= 0 && ownsAll(xs)
 // @ ensures zs != xs

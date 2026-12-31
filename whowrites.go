@@ -9,8 +9,8 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"slices"
-	"strings"
 )
 
 // codeUnit is one body the scan may run: a function, a method or a literal.
@@ -23,9 +23,11 @@ type codeUnit struct {
 }
 
 // valueUse is one place that uses a function as a value: a method's receiver
-// there, and whether it is this package's code or a variable's first value.
+// there (a type in T.M), the value's type, and whether it is this package's
+// code or a variable's first value.
 type valueUse struct {
 	recv     ast.Expr
+	typ      types.Type
 	own, top bool
 }
 
@@ -35,19 +37,30 @@ type codeIndex struct {
 	lits     map[*ast.FuncLit]*codeUnit
 	values   map[*types.Func][]valueUse // functions and methods used as values
 	named    []*types.Named
+	structs  []types.Type                // the struct types with no name that get methods by embedding
 	given    map[types.Object][]ast.Expr // what each variable is assigned; a nil entry is not known
 	addr     map[types.Object]bool       // variables a pointer may lead to
+	pointed  map[types.Object]bool       // addr, without a slice variable that is only sliced
 	captured map[types.Object]bool       // variables a function literal reaches out to
+	leaves   map[types.Object]bool       // variables whose reference something else may get (keepsToItself)
 	own      []*codeUnit                 // this package's bodies, and its variables' first values
 	answers  map[string]bool             // mayWrite's answers
 	kinds    map[string]*writeKinds      // writeKindsOf's answers
 	valued   map[string]bool             // functions whose value left (leaves), shared by the passes
+	handed   map[string]bool             // of those, the ones no fitted contract covers
 	kept     *writeScan                  // what this package's own code may keep of the fixed state
 
 	libKeeps  map[ast.Node]bool          // keptLits' answer
 	spotIn    map[ast.Node]*ast.FuncDecl // the function around a realm's literal that nothing keeps
 	unitKinds map[string]*writeKinds
+	runs      map[*types.Func]*ourRuns
 	unitKept  map[string]bool
+
+	only   map[*types.Interface]bool         // onlyHere's answers
+	prints map[*ast.CallExpr][]*ast.CallExpr // printed's answers
+
+	caught   map[*types.Func]bool // functions whose panic others may recover
+	recovers bool                 // this package, or what it defers, recovers
 }
 
 // writeScan watches a set of places through every body a call may run.
@@ -59,6 +72,7 @@ type writeScan struct {
 	held    map[types.Object]bool     // variables that may hold a watched reference
 	results map[ast.Node]map[int]bool // the same for each result of a body
 	stored  []types.Type              // types of memory a watched reference was stored in
+	boxes   []types.Type              // types of new values, kept by name or passed on, that hold one
 	units   map[ast.Node]*codeUnit    // the bodies reached
 	order   []*codeUnit
 	thrown  bool // a panic may carry a watched reference to recover
@@ -70,7 +84,13 @@ type writeScan struct {
 	mixed   bool              // the caller's code may have put a watched reference in an object of its own
 	lent    *writeScan        // what the caller handed to a body that runs as the owner
 	lending bool              // this scan is another's lent
+	behind  bool              // what code it is handed returns is handed code too
+	given   *writeScan        // when set, the scan that knows the code the caller handed over: what that returns is watched
+	gave    bool              // such code returned a reference, or, with every, was handed one
+	every   bool              // every reference is watched: what is written at all
 
+	apart    bool                           // code handed over and not known here is another's part (runsForeign)
+	whole    bool                           // with kinds: every write of the library's own code, whoever it runs as
 	moves    *writeKinds                    // when set, the types of the memory a watched reference is stored in
 	kinds    *writeKinds                    // when set, what is written is collected here (writekinds.go)
 	at       *codeUnit                      // the body being walked
@@ -114,7 +134,7 @@ func (s *writeScan) write(place ast.Expr, typ types.Type) {
 		return
 	}
 	if place != nil {
-		if s.ownReceiver(place) {
+		if !s.whole && s.ownReceiver(place) {
 			return
 		}
 		typ = s.written(place)
@@ -183,11 +203,14 @@ func (s *writeScan) ownerRuns(c callee) bool {
 }
 
 func (ti *typeIndex) codeIndexOf() *codeIndex {
-	if ti.code != nil {
-		return ti.code
+	if ti.shares == nil {
+		ti.shares = &packageCheck{}
 	}
-	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, answers: map[string]bool{}, kinds: map[string]*writeKinds{}, valued: map[string]bool{}, unitKinds: map[string]*writeKinds{}, unitKept: map[string]bool{}}
-	ti.code = ix
+	if ti.shares.code != nil {
+		return ti.shares.code
+	}
+	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, pointed: map[types.Object]bool{}, answers: map[string]bool{}, kinds: map[string]*writeKinds{}, valued: map[string]bool{}, handed: map[string]bool{}, unitKinds: map[string]*writeKinds{}, unitKept: map[string]bool{}}
+	ti.shares.code = ix
 	seen := map[*types.Named]bool{}
 	index := func(files []*ast.File, own bool) {
 		called := map[ast.Expr]bool{}
@@ -211,7 +234,8 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 				}
 			}
 		}
-		recvOf := map[*ast.Ident]ast.Expr{}
+		selOf := map[*ast.Ident]*ast.SelectorExpr{}
+		namedAs := map[ast.Expr]bool{}
 		for _, f := range files {
 			for _, d := range f.Decls {
 				if gd, ok := d.(*ast.GenDecl); ok && own && gd.Tok == token.VAR {
@@ -223,18 +247,27 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 			ast.Inspect(f, func(n ast.Node) bool {
 				switch x := n.(type) {
 				case *ast.SelectorExpr:
-					recvOf[x.Sel] = x.X
+					selOf[x.Sel] = x
 					if fn, ok := ti.objectOf(x.Sel).(*types.Func); ok {
 						typ := ti.typeOfAST(x.X)
 						if r := fn.Type().(*types.Signature).Recv(); r != nil && isPointer(r.Type()) && !isPointer(typ) {
 							// Through an embedded pointer, the variable's own address is not taken.
 							if !ti.throughPointer(typ, fn) {
-								ix.addr[ti.direct(x.X)] = true
+								ix.addr[ti.direct(x.X)], ix.pointed[ti.direct(x.X)] = true, true
 							}
 						}
 					}
+				case *ast.TypeSpec:
+					namedAs[x.Type] = !x.Assign.IsValid()
+				case *ast.StructType:
+					if typ := ti.typeOfAST(x); typ != nil && !namedAs[x] && types.NewMethodSet(types.NewPointer(typ)).Len() > 0 {
+						ix.structs = append(ix.structs, typ)
+					}
 				case *ast.SliceExpr:
 					ix.addr[ti.direct(x.X)] = true
+					if _, isSlice := typeUnder(ti.typeOfAST(x.X)).(*types.Slice); !isSlice {
+						ix.pointed[ti.direct(x.X)] = true
+					}
 				case *ast.AssignStmt:
 					giveAll(x.Lhs, x.Rhs)
 				case *ast.RangeStmt:
@@ -242,7 +275,7 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 				case *ast.UnaryExpr:
 					if x.Op == token.AND {
 						give(x.X, nil)
-						ix.addr[ti.direct(x.X)] = true
+						ix.addr[ti.direct(x.X)], ix.pointed[ti.direct(x.X)] = true, true
 					}
 				case *ast.ValueSpec:
 					for i, id := range x.Names {
@@ -279,7 +312,11 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 					case *types.Func:
 						if !called[x] && o.Pos() != x.Pos() {
 							top := fd == nil || x.Pos() > fd.End()
-							ix.values[o] = append(ix.values[o], valueUse{recvOf[x], own, top})
+							use := valueUse{typ: o.Type(), own: own, top: top}
+							if sel := selOf[x]; sel != nil {
+								use.recv, use.typ = sel.X, ti.typeOfAST(sel)
+							}
+							ix.values[o] = append(ix.values[o], use)
 						}
 					case *types.TypeName:
 						if nt, ok := types.Unalias(o.Type()).(*types.Named); ok && !seen[nt] {
@@ -296,6 +333,15 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 		index(files, false)
 	}
 	index(ti.goFiles, true)
+	for fn, uses := range maps.Clone(ix.values) { // f := s.Keep, s an interface: each of its types' own
+		if r := fn.Signature().Recv(); r != nil && types.IsInterface(r.Type()) {
+			for _, m := range ix.methodsFor(fn) {
+				if m.fn != nil {
+					ix.values[m.fn] = append(ix.values[m.fn], uses...)
+				}
+			}
+		}
+	}
 	return ix
 }
 
@@ -304,27 +350,112 @@ type method struct {
 	unit *codeUnit
 	fn   *types.Func
 	typ  types.Type
+	// inner: an interface may hold typ inside one of via, which embeds another.
+	inner bool
+	via   []types.Type
 }
 
-// methodsFor is each checked type's body for the interface method fn.
-func (ix *codeIndex) methodsFor(fn *types.Func) (out []method) {
-	it, _ := typeUnder(fn.Type().(*types.Signature).Recv().Type()).(*types.Interface)
-	if it == nil {
-		return []method{{}}
-	}
+// withMethods are the checked types that may have methods, but no interfaces.
+func (ix *codeIndex) withMethods() (out []types.Type) {
 	for _, nt := range ix.named {
-		if types.IsInterface(nt) || !types.Implements(types.NewPointer(nt), it) {
-			continue
+		if !types.IsInterface(nt) {
+			out = append(out, nt)
 		}
-		o, _, _ := types.LookupFieldOrMethod(types.NewPointer(nt), true, fn.Pkg(), fn.Name())
-		m, _ := o.(*types.Func)
-		if m == nil {
-			out = append(out, method{typ: nt})
-		} else if !types.IsInterface(m.Type().(*types.Signature).Recv().Type()) { // an embedded one: its own types are listed too
-			out = append(out, method{ix.decls[m], m, nt})
+	}
+	return append(out, ix.structs...)
+}
+
+func (ix *codeIndex) implementers(it *types.Interface) (out []types.Type) {
+	for _, typ := range ix.withMethods() {
+		if types.Implements(types.NewPointer(typ), it) {
+			out = append(out, typ)
 		}
 	}
 	return out
+}
+
+// methodsFor is each checked type's body for the interface method fn. A type may
+// have fn from an interface it embeds, whose types need not implement fn's own.
+func (ix *codeIndex) methodsFor(fn *types.Func) (out []method) {
+	if it, _ := typeUnder(fn.Signature().Recv().Type()).(*types.Interface); it == nil {
+		return []method{{}}
+	}
+	type one struct {
+		fn  *types.Func
+		typ types.Type
+	}
+	at := map[one]int{}
+	seen := map[*types.Func]bool{fn: true}
+	var via []types.Type
+	for todo := []*types.Func{fn}; len(todo) > 0; todo = todo[1:] {
+		for _, typ := range ix.implementers(typeUnder(todo[0].Signature().Recv().Type()).(*types.Interface)) {
+			o, _, _ := types.LookupFieldOrMethod(types.NewPointer(typ), true, fn.Pkg(), fn.Name())
+			m, _ := o.(*types.Func)
+			if m != nil && types.IsInterface(m.Signature().Recv().Type()) {
+				via = append(via, typ)
+				if !seen[m] {
+					seen[m] = true
+					todo = append(todo, m)
+				}
+				continue
+			}
+			i, ok := at[one{m, typ}]
+			if !ok {
+				i = len(out)
+				at[one{m, typ}] = i
+				out = append(out, method{fn: m, typ: typ})
+				if m != nil {
+					out[i].unit = ix.decls[m]
+				}
+			}
+			out[i].inner = out[i].inner || todo[0] != fn
+		}
+	}
+	for i := range out {
+		if out[i].inner {
+			out[i].via = via
+		}
+	}
+	return out
+}
+
+// onlyHere: only the package that declares the interface of fn makes types for
+// it, as a method of it is hidden and no type another package can embed has it.
+func (ix *codeIndex) onlyHere(fn *types.Func) bool {
+	it, _ := typeUnder(fn.Signature().Recv().Type()).(*types.Interface)
+	if it == nil {
+		return false
+	}
+	if yes, ok := ix.only[it]; ok {
+		return yes
+	}
+	if ix.only == nil {
+		ix.only = map[*types.Interface]bool{}
+	}
+	yes := false
+	for i := range it.NumMethods() {
+		m := it.Method(i)
+		yes = yes || !m.Exported() && m.Pkg() != nil && !slices.ContainsFunc(m.Pkg().Scope().Names(), func(name string) bool {
+			tn, ok := m.Pkg().Scope().Lookup(name).(*types.TypeName)
+			if !ok || !tn.Exported() {
+				return false
+			}
+			o, _, _ := types.LookupFieldOrMethod(tn.Type(), true, m.Pkg(), m.Name())
+			_, has := o.(*types.Func)
+			return has
+		})
+	}
+	ix.only[it] = yes // for an interface that embeds itself through a type
+	for _, typ := range ix.implementers(it) {
+		for i := 0; yes && i < it.NumMethods(); i++ {
+			o, _, _ := types.LookupFieldOrMethod(types.NewPointer(typ), true, it.Method(i).Pkg(), it.Method(i).Name())
+			if m, _ := o.(*types.Func); m != nil && types.IsInterface(m.Signature().Recv().Type()) {
+				yes = ix.onlyHere(m)
+			}
+		}
+	}
+	ix.only[it] = yes
+	return yes
 }
 
 // typeOfAST is the checked type of e, in this package or an imported one.
@@ -423,8 +554,6 @@ func holdsRef(typ types.Type) bool {
 	}
 	return true
 }
-
-func isLibPath(path string) bool { return !isRealmPath(path) && strings.Contains(path, "/p/") }
 
 // watchedVar: obj is a /p/ package variable, fixed once its package is loaded.
 func (s *writeScan) watchedVar(obj types.Object) bool {
@@ -530,6 +659,9 @@ func (s *writeScan) holds(e ast.Expr) bool {
 	if e == nil || !s.ti.isTypeAST(e) && !holdsRef(s.ti.typeOfAST(e)) {
 		return false
 	}
+	if s.every {
+		return true
+	}
 	switch x := e.(type) {
 	case *ast.ParenExpr:
 		return s.holds(x.X)
@@ -568,10 +700,30 @@ func (s *writeScan) holds(e ast.Expr) bool {
 		return false
 	case *ast.CallExpr:
 		return s.callHolds(x, -1)
-	case *ast.BasicLit, *ast.FuncLit, *ast.BinaryExpr:
+	case *ast.FuncLit:
+		if s.kinds != nil && !s.whole || s.kinds == nil && s.moves == nil && !s.lending {
+			// What is written: its body is walked, so only what it returns matters.
+			return len(s.results[x]) > 0
+		}
+		return s.captures(x)
+	case *ast.BasicLit, *ast.BinaryExpr:
 		return false
 	}
 	return true
+}
+
+// captures: the literal lit uses a variable from around it that is watched.
+func (s *writeScan) captures(lit *ast.FuncLit) bool {
+	found := false
+	ast.Inspect(lit.Body, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && !found {
+			if v, ok := s.ti.objectOf(id).(*types.Var); ok && !isPkgLevel(v) && (v.Pos() < lit.Pos() || v.Pos() >= lit.End()) {
+				found = s.held[v] || s.ix.addr[v] && s.reads(v.Type())
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 // newStruct is the literal of &T{...}: new memory, which holds what is stored in
@@ -587,9 +739,16 @@ func (s *writeScan) newStruct(x *ast.UnaryExpr) *ast.CompositeLit {
 	return lit
 }
 
-// storeNew stores the fields of a new struct.
+// storeNew stores the fields of a new struct that a pointer leads to.
 func (s *writeScan) storeNew(lit *ast.CompositeLit) {
-	st := typeUnder(s.ti.typeOfAST(lit)).(*types.Struct)
+	in := s.ti.typeOfAST(lit)
+	if ptr, ok := typeUnder(in).(*types.Pointer); ok { // {} for &T{} in a list
+		in = ptr.Elem()
+	}
+	st, ok := typeUnder(in).(*types.Struct)
+	if !ok {
+		return
+	}
 	for i, e := range lit.Elts {
 		var f types.Type
 		if kv, ok := e.(*ast.KeyValueExpr); ok {
@@ -605,6 +764,10 @@ func (s *writeScan) storeNew(lit *ast.CompositeLit) {
 			f = st.Field(i).Type()
 		}
 		if s.holds(e) {
+			s.moved(in)
+			if s.moves != nil && !s.moves.made {
+				s.moves.made, s.changed = true, true
+			}
 			s.store(f)
 		}
 	}
@@ -710,10 +873,26 @@ func (s *writeScan) assign(l ast.Expr, held bool) {
 	}
 	if o := s.ti.direct(l); o != nil && !s.ix.addr[o] {
 		s.hold(o)
+		s.box(o.Type())
 		return
 	}
 	s.moved(s.written(l))
 	s.store(s.ti.typeOfAST(l))
+}
+
+// key: a write to m[k] stores k in the map m too.
+func (s *writeScan) key(l ast.Expr) {
+	ie, ok := ast.Unparen(l).(*ast.IndexExpr)
+	if !ok || !s.holds(ie.Index) {
+		return
+	}
+	in := s.ti.typeOfAST(ie.X)
+	s.moved(in)
+	var typ types.Type
+	if m, isMap := typeUnder(in).(*types.Map); isMap {
+		typ = m.Key()
+	}
+	s.store(typ)
 }
 
 // moved notes a watched reference stored in memory of type in, nil when it is
@@ -725,7 +904,7 @@ func (s *writeScan) moved(in types.Type) {
 }
 
 func (s *writeScan) reach(u *codeUnit, asOwner bool) {
-	if u == nil {
+	if u == nil || s.whole && s.apart && slices.Contains(s.ix.own, u) {
 		return
 	}
 	if s.units[u.node] == nil {
@@ -787,10 +966,11 @@ func (s *writeScan) callees(x *ast.CallExpr) (out []callee, all bool) {
 		if isRealmValueType(sig.Recv().Type()) {
 			return nil, true // the VM's own realm value: its methods only read
 		}
-		all = !s.open || s.fromLib(recv) || hasHiddenMethod(sig.Recv().Type())
+		all = !s.open || s.fromLib(recv) || s.ix.onlyHere(fn)
 		pass := s.passes(recv, fn)
 		for _, m := range s.ix.methodsFor(fn) {
-			out = append(out, callee{unit: m.unit, fn: m.fn, typ: m.typ, expr: expr, recv: recv, pass: pass || s.passesType(m.typ, fn, false), args: args})
+			through := slices.ContainsFunc(append(slices.Clip(m.via), m.typ), func(typ types.Type) bool { return s.passesType(typ, fn, false) })
+			out = append(out, callee{unit: m.unit, fn: m.fn, typ: m.typ, expr: expr, recv: recv, pass: pass || through, args: args})
 			all = all && m.unit != nil
 		}
 		return out, all && len(out) > 0
@@ -803,21 +983,46 @@ func (s *writeScan) callees(x *ast.CallExpr) (out []callee, all bool) {
 	if sig == nil {
 		return nil, false
 	}
-	same := func(g *types.Signature) bool {
-		return g != nil && types.Identical(types.NewSignatureType(nil, nil, nil, g.Params(), g.Results(), g.Variadic()),
-			types.NewSignatureType(nil, nil, nil, sig.Params(), sig.Results(), sig.Variadic()))
-	}
 	for _, u := range s.ix.lits {
-		if same(u.sig) {
+		if u.sig != nil && sameForm(u.sig, sig) {
 			out = append(out, callee{unit: u, args: x.Args})
 		}
 	}
-	for fn := range s.ix.values {
-		if same(fn.Type().(*types.Signature)) {
-			out = append(out, callee{unit: s.ix.decls[fn], fn: fn, args: x.Args})
+	for _, c := range s.ix.usedAs(s.ti, sig) {
+		c.args = x.Args
+		if c.expr && len(x.Args) > 0 {
+			c.recv, c.args, c.pass = x.Args[0], x.Args[1:], s.passes(x.Args[0], c.fn)
 		}
+		out = append(out, c)
 	}
 	return out, (!s.open || s.fromLib(fun)) && len(out) > 0
+}
+
+// usedAs are the functions and methods used as a value of type sig, any when it
+// is nil. expr marks T.M, whose value takes the receiver first.
+func (ix *codeIndex) usedAs(ti *typeIndex, sig *types.Signature) (out []callee) {
+	for fn, uses := range ix.values {
+		if r := fn.Signature().Recv(); r != nil && types.IsInterface(r.Type()) {
+			continue // values has its types' methods too
+		}
+		var as [2]bool // a value, T.M
+		for _, u := range uses {
+			g, _ := typeUnder(u.typ).(*types.Signature)
+			if g == nil || sig == nil || sameForm(g, sig) {
+				k := 0
+				if u.recv != nil && ti.isTypeAST(u.recv) {
+					k = 1
+				}
+				as[k] = true
+			}
+		}
+		for k, yes := range as {
+			if yes {
+				out = append(out, callee{unit: ix.decls[fn], fn: fn, expr: k == 1})
+			}
+		}
+	}
+	return out
 }
 
 // exactly is the callees of a variable that is only ever given literals and
@@ -845,17 +1050,6 @@ func (s *writeScan) exactly(fun ast.Expr, args []ast.Expr) (out []callee, ok boo
 	return out, len(out) > 0
 }
 
-// hasHiddenMethod: only the package declaring typ, an interface, can implement it.
-func hasHiddenMethod(typ types.Type) bool {
-	it, _ := typeUnder(typ).(*types.Interface)
-	for i := 0; it != nil && i < it.NumMethods(); i++ {
-		if !it.Method(i).Exported() {
-			return true
-		}
-	}
-	return false
-}
-
 // fromLib: e is read from fixed /p/ state, so checked code made its value.
 func (s *writeScan) fromLib(e ast.Expr) bool { return s.frozen && s.holds(e) }
 
@@ -871,7 +1065,11 @@ func (s *writeScan) callHolds(x *ast.CallExpr, slot int) bool {
 		}
 		return b == "recover" && s.thrown
 	}
-	if s.lending && s.lentCode(x) {
+	if (s.lending || s.behind) && s.lentCode(x) {
+		return true
+	}
+	if s.given != nil && s.given.lentCode(x) && holdsRef(s.ti.typeOfAST(x)) {
+		s.gave = true
 		return true
 	}
 	cs, all := s.callees(x)
@@ -916,6 +1114,10 @@ func (s *writeScan) handed(x *ast.CallExpr) bool {
 	if sel, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && !s.qualified(sel) {
 		es = append([]ast.Expr{sel.X}, es...)
 	}
+	return s.handedAny(es)
+}
+
+func (s *writeScan) handedAny(es []ast.Expr) bool {
 	for _, e := range es {
 		if s.holds(e) || s.place(e) && holdsRef(s.ti.typeOfAST(e)) || s.reachesStored(s.ti.typeOfAST(e), map[types.Type]bool{}) {
 			return true
@@ -947,6 +1149,70 @@ func (s *writeScan) reachesStored(typ types.Type, seen map[types.Type]bool) bool
 	case *types.Struct:
 		for i := 0; i < u.NumFields(); i++ {
 			if s.reachesStored(u.Field(i).Type(), seen) {
+				return true
+			}
+		}
+		return false
+	}
+	return true // an interface or a function may hold anything
+}
+
+// box notes that a new value of type typ, or one inline in it, holds a watched
+// reference: such a value is not itself a part of what the reference leads to.
+func (s *writeScan) box(typ types.Type) {
+	if typ == nil {
+		typ = types.Typ[types.Invalid] // any type
+	}
+	if !holdsRef(typ) || slices.ContainsFunc(s.boxes, func(b types.Type) bool { return sameMemory(b, typ) }) {
+		return
+	}
+	s.boxes = append(s.boxes, typ)
+	switch u := typeUnder(typ).(type) {
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			s.box(u.Field(i).Type())
+		}
+	case *types.Array:
+		s.box(u.Elem())
+	}
+}
+
+// sameMemory: one value can be made of the other with no copy of what it
+// leads to: by a conversion, or by slicing an array.
+func sameMemory(a, b types.Type) bool {
+	form := func(typ types.Type) types.Type {
+		if arr, ok := typeUnder(typ).(*types.Array); ok {
+			return types.NewSlice(arr.Elem())
+		}
+		return typeUnder(typ)
+	}
+	return types.IdenticalIgnoreTags(form(a), form(b))
+}
+
+// reachesBox: a value of typ may be, or lead to, a new value that holds a
+// watched reference.
+func (s *writeScan) reachesBox(typ types.Type, seen map[types.Type]bool) bool {
+	if len(s.boxes) == 0 || seen[typ] || typ != nil && isRealmValueType(typ) {
+		return false
+	}
+	seen[typ] = true
+	if typ == nil || slices.ContainsFunc(s.boxes, func(b types.Type) bool { return b == types.Typ[types.Invalid] || sameMemory(b, typ) }) {
+		return true
+	}
+	switch u := typeUnder(typ).(type) {
+	case *types.Basic:
+		return false
+	case *types.Pointer:
+		return s.reachesBox(u.Elem(), seen)
+	case *types.Slice:
+		return s.reachesBox(u.Elem(), seen)
+	case *types.Array:
+		return s.reachesBox(u.Elem(), seen)
+	case *types.Map:
+		return s.reachesBox(u.Key(), seen) || s.reachesBox(u.Elem(), seen)
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if s.reachesBox(u.Field(i).Type(), seen) {
 				return true
 			}
 		}
@@ -1013,6 +1279,12 @@ func (s *writeScan) bind(c callee) {
 			s.hold(ps[i])
 		}
 	}
+	if inner, ok := ast.Unparen(c.recv).(*ast.CallExpr); ok && c.expr && len(c.args) == 0 { // T.M(g())
+		for i := range ps {
+			at(i, s.callHolds(inner, i+1))
+		}
+		return
+	}
 	if len(c.args) == 1 && len(ps) > 1 {
 		if inner, ok := ast.Unparen(c.args[0]).(*ast.CallExpr); ok { // f(g())
 			for i := range ps {
@@ -1052,8 +1324,17 @@ func (s *writeScan) call(x *ast.CallExpr) {
 			if !s.thrown && s.holds(x.Args[0]) {
 				s.thrown, s.changed = true, true
 			}
+		case "print", "println":
+			for _, c := range s.ti.printed(x) {
+				s.call(c)
+			}
 		}
 		return
+	}
+	if s.every && s.given.lentCode(x) {
+		for _, a := range x.Args {
+			s.gave = s.gave || holdsRef(s.ti.typeOfAST(a))
+		}
 	}
 	cs, all := s.callees(x)
 	for _, c := range cs {
@@ -1063,19 +1344,45 @@ func (s *writeScan) call(x *ast.CallExpr) {
 			return
 		}
 	}
-	if !all && s.handed(x) {
+	if !all && s.handed(x) && !((s.given != nil || s.apart) && s.dynamic(x)) || s.whole && s.heldValue(x) {
 		s.moved(nil)
 		s.note(nil) // code not known here may run as anyone
 	}
 }
 
+// heldValue: x runs a function value that is watched, with all it captured.
+func (s *writeScan) heldValue(x *ast.CallExpr) bool {
+	fun := ast.Unparen(x.Fun)
+	if sel, ok := fun.(*ast.SelectorExpr); ok {
+		if _, isFn := s.ti.objectOf(sel.Sel).(*types.Func); isFn {
+			return false
+		}
+	}
+	return s.holds(fun)
+}
+
+// dynamic: x runs a function value or an interface's method. One not known here
+// is this package's, followed where it is written, or another's (runsForeign).
+func (s *writeScan) dynamic(x *ast.CallExpr) bool {
+	fun := ast.Unparen(x.Fun)
+	if sel, ok := fun.(*ast.SelectorExpr); ok {
+		fun = sel.Sel
+	}
+	id, _ := fun.(*ast.Ident)
+	fn, ok := s.ti.objectOf(id).(*types.Func)
+	return !ok || fn.Type().(*types.Signature).Recv() != nil && types.IsInterface(fn.Type().(*types.Signature).Recv().Type())
+}
+
 // convert: the VM lets only its owner convert a pointer, slice or map to
 // another type, so it counts as a write. Reading one as a string is free.
 func (s *writeScan) convert(x *ast.CallExpr) {
-	if len(x.Args) != 1 || !s.holds(x.Args[0]) {
-		return
+	if len(x.Args) == 1 && s.holds(x.Args[0]) {
+		s.turn(x.Args[0], s.ti.typeOfAST(x.Args[0]), s.ti.typeOfAST(x.Fun))
 	}
-	from, to := s.ti.typeOfAST(x.Args[0]), s.ti.typeOfAST(x.Fun)
+}
+
+// turn is convert for e, of type from, which becomes a to.
+func (s *writeScan) turn(e ast.Expr, from, to types.Type) {
 	if from == nil || to == nil {
 		s.note(nil)
 		return
@@ -1085,7 +1392,7 @@ func (s *writeScan) convert(x *ast.CallExpr) {
 	}
 	switch u := typeUnder(from).(type) {
 	case *types.Pointer:
-		if s.kinds == nil || !s.ownReceiver(&ast.StarExpr{X: x.Args[0]}) {
+		if s.kinds == nil || !s.ownReceiver(&ast.StarExpr{X: e}) {
 			s.write(nil, u.Elem())
 		}
 	case *types.Slice:
@@ -1132,9 +1439,22 @@ func (s *writeScan) walk(u *codeUnit) {
 			}
 		}
 	}
+	own := s.ti.retypesOf()
 	ast.Inspect(u.body, func(n ast.Node) bool {
+		for _, r := range append(own[n], s.ti.putAs[n]...) {
+			e, ok := n.(ast.Expr)
+			if rs, isRange := n.(*ast.RangeStmt); isRange {
+				e, ok = rs.X, true
+			}
+			if ok && s.holds(e) {
+				s.turn(e, r.from, r.to)
+			}
+		}
 		switch x := n.(type) {
 		case *ast.FuncLit:
+			if s.captures(x) {
+				s.box(s.ti.typeOfAST(x))
+			}
 			s.reach(s.ix.lits[x], false)
 			s.runs(callee{unit: s.ix.lits[x]})
 			return false
@@ -1143,15 +1463,14 @@ func (s *writeScan) walk(u *codeUnit) {
 				if x.Tok != token.DEFINE && s.place(l) {
 					s.write(l, nil)
 				}
-				if ie, ok := ast.Unparen(l).(*ast.IndexExpr); ok && s.holds(ie.Index) {
-					s.moved(s.ti.typeOfAST(ie.X)) // a map's key
-				}
+				s.key(l)
 			}
 			pairs(x.Lhs, x.Rhs)
 		case *ast.IncDecStmt:
 			if s.place(x.X) {
 				s.write(x.X, nil)
 			}
+			s.key(x.X)
 		case *ast.ValueSpec:
 			ls := make([]ast.Expr, len(x.Names))
 			for i, id := range x.Names {
@@ -1167,6 +1486,7 @@ func (s *writeScan) walk(u *codeUnit) {
 				if x.Tok == token.ASSIGN && s.place(l) {
 					s.write(l, nil)
 				}
+				s.key(l)
 				s.assign(l, held || s.reads(s.ti.typeOfAST(l)))
 			}
 		case *ast.TypeSwitchStmt:
@@ -1187,11 +1507,20 @@ func (s *writeScan) walk(u *codeUnit) {
 				}
 				setRes(i, s.holds(r))
 			}
+			for i, o := range res { // a deferred call may still use a named result
+				if o != nil && s.results[u.node][i] {
+					s.hold(o)
+				}
+			}
 		case *ast.SelectorExpr: // a method value keeps its receiver
 			if fn, ok := s.ti.objectOf(x.Sel).(*types.Func); ok && !s.qualified(x) && !s.ti.isTypeAST(x.X) && len(s.ix.values[fn]) > 0 && (s.holds(x.X) || s.place(x.X) || s.passes(x.X, fn)) {
 				if types.IsInterface(fn.Type().(*types.Signature).Recv().Type()) {
 					s.note(nil)
+					for _, m := range s.ix.methodsFor(fn) {
+						s.bind(callee{unit: m.unit, fn: m.fn, typ: m.typ, recv: x.X, pass: true})
+					}
 				}
+				s.box(fn.Type())
 				s.bind(callee{unit: s.ix.decls[fn], fn: fn, recv: x.X, pass: s.passes(x.X, fn)})
 			}
 		case *ast.UnaryExpr:
@@ -1200,9 +1529,16 @@ func (s *writeScan) walk(u *codeUnit) {
 			}
 		case *ast.CompositeLit:
 			if s.holds(x) {
+				s.box(s.ti.typeOfAST(x))
+				if _, ptr := typeUnder(s.ti.typeOfAST(x)).(*types.Pointer); ptr {
+					s.storeNew(x)
+				}
 				s.mix()
 			}
 		case *ast.CallExpr:
+			if s.ti.builtinAST(x.Fun) == "append" && s.anyHolds(x.Args[1:]) {
+				s.box(s.ti.typeOfAST(x))
+			}
 			s.call(x)
 		}
 		return true

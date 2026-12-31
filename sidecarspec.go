@@ -170,7 +170,7 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 							continue
 						}
 						for _, nm := range f.Names {
-							k := ts.Name.Name + "_" + nm.Name
+							k := dblUnderscore(ts.Name.Name) + "_" + nm.Name
 							ps.slotFields[k] = append(ps.slotFields[k], slots...)
 						}
 					}
@@ -273,6 +273,10 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 		}
 		advanceLex(st, line, 0)
 	}
+	// What a source file refuses as unread, a sidecar does too (FP-203).
+	if out := detachedSpecs(string(raw)); len(out) > 0 {
+		return nil, fmt.Errorf("-spec %s:%s", path, out[0])
+	}
 
 	return ps, nil
 }
@@ -293,7 +297,7 @@ func astFuncDeclKey(fd *ast.FuncDecl) string {
 		expr = star.X
 	}
 	if id, ok := expr.(*ast.Ident); ok {
-		return methodName(id.Name, name)
+		return ownMethod(id.Name, name)
 	}
 	return ident(name)
 }
@@ -390,7 +394,7 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 					for _, f := range st.Fields {
 						lno := f.GetSpan().Pos.Line
 						if lno >= 1 && lno-1 < len(srcs[i]) {
-							fieldLines[string(x.Name)+"_"+string(f.Name)] = &srcs[i][lno-1]
+							fieldLines[dblUnderscore(string(x.Name))+"_"+string(f.Name)] = &srcs[i][lno-1]
 						}
 					}
 				}
@@ -723,11 +727,12 @@ func hiddenName(spec, src *ast.FuncDecl, clauses []string) string {
 	if spec == nil || src == nil {
 		return ""
 	}
+	read := readAll(clauses)
 	for _, l := range [][2]*ast.FieldList{{spec.Recv, src.Recv}, {spec.Type.Params, src.Type.Params}, {spec.Type.Results, src.Type.Results}} {
 		got, _ := flatFields(l[0])
 		want, _ := flatFields(l[1])
 		for i := 0; i < min(len(got), len(want)); i++ {
-			if (got[i] == "" || got[i] == "_") && want[i] != "" && want[i] != "_" && reWord(want[i]).MatchString(strings.Join(clauses, "\n")) {
+			if (got[i] == "" || got[i] == "_") && want[i] != "" && want[i] != "_" && namesAny(read, want[i]) {
 				return want[i]
 			}
 		}
@@ -783,7 +788,7 @@ func nodeText(n ast.Node) string {
 	if err := printer.Fprint(&b, token.NewFileSet(), n); err != nil {
 		return err.Error()
 	}
-	return strings.Join(strings.Fields(b.String()), " ")
+	return oneBlank(b.String())
 }
 
 func unnamed(fl *ast.FieldList) *ast.FieldList {

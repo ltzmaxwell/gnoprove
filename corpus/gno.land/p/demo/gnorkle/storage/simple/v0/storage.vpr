@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -400,30 +401,30 @@ method Storage_Put(s: Ref, value: Seq[Int]) returns (res0: Ref)
   ensures s.Storage_values.slice_len >= 1 && s.Storage_values.slice_len <= s.Storage_maxValues
   ensures res0 == null && aloc(s.Storage_values.slice_arr, s.Storage_values.slice_off + s.Storage_values.slice_len - 1).elem_feed_Value_v.feed_Value_v_String == value
 {
-  var tmp4: Ref
-  var tmp5: time_Time_v
+  var pg1: Ref
+  var tmp4: time_Time_v
+  var tmp5: Ref
   var tmp6: Ref
-  var tmp7: Ref
   inhale perm(s.Storage_maxValues) > none ==> inU64(s.Storage_maxValues)
   if ((s == null)) {
     res0 := storage_ErrUndefined()
     goto ret_end
   }
-  tmp4 := s.Storage_values
-  tmp5 := time_Now()
-  tmp6 := appendfeed_Value_v(tmp4, feed_Value_v_mk(value, tmp5))
-  inhale !isNilSlice(tmp6)
-  s.Storage_values := tmp6
+  pg1 := s.Storage_values
+  tmp4 := time_Now()
+  tmp5 := appendfeed_Value_v(pg1, feed_Value_v_mk(value, tmp4))
+  inhale !isNilSlice(tmp5)
+  s.Storage_values := tmp5
   inhale 0 <= s.Storage_values.slice_len && s.Storage_values.slice_len <= 9223372036854775807
   inhale inU64(s.Storage_maxValues)
   if ((wrapU64(s.Storage_values.slice_len) > s.Storage_maxValues)) {
-    tmp7 := new(slice_arr, slice_off, slice_len, slice_cap)
-    tmp7.slice_arr := s.Storage_values.slice_arr
-    tmp7.slice_off := s.Storage_values.slice_off + 1
-    tmp7.slice_len := s.Storage_values.slice_len - 1
-    tmp7.slice_cap := s.Storage_values.slice_cap - 1
-    inhale isNilSlice(tmp7) == isNilSlice(s.Storage_values)
-    s.Storage_values := tmp7
+    tmp6 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp6.slice_arr := s.Storage_values.slice_arr
+    tmp6.slice_off := s.Storage_values.slice_off + 1
+    tmp6.slice_len := s.Storage_values.slice_len - 1
+    tmp6.slice_cap := s.Storage_values.slice_cap - 1
+    inhale isNilSlice(tmp6) == isNilSlice(s.Storage_values)
+    s.Storage_values := tmp6
   }
   res0 := null
   label ret_end

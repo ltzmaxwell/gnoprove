@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -616,19 +617,19 @@ method ReadonlyVotingRecord_HasVoted(r: ReadonlyVotingRecord_v, user: Seq[Int]) 
   requires acc(BTree(r.ReadonlyVotingRecord_v_votes), wildcard)
   ensures res0 == (bstored(r.ReadonlyVotingRecord_v_votes, gno0p9_address_String(user)) != null)
 {
-  var tmp41: Ref
-  tmp41 := r.ReadonlyVotingRecord_v_votes
-  res0 := bptree_BPTree_Has(tmp41, gno0p9_address_String(user))
+  var tmp47: Ref
+  tmp47 := r.ReadonlyVotingRecord_v_votes
+  res0 := bptree_BPTree_Has(tmp47, gno0p9_address_String(user))
 }
 
 method ReadonlyVotingRecord_GetVote(r: ReadonlyVotingRecord_v, user: Seq[Int]) returns (res0: Vote_v, found: Bool)
   requires acc(BTree(r.ReadonlyVotingRecord_v_votes), wildcard)
   ensures found == (bstored(r.ReadonlyVotingRecord_v_votes, gno0p9_address_String(user)) != null)
 {
-  var tmp42: Ref
+  var tmp48: Ref
   var v: Ref
-  tmp42 := r.ReadonlyVotingRecord_v_votes
-  v := bptree_BPTree_Get(tmp42, gno0p9_address_String(user))
+  tmp48 := r.ReadonlyVotingRecord_v_votes
+  v := bptree_BPTree_Get(tmp48, gno0p9_address_String(user))
   if ((v != null)) {
     assert typeOf(v) == 1
     res0 := unbox_Vote(v)
@@ -645,272 +646,307 @@ method VotingRecord_AddVote(r: Ref, vote: Vote_v) returns (updated: Bool)
   ensures acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes) && acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count) && acc(r.VotingRecord_ReadonlyVotingRecord, wildcard) && acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes)) && acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count))
   ensures updated == (old(bstored(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, gno0p9_address_String(vote.Vote_v_addr))) != null)
 {
-  var tmp43: Ref
+  var tmp49: Ref
   var v: Ref
-  var tmp44: Ref
-  var tmp45: Bool
-  var held46: Perm
-  var held47: Perm
-  var held65: Perm
-  var held66: Perm
-  var held67: Perm
+  var tmp50: Ref
+  var tmp51: Bool
+  var held52: Perm
+  var held53: Perm
+  var held74: Perm
+  var held75: Perm
+  var held76: Perm
   var prev: Vote_v
-  var tmp68: Ref
-  var tmp69: Seq[Int]
-  var tmp70: Int
-  var tmp71: Bool
-  var tmp120: Perm
-  var held72: Perm
-  var held73: Perm
-  var held91: Perm
-  var held92: Perm
-  var held93: Perm
-  var tmp94: Ref
-  var tmp95: Seq[Int]
-  var tmp96: Int
-  var tmp97: Bool
-  var tmp121: Perm
-  var held98: Perm
-  var held99: Perm
-  var held117: Perm
-  var held118: Perm
-  var held119: Perm
-  tmp43 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes
-  v := bptree_BPTree_Get(tmp43, gno0p9_address_String(vote.Vote_v_addr))
-  tmp44 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes
-  tmp45 := bptree_BPTree_Set_g(tmp44, gno0p9_address_String(vote.Vote_v_addr), box_Vote(vote))
+  var tmp77: Ref
+  var tmp78: Int
+  var tmp79: Bool
+  var tmp133: Perm
+  var held80: Perm
+  var held81: Perm
+  var held102: Perm
+  var held103: Perm
+  var held104: Perm
+  var tmp105: Ref
+  var tmp106: Int
+  var tmp107: Bool
+  var tmp134: Perm
+  var held108: Perm
+  var held109: Perm
+  var held130: Perm
+  var held131: Perm
+  var held132: Perm
+  tmp49 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes
+  v := bptree_BPTree_Get(tmp49, gno0p9_address_String(vote.Vote_v_addr))
+  tmp50 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes
+  tmp51 := bptree_BPTree_Set_g(tmp50, gno0p9_address_String(vote.Vote_v_addr), box_Vote(vote))
   slot_reentry()
-  held46 := 1/1
-  exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held46) // a call through an interface can re-enter and change this
-  held47 := 1/1
-  exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held47) // a call through an interface can re-enter and change this
-  label opq_f48
-  exhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_count } acc(hr0.ReadonlyVotingRecord_count, perm(hr0.ReadonlyVotingRecord_count)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_count } acc(hr0.ReadonlyVotingRecord_count, old[opq_f48](perm(hr0.ReadonlyVotingRecord_count)))
-  label opq_f49
-  exhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_votes } acc(hr0.ReadonlyVotingRecord_votes, perm(hr0.ReadonlyVotingRecord_votes)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_votes } acc(hr0.ReadonlyVotingRecord_votes, old[opq_f49](perm(hr0.ReadonlyVotingRecord_votes)))
-  label opq_f50
-  exhale forall hr0: Ref :: { hr0.VotingRecord_ReadonlyVotingRecord } acc(hr0.VotingRecord_ReadonlyVotingRecord, perm(hr0.VotingRecord_ReadonlyVotingRecord)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.VotingRecord_ReadonlyVotingRecord } acc(hr0.VotingRecord_ReadonlyVotingRecord, old[opq_f50](perm(hr0.VotingRecord_ReadonlyVotingRecord)))
-  label opq_f51
-  exhale forall hr0: Ref :: { hr0.bptree_BPTree_fanout } acc(hr0.bptree_BPTree_fanout, perm(hr0.bptree_BPTree_fanout)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.bptree_BPTree_fanout } acc(hr0.bptree_BPTree_fanout, old[opq_f51](perm(hr0.bptree_BPTree_fanout)))
-  label opq_f52
-  exhale forall hr0: Ref :: { hr0.bptree_BPTree_root } acc(hr0.bptree_BPTree_root, perm(hr0.bptree_BPTree_root)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.bptree_BPTree_root } acc(hr0.bptree_BPTree_root, old[opq_f52](perm(hr0.bptree_BPTree_root)))
-  label opq_f53
-  exhale forall hr0: Ref :: { hr0.bptree_BPTree_size } acc(hr0.bptree_BPTree_size, perm(hr0.bptree_BPTree_size)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.bptree_BPTree_size } acc(hr0.bptree_BPTree_size, old[opq_f53](perm(hr0.bptree_BPTree_size)))
+  held52 := 1/1
+  exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held52) // a call through an interface can re-enter and change this
+  held53 := 1/1
+  exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held53) // a call through an interface can re-enter and change this
   label opq_f54
-  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f54](perm(hr0.elem_Bool)))
+  exhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_count } acc(hr0.ReadonlyVotingRecord_count, perm(hr0.ReadonlyVotingRecord_count)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_count } acc(hr0.ReadonlyVotingRecord_count, old[opq_f54](perm(hr0.ReadonlyVotingRecord_count)))
   label opq_f55
-  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f55](perm(hr0.elem_Int)))
+  exhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_votes } acc(hr0.ReadonlyVotingRecord_votes, perm(hr0.ReadonlyVotingRecord_votes)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_votes } acc(hr0.ReadonlyVotingRecord_votes, old[opq_f55](perm(hr0.ReadonlyVotingRecord_votes)))
   label opq_f56
-  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f56](perm(hr0.elem_Ref)))
+  exhale forall hr0: Ref :: { hr0.Vote_addr } acc(hr0.Vote_addr, perm(hr0.Vote_addr)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Vote_addr } acc(hr0.Vote_addr, old[opq_f56](perm(hr0.Vote_addr)))
   label opq_f57
-  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f57](perm(hr0.elem_Str)))
+  exhale forall hr0: Ref :: { hr0.Vote_choice } acc(hr0.Vote_choice, perm(hr0.Vote_choice)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Vote_choice } acc(hr0.Vote_choice, old[opq_f57](perm(hr0.Vote_choice)))
   label opq_f58
-  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f58](perm(hr0.ptr_Bool)))
+  exhale forall hr0: Ref :: { hr0.Vote_reason } acc(hr0.Vote_reason, perm(hr0.Vote_reason)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Vote_reason } acc(hr0.Vote_reason, old[opq_f58](perm(hr0.Vote_reason)))
   label opq_f59
-  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f59](perm(hr0.ptr_Int)))
+  exhale forall hr0: Ref :: { hr0.VotingRecord_ReadonlyVotingRecord } acc(hr0.VotingRecord_ReadonlyVotingRecord, perm(hr0.VotingRecord_ReadonlyVotingRecord)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.VotingRecord_ReadonlyVotingRecord } acc(hr0.VotingRecord_ReadonlyVotingRecord, old[opq_f59](perm(hr0.VotingRecord_ReadonlyVotingRecord)))
   label opq_f60
-  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f60](perm(hr0.ptr_Ref)))
+  exhale forall hr0: Ref :: { hr0.bptree_BPTree_fanout } acc(hr0.bptree_BPTree_fanout, perm(hr0.bptree_BPTree_fanout)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.bptree_BPTree_fanout } acc(hr0.bptree_BPTree_fanout, old[opq_f60](perm(hr0.bptree_BPTree_fanout)))
   label opq_f61
-  exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f61](perm(hr0.ptr_Str)))
+  exhale forall hr0: Ref :: { hr0.bptree_BPTree_root } acc(hr0.bptree_BPTree_root, perm(hr0.bptree_BPTree_root)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.bptree_BPTree_root } acc(hr0.bptree_BPTree_root, old[opq_f61](perm(hr0.bptree_BPTree_root)))
   label opq_f62
-  exhale forall hr0: Ref :: { hr0.time_Time_loc } acc(hr0.time_Time_loc, perm(hr0.time_Time_loc)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.time_Time_loc } acc(hr0.time_Time_loc, old[opq_f62](perm(hr0.time_Time_loc)))
+  exhale forall hr0: Ref :: { hr0.bptree_BPTree_size } acc(hr0.bptree_BPTree_size, perm(hr0.bptree_BPTree_size)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.bptree_BPTree_size } acc(hr0.bptree_BPTree_size, old[opq_f62](perm(hr0.bptree_BPTree_size)))
   label opq_f63
-  exhale forall hr0: Ref :: { hr0.time_Time_nsec } acc(hr0.time_Time_nsec, perm(hr0.time_Time_nsec)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.time_Time_nsec } acc(hr0.time_Time_nsec, old[opq_f63](perm(hr0.time_Time_nsec)))
+  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f63](perm(hr0.elem_Bool)))
   label opq_f64
+  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f64](perm(hr0.elem_Int)))
+  label opq_f65
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f65](perm(hr0.elem_Ref)))
+  label opq_f66
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f66](perm(hr0.elem_Str)))
+  label opq_f67
+  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f67](perm(hr0.ptr_Bool)))
+  label opq_f68
+  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f68](perm(hr0.ptr_Int)))
+  label opq_f69
+  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f69](perm(hr0.ptr_Ref)))
+  label opq_f70
+  exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f70](perm(hr0.ptr_Str)))
+  label opq_f71
+  exhale forall hr0: Ref :: { hr0.time_Time_loc } acc(hr0.time_Time_loc, perm(hr0.time_Time_loc)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.time_Time_loc } acc(hr0.time_Time_loc, old[opq_f71](perm(hr0.time_Time_loc)))
+  label opq_f72
+  exhale forall hr0: Ref :: { hr0.time_Time_nsec } acc(hr0.time_Time_nsec, perm(hr0.time_Time_nsec)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.time_Time_nsec } acc(hr0.time_Time_nsec, old[opq_f72](perm(hr0.time_Time_nsec)))
+  label opq_f73
   exhale forall hr0: Ref :: { hr0.time_Time_sec } acc(hr0.time_Time_sec, perm(hr0.time_Time_sec)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.time_Time_sec } acc(hr0.time_Time_sec, old[opq_f64](perm(hr0.time_Time_sec)))
-  held65 := perm(r.VotingRecord_ReadonlyVotingRecord)
-  held66 := (held65 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count) : none)
-  held67 := (held65 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes) : none)
-  if (held65 > none) {
-    exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held67) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.time_Time_sec } acc(hr0.time_Time_sec, old[opq_f73](perm(hr0.time_Time_sec)))
+  held74 := perm(r.VotingRecord_ReadonlyVotingRecord)
+  held75 := (held74 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count) : none)
+  held76 := (held74 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes) : none)
+  if (held74 > none) {
+    exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held76) // a call through an interface can re-enter and change this
   }
-  if (held65 > none) {
-    exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held66) // a call through an interface can re-enter and change this
+  if (held74 > none) {
+    exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held75) // a call through an interface can re-enter and change this
   }
-  exhale acc(r.VotingRecord_ReadonlyVotingRecord, held65) // a call through an interface can re-enter and change this
-  inhale acc(r.VotingRecord_ReadonlyVotingRecord, held65)
-  if (held65 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held66) }
-  if (held65 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held67) }
-  if (held46 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held46) }
-  if (held47 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held47) }
-  updated := tmp45
+  exhale acc(r.VotingRecord_ReadonlyVotingRecord, held74) // a call through an interface can re-enter and change this
+  inhale acc(r.VotingRecord_ReadonlyVotingRecord, held74)
+  if (held74 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held75) }
+  if (held74 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held76) }
+  if (held52 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held52) }
+  if (held53 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held53) }
+  exhale (forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  updated := tmp51
   if (updated) {
     assert typeOf(v) == 1
     prev := unbox_Vote(v)
-    tmp68 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count
-    tmp69 := prev.Vote_v_choice
-    tmp70 := ReadonlyVotingRecord_VoteCount(ReadonlyVotingRecord_v_mk(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), prev.Vote_v_choice)
-    tmp120 := perm(r.VotingRecord_ReadonlyVotingRecord)
-    exhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp120) // r's address left the frame: a re-entry may write it
-    tmp71 := bptree_BPTree_Set_g(tmp68, tmp69, boxInt(wrapI64((tmp70 - 1))))
-    inhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp120)
+    tmp77 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count
+    tmp78 := ReadonlyVotingRecord_VoteCount(ReadonlyVotingRecord_v_mk(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), prev.Vote_v_choice)
+    tmp133 := perm(r.VotingRecord_ReadonlyVotingRecord)
+    exhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp133) // r's address left the frame: a re-entry may write it
+    tmp79 := bptree_BPTree_Set_g(tmp77, prev.Vote_v_choice, boxInt(wrapI64((tmp78 - 1))))
+    inhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp133)
     slot_reentry()
-    held72 := 1/1
-    exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held72) // a call through an interface can re-enter and change this
-    held73 := 1/1
-    exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held73) // a call through an interface can re-enter and change this
-    label opq_f74
-    exhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_count } acc(hr0.ReadonlyVotingRecord_count, perm(hr0.ReadonlyVotingRecord_count)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_count } acc(hr0.ReadonlyVotingRecord_count, old[opq_f74](perm(hr0.ReadonlyVotingRecord_count)))
-    label opq_f75
-    exhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_votes } acc(hr0.ReadonlyVotingRecord_votes, perm(hr0.ReadonlyVotingRecord_votes)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_votes } acc(hr0.ReadonlyVotingRecord_votes, old[opq_f75](perm(hr0.ReadonlyVotingRecord_votes)))
-    label opq_f76
-    exhale forall hr0: Ref :: { hr0.VotingRecord_ReadonlyVotingRecord } acc(hr0.VotingRecord_ReadonlyVotingRecord, perm(hr0.VotingRecord_ReadonlyVotingRecord)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.VotingRecord_ReadonlyVotingRecord } acc(hr0.VotingRecord_ReadonlyVotingRecord, old[opq_f76](perm(hr0.VotingRecord_ReadonlyVotingRecord)))
-    label opq_f77
-    exhale forall hr0: Ref :: { hr0.bptree_BPTree_fanout } acc(hr0.bptree_BPTree_fanout, perm(hr0.bptree_BPTree_fanout)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.bptree_BPTree_fanout } acc(hr0.bptree_BPTree_fanout, old[opq_f77](perm(hr0.bptree_BPTree_fanout)))
-    label opq_f78
-    exhale forall hr0: Ref :: { hr0.bptree_BPTree_root } acc(hr0.bptree_BPTree_root, perm(hr0.bptree_BPTree_root)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.bptree_BPTree_root } acc(hr0.bptree_BPTree_root, old[opq_f78](perm(hr0.bptree_BPTree_root)))
-    label opq_f79
-    exhale forall hr0: Ref :: { hr0.bptree_BPTree_size } acc(hr0.bptree_BPTree_size, perm(hr0.bptree_BPTree_size)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.bptree_BPTree_size } acc(hr0.bptree_BPTree_size, old[opq_f79](perm(hr0.bptree_BPTree_size)))
-    label opq_f80
-    exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f80](perm(hr0.elem_Bool)))
-    label opq_f81
-    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f81](perm(hr0.elem_Int)))
+    held80 := 1/1
+    exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held80) // a call through an interface can re-enter and change this
+    held81 := 1/1
+    exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held81) // a call through an interface can re-enter and change this
     label opq_f82
-    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f82](perm(hr0.elem_Ref)))
+    exhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_count } acc(hr0.ReadonlyVotingRecord_count, perm(hr0.ReadonlyVotingRecord_count)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_count } acc(hr0.ReadonlyVotingRecord_count, old[opq_f82](perm(hr0.ReadonlyVotingRecord_count)))
     label opq_f83
-    exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f83](perm(hr0.elem_Str)))
+    exhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_votes } acc(hr0.ReadonlyVotingRecord_votes, perm(hr0.ReadonlyVotingRecord_votes)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_votes } acc(hr0.ReadonlyVotingRecord_votes, old[opq_f83](perm(hr0.ReadonlyVotingRecord_votes)))
     label opq_f84
-    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f84](perm(hr0.ptr_Bool)))
+    exhale forall hr0: Ref :: { hr0.Vote_addr } acc(hr0.Vote_addr, perm(hr0.Vote_addr)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.Vote_addr } acc(hr0.Vote_addr, old[opq_f84](perm(hr0.Vote_addr)))
     label opq_f85
-    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f85](perm(hr0.ptr_Int)))
+    exhale forall hr0: Ref :: { hr0.Vote_choice } acc(hr0.Vote_choice, perm(hr0.Vote_choice)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.Vote_choice } acc(hr0.Vote_choice, old[opq_f85](perm(hr0.Vote_choice)))
     label opq_f86
-    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f86](perm(hr0.ptr_Ref)))
+    exhale forall hr0: Ref :: { hr0.Vote_reason } acc(hr0.Vote_reason, perm(hr0.Vote_reason)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.Vote_reason } acc(hr0.Vote_reason, old[opq_f86](perm(hr0.Vote_reason)))
     label opq_f87
-    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f87](perm(hr0.ptr_Str)))
+    exhale forall hr0: Ref :: { hr0.VotingRecord_ReadonlyVotingRecord } acc(hr0.VotingRecord_ReadonlyVotingRecord, perm(hr0.VotingRecord_ReadonlyVotingRecord)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.VotingRecord_ReadonlyVotingRecord } acc(hr0.VotingRecord_ReadonlyVotingRecord, old[opq_f87](perm(hr0.VotingRecord_ReadonlyVotingRecord)))
     label opq_f88
-    exhale forall hr0: Ref :: { hr0.time_Time_loc } acc(hr0.time_Time_loc, perm(hr0.time_Time_loc)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.time_Time_loc } acc(hr0.time_Time_loc, old[opq_f88](perm(hr0.time_Time_loc)))
+    exhale forall hr0: Ref :: { hr0.bptree_BPTree_fanout } acc(hr0.bptree_BPTree_fanout, perm(hr0.bptree_BPTree_fanout)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.bptree_BPTree_fanout } acc(hr0.bptree_BPTree_fanout, old[opq_f88](perm(hr0.bptree_BPTree_fanout)))
     label opq_f89
-    exhale forall hr0: Ref :: { hr0.time_Time_nsec } acc(hr0.time_Time_nsec, perm(hr0.time_Time_nsec)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.time_Time_nsec } acc(hr0.time_Time_nsec, old[opq_f89](perm(hr0.time_Time_nsec)))
+    exhale forall hr0: Ref :: { hr0.bptree_BPTree_root } acc(hr0.bptree_BPTree_root, perm(hr0.bptree_BPTree_root)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.bptree_BPTree_root } acc(hr0.bptree_BPTree_root, old[opq_f89](perm(hr0.bptree_BPTree_root)))
     label opq_f90
+    exhale forall hr0: Ref :: { hr0.bptree_BPTree_size } acc(hr0.bptree_BPTree_size, perm(hr0.bptree_BPTree_size)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.bptree_BPTree_size } acc(hr0.bptree_BPTree_size, old[opq_f90](perm(hr0.bptree_BPTree_size)))
+    label opq_f91
+    exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f91](perm(hr0.elem_Bool)))
+    label opq_f92
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f92](perm(hr0.elem_Int)))
+    label opq_f93
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f93](perm(hr0.elem_Ref)))
+    label opq_f94
+    exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f94](perm(hr0.elem_Str)))
+    label opq_f95
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f95](perm(hr0.ptr_Bool)))
+    label opq_f96
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f96](perm(hr0.ptr_Int)))
+    label opq_f97
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f97](perm(hr0.ptr_Ref)))
+    label opq_f98
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f98](perm(hr0.ptr_Str)))
+    label opq_f99
+    exhale forall hr0: Ref :: { hr0.time_Time_loc } acc(hr0.time_Time_loc, perm(hr0.time_Time_loc)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.time_Time_loc } acc(hr0.time_Time_loc, old[opq_f99](perm(hr0.time_Time_loc)))
+    label opq_f100
+    exhale forall hr0: Ref :: { hr0.time_Time_nsec } acc(hr0.time_Time_nsec, perm(hr0.time_Time_nsec)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.time_Time_nsec } acc(hr0.time_Time_nsec, old[opq_f100](perm(hr0.time_Time_nsec)))
+    label opq_f101
     exhale forall hr0: Ref :: { hr0.time_Time_sec } acc(hr0.time_Time_sec, perm(hr0.time_Time_sec)) // a call through an interface can re-enter and change this
-    inhale forall hr0: Ref :: { hr0.time_Time_sec } acc(hr0.time_Time_sec, old[opq_f90](perm(hr0.time_Time_sec)))
-    held91 := perm(r.VotingRecord_ReadonlyVotingRecord)
-    held92 := (held91 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count) : none)
-    held93 := (held91 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes) : none)
-    if (held91 > none) {
-      exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held93) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.time_Time_sec } acc(hr0.time_Time_sec, old[opq_f101](perm(hr0.time_Time_sec)))
+    held102 := perm(r.VotingRecord_ReadonlyVotingRecord)
+    held103 := (held102 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count) : none)
+    held104 := (held102 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes) : none)
+    if (held102 > none) {
+      exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held104) // a call through an interface can re-enter and change this
     }
-    if (held91 > none) {
-      exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held92) // a call through an interface can re-enter and change this
+    if (held102 > none) {
+      exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held103) // a call through an interface can re-enter and change this
     }
-    exhale acc(r.VotingRecord_ReadonlyVotingRecord, held91) // a call through an interface can re-enter and change this
-    inhale acc(r.VotingRecord_ReadonlyVotingRecord, held91)
-    if (held91 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held92) }
-    if (held91 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held93) }
-    if (held72 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held72) }
-    if (held73 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held73) }
+    exhale acc(r.VotingRecord_ReadonlyVotingRecord, held102) // a call through an interface can re-enter and change this
+    inhale acc(r.VotingRecord_ReadonlyVotingRecord, held102)
+    if (held102 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held103) }
+    if (held102 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held104) }
+    if (held80 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held80) }
+    if (held81 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held81) }
+    exhale (forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
+    label opq_w4
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
   }
-  tmp94 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count
-  tmp95 := vote.Vote_v_choice
-  tmp96 := ReadonlyVotingRecord_VoteCount(ReadonlyVotingRecord_v_mk(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), vote.Vote_v_choice)
-  tmp121 := perm(r.VotingRecord_ReadonlyVotingRecord)
-  exhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp121) // r's address left the frame: a re-entry may write it
-  tmp97 := bptree_BPTree_Set_g(tmp94, tmp95, boxInt(wrapI64((tmp96 + 1))))
-  inhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp121)
+  tmp105 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count
+  tmp106 := ReadonlyVotingRecord_VoteCount(ReadonlyVotingRecord_v_mk(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), vote.Vote_v_choice)
+  tmp134 := perm(r.VotingRecord_ReadonlyVotingRecord)
+  exhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp134) // r's address left the frame: a re-entry may write it
+  tmp107 := bptree_BPTree_Set_g(tmp105, vote.Vote_v_choice, boxInt(wrapI64((tmp106 + 1))))
+  inhale acc(r.VotingRecord_ReadonlyVotingRecord, tmp134)
   slot_reentry()
-  held98 := 1/1
-  exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held98) // a call through an interface can re-enter and change this
-  held99 := 1/1
-  exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held99) // a call through an interface can re-enter and change this
-  label opq_f100
-  exhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_count } acc(hr0.ReadonlyVotingRecord_count, perm(hr0.ReadonlyVotingRecord_count)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_count } acc(hr0.ReadonlyVotingRecord_count, old[opq_f100](perm(hr0.ReadonlyVotingRecord_count)))
-  label opq_f101
-  exhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_votes } acc(hr0.ReadonlyVotingRecord_votes, perm(hr0.ReadonlyVotingRecord_votes)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_votes } acc(hr0.ReadonlyVotingRecord_votes, old[opq_f101](perm(hr0.ReadonlyVotingRecord_votes)))
-  label opq_f102
-  exhale forall hr0: Ref :: { hr0.VotingRecord_ReadonlyVotingRecord } acc(hr0.VotingRecord_ReadonlyVotingRecord, perm(hr0.VotingRecord_ReadonlyVotingRecord)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.VotingRecord_ReadonlyVotingRecord } acc(hr0.VotingRecord_ReadonlyVotingRecord, old[opq_f102](perm(hr0.VotingRecord_ReadonlyVotingRecord)))
-  label opq_f103
-  exhale forall hr0: Ref :: { hr0.bptree_BPTree_fanout } acc(hr0.bptree_BPTree_fanout, perm(hr0.bptree_BPTree_fanout)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.bptree_BPTree_fanout } acc(hr0.bptree_BPTree_fanout, old[opq_f103](perm(hr0.bptree_BPTree_fanout)))
-  label opq_f104
-  exhale forall hr0: Ref :: { hr0.bptree_BPTree_root } acc(hr0.bptree_BPTree_root, perm(hr0.bptree_BPTree_root)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.bptree_BPTree_root } acc(hr0.bptree_BPTree_root, old[opq_f104](perm(hr0.bptree_BPTree_root)))
-  label opq_f105
-  exhale forall hr0: Ref :: { hr0.bptree_BPTree_size } acc(hr0.bptree_BPTree_size, perm(hr0.bptree_BPTree_size)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.bptree_BPTree_size } acc(hr0.bptree_BPTree_size, old[opq_f105](perm(hr0.bptree_BPTree_size)))
-  label opq_f106
-  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f106](perm(hr0.elem_Bool)))
-  label opq_f107
-  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f107](perm(hr0.elem_Int)))
-  label opq_f108
-  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f108](perm(hr0.elem_Ref)))
-  label opq_f109
-  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f109](perm(hr0.elem_Str)))
+  held108 := 1/1
+  exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held108) // a call through an interface can re-enter and change this
+  held109 := 1/1
+  exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held109) // a call through an interface can re-enter and change this
   label opq_f110
-  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f110](perm(hr0.ptr_Bool)))
+  exhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_count } acc(hr0.ReadonlyVotingRecord_count, perm(hr0.ReadonlyVotingRecord_count)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_count } acc(hr0.ReadonlyVotingRecord_count, old[opq_f110](perm(hr0.ReadonlyVotingRecord_count)))
   label opq_f111
-  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f111](perm(hr0.ptr_Int)))
+  exhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_votes } acc(hr0.ReadonlyVotingRecord_votes, perm(hr0.ReadonlyVotingRecord_votes)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadonlyVotingRecord_votes } acc(hr0.ReadonlyVotingRecord_votes, old[opq_f111](perm(hr0.ReadonlyVotingRecord_votes)))
   label opq_f112
-  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f112](perm(hr0.ptr_Ref)))
+  exhale forall hr0: Ref :: { hr0.Vote_addr } acc(hr0.Vote_addr, perm(hr0.Vote_addr)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Vote_addr } acc(hr0.Vote_addr, old[opq_f112](perm(hr0.Vote_addr)))
   label opq_f113
-  exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f113](perm(hr0.ptr_Str)))
+  exhale forall hr0: Ref :: { hr0.Vote_choice } acc(hr0.Vote_choice, perm(hr0.Vote_choice)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Vote_choice } acc(hr0.Vote_choice, old[opq_f113](perm(hr0.Vote_choice)))
   label opq_f114
-  exhale forall hr0: Ref :: { hr0.time_Time_loc } acc(hr0.time_Time_loc, perm(hr0.time_Time_loc)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.time_Time_loc } acc(hr0.time_Time_loc, old[opq_f114](perm(hr0.time_Time_loc)))
+  exhale forall hr0: Ref :: { hr0.Vote_reason } acc(hr0.Vote_reason, perm(hr0.Vote_reason)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.Vote_reason } acc(hr0.Vote_reason, old[opq_f114](perm(hr0.Vote_reason)))
   label opq_f115
-  exhale forall hr0: Ref :: { hr0.time_Time_nsec } acc(hr0.time_Time_nsec, perm(hr0.time_Time_nsec)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.time_Time_nsec } acc(hr0.time_Time_nsec, old[opq_f115](perm(hr0.time_Time_nsec)))
+  exhale forall hr0: Ref :: { hr0.VotingRecord_ReadonlyVotingRecord } acc(hr0.VotingRecord_ReadonlyVotingRecord, perm(hr0.VotingRecord_ReadonlyVotingRecord)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.VotingRecord_ReadonlyVotingRecord } acc(hr0.VotingRecord_ReadonlyVotingRecord, old[opq_f115](perm(hr0.VotingRecord_ReadonlyVotingRecord)))
   label opq_f116
+  exhale forall hr0: Ref :: { hr0.bptree_BPTree_fanout } acc(hr0.bptree_BPTree_fanout, perm(hr0.bptree_BPTree_fanout)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.bptree_BPTree_fanout } acc(hr0.bptree_BPTree_fanout, old[opq_f116](perm(hr0.bptree_BPTree_fanout)))
+  label opq_f117
+  exhale forall hr0: Ref :: { hr0.bptree_BPTree_root } acc(hr0.bptree_BPTree_root, perm(hr0.bptree_BPTree_root)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.bptree_BPTree_root } acc(hr0.bptree_BPTree_root, old[opq_f117](perm(hr0.bptree_BPTree_root)))
+  label opq_f118
+  exhale forall hr0: Ref :: { hr0.bptree_BPTree_size } acc(hr0.bptree_BPTree_size, perm(hr0.bptree_BPTree_size)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.bptree_BPTree_size } acc(hr0.bptree_BPTree_size, old[opq_f118](perm(hr0.bptree_BPTree_size)))
+  label opq_f119
+  exhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, perm(hr0.elem_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Bool } acc(hr0.elem_Bool, old[opq_f119](perm(hr0.elem_Bool)))
+  label opq_f120
+  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f120](perm(hr0.elem_Int)))
+  label opq_f121
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f121](perm(hr0.elem_Ref)))
+  label opq_f122
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f122](perm(hr0.elem_Str)))
+  label opq_f123
+  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f123](perm(hr0.ptr_Bool)))
+  label opq_f124
+  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f124](perm(hr0.ptr_Int)))
+  label opq_f125
+  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f125](perm(hr0.ptr_Ref)))
+  label opq_f126
+  exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f126](perm(hr0.ptr_Str)))
+  label opq_f127
+  exhale forall hr0: Ref :: { hr0.time_Time_loc } acc(hr0.time_Time_loc, perm(hr0.time_Time_loc)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.time_Time_loc } acc(hr0.time_Time_loc, old[opq_f127](perm(hr0.time_Time_loc)))
+  label opq_f128
+  exhale forall hr0: Ref :: { hr0.time_Time_nsec } acc(hr0.time_Time_nsec, perm(hr0.time_Time_nsec)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.time_Time_nsec } acc(hr0.time_Time_nsec, old[opq_f128](perm(hr0.time_Time_nsec)))
+  label opq_f129
   exhale forall hr0: Ref :: { hr0.time_Time_sec } acc(hr0.time_Time_sec, perm(hr0.time_Time_sec)) // a call through an interface can re-enter and change this
-  inhale forall hr0: Ref :: { hr0.time_Time_sec } acc(hr0.time_Time_sec, old[opq_f116](perm(hr0.time_Time_sec)))
-  held117 := perm(r.VotingRecord_ReadonlyVotingRecord)
-  held118 := (held117 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count) : none)
-  held119 := (held117 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes) : none)
-  if (held117 > none) {
-    exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held119) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.time_Time_sec } acc(hr0.time_Time_sec, old[opq_f129](perm(hr0.time_Time_sec)))
+  held130 := perm(r.VotingRecord_ReadonlyVotingRecord)
+  held131 := (held130 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count) : none)
+  held132 := (held130 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes) : none)
+  if (held130 > none) {
+    exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held132) // a call through an interface can re-enter and change this
   }
-  if (held117 > none) {
-    exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held118) // a call through an interface can re-enter and change this
+  if (held130 > none) {
+    exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held131) // a call through an interface can re-enter and change this
   }
-  exhale acc(r.VotingRecord_ReadonlyVotingRecord, held117) // a call through an interface can re-enter and change this
-  inhale acc(r.VotingRecord_ReadonlyVotingRecord, held117)
-  if (held117 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held118) }
-  if (held117 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held119) }
-  if (held98 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held98) }
-  if (held99 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held99) }
+  exhale acc(r.VotingRecord_ReadonlyVotingRecord, held130) // a call through an interface can re-enter and change this
+  inhale acc(r.VotingRecord_ReadonlyVotingRecord, held130)
+  if (held130 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held131) }
+  if (held130 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held132) }
+  if (held108 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held108) }
+  if (held109 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held109) }
+  exhale (forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
+  label opq_w6
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
 }
 
 // ReadonlyVotingRecord_Iterate: not translated: its contract below is ASSUMED, not checked

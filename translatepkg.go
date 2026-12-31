@@ -79,7 +79,6 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 	var files []*gnolang.FileNode
 	var names []string
 	var srcs [][]string
-	var tis []*typeIndex
 	var raws [][]byte
 	var first []byte
 
@@ -88,8 +87,11 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 		if err != nil {
 			return "", nil, err
 		}
-		src = normalizeSpecCommentPrefix(src)
-		raws = append(raws, src)
+		raws = append(raws, normalizeSpecCommentPrefix(src))
+	}
+	raws, tis := inPlainGno(paths, raws)
+	for i, path := range paths {
+		src := raws[i]
 		fs := token.NewFileSet()
 		astFile, err := parser.ParseFile(fs, path, src, parser.ParseComments)
 		if err != nil {
@@ -105,9 +107,6 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 		files = append(files, fn)
 		names = append(names, filepath.Base(path))
 		srcs = append(srcs, strings.Split(string(src), "\n"))
-		// One index per file: go/types checks the whole package either way,
-		// but line and column repeat across its files.
-		tis = append(tis, checkTypes(path, src))
 		if first == nil {
 			first = src
 		}
@@ -144,7 +143,7 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 	if home == "" {
 		_, home = excerptOf(paths)
 	}
-	library := strings.Contains(home, "/p/")
+	library := isLibPath(home)
 	mk := func() *translator {
 		n := newTranslator(string(first), tis[0])
 		n.pkg, n.safety, n.pkgImplied = packageName(first), safety, implied
@@ -171,6 +170,10 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 	if autoFold {
 		vpr = applyAutoFold(vpr)
 	}
+	t.refuseOwedUnnamed(t.entryRequires(paths, vpr))
+	t.refuseOwedStarts(paths)
+	t.refuseLostContracts()
+	t.refuseMacros(vpr)
 	t.nopanicCheckRaw(vpr)
 	t.nopanicCheckGhost(vpr)
 	t.nopanicCheckSpec()

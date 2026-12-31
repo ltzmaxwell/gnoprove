@@ -14,7 +14,7 @@ plus the four helpers they call. It is not the token side of the package
 redeclare the same names.
 
 The certificate `certificate.json` says `verdict: PARTIAL` --
-`10 of 10 functions proved on 6 premises assumed that nothing checks, 23
+`10 of 10 functions proved on 9 premises assumed that nothing checks, 24
 premises assumed and tested on the VM by an oracle (check-premises.sh), 42 nopanic
 stub premises, 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an
 excerpt of gno.land/p/nt/grc20/v0, not the package`. `PARTIAL` is the tool's
@@ -166,7 +166,7 @@ The premise lists below are copied from the certificate. `premisesTested` is
 what an oracle runs on the VM (the module and the file are named); `premises`
 is what nothing checks, and is taken on trust.
 
-Tested on the VM by `check-premises.sh` (23 premises):
+Tested on the VM by `check-premises.sh` (24 premises):
 
 - `avl_NewTree`, `avl_Tree_Get`, `avl_Tree_GetByIndex`, `avl_Tree_Has`,
   `avl_Tree_Iterate`, `avl_Tree_IterateByOffset`, `avl_Tree_Remove`,
@@ -183,15 +183,15 @@ Tested on the VM by `check-premises.sh` (23 premises):
   `ErrMintOverflow is not nil (errors.New never returns it)`,
   `errors_New` -- tested by
   `oracle/errors_new/errors_new_test.gno`.
-- `bal`, `sum` -- the `avl/ledger` module's bodiless balances, tested by
+- `bal`, `sum`, `keyCount` -- the `avl/ledger` module's bodiless balances and
+  their count (named by the contract of `NewTree`), tested by
   `oracle/avl/avl_test.gno`.
 - `gno0p9_address_String` -- tested by `oracle/address/address_test.gno`.
 - The one read: `gno0p9_address_IsValid` -- tested by
   `oracle/address/address_test.gno`.
 
-Nothing checks these six premises: they are assumptions of the model, not facts
-about the program. The excerpt never calls `keyCount` or `keyRank`, so neither
-is listed.
+Nothing checks these nine premises: they are assumptions of the model, not facts
+about the program. The excerpt never reaches `keyRank`, so it is not listed.
 
 - `separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).Approve`
 - `separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).Burn`
@@ -199,6 +199,9 @@ is listed.
 - `separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).SpendAllowance`
 - `separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).Transfer`
 - `separation: led assumed disjoint from package state and from the other permissions of (*PrivateLedger).TransferFrom`
+- `separation: led.allowances != led.balances assumed by (*PrivateLedger).Approve (grants on Tree() sum above whole)`
+- `separation: led.allowances != led.balances assumed by (*PrivateLedger).SpendAllowance (grants on Tree() sum above whole)`
+- `separation: led.allowances != led.balances assumed by (*PrivateLedger).TransferFrom (grants on Tree() sum above whole)`
 
 The proof also takes the `avl.Tree` itself on trust: the module's `bal`, `sum`,
 `Set`, `Get` and `Remove` are contracts, and the tree's own state is never
@@ -282,7 +285,7 @@ PrivateLedger an exported entry receives or returns; not over an object held
 in a tree, shared with another realm, or orphaned". A ledger that is stored
 in a tree or shared between realms is outside the claim.
 
-**The six separation premises** above: nothing checks them, on the VM or in
+**The nine separation premises** above: nothing checks them, on the VM or in
 the proof.
 
 **Termination.** The certificate lists `NO TERMINATION PROOF (no decreases

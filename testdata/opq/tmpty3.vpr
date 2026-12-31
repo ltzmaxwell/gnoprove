@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -318,20 +319,20 @@ method F() returns (res0: Int)
   var tmp1: Ref
   var h: Ref
   var v: Int
-  var tmp2: Ref
-  var tmp3: Int
-  var tmp4: Ref
+  var pg1: Ref
+  var tmp2: Int
+  var tmp3: Ref
+  var held4: Perm
   var held5: Perm
   var held6: Perm
   var held7: Perm
   var held8: Perm
-  var held9: Perm
-  var tmp10: Ref
+  var tmp9: Ref
+  var held10: Perm
   var held11: Perm
   var held12: Perm
   var held13: Perm
   var held14: Perm
-  var held15: Perm
   tmp0 := new(lib_T_X)
   inhale typeOf(tmp0) == 1
   tmp0.lib_T_X := 0
@@ -342,54 +343,54 @@ method F() returns (res0: Int)
   h := tmp1
   inhale inI64(p.lib_T_X)
   v := p.lib_T_X
-  tmp2 := h.lib_H_P
-  tmp3 := lib_Ret7(h.lib_H_P)
+  pg1 := h.lib_H_P
+  tmp2 := lib_Ret7(h.lib_H_P)
   if (perm(h.lib_H_P) > none) {
-    tmp4 := h.lib_H_P
+    tmp3 := h.lib_H_P
   } else {
-    tmp4 := null
+    tmp3 := null
   }
   slot_reentry()
-  held5 := perm(h.lib_H_P.lib_T_X)
-  exhale acc(h.lib_H_P.lib_T_X, held5) // a call with no contract can change this
-  inhale acc(h.lib_H_P.lib_T_X, held5)
-  held6 := perm(p.lib_T_X)
-  exhale acc(p.lib_T_X, held6) // opaque call: only private locals keep their facts
-  inhale acc(p.lib_T_X, held6)
-  held7 := perm(tmp2.lib_T_X)
-  exhale acc(tmp2.lib_T_X, held7) // opaque call: only private locals keep their facts
-  inhale acc(tmp2.lib_T_X, held7)
-  held8 := perm(h.lib_H_P)
-  exhale acc(h.lib_H_P, held8) // opaque call: only private locals keep their facts
-  inhale acc(h.lib_H_P, held8)
-  held9 := perm(tmp4.lib_T_X)
-  exhale acc(tmp4.lib_T_X, held9) // opaque call: only private locals keep their facts
-  inhale acc(tmp4.lib_T_X, held9)
+  held4 := perm(h.lib_H_P.lib_T_X)
+  exhale acc(h.lib_H_P.lib_T_X, held4) // a call with no contract can change this
+  inhale acc(h.lib_H_P.lib_T_X, held4)
+  held5 := perm(p.lib_T_X)
+  exhale acc(p.lib_T_X, held5) // opaque call: only private locals keep their facts
+  inhale acc(p.lib_T_X, held5)
+  held6 := perm(pg1.lib_T_X)
+  exhale acc(pg1.lib_T_X, held6) // opaque call: only private locals keep their facts
+  inhale acc(pg1.lib_T_X, held6)
+  held7 := perm(h.lib_H_P)
+  exhale acc(h.lib_H_P, held7) // opaque call: only private locals keep their facts
+  inhale acc(h.lib_H_P, held7)
+  held8 := perm(tmp3.lib_T_X)
+  exhale acc(tmp3.lib_T_X, held8) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.lib_T_X, held8)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  lib_Take2(tmp2, tmp3)
+  lib_Take2(pg1, tmp2)
   if (perm(h.lib_H_P) > none) {
-    tmp10 := h.lib_H_P
+    tmp9 := h.lib_H_P
   } else {
-    tmp10 := null
+    tmp9 := null
   }
   slot_reentry()
-  held11 := perm(tmp2.lib_T_X)
-  exhale acc(tmp2.lib_T_X, held11) // a call with no contract can change this
-  inhale acc(tmp2.lib_T_X, held11)
-  held12 := perm(p.lib_T_X)
-  exhale acc(p.lib_T_X, held12) // opaque call: only private locals keep their facts
-  inhale acc(p.lib_T_X, held12)
-  held13 := perm(tmp2.lib_T_X)
-  exhale acc(tmp2.lib_T_X, held13) // opaque call: only private locals keep their facts
-  inhale acc(tmp2.lib_T_X, held13)
-  held14 := perm(h.lib_H_P)
-  exhale acc(h.lib_H_P, held14) // opaque call: only private locals keep their facts
-  inhale acc(h.lib_H_P, held14)
-  held15 := perm(tmp10.lib_T_X)
-  exhale acc(tmp10.lib_T_X, held15) // opaque call: only private locals keep their facts
-  inhale acc(tmp10.lib_T_X, held15)
+  held10 := perm(pg1.lib_T_X)
+  exhale acc(pg1.lib_T_X, held10) // a call with no contract can change this
+  inhale acc(pg1.lib_T_X, held10)
+  held11 := perm(p.lib_T_X)
+  exhale acc(p.lib_T_X, held11) // opaque call: only private locals keep their facts
+  inhale acc(p.lib_T_X, held11)
+  held12 := perm(pg1.lib_T_X)
+  exhale acc(pg1.lib_T_X, held12) // opaque call: only private locals keep their facts
+  inhale acc(pg1.lib_T_X, held12)
+  held13 := perm(h.lib_H_P)
+  exhale acc(h.lib_H_P, held13) // opaque call: only private locals keep their facts
+  inhale acc(h.lib_H_P, held13)
+  held14 := perm(tmp9.lib_T_X)
+  exhale acc(tmp9.lib_T_X, held14) // opaque call: only private locals keep their facts
+  inhale acc(tmp9.lib_T_X, held14)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))

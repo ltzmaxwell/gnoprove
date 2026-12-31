@@ -10,20 +10,35 @@ import (
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 )
 
-// TestFreshPremise: an invariant over a variable an entry stores an argument
-// into is premised (T115), not refused; one that may also hold another realm's
-// result is refused.
-func TestFreshPremise(t *testing.T) {
-	_, tr := realmRun(t, "c115-fresh", "v.gno")
-	if got := strings.Join(tr.errs, "\n"); strings.Contains(got, "unsupported") {
-		t.Fatalf("c115-fresh refused: %v", tr.errs)
+// TestKeptArgument: an invariant over a variable an entry stores an argument
+// into is refused: the caller still holds it (oracle/realms/chalfresh). A type
+// of ours that outside code cannot make is no such argument.
+func TestKeptArgument(t *testing.T) {
+	for _, dir := range []string{"c115-fresh", "c115-fresh_bad"} {
+		_, tr := realmRun(t, dir, "v.gno")
+		if got := strings.Join(tr.errs, "\n"); !strings.Contains(got, "unsupported: invariant sum(tree) == total names tree, which may hold an object a caller passed in") {
+			t.Errorf("%s not refused: %v", dir, tr.errs)
+		}
 	}
-	if got := runPremisesLine(tr); !strings.Contains(got, "fresh") || !strings.Contains(got, "tree") {
-		t.Errorf("c115-fresh PREMISES lacks the fresh-argument premise over tree:\n%s", got)
-	}
-	_, trb := realmRun(t, "c115-fresh_bad", "v.gno")
-	if got := strings.Join(trb.errs, "\n"); !strings.Contains(got, "unsupported: invariant sum(tree) == total names tree, which may hold an object from another realm (a library result, a realm call's result or a holder's write) that changes between transactions; drop it or restate it over what this realm allocates") {
-		t.Errorf("c115-fresh_bad not refused: %v", trb.errs)
+	for _, c := range []struct {
+		decl, param, clause string
+		refused             bool
+	}{
+		{"type T struct{ N []int }", "*T", "g != nil ==> owns(g.N)", true},
+		{"type T struct{ n []int }", "*T", "g != nil ==> owns(g.n)", false},
+		{"type u int\n\ntype T struct{ N u }", "*T", "g != nil ==> owns(g.N)", false},
+		{"type T []int", "T", "ownsAll(g)", true},
+		{"type T struct{ n int }", "[]int", "ownsAll(g)", true},
+		{"type T struct{ n int }", "map[string]int", "g != nil ==> has(g, \"a\")", true},
+	} {
+		src := "// PKGPATH: gno.land/r/gnoprove/realms/kept\n\n// @ invariant " + c.clause + "\npackage kept\n\n" + c.decl +
+			"\n\nvar g " + c.param + "\n\nfunc Set(cur realm, x " + c.param + ") {\n\tg = x\n}\n"
+		_, tr := translateSrcWithTranslator(t, src)
+		got := strings.Contains(strings.Join(tr.errs, "\n"), "an object a caller passed in") ||
+			strings.Contains(strings.Join(tr.errs, "\n"), "an argument from outside")
+		if got != c.refused {
+			t.Errorf("%s, %s: refused %v, want %v: %v", c.decl, c.param, got, c.refused, tr.errs)
+		}
 	}
 }
 
@@ -73,10 +88,9 @@ func TestPackageStateRequiresListed(t *testing.T) {
 	}
 }
 
-// TestLibStoreExportedOnly: /p/ code runs under the realm's context, so a
-// call handed an own-type object and the tree may store the tree into the
-// object's exported field, never into an unexported one.
-func TestLibStoreExportedOnly(t *testing.T) {
+// TestLibStoresNoOwnField: /p/ code cannot name the realm's own types, so a
+// call handed an own-type object and the tree stores the tree in no field of it.
+func TestLibStoresNoOwnField(t *testing.T) {
 	_, tr := realmRun(t, "c104d-libfill", "v.gno")
 	trees := tr.pt.objectsAt("tree")
 	if len(trees) == 0 {
@@ -84,9 +98,8 @@ func TestLibStoreExportedOnly(t *testing.T) {
 	}
 	for _, path := range []string{"h.Pub", "h.priv"} {
 		got := tr.pt.objectsAt(path)
-		want := path == "h.Pub"
-		if slices.Contains(got, trees[0]) != want {
-			t.Errorf("%s holds %v; tree %s, want reached %v", path, got, trees[0], want)
+		if slices.Contains(got, trees[0]) {
+			t.Errorf("%s holds %v, the tree %s too", path, got, trees[0])
 		}
 	}
 }

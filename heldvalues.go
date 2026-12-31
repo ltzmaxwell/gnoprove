@@ -37,7 +37,7 @@ func (t *translator) heldValue(e gnolang.Expr, v string) string {
 		}
 	} else if t.refStructOf(sel) == "" {
 		return v
-	} else if out, ok := t.derefToValue(v, typ); ok && t.heldField(typ) == "" {
+	} else if out, ok := t.derefToValue(e.GetSpan(), v, typ); ok && t.heldField(typ) == "" {
 		return out
 	}
 	t.errorf(e.GetSpan(), "%s cannot be used as a value here: something points into it, and a part of it has no value encoding", exprSrc(e))
@@ -63,7 +63,7 @@ func (t *translator) arrayView(typ types.Type, v string) string {
 func (t *translator) heldField(typ types.Type) string {
 	key := t.structKeyOf(typ)
 	for _, f := range t.fields[key] {
-		for _, owner := range []string{key, structNameOfGo(typ)} {
+		for _, owner := range []string{key, t.structOwner(typ)} {
 			if _, heap := t.heapArray[owner+"_"+f.name]; heap || t.refStruct[owner+"_"+f.name] != "" {
 				return f.name
 			}
@@ -113,7 +113,7 @@ func (s *specTrans) value(e ast.Expr, text string) string {
 		last := x.Args[len(x.Args)-1]
 		switch fn.Name {
 		case "old", "oldAt", "unfolding":
-			inner := s.expr(last)
+			inner, _ := s.sub(last) // read before: its tests are owed there
 			held := s.value(last, inner)
 			if held == inner || s.err != "" {
 				return text
@@ -123,7 +123,7 @@ func (s *specTrans) value(e ast.Expr, text string) string {
 			}
 		case "ite":
 			for _, a := range x.Args[1:] {
-				if v := s.expr(a); s.value(a, v) != v {
+				if v, _ := s.sub(a); s.value(a, v) != v {
 					return s.fail("`%s` cannot be compared here: it is held as an object; name its fields", exprText(a))
 				}
 			}

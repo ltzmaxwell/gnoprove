@@ -3,9 +3,11 @@ package main
 import (
 	"fmt"
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
+	"go/ast"
 	"go/constant"
 	"go/types"
 	"maps"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -35,7 +37,7 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 			//    argument, observe realm invariants, or panic.
 			if t.printMayDispatch(call) {
 				if t.nopanicOn() {
-					t.errorf(call.GetSpan(), "nopanic %s calls %s with an argument that may invoke String()/Error()", t.nopanicWho(), string(fn.Name))
+					t.errorf(call.GetSpan(), "nopanic %s calls %s with an argument that may invoke String()/Error(), which is unsupported", t.nopanicWho(), string(fn.Name))
 					return ""
 				}
 				var args []string
@@ -54,6 +56,7 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 					t.callArgs = map[*gnolang.CallExpr][]string{}
 				}
 				t.callArgs[call] = args
+				t.launderPrint(call)
 				stub := t.printDispatchStub(string(fn.Name))
 				t.beforeCall(call, stub, args, pre, indent)
 				*pre = append(*pre, fmt.Sprintf("%s%s()", indent, stub))
@@ -83,6 +86,11 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 					*pre = append(*pre, indent+"assume false // panic")
 				}
 				return ""
+			}
+			for _, a := range call.Args {
+				if t.callsOwn(a) { // that call still owes what it requires
+					t.expr(a, pre, indent)
+				}
 			}
 			// Execution stops here, so nothing after it has to be proved.
 			*pre = append(*pre, indent+"assume false // panic")
@@ -161,9 +169,8 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 					s := t.fresh("Ref")
 					t.locals[s] = true
 					t.noteLocal(s, t.ti.at(call.GetSpan()), nil) // a realm the builtin derives
-					*pre = append(*pre,
-						fmt.Sprintf("%svar %s: Ref", indent, s),
-						fmt.Sprintf("%sinhale frameOf(%s) == frameOf(%s)", indent, s, recv))
+					*pre = append(append(*pre, fmt.Sprintf("%svar %s: Ref", indent, s)), t.another(s, "Ref", indent)...)
+					*pre = append(*pre, fmt.Sprintf("%sinhale frameOf(%s) == frameOf(%s)", indent, s, recv))
 					if t.pure["bpkgaddr"] {
 						t.declareFrameHelp("frameIsSub")
 						*pre = append(*pre, fmt.Sprintf("%sinhale frameIsSub(%s)", indent, s))
@@ -221,7 +228,7 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 	if len(call.Args) == 1 && t.ti.denotesType(call.Func.GetSpan()) {
 		// A conversion TO a foreign /r/ type produces a value only its
 		// realm may allocate (§6 row 6).
-		if t.checkConstruct(call.GetSpan(), t.ti.at(call.GetSpan())) {
+		if t.checkConstruct(call.GetSpan(), t.ti.at(call.GetSpan()), false) {
 			return "0"
 		}
 		if what := t.holdsSlot(t.ti.at(call.GetSpan())); what != "" {
@@ -266,11 +273,6 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 		// any(p) of a nil pointer, map, or slice is not nil: it goes through boxPtr below.
 		toIface := types.IsInterface(nonNil(toT)) && t.isNilRef(fromT)
 		if from != "" && from == to && !toIface {
-			// A conversion the VM rejects when the value may be another
-			// realm's object: refused, not cut, in a nopanic body (row 12).
-			if t.nopanicOn() && t.ownPath() != "" && t.foreignObject(fromT) {
-				t.nopanicRefuse(call.GetSpan(), "conversion")
-			}
 			t.conversionCut(call)
 			if from == "Int" && isIntegral(toT) {
 				return t.convertInt(call, call.Args[0], pre, indent)
@@ -474,7 +476,9 @@ func (t *translator) crossCall(call *gnolang.CallExpr, pre *[]string, indent str
 	t.noteLocal(newcur, t.ti.at(call.Args[0].GetSpan()), nil) // the realm the callee runs in
 	*pre = append(*pre,
 		fmt.Sprintf("%svar %s: Int", indent, f),
-		fmt.Sprintf("%svar %s: Ref", indent, newcur),
+		fmt.Sprintf("%svar %s: Ref", indent, newcur))
+	*pre = append(append(*pre, t.another(f, "Int", indent)...), t.another(newcur, "Ref", indent)...)
+	*pre = append(*pre,
 		fmt.Sprintf("%sinhale frameOf(%s) == %s", indent, newcur, f),
 		fmt.Sprintf("%sinhale framePrev(%s) == %s // cross: %s's previous realm is r", indent, f, arg, newcur),
 	)
@@ -1026,6 +1030,26 @@ func holdsAccShare(lines []string, kind, loc, share string) bool {
 		}
 	}
 	return false
+}
+
+// untoldWrite is a place of the package's state, or the coins, that a callback
+// bound to contract may change and that a call running it does not give up.
+func (t *translator) untoldWrite(contract string, lit []string) string {
+	if contract == "" {
+		return ""
+	}
+	for _, l := range lit {
+		if kind, body, ok := splitClauseLine(l); ok && kind == "requires" {
+			accs, _ := splitAccBody(body)
+			for _, a := range accs {
+				if (a.share == "" || a.share == "write") && (strings.Contains(a.loc, "globals()") || a.loc == "Bank()") &&
+					!holdsAccShare(t.contractRan[contract], "requires", a.loc, "") {
+					return strings.ReplaceAll(a.loc, "globals().glob_", "")
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // beforeCall and afterCall frame every emitted call line, so no call site
@@ -1628,16 +1652,92 @@ func (t *translator) envLoopInvariants(b *strings.Builder, indent string) []stri
 // out (§8.1), which no clause here states. Reading the value as its Viper
 // encoding is the cut; the CUT line says where.
 func (t *translator) conversionCut(call *gnolang.CallExpr) {
-	if t.ownPath() == "" {
+	if t.ownPath() == "" && !t.nopanicOn() {
 		return
 	}
 	src := t.ti.at(call.Args[0].GetSpan())
-	if !t.foreignObject(src) {
+	if !t.foreignObject(src) && !t.foreignValue(call.Args[0], t.ti.at(call.GetSpan())) {
 		return
 	}
-	t.cuts = append(t.cuts, fmt.Sprintf(
+	t.cutAt(call.GetSpan().Pos.Line)
+}
+
+// cutAt notes once that the conversion on line cuts the path.
+func (t *translator) cutAt(line int) {
+	if t.nopanicOn() {
+		n := len(t.errs)
+		t.nopanicRefuse(lineSpan(line), "conversion of a value another realm may hold")
+		if slices.Contains(t.errs[:n], t.errs[n]) {
+			t.errs = t.errs[:n] // seen as written and as a put
+		}
+		return
+	}
+	cut := fmt.Sprintf(
 		"conversion at %s:%d from a value that may be another realm's object cuts the path: the VM rejects it (illegal conversion of readonly or externally stored value)",
-		t.ti.self, call.GetSpan().Pos.Line))
+		t.ti.self, line)
+	if !slices.Contains(t.cuts, cut) {
+		t.cuts = append(t.cuts, cut)
+	}
+}
+
+// implicitCuts is conversionCut for the values of fd that become ones of
+// another type with no conversion written: `var l L = oth.S`.
+func (t *translator) implicitCuts(fd *gnolang.FuncDecl) {
+	if t.ownPath() == "" && !t.nopanicOn() || t.ti.goFset == nil {
+		return
+	}
+	var exprs map[[4]int]gnolang.Expr
+	var lines []int
+	for at, rs := range t.ti.retypesOf() {
+		file := t.ti.goFset.File(at.Pos())
+		if file == nil || filepath.Base(file.Name()) != t.ti.self {
+			continue
+		}
+		p, end := t.ti.goFset.Position(at.Pos()), t.ti.goFset.Position(at.End())
+		if p.Line < fd.GetSpan().Pos.Line || p.Line > fd.GetSpan().End.Line {
+			continue
+		}
+		if exprs == nil {
+			exprs = exprsOf(fd)
+		}
+		objs := []string{extObj}
+		if rng, ok := at.(*ast.RangeStmt); ok {
+			p, end = t.ti.goFset.Position(rng.X.Pos()), t.ti.goFset.Position(rng.X.End())
+		}
+		if e := exprs[[4]int{p.Line, p.Column, end.Line, end.Column}]; e != nil {
+			objs = t.launderObjects(e)
+			if _, ok := at.(*ast.RangeStmt); ok {
+				objs = t.launderFieldObjects(objs, "[*]")
+			}
+		}
+		for _, r := range rs {
+			if t.checkConstruct(lineSpan(p.Line), r.to, false) {
+				continue
+			}
+			if t.foreignObject(r.from) || t.foreignPart(r.from, r.to, objs) {
+				lines = append(lines, p.Line)
+			}
+		}
+	}
+	slices.Sort(lines)
+	for _, line := range lines {
+		t.cutAt(line)
+	}
+}
+
+// exprsOf is every expression of fd by where it stands.
+func exprsOf(fd *gnolang.FuncDecl) map[[4]int]gnolang.Expr {
+	out := map[[4]int]gnolang.Expr{}
+	gnolang.Transcribe(fd, func(_ []gnolang.Node, _ gnolang.TransField, _ int,
+		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if e, ok := n.(gnolang.Expr); ok && stage == gnolang.TRANS_ENTER {
+			if k := spanKey(e.GetSpan()); out[k] == nil {
+				out[k] = e
+			}
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	return out
 }
 
 // checkPunCut reports the path a /p/ type-pun converter drops: a library
@@ -1653,7 +1753,7 @@ func (t *translator) checkPunCut(call *gnolang.CallExpr) {
 		return
 	}
 	path := fn.Pkg().Path()
-	if isRealmPath(path) || !strings.Contains(path, "/p/") || t.specContracted(fn) {
+	if !isLibPath(path) || t.specContracted(fn) {
 		return
 	}
 	sig, ok := fn.Type().(*types.Signature)
@@ -1667,9 +1767,7 @@ func (t *translator) checkPunCut(call *gnolang.CallExpr) {
 	if !t.foreignObject(t.ti.at(call.Args[0].GetSpan())) {
 		return
 	}
-	t.cuts = append(t.cuts, fmt.Sprintf(
-		"conversion at %s:%d from a value that may be another realm's object cuts the path: the VM rejects it (illegal conversion of readonly or externally stored value)",
-		t.ti.self, call.GetSpan().Pos.Line))
+	t.cutAt(call.GetSpan().Pos.Line)
 }
 
 // pointerNamed is *N for a pointer to a named type, else nil.
@@ -1696,7 +1794,31 @@ func (t *translator) foreignObject(typ types.Type) bool {
 	if t.isLocalPkg(n.Obj().Pkg()) {
 		p = t.ownPath()
 	}
-	return p != t.ownPath() && (isRealmPath(p) || strings.Contains(p, "/p/"))
+	return p != t.ownPath() && (isRealmPath(p) || isLibPath(p))
+}
+
+// foreignValue: e is, or refers to, an object that may be another realm's, of a
+// type not this package's; an entry's argument counts, its caller may be one.
+// string(b) only reads it, which the VM allows.
+func (t *translator) foreignValue(e gnolang.Expr, to types.Type) bool {
+	return t.foreignPart(t.ti.at(e.GetSpan()), to, t.launderObjects(e))
+}
+
+// foreignPart is foreignValue for a value of type typ that is one of objs.
+func (t *translator) foreignPart(typ, to types.Type, objs []string) bool {
+	if t.ownPath() == "" { // a library runs for any realm: only what it makes is its caller's
+		if _, basic := typeUnder(nonNil(typ)).(*types.Basic); basic || types.Identical(nonNilRaw(typ), nonNilRaw(to)) || len(objs) > 0 && !slices.ContainsFunc(objs, isExt) {
+			return false
+		}
+		b, ok := typeUnder(to).(*types.Basic)
+		return !ok || b.Info()&types.IsString == 0
+	}
+	unseen := len(objs) == 0 && t.stampMode() != "p" && t.pt != nil && t.pt.foreign.may(typ)
+	if _, basic := typeUnder(typ).(*types.Basic); typ == nil || basic || t.typeRealm(typ) == t.ownPath() || !unseen && !mayBeForeign(objs) && !slices.ContainsFunc(objs, isFreshObj) {
+		return false
+	}
+	b, ok := typeUnder(to).(*types.Basic)
+	return !ok || b.Info()&types.IsString == 0
 }
 
 func (t *translator) conversion(call *gnolang.CallExpr, pre *[]string, indent string) (string, bool) {
@@ -1708,6 +1830,7 @@ func (t *translator) conversion(call *gnolang.CallExpr, pre *[]string, indent st
 		return "", false
 	}
 	to, from := t.ti.at(call.GetSpan()), t.ti.at(call.Args[0].GetSpan())
+	t.conversionCut(call)
 	// `[]int(nil)` is Gno's way of writing a fresh empty slice to append
 	// into. A nil slice has length and capacity zero, which is the same
 	// header `var x []T` gets.
@@ -1750,11 +1873,12 @@ func (t *translator) conversion(call *gnolang.CallExpr, pre *[]string, indent st
 	// int <-> float. Neither direction is the identity, and treating
 	// int(f) as one claimed that a float equals its integer part.
 	case isFloaty(nonNil(to)) && isIntegral(nonNil(from)):
-		v := fmt.Sprintf("fFromInt(%s)", t.expr(call.Args[0], pre, indent))
+		v := t.expr(call.Args[0], pre, indent)
 		if isFloat32Type(to) {
-			return "fRound32(" + v + ")", true
+			t.useInt32()
+			return "fInt32(" + v + ")", true
 		}
-		return v, true
+		return "fFromInt(" + v + ")", true
 	case isIntegral(nonNil(to)) && isFloaty(nonNil(from)):
 		return fmt.Sprintf("fToInt(%s)", t.expr(call.Args[0], pre, indent)), true
 	case isByteSlice(to) && isStringy(from):
@@ -1906,6 +2030,12 @@ func typeMayDispatchPrint(typ types.Type) bool {
 	if types.IsInterface(typ) {
 		return true
 	}
+	if p, ok := typ.Underlying().(*types.Pointer); ok {
+		_, plain := typ.(*types.Pointer)
+		if _, twice := p.Elem().Underlying().(*types.Pointer); !plain || twice || types.IsInterface(p.Elem()) {
+			return true // the VM's search for a method stops on such a type
+		}
+	}
 	return hasStringOrErrorMethod(typ)
 }
 
@@ -1930,4 +2060,16 @@ func (t *translator) printDispatchStub(builtin string) string {
 		t.results[name] = 0
 	}
 	return name
+}
+
+// useInt32 declares fInt32, a whole number straight into a float32. The VM
+// rounds it once, and what goes through a float64 twice: the same for a number
+// the float64 holds exactly.
+func (t *translator) useInt32() {
+	if t.extern["fInt32"] == "" {
+		t.extern["fInt32"] = `function fInt32(i: Int): Flt
+  ensures -9007199254740992 <= i && i <= 9007199254740992 ==> result == fRound32(fFromInt(i))
+`
+		t.externOrder = append(t.externOrder, "fInt32")
+	}
 }

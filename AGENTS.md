@@ -24,6 +24,7 @@
 | `slices.go` | slices, arrays, maps and their literals |
 | `prelude.go` | the passes before any body, and closure lifting |
 | `spec.go`, `specexpr.go` | the ghost language: how it is written, its clauses, then its expressions |
+| `promise.go` | what a promise names, selects, binds and holds tickets for: ask it, never search the text |
 | `ghostdecl.go` | predicates, pure functions, assumed and callback contracts |
 | `speclib.go`, `speclib/` | `use` resolution, and the shipped modules |
 | `globals.go`, `globals_invariants.go`, `globals_trees.go` | package globals, realm/type invariants, and object/map tree models |
@@ -338,6 +339,7 @@ Measure before and after; revert anything that only moves the cause.
 | `scripts/random.sh`, `random-programs` in GitHub Actions | the same on 10 machines, new seeds every night or by hand for longer; the `total` job adds them up, and a log's first line repeats its seed |
 | `check-waves.sh` | an upstream package whose verdict changed; `wave_status.py` writes the counts the READMEs quote |
 | `TestNoNewNameTextComparisons` | code that decides by a name's spelling; `oracle/NAMETEXT` lists the sites left |
+| `TestNoNewTextPatterns` | one more text pattern where a promise should be read with `promise.go`; `oracle/PATTERNS` holds the counts |
 | `TestEveryModuleIsExercised` | a library module no file uses, so nothing proves it still works |
 
 `TestEmits` exists because "it did not refuse" is too weak: `case nil:`

@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -437,64 +438,70 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l48(sk, i) } opqP_opq_l48(sk, i) >= none }
   function opqP_opq_l71(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l71(sk, i) } opqP_opq_l71(sk, i) >= none }
-  function opqP_opq_l101(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l101(sk, i) } opqP_opq_l101(sk, i) >= none }
-  function opqP_opq_l112(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l112(sk, i) } opqP_opq_l112(sk, i) >= none }
-  function opqP_opq_l127(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l127(sk, i) } opqP_opq_l127(sk, i) >= none }
-  function opqP_opq_l133(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l133(sk, i) } opqP_opq_l133(sk, i) >= none }
-  function opqP_opq_l139(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l139(sk, i) } opqP_opq_l139(sk, i) >= none }
-  function opqP_opq_l185(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l185(sk, i) } opqP_opq_l185(sk, i) >= none }
-  function opqP_opq_l196(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l196(sk, i) } opqP_opq_l196(sk, i) >= none }
-  function opqP_opq_l224(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l224(sk, i) } opqP_opq_l224(sk, i) >= none }
-  function opqP_opq_l235(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l235(sk, i) } opqP_opq_l235(sk, i) >= none }
-  function opqP_opq_l250(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l250(sk, i) } opqP_opq_l250(sk, i) >= none }
-  function opqP_opq_l256(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l256(sk, i) } opqP_opq_l256(sk, i) >= none }
-  function opqP_opq_l262(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l262(sk, i) } opqP_opq_l262(sk, i) >= none }
-  function opqP_opq_l309(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l309(sk, i) } opqP_opq_l309(sk, i) >= none }
-  function opqP_opq_l320(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l320(sk, i) } opqP_opq_l320(sk, i) >= none }
-  function opqP_opq_l349(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l349(sk, i) } opqP_opq_l349(sk, i) >= none }
-  function opqP_opq_l355(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l355(sk, i) } opqP_opq_l355(sk, i) >= none }
-  function opqP_opq_l361(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l361(sk, i) } opqP_opq_l361(sk, i) >= none }
-  function opqP_opq_l367(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l367(sk, i) } opqP_opq_l367(sk, i) >= none }
+  function opqP_opq_l100(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l100(sk, i) } opqP_opq_l100(sk, i) >= none }
+  function opqP_opq_l106(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l106(sk, i) } opqP_opq_l106(sk, i) >= none }
+  function opqP_opq_l117(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l117(sk, i) } opqP_opq_l117(sk, i) >= none }
+  function opqP_opq_l132(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l132(sk, i) } opqP_opq_l132(sk, i) >= none }
+  function opqP_opq_l138(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l138(sk, i) } opqP_opq_l138(sk, i) >= none }
+  function opqP_opq_l144(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l144(sk, i) } opqP_opq_l144(sk, i) >= none }
+  function opqP_opq_l190(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l190(sk, i) } opqP_opq_l190(sk, i) >= none }
+  function opqP_opq_l201(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l201(sk, i) } opqP_opq_l201(sk, i) >= none }
+  function opqP_opq_l228(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l228(sk, i) } opqP_opq_l228(sk, i) >= none }
+  function opqP_opq_l234(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l234(sk, i) } opqP_opq_l234(sk, i) >= none }
+  function opqP_opq_l245(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l245(sk, i) } opqP_opq_l245(sk, i) >= none }
+  function opqP_opq_l260(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l260(sk, i) } opqP_opq_l260(sk, i) >= none }
+  function opqP_opq_l266(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l266(sk, i) } opqP_opq_l266(sk, i) >= none }
+  function opqP_opq_l272(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l272(sk, i) } opqP_opq_l272(sk, i) >= none }
+  function opqP_opq_l319(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l319(sk, i) } opqP_opq_l319(sk, i) >= none }
+  function opqP_opq_l325(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l325(sk, i) } opqP_opq_l325(sk, i) >= none }
+  function opqP_opq_l336(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l336(sk, i) } opqP_opq_l336(sk, i) >= none }
+  function opqP_opq_l365(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l365(sk, i) } opqP_opq_l365(sk, i) >= none }
+  function opqP_opq_l371(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l371(sk, i) } opqP_opq_l371(sk, i) >= none }
   function opqP_opq_l377(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l377(sk, i) } opqP_opq_l377(sk, i) >= none }
   function opqP_opq_l383(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l383(sk, i) } opqP_opq_l383(sk, i) >= none }
-  function opqP_opq_l389(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l389(sk, i) } opqP_opq_l389(sk, i) >= none }
-  function opqP_opq_l395(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l395(sk, i) } opqP_opq_l395(sk, i) >= none }
+  function opqP_opq_l393(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l393(sk, i) } opqP_opq_l393(sk, i) >= none }
+  function opqP_opq_l399(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l399(sk, i) } opqP_opq_l399(sk, i) >= none }
   function opqP_opq_l405(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l405(sk, i) } opqP_opq_l405(sk, i) >= none }
   function opqP_opq_l411(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l411(sk, i) } opqP_opq_l411(sk, i) >= none }
-  function opqP_opq_l417(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l417(sk, i) } opqP_opq_l417(sk, i) >= none }
-  function opqP_opq_l423(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l423(sk, i) } opqP_opq_l423(sk, i) >= none }
-  function opqP_opq_l432(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l432(sk, i) } opqP_opq_l432(sk, i) >= none }
-  function opqP_opq_l438(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l438(sk, i) } opqP_opq_l438(sk, i) >= none }
-  function opqP_opq_l444(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l444(sk, i) } opqP_opq_l444(sk, i) >= none }
+  function opqP_opq_l421(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l421(sk, i) } opqP_opq_l421(sk, i) >= none }
+  function opqP_opq_l427(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l427(sk, i) } opqP_opq_l427(sk, i) >= none }
+  function opqP_opq_l433(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l433(sk, i) } opqP_opq_l433(sk, i) >= none }
+  function opqP_opq_l439(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l439(sk, i) } opqP_opq_l439(sk, i) >= none }
+  function opqP_opq_l448(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l448(sk, i) } opqP_opq_l448(sk, i) >= none }
+  function opqP_opq_l454(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l454(sk, i) } opqP_opq_l454(sk, i) >= none }
+  function opqP_opq_l460(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l460(sk, i) } opqP_opq_l460(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1006,402 +1013,439 @@ method Distributor_Verify(d: Ref, index: Int, account: Seq[Int], amount: Int, pr
   requires proof.slice_len >= 0 && proof.slice_off >= 0 && proof.slice_len <= proof.slice_cap
   ensures (d != null ==> acc(d.Distributor_root, 1/2) && acc(d.Distributor_root.slice_arr, 1/2) && acc(d.Distributor_root.slice_off, 1/2) && acc(d.Distributor_root.slice_len, 1/2) && acc(d.Distributor_root.slice_cap, 1/2) && d.Distributor_root.slice_off >= 0 && 0 <= d.Distributor_root.slice_len && d.Distributor_root.slice_len <= d.Distributor_root.slice_cap)
 {
+  var pg2: Ref
   var tmp80: Ref
   var tmp81: Ref
   var tmp82: Ref
   var tmp83: Ref
   var tmp84: Ref
-  var tmp85: Ref
+  var held85: Perm
   var held86: Perm
   var held87: Perm
   var held88: Perm
   var held89: Perm
-  var held90: Perm
-  var opqh96: Ref
+  var opqh95: Ref
+  var opqh96: Int
   var opqh97: Int
   var opqh98: Int
-  var opqh99: Int
-  var opqg100: Bool
-  var opqs101: Ref
-  var held102: Perm
-  var held103: Perm
-  var held104: Perm
-  var held105: Perm
-  var held106: Perm
-  var opqh107: Ref
-  var opqh108: Int
-  var opqh109: Int
-  var opqh110: Int
-  var opqg111: Bool
-  var opqs112: Ref
-  var held113: Perm
-  var held114: Perm
-  var held115: Perm
-  var held116: Perm
-  var held117: Perm
-  var tmp118: Bool
-  var tmp119: Ref
-  var tmp120: Ref
-  var tmp121: Ref
-  var opqh122: Ref
-  var opqh123: Int
-  var opqh124: Int
-  var opqh125: Int
-  var opqg126: Bool
-  var opqs127: Ref
-  var opqh128: Ref
+  var opqg99: Bool
+  var opqs100: Ref
+  var opqh101: Ref
+  var opqh102: Int
+  var opqh103: Int
+  var opqh104: Int
+  var opqg105: Bool
+  var opqs106: Ref
+  var held107: Perm
+  var held108: Perm
+  var held109: Perm
+  var held110: Perm
+  var held111: Perm
+  var opqh112: Ref
+  var opqh113: Int
+  var opqh114: Int
+  var opqh115: Int
+  var opqg116: Bool
+  var opqs117: Ref
+  var held118: Perm
+  var held119: Perm
+  var held120: Perm
+  var held121: Perm
+  var held122: Perm
+  var tmp123: Bool
+  var tmp124: Ref
+  var tmp125: Ref
+  var tmp126: Ref
+  var opqh127: Ref
+  var opqh128: Int
   var opqh129: Int
   var opqh130: Int
-  var opqh131: Int
-  var opqg132: Bool
-  var opqs133: Ref
-  var opqh134: Ref
+  var opqg131: Bool
+  var opqs132: Ref
+  var opqh133: Ref
+  var opqh134: Int
   var opqh135: Int
   var opqh136: Int
-  var opqh137: Int
-  var opqg138: Bool
-  var opqs139: Ref
-  var held140: Perm
-  var held141: Perm
-  var held142: Perm
-  var held143: Perm
-  var held144: Perm
-  var held150: Perm
-  var held151: Perm
-  var held152: Perm
-  var held153: Perm
-  var held154: Perm
+  var opqg137: Bool
+  var opqs138: Ref
+  var opqh139: Ref
+  var opqh140: Int
+  var opqh141: Int
+  var opqh142: Int
+  var opqg143: Bool
+  var opqs144: Ref
+  var held145: Perm
+  var held146: Perm
+  var held147: Perm
+  var held148: Perm
+  var held149: Perm
   var held155: Perm
   var held156: Perm
   var held157: Perm
   var held158: Perm
   var held159: Perm
+  var held160: Perm
+  var held161: Perm
+  var held162: Perm
+  var held163: Perm
+  var held164: Perm
   inhale inU64(index)
   inhale inI64(amount)
-  tmp80 := d.Distributor_root
-  tmp81 := AirdropLeaf(index, account, amount)
+  pg2 := d.Distributor_root
+  tmp80 := AirdropLeaf(index, account, amount)
+  if (perm(d.Distributor_root) > none) {
+    tmp81 := d.Distributor_root
+  } else {
+    tmp81 := null
+  }
   if (perm(d.Distributor_root) > none) {
     tmp82 := d.Distributor_root
   } else {
     tmp82 := null
   }
-  if (perm(d.Distributor_root) > none) {
-    tmp83 := d.Distributor_root
+  if (perm(d.Distributor_claimed) > none) {
+    tmp83 := d.Distributor_claimed
   } else {
     tmp83 := null
   }
-  if (perm(d.Distributor_claimed) > none) {
-    tmp84 := d.Distributor_claimed
+  if (perm(tmp83.Bitmap_words) > none) {
+    tmp84 := tmp83.Bitmap_words
   } else {
     tmp84 := null
   }
-  if (perm(tmp84.Bitmap_words) > none) {
-    tmp85 := tmp84.Bitmap_words
-  } else {
-    tmp85 := null
-  }
   slot_reentry()
-  held86 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held86) // a call through an interface can re-enter and change this
-  inhale acc(d.Distributor_root, held86)
-  held87 := perm(tmp83.slice_arr)
-  exhale acc(tmp83.slice_arr, held87) // a call through an interface can re-enter and change this
-  inhale acc(tmp83.slice_arr, held87)
-  held88 := perm(tmp83.slice_cap)
-  exhale acc(tmp83.slice_cap, held88) // a call through an interface can re-enter and change this
-  inhale acc(tmp83.slice_cap, held88)
-  held89 := perm(tmp83.slice_len)
-  exhale acc(tmp83.slice_len, held89) // a call through an interface can re-enter and change this
-  inhale acc(tmp83.slice_len, held89)
-  held90 := perm(tmp83.slice_off)
-  exhale acc(tmp83.slice_off, held90) // a call through an interface can re-enter and change this
-  inhale acc(tmp83.slice_off, held90)
-  inhale perm(tmp83.slice_off) > none && perm(tmp83.slice_len) > none && perm(tmp83.slice_cap) > none ==> tmp83.slice_off >= 0 && 0 <= tmp83.slice_len && tmp83.slice_len <= tmp83.slice_cap
-  label opq_f91
+  held85 := perm(d.Distributor_root)
+  exhale acc(d.Distributor_root, held85) // a call through an interface can re-enter and change this
+  inhale acc(d.Distributor_root, held85)
+  held86 := perm(tmp82.slice_arr)
+  exhale acc(tmp82.slice_arr, held86) // a call through an interface can re-enter and change this
+  inhale acc(tmp82.slice_arr, held86)
+  held87 := perm(tmp82.slice_cap)
+  exhale acc(tmp82.slice_cap, held87) // a call through an interface can re-enter and change this
+  inhale acc(tmp82.slice_cap, held87)
+  held88 := perm(tmp82.slice_len)
+  exhale acc(tmp82.slice_len, held88) // a call through an interface can re-enter and change this
+  inhale acc(tmp82.slice_len, held88)
+  held89 := perm(tmp82.slice_off)
+  exhale acc(tmp82.slice_off, held89) // a call through an interface can re-enter and change this
+  inhale acc(tmp82.slice_off, held89)
+  inhale perm(tmp82.slice_off) > none && perm(tmp82.slice_len) > none && perm(tmp82.slice_cap) > none ==> tmp82.slice_off >= 0 && 0 <= tmp82.slice_len && tmp82.slice_len <= tmp82.slice_cap
+  label opq_f90
   exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f91](perm(hr0.elem_Int)))
-  label opq_f92
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f90](perm(hr0.elem_Int)))
+  label opq_f91
   exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f92](perm(hr0.slice_arr)))
-  label opq_f93
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f91](perm(hr0.slice_arr)))
+  label opq_f92
   exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f93](perm(hr0.slice_cap)))
-  label opq_f94
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f92](perm(hr0.slice_cap)))
+  label opq_f93
   exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f94](perm(hr0.slice_len)))
-  label opq_f95
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f93](perm(hr0.slice_len)))
+  label opq_f94
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f95](perm(hr0.slice_off)))
-  if (proof != null) {
-    if (perm(proof.slice_arr) > none && perm(proof.slice_off) > none && perm(proof.slice_len) > none && perm(proof.slice_cap) > none) {
-      opqg100 := true
-      opqh96 := proof.slice_arr
-      opqh97 := proof.slice_off
-      opqh98 := proof.slice_len
-      opqh99 := proof.slice_cap
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f94](perm(hr0.slice_off)))
+  if (pg2 != null) {
+    if (perm(pg2.slice_arr) > none && perm(pg2.slice_off) > none && perm(pg2.slice_len) > none && perm(pg2.slice_cap) > none) {
+      opqg99 := true
+      opqh95 := pg2.slice_arr
+      opqh96 := pg2.slice_off
+      opqh97 := pg2.slice_len
+      opqh98 := pg2.slice_cap
     } else {
-      opqg100 := false
-      opqh96 := null
+      opqg99 := false
+      opqh95 := null
+      opqh96 := 0
       opqh97 := 0
       opqh98 := 0
-      opqh99 := 0
     }
   } else {
-    opqg100 := false
-    opqh96 := null
+    opqg99 := false
+    opqh95 := null
+    opqh96 := 0
     opqh97 := 0
     opqh98 := 0
-    opqh99 := 0
   }
-  opqs101 := new()
-  if (opqg100) {
-    inhale (proof != null ==> (forall hq20: Int :: { aloc(opqh96, hq20) } opqh97 <= hq20 && hq20 < opqh97 + opqh99 ==> opqP_opq_l101(opqs101, hq20) == perm(aloc(opqh96, hq20).elem_Ref)))
-    label opq_l101 // opaque call: only private locals keep their facts
-    exhale (proof != null ==> (forall hq20: Int :: { aloc(opqh96, hq20) } opqh97 <= hq20 && hq20 < opqh97 + opqh99 ==> acc(aloc(opqh96, hq20).elem_Ref, opqP_opq_l101(opqs101, hq20)))) // opaque call: only private locals keep their facts
-    inhale (proof != null ==> (forall hq20: Int :: { aloc(opqh96, hq20) } opqh97 <= hq20 && hq20 < opqh97 + opqh99 ==> acc(aloc(opqh96, hq20).elem_Ref, opqP_opq_l101(opqs101, hq20))))
+  opqs100 := new()
+  if (opqg99) {
+    inhale (pg2 != null ==> (forall hq19: Int :: { aloc(opqh95, hq19) } opqh96 <= hq19 && hq19 < opqh96 + opqh98 ==> opqP_opq_l100(opqs100, hq19) == perm(aloc(opqh95, hq19).elem_Int)))
+    label opq_l100 // opaque call: only private locals keep their facts
+    exhale (pg2 != null ==> (forall hq19: Int :: { aloc(opqh95, hq19) } opqh96 <= hq19 && hq19 < opqh96 + opqh98 ==> acc(aloc(opqh95, hq19).elem_Int, opqP_opq_l100(opqs100, hq19)))) // opaque call: only private locals keep their facts
+    inhale (pg2 != null ==> (forall hq19: Int :: { aloc(opqh95, hq19) } opqh96 <= hq19 && hq19 < opqh96 + opqh98 ==> acc(aloc(opqh95, hq19).elem_Int, opqP_opq_l100(opqs100, hq19))))
   } else {
-    exhale (proof != null ==> (forall hq20: Int :: { aloc(proof.slice_arr, hq20) } proof.slice_off <= hq20 && hq20 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq20).elem_Ref))) // opaque call: only private locals keep their facts
-    inhale (proof != null ==> (forall hq20: Int :: { aloc(proof.slice_arr, hq20) } proof.slice_off <= hq20 && hq20 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq20).elem_Ref)))
+    exhale (pg2 != null ==> (forall hq19: Int :: { aloc(pg2.slice_arr, hq19) } pg2.slice_off <= hq19 && hq19 < pg2.slice_off + pg2.slice_cap ==> acc(aloc(pg2.slice_arr, hq19).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (pg2 != null ==> (forall hq19: Int :: { aloc(pg2.slice_arr, hq19) } pg2.slice_off <= hq19 && hq19 < pg2.slice_off + pg2.slice_cap ==> acc(aloc(pg2.slice_arr, hq19).elem_Int)))
   }
-  held102 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held102) // opaque call: only private locals keep their facts
-  inhale acc(d.Distributor_root, held102)
-  held103 := perm(tmp82.slice_arr)
-  exhale acc(tmp82.slice_arr, held103) // opaque call: only private locals keep their facts
-  inhale acc(tmp82.slice_arr, held103)
-  held104 := perm(tmp82.slice_cap)
-  exhale acc(tmp82.slice_cap, held104) // opaque call: only private locals keep their facts
-  inhale acc(tmp82.slice_cap, held104)
-  held105 := perm(tmp82.slice_len)
-  exhale acc(tmp82.slice_len, held105) // opaque call: only private locals keep their facts
-  inhale acc(tmp82.slice_len, held105)
-  held106 := perm(tmp82.slice_off)
-  exhale acc(tmp82.slice_off, held106) // opaque call: only private locals keep their facts
-  inhale acc(tmp82.slice_off, held106)
-  if (tmp83 != null) {
-    if (perm(tmp83.slice_arr) > none && perm(tmp83.slice_off) > none && perm(tmp83.slice_len) > none && perm(tmp83.slice_cap) > none) {
-      opqg111 := true
-      opqh107 := tmp83.slice_arr
-      opqh108 := tmp83.slice_off
-      opqh109 := tmp83.slice_len
-      opqh110 := tmp83.slice_cap
+  if (proof != null) {
+    if (perm(proof.slice_arr) > none && perm(proof.slice_off) > none && perm(proof.slice_len) > none && perm(proof.slice_cap) > none) {
+      opqg105 := true
+      opqh101 := proof.slice_arr
+      opqh102 := proof.slice_off
+      opqh103 := proof.slice_len
+      opqh104 := proof.slice_cap
     } else {
-      opqg111 := false
-      opqh107 := null
-      opqh108 := 0
-      opqh109 := 0
-      opqh110 := 0
+      opqg105 := false
+      opqh101 := null
+      opqh102 := 0
+      opqh103 := 0
+      opqh104 := 0
     }
   } else {
-    opqg111 := false
-    opqh107 := null
-    opqh108 := 0
-    opqh109 := 0
-    opqh110 := 0
+    opqg105 := false
+    opqh101 := null
+    opqh102 := 0
+    opqh103 := 0
+    opqh104 := 0
   }
-  opqs112 := new()
-  if (opqg111) {
-    inhale (tmp83 != null ==> (forall hq16: Int :: { aloc(opqh107, hq16) } opqh108 <= hq16 && hq16 < opqh108 + opqh110 ==> opqP_opq_l112(opqs112, hq16) == perm(aloc(opqh107, hq16).elem_Int)))
-    label opq_l112 // opaque call: only private locals keep their facts
-    exhale (tmp83 != null ==> (forall hq16: Int :: { aloc(opqh107, hq16) } opqh108 <= hq16 && hq16 < opqh108 + opqh110 ==> acc(aloc(opqh107, hq16).elem_Int, opqP_opq_l112(opqs112, hq16)))) // opaque call: only private locals keep their facts
-    inhale (tmp83 != null ==> (forall hq16: Int :: { aloc(opqh107, hq16) } opqh108 <= hq16 && hq16 < opqh108 + opqh110 ==> acc(aloc(opqh107, hq16).elem_Int, opqP_opq_l112(opqs112, hq16))))
+  opqs106 := new()
+  if (opqg105) {
+    inhale (proof != null ==> (forall hq22: Int :: { aloc(opqh101, hq22) } opqh102 <= hq22 && hq22 < opqh102 + opqh104 ==> opqP_opq_l106(opqs106, hq22) == perm(aloc(opqh101, hq22).elem_Ref)))
+    label opq_l106 // opaque call: only private locals keep their facts
+    exhale (proof != null ==> (forall hq22: Int :: { aloc(opqh101, hq22) } opqh102 <= hq22 && hq22 < opqh102 + opqh104 ==> acc(aloc(opqh101, hq22).elem_Ref, opqP_opq_l106(opqs106, hq22)))) // opaque call: only private locals keep their facts
+    inhale (proof != null ==> (forall hq22: Int :: { aloc(opqh101, hq22) } opqh102 <= hq22 && hq22 < opqh102 + opqh104 ==> acc(aloc(opqh101, hq22).elem_Ref, opqP_opq_l106(opqs106, hq22))))
   } else {
-    exhale (tmp83 != null ==> (forall hq16: Int :: { aloc(tmp83.slice_arr, hq16) } tmp83.slice_off <= hq16 && hq16 < tmp83.slice_off + tmp83.slice_cap ==> acc(aloc(tmp83.slice_arr, hq16).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (tmp83 != null ==> (forall hq16: Int :: { aloc(tmp83.slice_arr, hq16) } tmp83.slice_off <= hq16 && hq16 < tmp83.slice_off + tmp83.slice_cap ==> acc(aloc(tmp83.slice_arr, hq16).elem_Int)))
+    exhale (proof != null ==> (forall hq22: Int :: { aloc(proof.slice_arr, hq22) } proof.slice_off <= hq22 && hq22 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq22).elem_Ref))) // opaque call: only private locals keep their facts
+    inhale (proof != null ==> (forall hq22: Int :: { aloc(proof.slice_arr, hq22) } proof.slice_off <= hq22 && hq22 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq22).elem_Ref)))
   }
-  held113 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held113) // opaque call: only private locals keep their facts
-  inhale acc(d.Distributor_root, held113)
-  held114 := perm(d.Distributor_claimed)
-  exhale acc(d.Distributor_claimed, held114) // opaque call: only private locals keep their facts
-  inhale acc(d.Distributor_claimed, held114)
-  held115 := perm(tmp84.Bitmap_words)
-  exhale acc(tmp84.Bitmap_words, held115) // opaque call: only private locals keep their facts
-  inhale acc(tmp84.Bitmap_words, held115)
-  held116 := perm(tmp85.map_Int_Int)
-  exhale acc(tmp85.map_Int_Int, held116) // opaque call: only private locals keep their facts
-  inhale acc(tmp85.map_Int_Int, held116)
-  held117 := perm(tmp84.Bitmap_count)
-  exhale acc(tmp84.Bitmap_count, held117) // opaque call: only private locals keep their facts
-  inhale acc(tmp84.Bitmap_count, held117)
+  held107 := perm(d.Distributor_root)
+  exhale acc(d.Distributor_root, held107) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_root, held107)
+  held108 := perm(tmp81.slice_arr)
+  exhale acc(tmp81.slice_arr, held108) // opaque call: only private locals keep their facts
+  inhale acc(tmp81.slice_arr, held108)
+  held109 := perm(tmp81.slice_cap)
+  exhale acc(tmp81.slice_cap, held109) // opaque call: only private locals keep their facts
+  inhale acc(tmp81.slice_cap, held109)
+  held110 := perm(tmp81.slice_len)
+  exhale acc(tmp81.slice_len, held110) // opaque call: only private locals keep their facts
+  inhale acc(tmp81.slice_len, held110)
+  held111 := perm(tmp81.slice_off)
+  exhale acc(tmp81.slice_off, held111) // opaque call: only private locals keep their facts
+  inhale acc(tmp81.slice_off, held111)
+  if (tmp82 != null) {
+    if (perm(tmp82.slice_arr) > none && perm(tmp82.slice_off) > none && perm(tmp82.slice_len) > none && perm(tmp82.slice_cap) > none) {
+      opqg116 := true
+      opqh112 := tmp82.slice_arr
+      opqh113 := tmp82.slice_off
+      opqh114 := tmp82.slice_len
+      opqh115 := tmp82.slice_cap
+    } else {
+      opqg116 := false
+      opqh112 := null
+      opqh113 := 0
+      opqh114 := 0
+      opqh115 := 0
+    }
+  } else {
+    opqg116 := false
+    opqh112 := null
+    opqh113 := 0
+    opqh114 := 0
+    opqh115 := 0
+  }
+  opqs117 := new()
+  if (opqg116) {
+    inhale (tmp82 != null ==> (forall hq16: Int :: { aloc(opqh112, hq16) } opqh113 <= hq16 && hq16 < opqh113 + opqh115 ==> opqP_opq_l117(opqs117, hq16) == perm(aloc(opqh112, hq16).elem_Int)))
+    label opq_l117 // opaque call: only private locals keep their facts
+    exhale (tmp82 != null ==> (forall hq16: Int :: { aloc(opqh112, hq16) } opqh113 <= hq16 && hq16 < opqh113 + opqh115 ==> acc(aloc(opqh112, hq16).elem_Int, opqP_opq_l117(opqs117, hq16)))) // opaque call: only private locals keep their facts
+    inhale (tmp82 != null ==> (forall hq16: Int :: { aloc(opqh112, hq16) } opqh113 <= hq16 && hq16 < opqh113 + opqh115 ==> acc(aloc(opqh112, hq16).elem_Int, opqP_opq_l117(opqs117, hq16))))
+  } else {
+    exhale (tmp82 != null ==> (forall hq16: Int :: { aloc(tmp82.slice_arr, hq16) } tmp82.slice_off <= hq16 && hq16 < tmp82.slice_off + tmp82.slice_cap ==> acc(aloc(tmp82.slice_arr, hq16).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (tmp82 != null ==> (forall hq16: Int :: { aloc(tmp82.slice_arr, hq16) } tmp82.slice_off <= hq16 && hq16 < tmp82.slice_off + tmp82.slice_cap ==> acc(aloc(tmp82.slice_arr, hq16).elem_Int)))
+  }
+  held118 := perm(d.Distributor_root)
+  exhale acc(d.Distributor_root, held118) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_root, held118)
+  held119 := perm(d.Distributor_claimed)
+  exhale acc(d.Distributor_claimed, held119) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_claimed, held119)
+  held120 := perm(tmp83.Bitmap_words)
+  exhale acc(tmp83.Bitmap_words, held120) // opaque call: only private locals keep their facts
+  inhale acc(tmp83.Bitmap_words, held120)
+  held121 := perm(tmp84.map_Int_Int)
+  exhale acc(tmp84.map_Int_Int, held121) // opaque call: only private locals keep their facts
+  inhale acc(tmp84.map_Int_Int, held121)
+  held122 := perm(tmp83.Bitmap_count)
+  exhale acc(tmp83.Bitmap_count, held122) // opaque call: only private locals keep their facts
+  inhale acc(tmp83.Bitmap_count, held122)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  tmp118 := Verify(tmp80, tmp81, proof)
+  tmp123 := Verify(pg2, tmp80, proof)
   if (perm(d.Distributor_root) > none) {
-    tmp119 := d.Distributor_root
+    tmp124 := d.Distributor_root
   } else {
-    tmp119 := null
+    tmp124 := null
   }
   if (perm(d.Distributor_claimed) > none) {
-    tmp120 := d.Distributor_claimed
+    tmp125 := d.Distributor_claimed
   } else {
-    tmp120 := null
+    tmp125 := null
   }
-  if (perm(tmp120.Bitmap_words) > none) {
-    tmp121 := tmp120.Bitmap_words
+  if (perm(tmp125.Bitmap_words) > none) {
+    tmp126 := tmp125.Bitmap_words
   } else {
-    tmp121 := null
+    tmp126 := null
   }
   slot_reentry()
-  if (tmp80 != null) {
-    if (perm(tmp80.slice_arr) > none && perm(tmp80.slice_off) > none && perm(tmp80.slice_len) > none && perm(tmp80.slice_cap) > none) {
-      opqg126 := true
-      opqh122 := tmp80.slice_arr
-      opqh123 := tmp80.slice_off
-      opqh124 := tmp80.slice_len
-      opqh125 := tmp80.slice_cap
+  if (pg2 != null) {
+    if (perm(pg2.slice_arr) > none && perm(pg2.slice_off) > none && perm(pg2.slice_len) > none && perm(pg2.slice_cap) > none) {
+      opqg131 := true
+      opqh127 := pg2.slice_arr
+      opqh128 := pg2.slice_off
+      opqh129 := pg2.slice_len
+      opqh130 := pg2.slice_cap
     } else {
-      opqg126 := false
-      opqh122 := null
-      opqh123 := 0
-      opqh124 := 0
-      opqh125 := 0
-    }
-  } else {
-    opqg126 := false
-    opqh122 := null
-    opqh123 := 0
-    opqh124 := 0
-    opqh125 := 0
-  }
-  opqs127 := new()
-  if (opqg126) {
-    inhale (tmp80 != null ==> (forall hq23: Int :: { aloc(opqh122, hq23) } opqh123 <= hq23 && hq23 < opqh123 + opqh125 ==> opqP_opq_l127(opqs127, hq23) == perm(aloc(opqh122, hq23).elem_Int)))
-    label opq_l127 // a call with no contract can change this
-    exhale (tmp80 != null ==> (forall hq23: Int :: { aloc(opqh122, hq23) } opqh123 <= hq23 && hq23 < opqh123 + opqh125 ==> acc(aloc(opqh122, hq23).elem_Int, opqP_opq_l127(opqs127, hq23)))) // a call with no contract can change this
-    inhale (tmp80 != null ==> (forall hq23: Int :: { aloc(opqh122, hq23) } opqh123 <= hq23 && hq23 < opqh123 + opqh125 ==> acc(aloc(opqh122, hq23).elem_Int, opqP_opq_l127(opqs127, hq23))))
-  } else {
-    exhale (tmp80 != null ==> (forall hq23: Int :: { aloc(tmp80.slice_arr, hq23) } tmp80.slice_off <= hq23 && hq23 < tmp80.slice_off + tmp80.slice_cap ==> acc(aloc(tmp80.slice_arr, hq23).elem_Int))) // a call with no contract can change this
-    inhale (tmp80 != null ==> (forall hq23: Int :: { aloc(tmp80.slice_arr, hq23) } tmp80.slice_off <= hq23 && hq23 < tmp80.slice_off + tmp80.slice_cap ==> acc(aloc(tmp80.slice_arr, hq23).elem_Int)))
-  }
-  if (tmp81 != null) {
-    if (perm(tmp81.slice_arr) > none && perm(tmp81.slice_off) > none && perm(tmp81.slice_len) > none && perm(tmp81.slice_cap) > none) {
-      opqg132 := true
-      opqh128 := tmp81.slice_arr
-      opqh129 := tmp81.slice_off
-      opqh130 := tmp81.slice_len
-      opqh131 := tmp81.slice_cap
-    } else {
-      opqg132 := false
-      opqh128 := null
+      opqg131 := false
+      opqh127 := null
+      opqh128 := 0
       opqh129 := 0
       opqh130 := 0
-      opqh131 := 0
     }
   } else {
-    opqg132 := false
-    opqh128 := null
+    opqg131 := false
+    opqh127 := null
+    opqh128 := 0
     opqh129 := 0
     opqh130 := 0
-    opqh131 := 0
   }
-  opqs133 := new()
-  if (opqg132) {
-    inhale (tmp81 != null ==> (forall hq25: Int :: { aloc(opqh128, hq25) } opqh129 <= hq25 && hq25 < opqh129 + opqh131 ==> opqP_opq_l133(opqs133, hq25) == perm(aloc(opqh128, hq25).elem_Int)))
-    label opq_l133 // a call with no contract can change this
-    exhale (tmp81 != null ==> (forall hq25: Int :: { aloc(opqh128, hq25) } opqh129 <= hq25 && hq25 < opqh129 + opqh131 ==> acc(aloc(opqh128, hq25).elem_Int, opqP_opq_l133(opqs133, hq25)))) // a call with no contract can change this
-    inhale (tmp81 != null ==> (forall hq25: Int :: { aloc(opqh128, hq25) } opqh129 <= hq25 && hq25 < opqh129 + opqh131 ==> acc(aloc(opqh128, hq25).elem_Int, opqP_opq_l133(opqs133, hq25))))
+  opqs132 := new()
+  if (opqg131) {
+    inhale (pg2 != null ==> (forall hq24: Int :: { aloc(opqh127, hq24) } opqh128 <= hq24 && hq24 < opqh128 + opqh130 ==> opqP_opq_l132(opqs132, hq24) == perm(aloc(opqh127, hq24).elem_Int)))
+    label opq_l132 // a call with no contract can change this
+    exhale (pg2 != null ==> (forall hq24: Int :: { aloc(opqh127, hq24) } opqh128 <= hq24 && hq24 < opqh128 + opqh130 ==> acc(aloc(opqh127, hq24).elem_Int, opqP_opq_l132(opqs132, hq24)))) // a call with no contract can change this
+    inhale (pg2 != null ==> (forall hq24: Int :: { aloc(opqh127, hq24) } opqh128 <= hq24 && hq24 < opqh128 + opqh130 ==> acc(aloc(opqh127, hq24).elem_Int, opqP_opq_l132(opqs132, hq24))))
   } else {
-    exhale (tmp81 != null ==> (forall hq25: Int :: { aloc(tmp81.slice_arr, hq25) } tmp81.slice_off <= hq25 && hq25 < tmp81.slice_off + tmp81.slice_cap ==> acc(aloc(tmp81.slice_arr, hq25).elem_Int))) // a call with no contract can change this
-    inhale (tmp81 != null ==> (forall hq25: Int :: { aloc(tmp81.slice_arr, hq25) } tmp81.slice_off <= hq25 && hq25 < tmp81.slice_off + tmp81.slice_cap ==> acc(aloc(tmp81.slice_arr, hq25).elem_Int)))
+    exhale (pg2 != null ==> (forall hq24: Int :: { aloc(pg2.slice_arr, hq24) } pg2.slice_off <= hq24 && hq24 < pg2.slice_off + pg2.slice_cap ==> acc(aloc(pg2.slice_arr, hq24).elem_Int))) // a call with no contract can change this
+    inhale (pg2 != null ==> (forall hq24: Int :: { aloc(pg2.slice_arr, hq24) } pg2.slice_off <= hq24 && hq24 < pg2.slice_off + pg2.slice_cap ==> acc(aloc(pg2.slice_arr, hq24).elem_Int)))
+  }
+  if (tmp80 != null) {
+    if (perm(tmp80.slice_arr) > none && perm(tmp80.slice_off) > none && perm(tmp80.slice_len) > none && perm(tmp80.slice_cap) > none) {
+      opqg137 := true
+      opqh133 := tmp80.slice_arr
+      opqh134 := tmp80.slice_off
+      opqh135 := tmp80.slice_len
+      opqh136 := tmp80.slice_cap
+    } else {
+      opqg137 := false
+      opqh133 := null
+      opqh134 := 0
+      opqh135 := 0
+      opqh136 := 0
+    }
+  } else {
+    opqg137 := false
+    opqh133 := null
+    opqh134 := 0
+    opqh135 := 0
+    opqh136 := 0
+  }
+  opqs138 := new()
+  if (opqg137) {
+    inhale (tmp80 != null ==> (forall hq26: Int :: { aloc(opqh133, hq26) } opqh134 <= hq26 && hq26 < opqh134 + opqh136 ==> opqP_opq_l138(opqs138, hq26) == perm(aloc(opqh133, hq26).elem_Int)))
+    label opq_l138 // a call with no contract can change this
+    exhale (tmp80 != null ==> (forall hq26: Int :: { aloc(opqh133, hq26) } opqh134 <= hq26 && hq26 < opqh134 + opqh136 ==> acc(aloc(opqh133, hq26).elem_Int, opqP_opq_l138(opqs138, hq26)))) // a call with no contract can change this
+    inhale (tmp80 != null ==> (forall hq26: Int :: { aloc(opqh133, hq26) } opqh134 <= hq26 && hq26 < opqh134 + opqh136 ==> acc(aloc(opqh133, hq26).elem_Int, opqP_opq_l138(opqs138, hq26))))
+  } else {
+    exhale (tmp80 != null ==> (forall hq26: Int :: { aloc(tmp80.slice_arr, hq26) } tmp80.slice_off <= hq26 && hq26 < tmp80.slice_off + tmp80.slice_cap ==> acc(aloc(tmp80.slice_arr, hq26).elem_Int))) // a call with no contract can change this
+    inhale (tmp80 != null ==> (forall hq26: Int :: { aloc(tmp80.slice_arr, hq26) } tmp80.slice_off <= hq26 && hq26 < tmp80.slice_off + tmp80.slice_cap ==> acc(aloc(tmp80.slice_arr, hq26).elem_Int)))
   }
   if (proof != null) {
     if (perm(proof.slice_arr) > none && perm(proof.slice_off) > none && perm(proof.slice_len) > none && perm(proof.slice_cap) > none) {
-      opqg138 := true
-      opqh134 := proof.slice_arr
-      opqh135 := proof.slice_off
-      opqh136 := proof.slice_len
-      opqh137 := proof.slice_cap
+      opqg143 := true
+      opqh139 := proof.slice_arr
+      opqh140 := proof.slice_off
+      opqh141 := proof.slice_len
+      opqh142 := proof.slice_cap
     } else {
-      opqg138 := false
-      opqh134 := null
-      opqh135 := 0
-      opqh136 := 0
-      opqh137 := 0
+      opqg143 := false
+      opqh139 := null
+      opqh140 := 0
+      opqh141 := 0
+      opqh142 := 0
     }
   } else {
-    opqg138 := false
-    opqh134 := null
-    opqh135 := 0
-    opqh136 := 0
-    opqh137 := 0
+    opqg143 := false
+    opqh139 := null
+    opqh140 := 0
+    opqh141 := 0
+    opqh142 := 0
   }
-  opqs139 := new()
-  if (opqg138) {
-    inhale (proof != null ==> (forall hq28: Int :: { aloc(opqh134, hq28) } opqh135 <= hq28 && hq28 < opqh135 + opqh137 ==> opqP_opq_l139(opqs139, hq28) == perm(aloc(opqh134, hq28).elem_Ref)))
-    label opq_l139 // a call with no contract can change this
-    exhale (proof != null ==> (forall hq28: Int :: { aloc(opqh134, hq28) } opqh135 <= hq28 && hq28 < opqh135 + opqh137 ==> acc(aloc(opqh134, hq28).elem_Ref, opqP_opq_l139(opqs139, hq28)))) // a call with no contract can change this
-    inhale (proof != null ==> (forall hq28: Int :: { aloc(opqh134, hq28) } opqh135 <= hq28 && hq28 < opqh135 + opqh137 ==> acc(aloc(opqh134, hq28).elem_Ref, opqP_opq_l139(opqs139, hq28))))
+  opqs144 := new()
+  if (opqg143) {
+    inhale (proof != null ==> (forall hq29: Int :: { aloc(opqh139, hq29) } opqh140 <= hq29 && hq29 < opqh140 + opqh142 ==> opqP_opq_l144(opqs144, hq29) == perm(aloc(opqh139, hq29).elem_Ref)))
+    label opq_l144 // a call with no contract can change this
+    exhale (proof != null ==> (forall hq29: Int :: { aloc(opqh139, hq29) } opqh140 <= hq29 && hq29 < opqh140 + opqh142 ==> acc(aloc(opqh139, hq29).elem_Ref, opqP_opq_l144(opqs144, hq29)))) // a call with no contract can change this
+    inhale (proof != null ==> (forall hq29: Int :: { aloc(opqh139, hq29) } opqh140 <= hq29 && hq29 < opqh140 + opqh142 ==> acc(aloc(opqh139, hq29).elem_Ref, opqP_opq_l144(opqs144, hq29))))
   } else {
-    exhale (proof != null ==> (forall hq28: Int :: { aloc(proof.slice_arr, hq28) } proof.slice_off <= hq28 && hq28 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq28).elem_Ref))) // a call with no contract can change this
-    inhale (proof != null ==> (forall hq28: Int :: { aloc(proof.slice_arr, hq28) } proof.slice_off <= hq28 && hq28 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq28).elem_Ref)))
+    exhale (proof != null ==> (forall hq29: Int :: { aloc(proof.slice_arr, hq29) } proof.slice_off <= hq29 && hq29 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq29).elem_Ref))) // a call with no contract can change this
+    inhale (proof != null ==> (forall hq29: Int :: { aloc(proof.slice_arr, hq29) } proof.slice_off <= hq29 && hq29 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq29).elem_Ref)))
   }
-  held140 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held140) // a call through an interface can re-enter and change this
-  inhale acc(d.Distributor_root, held140)
-  held141 := perm(tmp119.slice_arr)
-  exhale acc(tmp119.slice_arr, held141) // a call through an interface can re-enter and change this
-  inhale acc(tmp119.slice_arr, held141)
-  held142 := perm(tmp119.slice_cap)
-  exhale acc(tmp119.slice_cap, held142) // a call through an interface can re-enter and change this
-  inhale acc(tmp119.slice_cap, held142)
-  held143 := perm(tmp119.slice_len)
-  exhale acc(tmp119.slice_len, held143) // a call through an interface can re-enter and change this
-  inhale acc(tmp119.slice_len, held143)
-  held144 := perm(tmp119.slice_off)
-  exhale acc(tmp119.slice_off, held144) // a call through an interface can re-enter and change this
-  inhale acc(tmp119.slice_off, held144)
-  inhale perm(tmp119.slice_off) > none && perm(tmp119.slice_len) > none && perm(tmp119.slice_cap) > none ==> tmp119.slice_off >= 0 && 0 <= tmp119.slice_len && tmp119.slice_len <= tmp119.slice_cap
-  label opq_f145
+  held145 := perm(d.Distributor_root)
+  exhale acc(d.Distributor_root, held145) // a call through an interface can re-enter and change this
+  inhale acc(d.Distributor_root, held145)
+  held146 := perm(tmp124.slice_arr)
+  exhale acc(tmp124.slice_arr, held146) // a call through an interface can re-enter and change this
+  inhale acc(tmp124.slice_arr, held146)
+  held147 := perm(tmp124.slice_cap)
+  exhale acc(tmp124.slice_cap, held147) // a call through an interface can re-enter and change this
+  inhale acc(tmp124.slice_cap, held147)
+  held148 := perm(tmp124.slice_len)
+  exhale acc(tmp124.slice_len, held148) // a call through an interface can re-enter and change this
+  inhale acc(tmp124.slice_len, held148)
+  held149 := perm(tmp124.slice_off)
+  exhale acc(tmp124.slice_off, held149) // a call through an interface can re-enter and change this
+  inhale acc(tmp124.slice_off, held149)
+  inhale perm(tmp124.slice_off) > none && perm(tmp124.slice_len) > none && perm(tmp124.slice_cap) > none ==> tmp124.slice_off >= 0 && 0 <= tmp124.slice_len && tmp124.slice_len <= tmp124.slice_cap
+  label opq_f150
   exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f145](perm(hr0.elem_Int)))
-  label opq_f146
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f150](perm(hr0.elem_Int)))
+  label opq_f151
   exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f146](perm(hr0.slice_arr)))
-  label opq_f147
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f151](perm(hr0.slice_arr)))
+  label opq_f152
   exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f147](perm(hr0.slice_cap)))
-  label opq_f148
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f152](perm(hr0.slice_cap)))
+  label opq_f153
   exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f148](perm(hr0.slice_len)))
-  label opq_f149
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f153](perm(hr0.slice_len)))
+  label opq_f154
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f149](perm(hr0.slice_off)))
-  held150 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held150) // opaque call: only private locals keep their facts
-  inhale acc(d.Distributor_root, held150)
-  held151 := perm(tmp119.slice_arr)
-  exhale acc(tmp119.slice_arr, held151) // opaque call: only private locals keep their facts
-  inhale acc(tmp119.slice_arr, held151)
-  held152 := perm(tmp119.slice_cap)
-  exhale acc(tmp119.slice_cap, held152) // opaque call: only private locals keep their facts
-  inhale acc(tmp119.slice_cap, held152)
-  held153 := perm(tmp119.slice_len)
-  exhale acc(tmp119.slice_len, held153) // opaque call: only private locals keep their facts
-  inhale acc(tmp119.slice_len, held153)
-  held154 := perm(tmp119.slice_off)
-  exhale acc(tmp119.slice_off, held154) // opaque call: only private locals keep their facts
-  inhale acc(tmp119.slice_off, held154)
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f154](perm(hr0.slice_off)))
   held155 := perm(d.Distributor_root)
   exhale acc(d.Distributor_root, held155) // opaque call: only private locals keep their facts
   inhale acc(d.Distributor_root, held155)
-  held156 := perm(d.Distributor_claimed)
-  exhale acc(d.Distributor_claimed, held156) // opaque call: only private locals keep their facts
-  inhale acc(d.Distributor_claimed, held156)
-  held157 := perm(tmp120.Bitmap_words)
-  exhale acc(tmp120.Bitmap_words, held157) // opaque call: only private locals keep their facts
-  inhale acc(tmp120.Bitmap_words, held157)
-  held158 := perm(tmp121.map_Int_Int)
-  exhale acc(tmp121.map_Int_Int, held158) // opaque call: only private locals keep their facts
-  inhale acc(tmp121.map_Int_Int, held158)
-  held159 := perm(tmp120.Bitmap_count)
-  exhale acc(tmp120.Bitmap_count, held159) // opaque call: only private locals keep their facts
-  inhale acc(tmp120.Bitmap_count, held159)
+  held156 := perm(tmp124.slice_arr)
+  exhale acc(tmp124.slice_arr, held156) // opaque call: only private locals keep their facts
+  inhale acc(tmp124.slice_arr, held156)
+  held157 := perm(tmp124.slice_cap)
+  exhale acc(tmp124.slice_cap, held157) // opaque call: only private locals keep their facts
+  inhale acc(tmp124.slice_cap, held157)
+  held158 := perm(tmp124.slice_len)
+  exhale acc(tmp124.slice_len, held158) // opaque call: only private locals keep their facts
+  inhale acc(tmp124.slice_len, held158)
+  held159 := perm(tmp124.slice_off)
+  exhale acc(tmp124.slice_off, held159) // opaque call: only private locals keep their facts
+  inhale acc(tmp124.slice_off, held159)
+  held160 := perm(d.Distributor_root)
+  exhale acc(d.Distributor_root, held160) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_root, held160)
+  held161 := perm(d.Distributor_claimed)
+  exhale acc(d.Distributor_claimed, held161) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_claimed, held161)
+  held162 := perm(tmp125.Bitmap_words)
+  exhale acc(tmp125.Bitmap_words, held162) // opaque call: only private locals keep their facts
+  inhale acc(tmp125.Bitmap_words, held162)
+  held163 := perm(tmp126.map_Int_Int)
+  exhale acc(tmp126.map_Int_Int, held163) // opaque call: only private locals keep their facts
+  inhale acc(tmp126.map_Int_Int, held163)
+  held164 := perm(tmp125.Bitmap_count)
+  exhale acc(tmp125.Bitmap_count, held164) // opaque call: only private locals keep their facts
+  inhale acc(tmp125.Bitmap_count, held164)
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  res0 := tmp118
+  res0 := tmp123
 }
 
 method Distributor_Claim(d: Ref, index: Int, account: Seq[Int], amount: Int, proof: Ref) returns (res0: Ref)
@@ -1410,874 +1454,948 @@ method Distributor_Claim(d: Ref, index: Int, account: Seq[Int], amount: Int, pro
   ensures acc(d.Distributor_claimed) && acc(d.Distributor_root, 1/2) && acc(d.Distributor_root.slice_arr, 1/2) && acc(d.Distributor_root.slice_off, 1/2) && acc(d.Distributor_root.slice_len, 1/2) && acc(d.Distributor_root.slice_cap, 1/2) && d.Distributor_root.slice_off >= 0 && 0 <= d.Distributor_root.slice_len && d.Distributor_root.slice_len <= d.Distributor_root.slice_cap
   ensures (res0 != null ==> d.Distributor_claimed == old(d.Distributor_claimed))
 {
-  var tmp160: Bool
-  var tmp161: Ref
-  var held326: Perm
-  var held327: Perm
-  var held328: Perm
-  var tmp162: Ref
-  var tmp163: Ref
-  var tmp164: Ref
-  var tmp165: Ref
-  var held166: Perm
-  var held167: Perm
-  var held168: Perm
-  var held169: Perm
-  var held170: Perm
+  var tmp165: Bool
+  var tmp166: Ref
+  var held342: Perm
+  var held343: Perm
+  var held344: Perm
+  var tmp167: Ref
+  var tmp168: Ref
+  var tmp169: Ref
+  var tmp170: Ref
   var held171: Perm
   var held172: Perm
   var held173: Perm
   var held174: Perm
-  var opqh180: Ref
-  var opqh181: Int
-  var opqh182: Int
-  var opqh183: Int
-  var opqg184: Bool
-  var opqs185: Ref
-  var held186: Perm
-  var held187: Perm
-  var held188: Perm
-  var held189: Perm
-  var held190: Perm
-  var opqh191: Ref
-  var opqh192: Int
-  var opqh193: Int
-  var opqh194: Int
-  var opqg195: Bool
-  var opqs196: Ref
-  var held197: Perm
-  var held198: Perm
-  var held199: Perm
-  var held200: Perm
-  var held201: Perm
-  var tmp202: Ref
-  var tmp203: Ref
-  var held329: Perm
-  var held330: Perm
-  var held331: Perm
-  var tmp204: Ref
-  var tmp205: Ref
-  var tmp206: Ref
+  var held175: Perm
+  var held176: Perm
+  var held177: Perm
+  var held178: Perm
+  var held179: Perm
+  var opqh185: Ref
+  var opqh186: Int
+  var opqh187: Int
+  var opqh188: Int
+  var opqg189: Bool
+  var opqs190: Ref
+  var held191: Perm
+  var held192: Perm
+  var held193: Perm
+  var held194: Perm
+  var held195: Perm
+  var opqh196: Ref
+  var opqh197: Int
+  var opqh198: Int
+  var opqh199: Int
+  var opqg200: Bool
+  var opqs201: Ref
+  var held202: Perm
+  var held203: Perm
+  var held204: Perm
+  var held205: Perm
+  var held206: Perm
+  var pg1: Ref
   var tmp207: Ref
-  var held208: Perm
-  var held209: Perm
-  var held210: Perm
-  var held211: Perm
+  var held345: Perm
+  var held346: Perm
+  var held347: Perm
+  var tmp208: Ref
+  var tmp209: Ref
+  var tmp210: Ref
+  var tmp211: Ref
   var held212: Perm
   var held213: Perm
-  var opqh219: Ref
-  var opqh220: Int
-  var opqh221: Int
-  var opqh222: Int
-  var opqg223: Bool
-  var opqs224: Ref
-  var held225: Perm
-  var held226: Perm
-  var held227: Perm
-  var held228: Perm
-  var held229: Perm
-  var opqh230: Ref
+  var held214: Perm
+  var held215: Perm
+  var held216: Perm
+  var held217: Perm
+  var opqh223: Ref
+  var opqh224: Int
+  var opqh225: Int
+  var opqh226: Int
+  var opqg227: Bool
+  var opqs228: Ref
+  var opqh229: Ref
+  var opqh230: Int
   var opqh231: Int
   var opqh232: Int
-  var opqh233: Int
-  var opqg234: Bool
-  var opqs235: Ref
+  var opqg233: Bool
+  var opqs234: Ref
+  var held235: Perm
   var held236: Perm
   var held237: Perm
   var held238: Perm
   var held239: Perm
-  var held240: Perm
-  var tmp241: Bool
-  var held332: Perm
-  var held333: Perm
-  var held334: Perm
-  var tmp242: Ref
-  var tmp243: Ref
-  var tmp244: Ref
-  var opqh245: Ref
-  var opqh246: Int
-  var opqh247: Int
-  var opqh248: Int
-  var opqg249: Bool
-  var opqs250: Ref
-  var opqh251: Ref
-  var opqh252: Int
-  var opqh253: Int
-  var opqh254: Int
-  var opqg255: Bool
-  var opqs256: Ref
-  var opqh257: Ref
+  var opqh240: Ref
+  var opqh241: Int
+  var opqh242: Int
+  var opqh243: Int
+  var opqg244: Bool
+  var opqs245: Ref
+  var held246: Perm
+  var held247: Perm
+  var held248: Perm
+  var held249: Perm
+  var held250: Perm
+  var tmp251: Bool
+  var held348: Perm
+  var held349: Perm
+  var held350: Perm
+  var tmp252: Ref
+  var tmp253: Ref
+  var tmp254: Ref
+  var opqh255: Ref
+  var opqh256: Int
+  var opqh257: Int
   var opqh258: Int
-  var opqh259: Int
-  var opqh260: Int
-  var opqg261: Bool
-  var opqs262: Ref
-  var held263: Perm
-  var held264: Perm
-  var held265: Perm
-  var held266: Perm
-  var held267: Perm
-  var held268: Perm
+  var opqg259: Bool
+  var opqs260: Ref
+  var opqh261: Ref
+  var opqh262: Int
+  var opqh263: Int
+  var opqh264: Int
+  var opqg265: Bool
+  var opqs266: Ref
+  var opqh267: Ref
+  var opqh268: Int
+  var opqh269: Int
+  var opqh270: Int
+  var opqg271: Bool
+  var opqs272: Ref
+  var held273: Perm
   var held274: Perm
   var held275: Perm
   var held276: Perm
   var held277: Perm
   var held278: Perm
-  var held279: Perm
-  var held280: Perm
-  var held281: Perm
-  var held282: Perm
-  var held283: Perm
-  var tmp284: Bool
-  var tmp285: Ref
-  var held335: Perm
-  var held336: Perm
-  var held337: Perm
-  var tmp286: Ref
-  var tmp287: Ref
-  var tmp288: Ref
-  var tmp289: Ref
+  var held284: Perm
+  var held285: Perm
+  var held286: Perm
+  var held287: Perm
+  var held288: Perm
+  var held289: Perm
   var held290: Perm
   var held291: Perm
   var held292: Perm
   var held293: Perm
-  var held294: Perm
-  var held295: Perm
-  var held296: Perm
-  var held297: Perm
-  var held298: Perm
-  var opqh304: Ref
-  var opqh305: Int
-  var opqh306: Int
-  var opqh307: Int
-  var opqg308: Bool
-  var opqs309: Ref
-  var held310: Perm
-  var held311: Perm
-  var held312: Perm
-  var held313: Perm
-  var held314: Perm
-  var opqh315: Ref
+  var tmp294: Bool
+  var tmp295: Ref
+  var held351: Perm
+  var held352: Perm
+  var held353: Perm
+  var tmp296: Ref
+  var tmp297: Ref
+  var tmp298: Ref
+  var tmp299: Ref
+  var held300: Perm
+  var held301: Perm
+  var held302: Perm
+  var held303: Perm
+  var held304: Perm
+  var held305: Perm
+  var held306: Perm
+  var held307: Perm
+  var held308: Perm
+  var opqh314: Ref
+  var opqh315: Int
   var opqh316: Int
   var opqh317: Int
-  var opqh318: Int
-  var opqg319: Bool
-  var opqs320: Ref
-  var held321: Perm
-  var held322: Perm
-  var held323: Perm
-  var held324: Perm
-  var held325: Perm
+  var opqg318: Bool
+  var opqs319: Ref
+  var opqh320: Ref
+  var opqh321: Int
+  var opqh322: Int
+  var opqh323: Int
+  var opqg324: Bool
+  var opqs325: Ref
+  var held326: Perm
+  var held327: Perm
+  var held328: Perm
+  var held329: Perm
+  var held330: Perm
+  var opqh331: Ref
+  var opqh332: Int
+  var opqh333: Int
+  var opqh334: Int
+  var opqg335: Bool
+  var opqs336: Ref
+  var held337: Perm
+  var held338: Perm
+  var held339: Perm
+  var held340: Perm
+  var held341: Perm
   inhale inU64(index)
   inhale inI64(amount)
   if (perm(d.Distributor_claimed.Bitmap_words) > none) {
-    tmp161 := d.Distributor_claimed.Bitmap_words
+    tmp166 := d.Distributor_claimed.Bitmap_words
   } else {
-    tmp161 := null
+    tmp166 := null
   }
-  tmp160 := Bitmap_Get(d.Distributor_claimed, index)
-  held326 := perm(d.Distributor_claimed.Bitmap_words)
-  held327 := (held326 > none ? perm(d.Distributor_claimed.Bitmap_words.map_Int_Int) : none)
-  held328 := perm(d.Distributor_claimed.Bitmap_count)
-  exhale acc(d.Distributor_claimed.Bitmap_count, held328) // an escaped receiver or address left the frame: a re-entry may write it
-  if (held326 > none) {
-    exhale acc(d.Distributor_claimed.Bitmap_words.map_Int_Int, held327) // an escaped receiver or address left the frame: a re-entry may write it
+  tmp165 := Bitmap_Get(d.Distributor_claimed, index)
+  held342 := perm(d.Distributor_claimed.Bitmap_words)
+  held343 := (held342 > none ? perm(d.Distributor_claimed.Bitmap_words.map_Int_Int) : none)
+  held344 := perm(d.Distributor_claimed.Bitmap_count)
+  exhale acc(d.Distributor_claimed.Bitmap_count, held344) // an escaped receiver or address left the frame: a re-entry may write it
+  if (held342 > none) {
+    exhale acc(d.Distributor_claimed.Bitmap_words.map_Int_Int, held343) // an escaped receiver or address left the frame: a re-entry may write it
   }
-  exhale acc(d.Distributor_claimed.Bitmap_words, held326) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(d.Distributor_claimed.Bitmap_words, held326)
-  if (held326 > none) { inhale acc(d.Distributor_claimed.Bitmap_words.map_Int_Int, held327) }
-  inhale acc(d.Distributor_claimed.Bitmap_count, held328)
+  exhale acc(d.Distributor_claimed.Bitmap_words, held342) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(d.Distributor_claimed.Bitmap_words, held342)
+  if (held342 > none) { inhale acc(d.Distributor_claimed.Bitmap_words.map_Int_Int, held343) }
+  inhale acc(d.Distributor_claimed.Bitmap_count, held344)
   if (perm(d.Distributor_root) > none) {
-    tmp162 := d.Distributor_root
+    tmp167 := d.Distributor_root
   } else {
-    tmp162 := null
+    tmp167 := null
   }
   if (perm(d.Distributor_root) > none) {
-    tmp163 := d.Distributor_root
+    tmp168 := d.Distributor_root
   } else {
-    tmp163 := null
+    tmp168 := null
   }
   if (perm(d.Distributor_claimed) > none) {
-    tmp164 := d.Distributor_claimed
+    tmp169 := d.Distributor_claimed
   } else {
-    tmp164 := null
+    tmp169 := null
   }
-  if (perm(tmp164.Bitmap_words) > none) {
-    tmp165 := tmp164.Bitmap_words
+  if (perm(tmp169.Bitmap_words) > none) {
+    tmp170 := tmp169.Bitmap_words
   } else {
-    tmp165 := null
+    tmp170 := null
   }
   slot_reentry()
-  held166 := perm(d.Distributor_claimed.Bitmap_words)
-  exhale acc(d.Distributor_claimed.Bitmap_words, held166) // a call with no contract can change this
-  inhale acc(d.Distributor_claimed.Bitmap_words, held166)
-  held167 := perm(tmp161.map_Int_Int)
-  exhale acc(tmp161.map_Int_Int, held167) // a call with no contract can change this
-  inhale acc(tmp161.map_Int_Int, held167)
-  held168 := perm(d.Distributor_claimed.Bitmap_count)
-  exhale acc(d.Distributor_claimed.Bitmap_count, held168) // a call with no contract can change this
-  inhale acc(d.Distributor_claimed.Bitmap_count, held168)
-  held169 := perm(d.Distributor_claimed)
-  exhale acc(d.Distributor_claimed, held169) // a call through an interface can re-enter and change this
-  inhale acc(d.Distributor_claimed, held169)
-  held170 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held170) // a call through an interface can re-enter and change this
-  inhale acc(d.Distributor_root, held170)
-  held171 := perm(tmp163.slice_arr)
-  exhale acc(tmp163.slice_arr, held171) // a call through an interface can re-enter and change this
-  inhale acc(tmp163.slice_arr, held171)
-  held172 := perm(tmp163.slice_cap)
-  exhale acc(tmp163.slice_cap, held172) // a call through an interface can re-enter and change this
-  inhale acc(tmp163.slice_cap, held172)
-  held173 := perm(tmp163.slice_len)
-  exhale acc(tmp163.slice_len, held173) // a call through an interface can re-enter and change this
-  inhale acc(tmp163.slice_len, held173)
-  held174 := perm(tmp163.slice_off)
-  exhale acc(tmp163.slice_off, held174) // a call through an interface can re-enter and change this
-  inhale acc(tmp163.slice_off, held174)
-  inhale perm(tmp163.slice_off) > none && perm(tmp163.slice_len) > none && perm(tmp163.slice_cap) > none ==> tmp163.slice_off >= 0 && 0 <= tmp163.slice_len && tmp163.slice_len <= tmp163.slice_cap
-  label opq_f175
+  held171 := perm(d.Distributor_claimed.Bitmap_words)
+  exhale acc(d.Distributor_claimed.Bitmap_words, held171) // a call with no contract can change this
+  inhale acc(d.Distributor_claimed.Bitmap_words, held171)
+  held172 := perm(tmp166.map_Int_Int)
+  exhale acc(tmp166.map_Int_Int, held172) // a call with no contract can change this
+  inhale acc(tmp166.map_Int_Int, held172)
+  held173 := perm(d.Distributor_claimed.Bitmap_count)
+  exhale acc(d.Distributor_claimed.Bitmap_count, held173) // a call with no contract can change this
+  inhale acc(d.Distributor_claimed.Bitmap_count, held173)
+  held174 := perm(d.Distributor_claimed)
+  exhale acc(d.Distributor_claimed, held174) // a call through an interface can re-enter and change this
+  inhale acc(d.Distributor_claimed, held174)
+  held175 := perm(d.Distributor_root)
+  exhale acc(d.Distributor_root, held175) // a call through an interface can re-enter and change this
+  inhale acc(d.Distributor_root, held175)
+  held176 := perm(tmp168.slice_arr)
+  exhale acc(tmp168.slice_arr, held176) // a call through an interface can re-enter and change this
+  inhale acc(tmp168.slice_arr, held176)
+  held177 := perm(tmp168.slice_cap)
+  exhale acc(tmp168.slice_cap, held177) // a call through an interface can re-enter and change this
+  inhale acc(tmp168.slice_cap, held177)
+  held178 := perm(tmp168.slice_len)
+  exhale acc(tmp168.slice_len, held178) // a call through an interface can re-enter and change this
+  inhale acc(tmp168.slice_len, held178)
+  held179 := perm(tmp168.slice_off)
+  exhale acc(tmp168.slice_off, held179) // a call through an interface can re-enter and change this
+  inhale acc(tmp168.slice_off, held179)
+  inhale perm(tmp168.slice_off) > none && perm(tmp168.slice_len) > none && perm(tmp168.slice_cap) > none ==> tmp168.slice_off >= 0 && 0 <= tmp168.slice_len && tmp168.slice_len <= tmp168.slice_cap
+  label opq_f180
   exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f175](perm(hr0.elem_Int)))
-  label opq_f176
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f180](perm(hr0.elem_Int)))
+  label opq_f181
   exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f176](perm(hr0.slice_arr)))
-  label opq_f177
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f181](perm(hr0.slice_arr)))
+  label opq_f182
   exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f177](perm(hr0.slice_cap)))
-  label opq_f178
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f182](perm(hr0.slice_cap)))
+  label opq_f183
   exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f178](perm(hr0.slice_len)))
-  label opq_f179
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f183](perm(hr0.slice_len)))
+  label opq_f184
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f179](perm(hr0.slice_off)))
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f184](perm(hr0.slice_off)))
   if (proof != null) {
     if (perm(proof.slice_arr) > none && perm(proof.slice_off) > none && perm(proof.slice_len) > none && perm(proof.slice_cap) > none) {
-      opqg184 := true
-      opqh180 := proof.slice_arr
-      opqh181 := proof.slice_off
-      opqh182 := proof.slice_len
-      opqh183 := proof.slice_cap
+      opqg189 := true
+      opqh185 := proof.slice_arr
+      opqh186 := proof.slice_off
+      opqh187 := proof.slice_len
+      opqh188 := proof.slice_cap
     } else {
-      opqg184 := false
-      opqh180 := null
-      opqh181 := 0
-      opqh182 := 0
-      opqh183 := 0
+      opqg189 := false
+      opqh185 := null
+      opqh186 := 0
+      opqh187 := 0
+      opqh188 := 0
     }
   } else {
-    opqg184 := false
-    opqh180 := null
-    opqh181 := 0
-    opqh182 := 0
-    opqh183 := 0
+    opqg189 := false
+    opqh185 := null
+    opqh186 := 0
+    opqh187 := 0
+    opqh188 := 0
   }
-  opqs185 := new()
-  if (opqg184) {
-    inhale (proof != null ==> (forall hq42: Int :: { aloc(opqh180, hq42) } opqh181 <= hq42 && hq42 < opqh181 + opqh183 ==> opqP_opq_l185(opqs185, hq42) == perm(aloc(opqh180, hq42).elem_Ref)))
-    label opq_l185 // opaque call: only private locals keep their facts
-    exhale (proof != null ==> (forall hq42: Int :: { aloc(opqh180, hq42) } opqh181 <= hq42 && hq42 < opqh181 + opqh183 ==> acc(aloc(opqh180, hq42).elem_Ref, opqP_opq_l185(opqs185, hq42)))) // opaque call: only private locals keep their facts
-    inhale (proof != null ==> (forall hq42: Int :: { aloc(opqh180, hq42) } opqh181 <= hq42 && hq42 < opqh181 + opqh183 ==> acc(aloc(opqh180, hq42).elem_Ref, opqP_opq_l185(opqs185, hq42))))
+  opqs190 := new()
+  if (opqg189) {
+    inhale (proof != null ==> (forall hq43: Int :: { aloc(opqh185, hq43) } opqh186 <= hq43 && hq43 < opqh186 + opqh188 ==> opqP_opq_l190(opqs190, hq43) == perm(aloc(opqh185, hq43).elem_Ref)))
+    label opq_l190 // opaque call: only private locals keep their facts
+    exhale (proof != null ==> (forall hq43: Int :: { aloc(opqh185, hq43) } opqh186 <= hq43 && hq43 < opqh186 + opqh188 ==> acc(aloc(opqh185, hq43).elem_Ref, opqP_opq_l190(opqs190, hq43)))) // opaque call: only private locals keep their facts
+    inhale (proof != null ==> (forall hq43: Int :: { aloc(opqh185, hq43) } opqh186 <= hq43 && hq43 < opqh186 + opqh188 ==> acc(aloc(opqh185, hq43).elem_Ref, opqP_opq_l190(opqs190, hq43))))
   } else {
-    exhale (proof != null ==> (forall hq42: Int :: { aloc(proof.slice_arr, hq42) } proof.slice_off <= hq42 && hq42 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq42).elem_Ref))) // opaque call: only private locals keep their facts
-    inhale (proof != null ==> (forall hq42: Int :: { aloc(proof.slice_arr, hq42) } proof.slice_off <= hq42 && hq42 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq42).elem_Ref)))
+    exhale (proof != null ==> (forall hq43: Int :: { aloc(proof.slice_arr, hq43) } proof.slice_off <= hq43 && hq43 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq43).elem_Ref))) // opaque call: only private locals keep their facts
+    inhale (proof != null ==> (forall hq43: Int :: { aloc(proof.slice_arr, hq43) } proof.slice_off <= hq43 && hq43 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq43).elem_Ref)))
   }
-  held186 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held186) // opaque call: only private locals keep their facts
-  inhale acc(d.Distributor_root, held186)
-  held187 := perm(tmp162.slice_arr)
-  exhale acc(tmp162.slice_arr, held187) // opaque call: only private locals keep their facts
-  inhale acc(tmp162.slice_arr, held187)
-  held188 := perm(tmp162.slice_cap)
-  exhale acc(tmp162.slice_cap, held188) // opaque call: only private locals keep their facts
-  inhale acc(tmp162.slice_cap, held188)
-  held189 := perm(tmp162.slice_len)
-  exhale acc(tmp162.slice_len, held189) // opaque call: only private locals keep their facts
-  inhale acc(tmp162.slice_len, held189)
-  held190 := perm(tmp162.slice_off)
-  exhale acc(tmp162.slice_off, held190) // opaque call: only private locals keep their facts
-  inhale acc(tmp162.slice_off, held190)
-  if (tmp163 != null) {
-    if (perm(tmp163.slice_arr) > none && perm(tmp163.slice_off) > none && perm(tmp163.slice_len) > none && perm(tmp163.slice_cap) > none) {
-      opqg195 := true
-      opqh191 := tmp163.slice_arr
-      opqh192 := tmp163.slice_off
-      opqh193 := tmp163.slice_len
-      opqh194 := tmp163.slice_cap
+  held191 := perm(d.Distributor_root)
+  exhale acc(d.Distributor_root, held191) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_root, held191)
+  held192 := perm(tmp167.slice_arr)
+  exhale acc(tmp167.slice_arr, held192) // opaque call: only private locals keep their facts
+  inhale acc(tmp167.slice_arr, held192)
+  held193 := perm(tmp167.slice_cap)
+  exhale acc(tmp167.slice_cap, held193) // opaque call: only private locals keep their facts
+  inhale acc(tmp167.slice_cap, held193)
+  held194 := perm(tmp167.slice_len)
+  exhale acc(tmp167.slice_len, held194) // opaque call: only private locals keep their facts
+  inhale acc(tmp167.slice_len, held194)
+  held195 := perm(tmp167.slice_off)
+  exhale acc(tmp167.slice_off, held195) // opaque call: only private locals keep their facts
+  inhale acc(tmp167.slice_off, held195)
+  if (tmp168 != null) {
+    if (perm(tmp168.slice_arr) > none && perm(tmp168.slice_off) > none && perm(tmp168.slice_len) > none && perm(tmp168.slice_cap) > none) {
+      opqg200 := true
+      opqh196 := tmp168.slice_arr
+      opqh197 := tmp168.slice_off
+      opqh198 := tmp168.slice_len
+      opqh199 := tmp168.slice_cap
     } else {
-      opqg195 := false
-      opqh191 := null
-      opqh192 := 0
-      opqh193 := 0
-      opqh194 := 0
+      opqg200 := false
+      opqh196 := null
+      opqh197 := 0
+      opqh198 := 0
+      opqh199 := 0
     }
   } else {
-    opqg195 := false
-    opqh191 := null
-    opqh192 := 0
-    opqh193 := 0
-    opqh194 := 0
+    opqg200 := false
+    opqh196 := null
+    opqh197 := 0
+    opqh198 := 0
+    opqh199 := 0
   }
-  opqs196 := new()
-  if (opqg195) {
-    inhale (tmp163 != null ==> (forall hq38: Int :: { aloc(opqh191, hq38) } opqh192 <= hq38 && hq38 < opqh192 + opqh194 ==> opqP_opq_l196(opqs196, hq38) == perm(aloc(opqh191, hq38).elem_Int)))
-    label opq_l196 // opaque call: only private locals keep their facts
-    exhale (tmp163 != null ==> (forall hq38: Int :: { aloc(opqh191, hq38) } opqh192 <= hq38 && hq38 < opqh192 + opqh194 ==> acc(aloc(opqh191, hq38).elem_Int, opqP_opq_l196(opqs196, hq38)))) // opaque call: only private locals keep their facts
-    inhale (tmp163 != null ==> (forall hq38: Int :: { aloc(opqh191, hq38) } opqh192 <= hq38 && hq38 < opqh192 + opqh194 ==> acc(aloc(opqh191, hq38).elem_Int, opqP_opq_l196(opqs196, hq38))))
+  opqs201 := new()
+  if (opqg200) {
+    inhale (tmp168 != null ==> (forall hq39: Int :: { aloc(opqh196, hq39) } opqh197 <= hq39 && hq39 < opqh197 + opqh199 ==> opqP_opq_l201(opqs201, hq39) == perm(aloc(opqh196, hq39).elem_Int)))
+    label opq_l201 // opaque call: only private locals keep their facts
+    exhale (tmp168 != null ==> (forall hq39: Int :: { aloc(opqh196, hq39) } opqh197 <= hq39 && hq39 < opqh197 + opqh199 ==> acc(aloc(opqh196, hq39).elem_Int, opqP_opq_l201(opqs201, hq39)))) // opaque call: only private locals keep their facts
+    inhale (tmp168 != null ==> (forall hq39: Int :: { aloc(opqh196, hq39) } opqh197 <= hq39 && hq39 < opqh197 + opqh199 ==> acc(aloc(opqh196, hq39).elem_Int, opqP_opq_l201(opqs201, hq39))))
   } else {
-    exhale (tmp163 != null ==> (forall hq38: Int :: { aloc(tmp163.slice_arr, hq38) } tmp163.slice_off <= hq38 && hq38 < tmp163.slice_off + tmp163.slice_cap ==> acc(aloc(tmp163.slice_arr, hq38).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (tmp163 != null ==> (forall hq38: Int :: { aloc(tmp163.slice_arr, hq38) } tmp163.slice_off <= hq38 && hq38 < tmp163.slice_off + tmp163.slice_cap ==> acc(aloc(tmp163.slice_arr, hq38).elem_Int)))
+    exhale (tmp168 != null ==> (forall hq39: Int :: { aloc(tmp168.slice_arr, hq39) } tmp168.slice_off <= hq39 && hq39 < tmp168.slice_off + tmp168.slice_cap ==> acc(aloc(tmp168.slice_arr, hq39).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (tmp168 != null ==> (forall hq39: Int :: { aloc(tmp168.slice_arr, hq39) } tmp168.slice_off <= hq39 && hq39 < tmp168.slice_off + tmp168.slice_cap ==> acc(aloc(tmp168.slice_arr, hq39).elem_Int)))
   }
-  held197 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held197) // opaque call: only private locals keep their facts
-  inhale acc(d.Distributor_root, held197)
-  held198 := perm(d.Distributor_claimed)
-  exhale acc(d.Distributor_claimed, held198) // opaque call: only private locals keep their facts
-  inhale acc(d.Distributor_claimed, held198)
-  held199 := perm(tmp164.Bitmap_words)
-  exhale acc(tmp164.Bitmap_words, held199) // opaque call: only private locals keep their facts
-  inhale acc(tmp164.Bitmap_words, held199)
-  held200 := perm(tmp165.map_Int_Int)
-  exhale acc(tmp165.map_Int_Int, held200) // opaque call: only private locals keep their facts
-  inhale acc(tmp165.map_Int_Int, held200)
-  held201 := perm(tmp164.Bitmap_count)
-  exhale acc(tmp164.Bitmap_count, held201) // opaque call: only private locals keep their facts
-  inhale acc(tmp164.Bitmap_count, held201)
+  held202 := perm(d.Distributor_root)
+  exhale acc(d.Distributor_root, held202) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_root, held202)
+  held203 := perm(d.Distributor_claimed)
+  exhale acc(d.Distributor_claimed, held203) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_claimed, held203)
+  held204 := perm(tmp169.Bitmap_words)
+  exhale acc(tmp169.Bitmap_words, held204) // opaque call: only private locals keep their facts
+  inhale acc(tmp169.Bitmap_words, held204)
+  held205 := perm(tmp170.map_Int_Int)
+  exhale acc(tmp170.map_Int_Int, held205) // opaque call: only private locals keep their facts
+  inhale acc(tmp170.map_Int_Int, held205)
+  held206 := perm(tmp169.Bitmap_count)
+  exhale acc(tmp169.Bitmap_count, held206) // opaque call: only private locals keep their facts
+  inhale acc(tmp169.Bitmap_count, held206)
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  if (tmp160) {
+  if (tmp165) {
     res0 := glob_ErrAlreadyClaimed()
     goto ret_end
   }
-  tmp202 := d.Distributor_root
-  tmp203 := AirdropLeaf(index, account, amount)
-  held329 := perm(d.Distributor_claimed.Bitmap_words)
-  held330 := (held329 > none ? perm(d.Distributor_claimed.Bitmap_words.map_Int_Int) : none)
-  held331 := perm(d.Distributor_claimed.Bitmap_count)
-  exhale acc(d.Distributor_claimed.Bitmap_count, held331) // an escaped receiver or address left the frame: a re-entry may write it
-  if (held329 > none) {
-    exhale acc(d.Distributor_claimed.Bitmap_words.map_Int_Int, held330) // an escaped receiver or address left the frame: a re-entry may write it
+  pg1 := d.Distributor_root
+  tmp207 := AirdropLeaf(index, account, amount)
+  held345 := perm(d.Distributor_claimed.Bitmap_words)
+  held346 := (held345 > none ? perm(d.Distributor_claimed.Bitmap_words.map_Int_Int) : none)
+  held347 := perm(d.Distributor_claimed.Bitmap_count)
+  exhale acc(d.Distributor_claimed.Bitmap_count, held347) // an escaped receiver or address left the frame: a re-entry may write it
+  if (held345 > none) {
+    exhale acc(d.Distributor_claimed.Bitmap_words.map_Int_Int, held346) // an escaped receiver or address left the frame: a re-entry may write it
   }
-  exhale acc(d.Distributor_claimed.Bitmap_words, held329) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(d.Distributor_claimed.Bitmap_words, held329)
-  if (held329 > none) { inhale acc(d.Distributor_claimed.Bitmap_words.map_Int_Int, held330) }
-  inhale acc(d.Distributor_claimed.Bitmap_count, held331)
+  exhale acc(d.Distributor_claimed.Bitmap_words, held345) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(d.Distributor_claimed.Bitmap_words, held345)
+  if (held345 > none) { inhale acc(d.Distributor_claimed.Bitmap_words.map_Int_Int, held346) }
+  inhale acc(d.Distributor_claimed.Bitmap_count, held347)
   if (perm(d.Distributor_root) > none) {
-    tmp204 := d.Distributor_root
+    tmp208 := d.Distributor_root
   } else {
-    tmp204 := null
+    tmp208 := null
   }
   if (perm(d.Distributor_root) > none) {
-    tmp205 := d.Distributor_root
+    tmp209 := d.Distributor_root
   } else {
-    tmp205 := null
+    tmp209 := null
   }
   if (perm(d.Distributor_claimed) > none) {
-    tmp206 := d.Distributor_claimed
+    tmp210 := d.Distributor_claimed
   } else {
-    tmp206 := null
+    tmp210 := null
   }
-  if (perm(tmp206.Bitmap_words) > none) {
-    tmp207 := tmp206.Bitmap_words
+  if (perm(tmp210.Bitmap_words) > none) {
+    tmp211 := tmp210.Bitmap_words
   } else {
-    tmp207 := null
+    tmp211 := null
   }
   slot_reentry()
-  held208 := perm(d.Distributor_claimed)
-  exhale acc(d.Distributor_claimed, held208) // a call through an interface can re-enter and change this
-  inhale acc(d.Distributor_claimed, held208)
-  held209 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held209) // a call through an interface can re-enter and change this
-  inhale acc(d.Distributor_root, held209)
-  held210 := perm(tmp205.slice_arr)
-  exhale acc(tmp205.slice_arr, held210) // a call through an interface can re-enter and change this
-  inhale acc(tmp205.slice_arr, held210)
-  held211 := perm(tmp205.slice_cap)
-  exhale acc(tmp205.slice_cap, held211) // a call through an interface can re-enter and change this
-  inhale acc(tmp205.slice_cap, held211)
-  held212 := perm(tmp205.slice_len)
-  exhale acc(tmp205.slice_len, held212) // a call through an interface can re-enter and change this
-  inhale acc(tmp205.slice_len, held212)
-  held213 := perm(tmp205.slice_off)
-  exhale acc(tmp205.slice_off, held213) // a call through an interface can re-enter and change this
-  inhale acc(tmp205.slice_off, held213)
-  inhale perm(tmp205.slice_off) > none && perm(tmp205.slice_len) > none && perm(tmp205.slice_cap) > none ==> tmp205.slice_off >= 0 && 0 <= tmp205.slice_len && tmp205.slice_len <= tmp205.slice_cap
-  label opq_f214
-  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f214](perm(hr0.elem_Int)))
-  label opq_f215
-  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f215](perm(hr0.slice_arr)))
-  label opq_f216
-  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f216](perm(hr0.slice_cap)))
-  label opq_f217
-  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f217](perm(hr0.slice_len)))
+  held212 := perm(d.Distributor_claimed)
+  exhale acc(d.Distributor_claimed, held212) // a call through an interface can re-enter and change this
+  inhale acc(d.Distributor_claimed, held212)
+  held213 := perm(d.Distributor_root)
+  exhale acc(d.Distributor_root, held213) // a call through an interface can re-enter and change this
+  inhale acc(d.Distributor_root, held213)
+  held214 := perm(tmp209.slice_arr)
+  exhale acc(tmp209.slice_arr, held214) // a call through an interface can re-enter and change this
+  inhale acc(tmp209.slice_arr, held214)
+  held215 := perm(tmp209.slice_cap)
+  exhale acc(tmp209.slice_cap, held215) // a call through an interface can re-enter and change this
+  inhale acc(tmp209.slice_cap, held215)
+  held216 := perm(tmp209.slice_len)
+  exhale acc(tmp209.slice_len, held216) // a call through an interface can re-enter and change this
+  inhale acc(tmp209.slice_len, held216)
+  held217 := perm(tmp209.slice_off)
+  exhale acc(tmp209.slice_off, held217) // a call through an interface can re-enter and change this
+  inhale acc(tmp209.slice_off, held217)
+  inhale perm(tmp209.slice_off) > none && perm(tmp209.slice_len) > none && perm(tmp209.slice_cap) > none ==> tmp209.slice_off >= 0 && 0 <= tmp209.slice_len && tmp209.slice_len <= tmp209.slice_cap
   label opq_f218
+  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f218](perm(hr0.elem_Int)))
+  label opq_f219
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f219](perm(hr0.slice_arr)))
+  label opq_f220
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f220](perm(hr0.slice_cap)))
+  label opq_f221
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f221](perm(hr0.slice_len)))
+  label opq_f222
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f218](perm(hr0.slice_off)))
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f222](perm(hr0.slice_off)))
+  if (pg1 != null) {
+    if (perm(pg1.slice_arr) > none && perm(pg1.slice_off) > none && perm(pg1.slice_len) > none && perm(pg1.slice_cap) > none) {
+      opqg227 := true
+      opqh223 := pg1.slice_arr
+      opqh224 := pg1.slice_off
+      opqh225 := pg1.slice_len
+      opqh226 := pg1.slice_cap
+    } else {
+      opqg227 := false
+      opqh223 := null
+      opqh224 := 0
+      opqh225 := 0
+      opqh226 := 0
+    }
+  } else {
+    opqg227 := false
+    opqh223 := null
+    opqh224 := 0
+    opqh225 := 0
+    opqh226 := 0
+  }
+  opqs228 := new()
+  if (opqg227) {
+    inhale (pg1 != null ==> (forall hq48: Int :: { aloc(opqh223, hq48) } opqh224 <= hq48 && hq48 < opqh224 + opqh226 ==> opqP_opq_l228(opqs228, hq48) == perm(aloc(opqh223, hq48).elem_Int)))
+    label opq_l228 // opaque call: only private locals keep their facts
+    exhale (pg1 != null ==> (forall hq48: Int :: { aloc(opqh223, hq48) } opqh224 <= hq48 && hq48 < opqh224 + opqh226 ==> acc(aloc(opqh223, hq48).elem_Int, opqP_opq_l228(opqs228, hq48)))) // opaque call: only private locals keep their facts
+    inhale (pg1 != null ==> (forall hq48: Int :: { aloc(opqh223, hq48) } opqh224 <= hq48 && hq48 < opqh224 + opqh226 ==> acc(aloc(opqh223, hq48).elem_Int, opqP_opq_l228(opqs228, hq48))))
+  } else {
+    exhale (pg1 != null ==> (forall hq48: Int :: { aloc(pg1.slice_arr, hq48) } pg1.slice_off <= hq48 && hq48 < pg1.slice_off + pg1.slice_cap ==> acc(aloc(pg1.slice_arr, hq48).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (pg1 != null ==> (forall hq48: Int :: { aloc(pg1.slice_arr, hq48) } pg1.slice_off <= hq48 && hq48 < pg1.slice_off + pg1.slice_cap ==> acc(aloc(pg1.slice_arr, hq48).elem_Int)))
+  }
   if (proof != null) {
     if (perm(proof.slice_arr) > none && perm(proof.slice_off) > none && perm(proof.slice_len) > none && perm(proof.slice_cap) > none) {
-      opqg223 := true
-      opqh219 := proof.slice_arr
-      opqh220 := proof.slice_off
-      opqh221 := proof.slice_len
-      opqh222 := proof.slice_cap
+      opqg233 := true
+      opqh229 := proof.slice_arr
+      opqh230 := proof.slice_off
+      opqh231 := proof.slice_len
+      opqh232 := proof.slice_cap
     } else {
-      opqg223 := false
-      opqh219 := null
-      opqh220 := 0
-      opqh221 := 0
-      opqh222 := 0
-    }
-  } else {
-    opqg223 := false
-    opqh219 := null
-    opqh220 := 0
-    opqh221 := 0
-    opqh222 := 0
-  }
-  opqs224 := new()
-  if (opqg223) {
-    inhale (proof != null ==> (forall hq48: Int :: { aloc(opqh219, hq48) } opqh220 <= hq48 && hq48 < opqh220 + opqh222 ==> opqP_opq_l224(opqs224, hq48) == perm(aloc(opqh219, hq48).elem_Ref)))
-    label opq_l224 // opaque call: only private locals keep their facts
-    exhale (proof != null ==> (forall hq48: Int :: { aloc(opqh219, hq48) } opqh220 <= hq48 && hq48 < opqh220 + opqh222 ==> acc(aloc(opqh219, hq48).elem_Ref, opqP_opq_l224(opqs224, hq48)))) // opaque call: only private locals keep their facts
-    inhale (proof != null ==> (forall hq48: Int :: { aloc(opqh219, hq48) } opqh220 <= hq48 && hq48 < opqh220 + opqh222 ==> acc(aloc(opqh219, hq48).elem_Ref, opqP_opq_l224(opqs224, hq48))))
-  } else {
-    exhale (proof != null ==> (forall hq48: Int :: { aloc(proof.slice_arr, hq48) } proof.slice_off <= hq48 && hq48 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq48).elem_Ref))) // opaque call: only private locals keep their facts
-    inhale (proof != null ==> (forall hq48: Int :: { aloc(proof.slice_arr, hq48) } proof.slice_off <= hq48 && hq48 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq48).elem_Ref)))
-  }
-  held225 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held225) // opaque call: only private locals keep their facts
-  inhale acc(d.Distributor_root, held225)
-  held226 := perm(tmp204.slice_arr)
-  exhale acc(tmp204.slice_arr, held226) // opaque call: only private locals keep their facts
-  inhale acc(tmp204.slice_arr, held226)
-  held227 := perm(tmp204.slice_cap)
-  exhale acc(tmp204.slice_cap, held227) // opaque call: only private locals keep their facts
-  inhale acc(tmp204.slice_cap, held227)
-  held228 := perm(tmp204.slice_len)
-  exhale acc(tmp204.slice_len, held228) // opaque call: only private locals keep their facts
-  inhale acc(tmp204.slice_len, held228)
-  held229 := perm(tmp204.slice_off)
-  exhale acc(tmp204.slice_off, held229) // opaque call: only private locals keep their facts
-  inhale acc(tmp204.slice_off, held229)
-  if (tmp205 != null) {
-    if (perm(tmp205.slice_arr) > none && perm(tmp205.slice_off) > none && perm(tmp205.slice_len) > none && perm(tmp205.slice_cap) > none) {
-      opqg234 := true
-      opqh230 := tmp205.slice_arr
-      opqh231 := tmp205.slice_off
-      opqh232 := tmp205.slice_len
-      opqh233 := tmp205.slice_cap
-    } else {
-      opqg234 := false
-      opqh230 := null
+      opqg233 := false
+      opqh229 := null
+      opqh230 := 0
       opqh231 := 0
       opqh232 := 0
-      opqh233 := 0
     }
   } else {
-    opqg234 := false
-    opqh230 := null
+    opqg233 := false
+    opqh229 := null
+    opqh230 := 0
     opqh231 := 0
     opqh232 := 0
-    opqh233 := 0
   }
-  opqs235 := new()
-  if (opqg234) {
-    inhale (tmp205 != null ==> (forall hq44: Int :: { aloc(opqh230, hq44) } opqh231 <= hq44 && hq44 < opqh231 + opqh233 ==> opqP_opq_l235(opqs235, hq44) == perm(aloc(opqh230, hq44).elem_Int)))
-    label opq_l235 // opaque call: only private locals keep their facts
-    exhale (tmp205 != null ==> (forall hq44: Int :: { aloc(opqh230, hq44) } opqh231 <= hq44 && hq44 < opqh231 + opqh233 ==> acc(aloc(opqh230, hq44).elem_Int, opqP_opq_l235(opqs235, hq44)))) // opaque call: only private locals keep their facts
-    inhale (tmp205 != null ==> (forall hq44: Int :: { aloc(opqh230, hq44) } opqh231 <= hq44 && hq44 < opqh231 + opqh233 ==> acc(aloc(opqh230, hq44).elem_Int, opqP_opq_l235(opqs235, hq44))))
+  opqs234 := new()
+  if (opqg233) {
+    inhale (proof != null ==> (forall hq51: Int :: { aloc(opqh229, hq51) } opqh230 <= hq51 && hq51 < opqh230 + opqh232 ==> opqP_opq_l234(opqs234, hq51) == perm(aloc(opqh229, hq51).elem_Ref)))
+    label opq_l234 // opaque call: only private locals keep their facts
+    exhale (proof != null ==> (forall hq51: Int :: { aloc(opqh229, hq51) } opqh230 <= hq51 && hq51 < opqh230 + opqh232 ==> acc(aloc(opqh229, hq51).elem_Ref, opqP_opq_l234(opqs234, hq51)))) // opaque call: only private locals keep their facts
+    inhale (proof != null ==> (forall hq51: Int :: { aloc(opqh229, hq51) } opqh230 <= hq51 && hq51 < opqh230 + opqh232 ==> acc(aloc(opqh229, hq51).elem_Ref, opqP_opq_l234(opqs234, hq51))))
   } else {
-    exhale (tmp205 != null ==> (forall hq44: Int :: { aloc(tmp205.slice_arr, hq44) } tmp205.slice_off <= hq44 && hq44 < tmp205.slice_off + tmp205.slice_cap ==> acc(aloc(tmp205.slice_arr, hq44).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (tmp205 != null ==> (forall hq44: Int :: { aloc(tmp205.slice_arr, hq44) } tmp205.slice_off <= hq44 && hq44 < tmp205.slice_off + tmp205.slice_cap ==> acc(aloc(tmp205.slice_arr, hq44).elem_Int)))
+    exhale (proof != null ==> (forall hq51: Int :: { aloc(proof.slice_arr, hq51) } proof.slice_off <= hq51 && hq51 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq51).elem_Ref))) // opaque call: only private locals keep their facts
+    inhale (proof != null ==> (forall hq51: Int :: { aloc(proof.slice_arr, hq51) } proof.slice_off <= hq51 && hq51 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq51).elem_Ref)))
   }
-  held236 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held236) // opaque call: only private locals keep their facts
-  inhale acc(d.Distributor_root, held236)
-  held237 := perm(d.Distributor_claimed)
-  exhale acc(d.Distributor_claimed, held237) // opaque call: only private locals keep their facts
-  inhale acc(d.Distributor_claimed, held237)
-  held238 := perm(tmp206.Bitmap_words)
-  exhale acc(tmp206.Bitmap_words, held238) // opaque call: only private locals keep their facts
-  inhale acc(tmp206.Bitmap_words, held238)
-  held239 := perm(tmp207.map_Int_Int)
-  exhale acc(tmp207.map_Int_Int, held239) // opaque call: only private locals keep their facts
-  inhale acc(tmp207.map_Int_Int, held239)
-  held240 := perm(tmp206.Bitmap_count)
-  exhale acc(tmp206.Bitmap_count, held240) // opaque call: only private locals keep their facts
-  inhale acc(tmp206.Bitmap_count, held240)
+  held235 := perm(d.Distributor_root)
+  exhale acc(d.Distributor_root, held235) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_root, held235)
+  held236 := perm(tmp208.slice_arr)
+  exhale acc(tmp208.slice_arr, held236) // opaque call: only private locals keep their facts
+  inhale acc(tmp208.slice_arr, held236)
+  held237 := perm(tmp208.slice_cap)
+  exhale acc(tmp208.slice_cap, held237) // opaque call: only private locals keep their facts
+  inhale acc(tmp208.slice_cap, held237)
+  held238 := perm(tmp208.slice_len)
+  exhale acc(tmp208.slice_len, held238) // opaque call: only private locals keep their facts
+  inhale acc(tmp208.slice_len, held238)
+  held239 := perm(tmp208.slice_off)
+  exhale acc(tmp208.slice_off, held239) // opaque call: only private locals keep their facts
+  inhale acc(tmp208.slice_off, held239)
+  if (tmp209 != null) {
+    if (perm(tmp209.slice_arr) > none && perm(tmp209.slice_off) > none && perm(tmp209.slice_len) > none && perm(tmp209.slice_cap) > none) {
+      opqg244 := true
+      opqh240 := tmp209.slice_arr
+      opqh241 := tmp209.slice_off
+      opqh242 := tmp209.slice_len
+      opqh243 := tmp209.slice_cap
+    } else {
+      opqg244 := false
+      opqh240 := null
+      opqh241 := 0
+      opqh242 := 0
+      opqh243 := 0
+    }
+  } else {
+    opqg244 := false
+    opqh240 := null
+    opqh241 := 0
+    opqh242 := 0
+    opqh243 := 0
+  }
+  opqs245 := new()
+  if (opqg244) {
+    inhale (tmp209 != null ==> (forall hq45: Int :: { aloc(opqh240, hq45) } opqh241 <= hq45 && hq45 < opqh241 + opqh243 ==> opqP_opq_l245(opqs245, hq45) == perm(aloc(opqh240, hq45).elem_Int)))
+    label opq_l245 // opaque call: only private locals keep their facts
+    exhale (tmp209 != null ==> (forall hq45: Int :: { aloc(opqh240, hq45) } opqh241 <= hq45 && hq45 < opqh241 + opqh243 ==> acc(aloc(opqh240, hq45).elem_Int, opqP_opq_l245(opqs245, hq45)))) // opaque call: only private locals keep their facts
+    inhale (tmp209 != null ==> (forall hq45: Int :: { aloc(opqh240, hq45) } opqh241 <= hq45 && hq45 < opqh241 + opqh243 ==> acc(aloc(opqh240, hq45).elem_Int, opqP_opq_l245(opqs245, hq45))))
+  } else {
+    exhale (tmp209 != null ==> (forall hq45: Int :: { aloc(tmp209.slice_arr, hq45) } tmp209.slice_off <= hq45 && hq45 < tmp209.slice_off + tmp209.slice_cap ==> acc(aloc(tmp209.slice_arr, hq45).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (tmp209 != null ==> (forall hq45: Int :: { aloc(tmp209.slice_arr, hq45) } tmp209.slice_off <= hq45 && hq45 < tmp209.slice_off + tmp209.slice_cap ==> acc(aloc(tmp209.slice_arr, hq45).elem_Int)))
+  }
+  held246 := perm(d.Distributor_root)
+  exhale acc(d.Distributor_root, held246) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_root, held246)
+  held247 := perm(d.Distributor_claimed)
+  exhale acc(d.Distributor_claimed, held247) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_claimed, held247)
+  held248 := perm(tmp210.Bitmap_words)
+  exhale acc(tmp210.Bitmap_words, held248) // opaque call: only private locals keep their facts
+  inhale acc(tmp210.Bitmap_words, held248)
+  held249 := perm(tmp211.map_Int_Int)
+  exhale acc(tmp211.map_Int_Int, held249) // opaque call: only private locals keep their facts
+  inhale acc(tmp211.map_Int_Int, held249)
+  held250 := perm(tmp210.Bitmap_count)
+  exhale acc(tmp210.Bitmap_count, held250) // opaque call: only private locals keep their facts
+  inhale acc(tmp210.Bitmap_count, held250)
   label opq_w7
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-  tmp241 := Verify(tmp202, tmp203, proof)
-  held332 := perm(d.Distributor_claimed.Bitmap_words)
-  held333 := (held332 > none ? perm(d.Distributor_claimed.Bitmap_words.map_Int_Int) : none)
-  held334 := perm(d.Distributor_claimed.Bitmap_count)
-  exhale acc(d.Distributor_claimed.Bitmap_count, held334) // an escaped receiver or address left the frame: a re-entry may write it
-  if (held332 > none) {
-    exhale acc(d.Distributor_claimed.Bitmap_words.map_Int_Int, held333) // an escaped receiver or address left the frame: a re-entry may write it
+  tmp251 := Verify(pg1, tmp207, proof)
+  held348 := perm(d.Distributor_claimed.Bitmap_words)
+  held349 := (held348 > none ? perm(d.Distributor_claimed.Bitmap_words.map_Int_Int) : none)
+  held350 := perm(d.Distributor_claimed.Bitmap_count)
+  exhale acc(d.Distributor_claimed.Bitmap_count, held350) // an escaped receiver or address left the frame: a re-entry may write it
+  if (held348 > none) {
+    exhale acc(d.Distributor_claimed.Bitmap_words.map_Int_Int, held349) // an escaped receiver or address left the frame: a re-entry may write it
   }
-  exhale acc(d.Distributor_claimed.Bitmap_words, held332) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(d.Distributor_claimed.Bitmap_words, held332)
-  if (held332 > none) { inhale acc(d.Distributor_claimed.Bitmap_words.map_Int_Int, held333) }
-  inhale acc(d.Distributor_claimed.Bitmap_count, held334)
+  exhale acc(d.Distributor_claimed.Bitmap_words, held348) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(d.Distributor_claimed.Bitmap_words, held348)
+  if (held348 > none) { inhale acc(d.Distributor_claimed.Bitmap_words.map_Int_Int, held349) }
+  inhale acc(d.Distributor_claimed.Bitmap_count, held350)
   if (perm(d.Distributor_root) > none) {
-    tmp242 := d.Distributor_root
+    tmp252 := d.Distributor_root
   } else {
-    tmp242 := null
+    tmp252 := null
   }
   if (perm(d.Distributor_claimed) > none) {
-    tmp243 := d.Distributor_claimed
+    tmp253 := d.Distributor_claimed
   } else {
-    tmp243 := null
+    tmp253 := null
   }
-  if (perm(tmp243.Bitmap_words) > none) {
-    tmp244 := tmp243.Bitmap_words
+  if (perm(tmp253.Bitmap_words) > none) {
+    tmp254 := tmp253.Bitmap_words
   } else {
-    tmp244 := null
+    tmp254 := null
   }
   slot_reentry()
-  if (tmp202 != null) {
-    if (perm(tmp202.slice_arr) > none && perm(tmp202.slice_off) > none && perm(tmp202.slice_len) > none && perm(tmp202.slice_cap) > none) {
-      opqg249 := true
-      opqh245 := tmp202.slice_arr
-      opqh246 := tmp202.slice_off
-      opqh247 := tmp202.slice_len
-      opqh248 := tmp202.slice_cap
+  if (pg1 != null) {
+    if (perm(pg1.slice_arr) > none && perm(pg1.slice_off) > none && perm(pg1.slice_len) > none && perm(pg1.slice_cap) > none) {
+      opqg259 := true
+      opqh255 := pg1.slice_arr
+      opqh256 := pg1.slice_off
+      opqh257 := pg1.slice_len
+      opqh258 := pg1.slice_cap
     } else {
-      opqg249 := false
-      opqh245 := null
-      opqh246 := 0
-      opqh247 := 0
-      opqh248 := 0
+      opqg259 := false
+      opqh255 := null
+      opqh256 := 0
+      opqh257 := 0
+      opqh258 := 0
     }
   } else {
-    opqg249 := false
-    opqh245 := null
-    opqh246 := 0
-    opqh247 := 0
-    opqh248 := 0
+    opqg259 := false
+    opqh255 := null
+    opqh256 := 0
+    opqh257 := 0
+    opqh258 := 0
   }
-  opqs250 := new()
-  if (opqg249) {
-    inhale (tmp202 != null ==> (forall hq51: Int :: { aloc(opqh245, hq51) } opqh246 <= hq51 && hq51 < opqh246 + opqh248 ==> opqP_opq_l250(opqs250, hq51) == perm(aloc(opqh245, hq51).elem_Int)))
-    label opq_l250 // a call with no contract can change this
-    exhale (tmp202 != null ==> (forall hq51: Int :: { aloc(opqh245, hq51) } opqh246 <= hq51 && hq51 < opqh246 + opqh248 ==> acc(aloc(opqh245, hq51).elem_Int, opqP_opq_l250(opqs250, hq51)))) // a call with no contract can change this
-    inhale (tmp202 != null ==> (forall hq51: Int :: { aloc(opqh245, hq51) } opqh246 <= hq51 && hq51 < opqh246 + opqh248 ==> acc(aloc(opqh245, hq51).elem_Int, opqP_opq_l250(opqs250, hq51))))
+  opqs260 := new()
+  if (opqg259) {
+    inhale (pg1 != null ==> (forall hq53: Int :: { aloc(opqh255, hq53) } opqh256 <= hq53 && hq53 < opqh256 + opqh258 ==> opqP_opq_l260(opqs260, hq53) == perm(aloc(opqh255, hq53).elem_Int)))
+    label opq_l260 // a call with no contract can change this
+    exhale (pg1 != null ==> (forall hq53: Int :: { aloc(opqh255, hq53) } opqh256 <= hq53 && hq53 < opqh256 + opqh258 ==> acc(aloc(opqh255, hq53).elem_Int, opqP_opq_l260(opqs260, hq53)))) // a call with no contract can change this
+    inhale (pg1 != null ==> (forall hq53: Int :: { aloc(opqh255, hq53) } opqh256 <= hq53 && hq53 < opqh256 + opqh258 ==> acc(aloc(opqh255, hq53).elem_Int, opqP_opq_l260(opqs260, hq53))))
   } else {
-    exhale (tmp202 != null ==> (forall hq51: Int :: { aloc(tmp202.slice_arr, hq51) } tmp202.slice_off <= hq51 && hq51 < tmp202.slice_off + tmp202.slice_cap ==> acc(aloc(tmp202.slice_arr, hq51).elem_Int))) // a call with no contract can change this
-    inhale (tmp202 != null ==> (forall hq51: Int :: { aloc(tmp202.slice_arr, hq51) } tmp202.slice_off <= hq51 && hq51 < tmp202.slice_off + tmp202.slice_cap ==> acc(aloc(tmp202.slice_arr, hq51).elem_Int)))
+    exhale (pg1 != null ==> (forall hq53: Int :: { aloc(pg1.slice_arr, hq53) } pg1.slice_off <= hq53 && hq53 < pg1.slice_off + pg1.slice_cap ==> acc(aloc(pg1.slice_arr, hq53).elem_Int))) // a call with no contract can change this
+    inhale (pg1 != null ==> (forall hq53: Int :: { aloc(pg1.slice_arr, hq53) } pg1.slice_off <= hq53 && hq53 < pg1.slice_off + pg1.slice_cap ==> acc(aloc(pg1.slice_arr, hq53).elem_Int)))
   }
-  if (tmp203 != null) {
-    if (perm(tmp203.slice_arr) > none && perm(tmp203.slice_off) > none && perm(tmp203.slice_len) > none && perm(tmp203.slice_cap) > none) {
-      opqg255 := true
-      opqh251 := tmp203.slice_arr
-      opqh252 := tmp203.slice_off
-      opqh253 := tmp203.slice_len
-      opqh254 := tmp203.slice_cap
+  if (tmp207 != null) {
+    if (perm(tmp207.slice_arr) > none && perm(tmp207.slice_off) > none && perm(tmp207.slice_len) > none && perm(tmp207.slice_cap) > none) {
+      opqg265 := true
+      opqh261 := tmp207.slice_arr
+      opqh262 := tmp207.slice_off
+      opqh263 := tmp207.slice_len
+      opqh264 := tmp207.slice_cap
     } else {
-      opqg255 := false
-      opqh251 := null
-      opqh252 := 0
-      opqh253 := 0
-      opqh254 := 0
+      opqg265 := false
+      opqh261 := null
+      opqh262 := 0
+      opqh263 := 0
+      opqh264 := 0
     }
   } else {
-    opqg255 := false
-    opqh251 := null
-    opqh252 := 0
-    opqh253 := 0
-    opqh254 := 0
+    opqg265 := false
+    opqh261 := null
+    opqh262 := 0
+    opqh263 := 0
+    opqh264 := 0
   }
-  opqs256 := new()
-  if (opqg255) {
-    inhale (tmp203 != null ==> (forall hq53: Int :: { aloc(opqh251, hq53) } opqh252 <= hq53 && hq53 < opqh252 + opqh254 ==> opqP_opq_l256(opqs256, hq53) == perm(aloc(opqh251, hq53).elem_Int)))
-    label opq_l256 // a call with no contract can change this
-    exhale (tmp203 != null ==> (forall hq53: Int :: { aloc(opqh251, hq53) } opqh252 <= hq53 && hq53 < opqh252 + opqh254 ==> acc(aloc(opqh251, hq53).elem_Int, opqP_opq_l256(opqs256, hq53)))) // a call with no contract can change this
-    inhale (tmp203 != null ==> (forall hq53: Int :: { aloc(opqh251, hq53) } opqh252 <= hq53 && hq53 < opqh252 + opqh254 ==> acc(aloc(opqh251, hq53).elem_Int, opqP_opq_l256(opqs256, hq53))))
+  opqs266 := new()
+  if (opqg265) {
+    inhale (tmp207 != null ==> (forall hq55: Int :: { aloc(opqh261, hq55) } opqh262 <= hq55 && hq55 < opqh262 + opqh264 ==> opqP_opq_l266(opqs266, hq55) == perm(aloc(opqh261, hq55).elem_Int)))
+    label opq_l266 // a call with no contract can change this
+    exhale (tmp207 != null ==> (forall hq55: Int :: { aloc(opqh261, hq55) } opqh262 <= hq55 && hq55 < opqh262 + opqh264 ==> acc(aloc(opqh261, hq55).elem_Int, opqP_opq_l266(opqs266, hq55)))) // a call with no contract can change this
+    inhale (tmp207 != null ==> (forall hq55: Int :: { aloc(opqh261, hq55) } opqh262 <= hq55 && hq55 < opqh262 + opqh264 ==> acc(aloc(opqh261, hq55).elem_Int, opqP_opq_l266(opqs266, hq55))))
   } else {
-    exhale (tmp203 != null ==> (forall hq53: Int :: { aloc(tmp203.slice_arr, hq53) } tmp203.slice_off <= hq53 && hq53 < tmp203.slice_off + tmp203.slice_cap ==> acc(aloc(tmp203.slice_arr, hq53).elem_Int))) // a call with no contract can change this
-    inhale (tmp203 != null ==> (forall hq53: Int :: { aloc(tmp203.slice_arr, hq53) } tmp203.slice_off <= hq53 && hq53 < tmp203.slice_off + tmp203.slice_cap ==> acc(aloc(tmp203.slice_arr, hq53).elem_Int)))
+    exhale (tmp207 != null ==> (forall hq55: Int :: { aloc(tmp207.slice_arr, hq55) } tmp207.slice_off <= hq55 && hq55 < tmp207.slice_off + tmp207.slice_cap ==> acc(aloc(tmp207.slice_arr, hq55).elem_Int))) // a call with no contract can change this
+    inhale (tmp207 != null ==> (forall hq55: Int :: { aloc(tmp207.slice_arr, hq55) } tmp207.slice_off <= hq55 && hq55 < tmp207.slice_off + tmp207.slice_cap ==> acc(aloc(tmp207.slice_arr, hq55).elem_Int)))
   }
   if (proof != null) {
     if (perm(proof.slice_arr) > none && perm(proof.slice_off) > none && perm(proof.slice_len) > none && perm(proof.slice_cap) > none) {
-      opqg261 := true
-      opqh257 := proof.slice_arr
-      opqh258 := proof.slice_off
-      opqh259 := proof.slice_len
-      opqh260 := proof.slice_cap
+      opqg271 := true
+      opqh267 := proof.slice_arr
+      opqh268 := proof.slice_off
+      opqh269 := proof.slice_len
+      opqh270 := proof.slice_cap
     } else {
-      opqg261 := false
-      opqh257 := null
-      opqh258 := 0
-      opqh259 := 0
-      opqh260 := 0
+      opqg271 := false
+      opqh267 := null
+      opqh268 := 0
+      opqh269 := 0
+      opqh270 := 0
     }
   } else {
-    opqg261 := false
-    opqh257 := null
-    opqh258 := 0
-    opqh259 := 0
-    opqh260 := 0
+    opqg271 := false
+    opqh267 := null
+    opqh268 := 0
+    opqh269 := 0
+    opqh270 := 0
   }
-  opqs262 := new()
-  if (opqg261) {
-    inhale (proof != null ==> (forall hq56: Int :: { aloc(opqh257, hq56) } opqh258 <= hq56 && hq56 < opqh258 + opqh260 ==> opqP_opq_l262(opqs262, hq56) == perm(aloc(opqh257, hq56).elem_Ref)))
-    label opq_l262 // a call with no contract can change this
-    exhale (proof != null ==> (forall hq56: Int :: { aloc(opqh257, hq56) } opqh258 <= hq56 && hq56 < opqh258 + opqh260 ==> acc(aloc(opqh257, hq56).elem_Ref, opqP_opq_l262(opqs262, hq56)))) // a call with no contract can change this
-    inhale (proof != null ==> (forall hq56: Int :: { aloc(opqh257, hq56) } opqh258 <= hq56 && hq56 < opqh258 + opqh260 ==> acc(aloc(opqh257, hq56).elem_Ref, opqP_opq_l262(opqs262, hq56))))
+  opqs272 := new()
+  if (opqg271) {
+    inhale (proof != null ==> (forall hq58: Int :: { aloc(opqh267, hq58) } opqh268 <= hq58 && hq58 < opqh268 + opqh270 ==> opqP_opq_l272(opqs272, hq58) == perm(aloc(opqh267, hq58).elem_Ref)))
+    label opq_l272 // a call with no contract can change this
+    exhale (proof != null ==> (forall hq58: Int :: { aloc(opqh267, hq58) } opqh268 <= hq58 && hq58 < opqh268 + opqh270 ==> acc(aloc(opqh267, hq58).elem_Ref, opqP_opq_l272(opqs272, hq58)))) // a call with no contract can change this
+    inhale (proof != null ==> (forall hq58: Int :: { aloc(opqh267, hq58) } opqh268 <= hq58 && hq58 < opqh268 + opqh270 ==> acc(aloc(opqh267, hq58).elem_Ref, opqP_opq_l272(opqs272, hq58))))
   } else {
-    exhale (proof != null ==> (forall hq56: Int :: { aloc(proof.slice_arr, hq56) } proof.slice_off <= hq56 && hq56 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq56).elem_Ref))) // a call with no contract can change this
-    inhale (proof != null ==> (forall hq56: Int :: { aloc(proof.slice_arr, hq56) } proof.slice_off <= hq56 && hq56 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq56).elem_Ref)))
+    exhale (proof != null ==> (forall hq58: Int :: { aloc(proof.slice_arr, hq58) } proof.slice_off <= hq58 && hq58 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq58).elem_Ref))) // a call with no contract can change this
+    inhale (proof != null ==> (forall hq58: Int :: { aloc(proof.slice_arr, hq58) } proof.slice_off <= hq58 && hq58 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq58).elem_Ref)))
   }
-  held263 := perm(d.Distributor_claimed)
-  exhale acc(d.Distributor_claimed, held263) // a call through an interface can re-enter and change this
-  inhale acc(d.Distributor_claimed, held263)
-  held264 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held264) // a call through an interface can re-enter and change this
-  inhale acc(d.Distributor_root, held264)
-  held265 := perm(tmp242.slice_arr)
-  exhale acc(tmp242.slice_arr, held265) // a call through an interface can re-enter and change this
-  inhale acc(tmp242.slice_arr, held265)
-  held266 := perm(tmp242.slice_cap)
-  exhale acc(tmp242.slice_cap, held266) // a call through an interface can re-enter and change this
-  inhale acc(tmp242.slice_cap, held266)
-  held267 := perm(tmp242.slice_len)
-  exhale acc(tmp242.slice_len, held267) // a call through an interface can re-enter and change this
-  inhale acc(tmp242.slice_len, held267)
-  held268 := perm(tmp242.slice_off)
-  exhale acc(tmp242.slice_off, held268) // a call through an interface can re-enter and change this
-  inhale acc(tmp242.slice_off, held268)
-  inhale perm(tmp242.slice_off) > none && perm(tmp242.slice_len) > none && perm(tmp242.slice_cap) > none ==> tmp242.slice_off >= 0 && 0 <= tmp242.slice_len && tmp242.slice_len <= tmp242.slice_cap
-  label opq_f269
-  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f269](perm(hr0.elem_Int)))
-  label opq_f270
-  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f270](perm(hr0.slice_arr)))
-  label opq_f271
-  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f271](perm(hr0.slice_cap)))
-  label opq_f272
-  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f272](perm(hr0.slice_len)))
-  label opq_f273
-  exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f273](perm(hr0.slice_off)))
+  held273 := perm(d.Distributor_claimed)
+  exhale acc(d.Distributor_claimed, held273) // a call through an interface can re-enter and change this
+  inhale acc(d.Distributor_claimed, held273)
   held274 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held274) // opaque call: only private locals keep their facts
+  exhale acc(d.Distributor_root, held274) // a call through an interface can re-enter and change this
   inhale acc(d.Distributor_root, held274)
-  held275 := perm(tmp242.slice_arr)
-  exhale acc(tmp242.slice_arr, held275) // opaque call: only private locals keep their facts
-  inhale acc(tmp242.slice_arr, held275)
-  held276 := perm(tmp242.slice_cap)
-  exhale acc(tmp242.slice_cap, held276) // opaque call: only private locals keep their facts
-  inhale acc(tmp242.slice_cap, held276)
-  held277 := perm(tmp242.slice_len)
-  exhale acc(tmp242.slice_len, held277) // opaque call: only private locals keep their facts
-  inhale acc(tmp242.slice_len, held277)
-  held278 := perm(tmp242.slice_off)
-  exhale acc(tmp242.slice_off, held278) // opaque call: only private locals keep their facts
-  inhale acc(tmp242.slice_off, held278)
-  held279 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held279) // opaque call: only private locals keep their facts
-  inhale acc(d.Distributor_root, held279)
-  held280 := perm(d.Distributor_claimed)
-  exhale acc(d.Distributor_claimed, held280) // opaque call: only private locals keep their facts
-  inhale acc(d.Distributor_claimed, held280)
-  held281 := perm(tmp243.Bitmap_words)
-  exhale acc(tmp243.Bitmap_words, held281) // opaque call: only private locals keep their facts
-  inhale acc(tmp243.Bitmap_words, held281)
-  held282 := perm(tmp244.map_Int_Int)
-  exhale acc(tmp244.map_Int_Int, held282) // opaque call: only private locals keep their facts
-  inhale acc(tmp244.map_Int_Int, held282)
-  held283 := perm(tmp243.Bitmap_count)
-  exhale acc(tmp243.Bitmap_count, held283) // opaque call: only private locals keep their facts
-  inhale acc(tmp243.Bitmap_count, held283)
+  held275 := perm(tmp252.slice_arr)
+  exhale acc(tmp252.slice_arr, held275) // a call through an interface can re-enter and change this
+  inhale acc(tmp252.slice_arr, held275)
+  held276 := perm(tmp252.slice_cap)
+  exhale acc(tmp252.slice_cap, held276) // a call through an interface can re-enter and change this
+  inhale acc(tmp252.slice_cap, held276)
+  held277 := perm(tmp252.slice_len)
+  exhale acc(tmp252.slice_len, held277) // a call through an interface can re-enter and change this
+  inhale acc(tmp252.slice_len, held277)
+  held278 := perm(tmp252.slice_off)
+  exhale acc(tmp252.slice_off, held278) // a call through an interface can re-enter and change this
+  inhale acc(tmp252.slice_off, held278)
+  inhale perm(tmp252.slice_off) > none && perm(tmp252.slice_len) > none && perm(tmp252.slice_cap) > none ==> tmp252.slice_off >= 0 && 0 <= tmp252.slice_len && tmp252.slice_len <= tmp252.slice_cap
+  label opq_f279
+  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f279](perm(hr0.elem_Int)))
+  label opq_f280
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f280](perm(hr0.slice_arr)))
+  label opq_f281
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f281](perm(hr0.slice_cap)))
+  label opq_f282
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f282](perm(hr0.slice_len)))
+  label opq_f283
+  exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f283](perm(hr0.slice_off)))
+  held284 := perm(d.Distributor_root)
+  exhale acc(d.Distributor_root, held284) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_root, held284)
+  held285 := perm(tmp252.slice_arr)
+  exhale acc(tmp252.slice_arr, held285) // opaque call: only private locals keep their facts
+  inhale acc(tmp252.slice_arr, held285)
+  held286 := perm(tmp252.slice_cap)
+  exhale acc(tmp252.slice_cap, held286) // opaque call: only private locals keep their facts
+  inhale acc(tmp252.slice_cap, held286)
+  held287 := perm(tmp252.slice_len)
+  exhale acc(tmp252.slice_len, held287) // opaque call: only private locals keep their facts
+  inhale acc(tmp252.slice_len, held287)
+  held288 := perm(tmp252.slice_off)
+  exhale acc(tmp252.slice_off, held288) // opaque call: only private locals keep their facts
+  inhale acc(tmp252.slice_off, held288)
+  held289 := perm(d.Distributor_root)
+  exhale acc(d.Distributor_root, held289) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_root, held289)
+  held290 := perm(d.Distributor_claimed)
+  exhale acc(d.Distributor_claimed, held290) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_claimed, held290)
+  held291 := perm(tmp253.Bitmap_words)
+  exhale acc(tmp253.Bitmap_words, held291) // opaque call: only private locals keep their facts
+  inhale acc(tmp253.Bitmap_words, held291)
+  held292 := perm(tmp254.map_Int_Int)
+  exhale acc(tmp254.map_Int_Int, held292) // opaque call: only private locals keep their facts
+  inhale acc(tmp254.map_Int_Int, held292)
+  held293 := perm(tmp253.Bitmap_count)
+  exhale acc(tmp253.Bitmap_count, held293) // opaque call: only private locals keep their facts
+  inhale acc(tmp253.Bitmap_count, held293)
   label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  if ((!tmp241)) {
+  if ((!tmp251)) {
     res0 := glob_ErrBadProof()
     goto ret_end
   }
   if (perm(d.Distributor_claimed.Bitmap_words) > none) {
-    tmp285 := d.Distributor_claimed.Bitmap_words
+    tmp295 := d.Distributor_claimed.Bitmap_words
   } else {
-    tmp285 := null
+    tmp295 := null
   }
-  tmp284 := Bitmap_Set_g(d.Distributor_claimed, index)
-  held335 := perm(d.Distributor_claimed.Bitmap_words)
-  held336 := (held335 > none ? perm(d.Distributor_claimed.Bitmap_words.map_Int_Int) : none)
-  held337 := perm(d.Distributor_claimed.Bitmap_count)
-  exhale acc(d.Distributor_claimed.Bitmap_count, held337) // an escaped receiver or address left the frame: a re-entry may write it
-  if (held335 > none) {
-    exhale acc(d.Distributor_claimed.Bitmap_words.map_Int_Int, held336) // an escaped receiver or address left the frame: a re-entry may write it
+  tmp294 := Bitmap_Set_g(d.Distributor_claimed, index)
+  held351 := perm(d.Distributor_claimed.Bitmap_words)
+  held352 := (held351 > none ? perm(d.Distributor_claimed.Bitmap_words.map_Int_Int) : none)
+  held353 := perm(d.Distributor_claimed.Bitmap_count)
+  exhale acc(d.Distributor_claimed.Bitmap_count, held353) // an escaped receiver or address left the frame: a re-entry may write it
+  if (held351 > none) {
+    exhale acc(d.Distributor_claimed.Bitmap_words.map_Int_Int, held352) // an escaped receiver or address left the frame: a re-entry may write it
   }
-  exhale acc(d.Distributor_claimed.Bitmap_words, held335) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(d.Distributor_claimed.Bitmap_words, held335)
-  if (held335 > none) { inhale acc(d.Distributor_claimed.Bitmap_words.map_Int_Int, held336) }
-  inhale acc(d.Distributor_claimed.Bitmap_count, held337)
+  exhale acc(d.Distributor_claimed.Bitmap_words, held351) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(d.Distributor_claimed.Bitmap_words, held351)
+  if (held351 > none) { inhale acc(d.Distributor_claimed.Bitmap_words.map_Int_Int, held352) }
+  inhale acc(d.Distributor_claimed.Bitmap_count, held353)
   if (perm(d.Distributor_root) > none) {
-    tmp286 := d.Distributor_root
+    tmp296 := d.Distributor_root
   } else {
-    tmp286 := null
+    tmp296 := null
   }
   if (perm(d.Distributor_root) > none) {
-    tmp287 := d.Distributor_root
+    tmp297 := d.Distributor_root
   } else {
-    tmp287 := null
+    tmp297 := null
   }
   if (perm(d.Distributor_claimed) > none) {
-    tmp288 := d.Distributor_claimed
+    tmp298 := d.Distributor_claimed
   } else {
-    tmp288 := null
+    tmp298 := null
   }
-  if (perm(tmp288.Bitmap_words) > none) {
-    tmp289 := tmp288.Bitmap_words
+  if (perm(tmp298.Bitmap_words) > none) {
+    tmp299 := tmp298.Bitmap_words
   } else {
-    tmp289 := null
+    tmp299 := null
   }
   slot_reentry()
-  held290 := perm(d.Distributor_claimed.Bitmap_words)
-  exhale acc(d.Distributor_claimed.Bitmap_words, held290) // a call with no contract can change this
-  inhale acc(d.Distributor_claimed.Bitmap_words, held290)
-  held291 := perm(tmp285.map_Int_Int)
-  exhale acc(tmp285.map_Int_Int, held291) // a call with no contract can change this
-  inhale acc(tmp285.map_Int_Int, held291)
-  held292 := perm(d.Distributor_claimed.Bitmap_count)
-  exhale acc(d.Distributor_claimed.Bitmap_count, held292) // a call with no contract can change this
-  inhale acc(d.Distributor_claimed.Bitmap_count, held292)
-  held293 := perm(d.Distributor_claimed)
-  exhale acc(d.Distributor_claimed, held293) // a call through an interface can re-enter and change this
-  inhale acc(d.Distributor_claimed, held293)
-  held294 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held294) // a call through an interface can re-enter and change this
-  inhale acc(d.Distributor_root, held294)
-  held295 := perm(tmp287.slice_arr)
-  exhale acc(tmp287.slice_arr, held295) // a call through an interface can re-enter and change this
-  inhale acc(tmp287.slice_arr, held295)
-  held296 := perm(tmp287.slice_cap)
-  exhale acc(tmp287.slice_cap, held296) // a call through an interface can re-enter and change this
-  inhale acc(tmp287.slice_cap, held296)
-  held297 := perm(tmp287.slice_len)
-  exhale acc(tmp287.slice_len, held297) // a call through an interface can re-enter and change this
-  inhale acc(tmp287.slice_len, held297)
-  held298 := perm(tmp287.slice_off)
-  exhale acc(tmp287.slice_off, held298) // a call through an interface can re-enter and change this
-  inhale acc(tmp287.slice_off, held298)
-  inhale perm(tmp287.slice_off) > none && perm(tmp287.slice_len) > none && perm(tmp287.slice_cap) > none ==> tmp287.slice_off >= 0 && 0 <= tmp287.slice_len && tmp287.slice_len <= tmp287.slice_cap
-  label opq_f299
+  held300 := perm(d.Distributor_claimed.Bitmap_words)
+  exhale acc(d.Distributor_claimed.Bitmap_words, held300) // a call with no contract can change this
+  inhale acc(d.Distributor_claimed.Bitmap_words, held300)
+  held301 := perm(tmp295.map_Int_Int)
+  exhale acc(tmp295.map_Int_Int, held301) // a call with no contract can change this
+  inhale acc(tmp295.map_Int_Int, held301)
+  held302 := perm(d.Distributor_claimed.Bitmap_count)
+  exhale acc(d.Distributor_claimed.Bitmap_count, held302) // a call with no contract can change this
+  inhale acc(d.Distributor_claimed.Bitmap_count, held302)
+  held303 := perm(d.Distributor_claimed)
+  exhale acc(d.Distributor_claimed, held303) // a call through an interface can re-enter and change this
+  inhale acc(d.Distributor_claimed, held303)
+  held304 := perm(d.Distributor_root)
+  exhale acc(d.Distributor_root, held304) // a call through an interface can re-enter and change this
+  inhale acc(d.Distributor_root, held304)
+  held305 := perm(tmp297.slice_arr)
+  exhale acc(tmp297.slice_arr, held305) // a call through an interface can re-enter and change this
+  inhale acc(tmp297.slice_arr, held305)
+  held306 := perm(tmp297.slice_cap)
+  exhale acc(tmp297.slice_cap, held306) // a call through an interface can re-enter and change this
+  inhale acc(tmp297.slice_cap, held306)
+  held307 := perm(tmp297.slice_len)
+  exhale acc(tmp297.slice_len, held307) // a call through an interface can re-enter and change this
+  inhale acc(tmp297.slice_len, held307)
+  held308 := perm(tmp297.slice_off)
+  exhale acc(tmp297.slice_off, held308) // a call through an interface can re-enter and change this
+  inhale acc(tmp297.slice_off, held308)
+  inhale perm(tmp297.slice_off) > none && perm(tmp297.slice_len) > none && perm(tmp297.slice_cap) > none ==> tmp297.slice_off >= 0 && 0 <= tmp297.slice_len && tmp297.slice_len <= tmp297.slice_cap
+  label opq_f309
   exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f299](perm(hr0.elem_Int)))
-  label opq_f300
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f309](perm(hr0.elem_Int)))
+  label opq_f310
   exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f300](perm(hr0.slice_arr)))
-  label opq_f301
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f310](perm(hr0.slice_arr)))
+  label opq_f311
   exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f301](perm(hr0.slice_cap)))
-  label opq_f302
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f311](perm(hr0.slice_cap)))
+  label opq_f312
   exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f302](perm(hr0.slice_len)))
-  label opq_f303
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f312](perm(hr0.slice_len)))
+  label opq_f313
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f303](perm(hr0.slice_off)))
-  if (proof != null) {
-    if (perm(proof.slice_arr) > none && perm(proof.slice_off) > none && perm(proof.slice_len) > none && perm(proof.slice_cap) > none) {
-      opqg308 := true
-      opqh304 := proof.slice_arr
-      opqh305 := proof.slice_off
-      opqh306 := proof.slice_len
-      opqh307 := proof.slice_cap
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f313](perm(hr0.slice_off)))
+  if (pg1 != null) {
+    if (perm(pg1.slice_arr) > none && perm(pg1.slice_off) > none && perm(pg1.slice_len) > none && perm(pg1.slice_cap) > none) {
+      opqg318 := true
+      opqh314 := pg1.slice_arr
+      opqh315 := pg1.slice_off
+      opqh316 := pg1.slice_len
+      opqh317 := pg1.slice_cap
     } else {
-      opqg308 := false
-      opqh304 := null
-      opqh305 := 0
-      opqh306 := 0
-      opqh307 := 0
-    }
-  } else {
-    opqg308 := false
-    opqh304 := null
-    opqh305 := 0
-    opqh306 := 0
-    opqh307 := 0
-  }
-  opqs309 := new()
-  if (opqg308) {
-    inhale (proof != null ==> (forall hq70: Int :: { aloc(opqh304, hq70) } opqh305 <= hq70 && hq70 < opqh305 + opqh307 ==> opqP_opq_l309(opqs309, hq70) == perm(aloc(opqh304, hq70).elem_Ref)))
-    label opq_l309 // opaque call: only private locals keep their facts
-    exhale (proof != null ==> (forall hq70: Int :: { aloc(opqh304, hq70) } opqh305 <= hq70 && hq70 < opqh305 + opqh307 ==> acc(aloc(opqh304, hq70).elem_Ref, opqP_opq_l309(opqs309, hq70)))) // opaque call: only private locals keep their facts
-    inhale (proof != null ==> (forall hq70: Int :: { aloc(opqh304, hq70) } opqh305 <= hq70 && hq70 < opqh305 + opqh307 ==> acc(aloc(opqh304, hq70).elem_Ref, opqP_opq_l309(opqs309, hq70))))
-  } else {
-    exhale (proof != null ==> (forall hq70: Int :: { aloc(proof.slice_arr, hq70) } proof.slice_off <= hq70 && hq70 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq70).elem_Ref))) // opaque call: only private locals keep their facts
-    inhale (proof != null ==> (forall hq70: Int :: { aloc(proof.slice_arr, hq70) } proof.slice_off <= hq70 && hq70 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq70).elem_Ref)))
-  }
-  held310 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held310) // opaque call: only private locals keep their facts
-  inhale acc(d.Distributor_root, held310)
-  held311 := perm(tmp286.slice_arr)
-  exhale acc(tmp286.slice_arr, held311) // opaque call: only private locals keep their facts
-  inhale acc(tmp286.slice_arr, held311)
-  held312 := perm(tmp286.slice_cap)
-  exhale acc(tmp286.slice_cap, held312) // opaque call: only private locals keep their facts
-  inhale acc(tmp286.slice_cap, held312)
-  held313 := perm(tmp286.slice_len)
-  exhale acc(tmp286.slice_len, held313) // opaque call: only private locals keep their facts
-  inhale acc(tmp286.slice_len, held313)
-  held314 := perm(tmp286.slice_off)
-  exhale acc(tmp286.slice_off, held314) // opaque call: only private locals keep their facts
-  inhale acc(tmp286.slice_off, held314)
-  if (tmp287 != null) {
-    if (perm(tmp287.slice_arr) > none && perm(tmp287.slice_off) > none && perm(tmp287.slice_len) > none && perm(tmp287.slice_cap) > none) {
-      opqg319 := true
-      opqh315 := tmp287.slice_arr
-      opqh316 := tmp287.slice_off
-      opqh317 := tmp287.slice_len
-      opqh318 := tmp287.slice_cap
-    } else {
-      opqg319 := false
-      opqh315 := null
+      opqg318 := false
+      opqh314 := null
+      opqh315 := 0
       opqh316 := 0
       opqh317 := 0
-      opqh318 := 0
     }
   } else {
-    opqg319 := false
-    opqh315 := null
+    opqg318 := false
+    opqh314 := null
+    opqh315 := 0
     opqh316 := 0
     opqh317 := 0
-    opqh318 := 0
   }
-  opqs320 := new()
-  if (opqg319) {
-    inhale (tmp287 != null ==> (forall hq66: Int :: { aloc(opqh315, hq66) } opqh316 <= hq66 && hq66 < opqh316 + opqh318 ==> opqP_opq_l320(opqs320, hq66) == perm(aloc(opqh315, hq66).elem_Int)))
-    label opq_l320 // opaque call: only private locals keep their facts
-    exhale (tmp287 != null ==> (forall hq66: Int :: { aloc(opqh315, hq66) } opqh316 <= hq66 && hq66 < opqh316 + opqh318 ==> acc(aloc(opqh315, hq66).elem_Int, opqP_opq_l320(opqs320, hq66)))) // opaque call: only private locals keep their facts
-    inhale (tmp287 != null ==> (forall hq66: Int :: { aloc(opqh315, hq66) } opqh316 <= hq66 && hq66 < opqh316 + opqh318 ==> acc(aloc(opqh315, hq66).elem_Int, opqP_opq_l320(opqs320, hq66))))
+  opqs319 := new()
+  if (opqg318) {
+    inhale (pg1 != null ==> (forall hq71: Int :: { aloc(opqh314, hq71) } opqh315 <= hq71 && hq71 < opqh315 + opqh317 ==> opqP_opq_l319(opqs319, hq71) == perm(aloc(opqh314, hq71).elem_Int)))
+    label opq_l319 // opaque call: only private locals keep their facts
+    exhale (pg1 != null ==> (forall hq71: Int :: { aloc(opqh314, hq71) } opqh315 <= hq71 && hq71 < opqh315 + opqh317 ==> acc(aloc(opqh314, hq71).elem_Int, opqP_opq_l319(opqs319, hq71)))) // opaque call: only private locals keep their facts
+    inhale (pg1 != null ==> (forall hq71: Int :: { aloc(opqh314, hq71) } opqh315 <= hq71 && hq71 < opqh315 + opqh317 ==> acc(aloc(opqh314, hq71).elem_Int, opqP_opq_l319(opqs319, hq71))))
   } else {
-    exhale (tmp287 != null ==> (forall hq66: Int :: { aloc(tmp287.slice_arr, hq66) } tmp287.slice_off <= hq66 && hq66 < tmp287.slice_off + tmp287.slice_cap ==> acc(aloc(tmp287.slice_arr, hq66).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (tmp287 != null ==> (forall hq66: Int :: { aloc(tmp287.slice_arr, hq66) } tmp287.slice_off <= hq66 && hq66 < tmp287.slice_off + tmp287.slice_cap ==> acc(aloc(tmp287.slice_arr, hq66).elem_Int)))
+    exhale (pg1 != null ==> (forall hq71: Int :: { aloc(pg1.slice_arr, hq71) } pg1.slice_off <= hq71 && hq71 < pg1.slice_off + pg1.slice_cap ==> acc(aloc(pg1.slice_arr, hq71).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (pg1 != null ==> (forall hq71: Int :: { aloc(pg1.slice_arr, hq71) } pg1.slice_off <= hq71 && hq71 < pg1.slice_off + pg1.slice_cap ==> acc(aloc(pg1.slice_arr, hq71).elem_Int)))
   }
-  held321 := perm(d.Distributor_root)
-  exhale acc(d.Distributor_root, held321) // opaque call: only private locals keep their facts
-  inhale acc(d.Distributor_root, held321)
-  held322 := perm(d.Distributor_claimed)
-  exhale acc(d.Distributor_claimed, held322) // opaque call: only private locals keep their facts
-  inhale acc(d.Distributor_claimed, held322)
-  held323 := perm(tmp288.Bitmap_words)
-  exhale acc(tmp288.Bitmap_words, held323) // opaque call: only private locals keep their facts
-  inhale acc(tmp288.Bitmap_words, held323)
-  held324 := perm(tmp289.map_Int_Int)
-  exhale acc(tmp289.map_Int_Int, held324) // opaque call: only private locals keep their facts
-  inhale acc(tmp289.map_Int_Int, held324)
-  held325 := perm(tmp288.Bitmap_count)
-  exhale acc(tmp288.Bitmap_count, held325) // opaque call: only private locals keep their facts
-  inhale acc(tmp288.Bitmap_count, held325)
+  if (proof != null) {
+    if (perm(proof.slice_arr) > none && perm(proof.slice_off) > none && perm(proof.slice_len) > none && perm(proof.slice_cap) > none) {
+      opqg324 := true
+      opqh320 := proof.slice_arr
+      opqh321 := proof.slice_off
+      opqh322 := proof.slice_len
+      opqh323 := proof.slice_cap
+    } else {
+      opqg324 := false
+      opqh320 := null
+      opqh321 := 0
+      opqh322 := 0
+      opqh323 := 0
+    }
+  } else {
+    opqg324 := false
+    opqh320 := null
+    opqh321 := 0
+    opqh322 := 0
+    opqh323 := 0
+  }
+  opqs325 := new()
+  if (opqg324) {
+    inhale (proof != null ==> (forall hq74: Int :: { aloc(opqh320, hq74) } opqh321 <= hq74 && hq74 < opqh321 + opqh323 ==> opqP_opq_l325(opqs325, hq74) == perm(aloc(opqh320, hq74).elem_Ref)))
+    label opq_l325 // opaque call: only private locals keep their facts
+    exhale (proof != null ==> (forall hq74: Int :: { aloc(opqh320, hq74) } opqh321 <= hq74 && hq74 < opqh321 + opqh323 ==> acc(aloc(opqh320, hq74).elem_Ref, opqP_opq_l325(opqs325, hq74)))) // opaque call: only private locals keep their facts
+    inhale (proof != null ==> (forall hq74: Int :: { aloc(opqh320, hq74) } opqh321 <= hq74 && hq74 < opqh321 + opqh323 ==> acc(aloc(opqh320, hq74).elem_Ref, opqP_opq_l325(opqs325, hq74))))
+  } else {
+    exhale (proof != null ==> (forall hq74: Int :: { aloc(proof.slice_arr, hq74) } proof.slice_off <= hq74 && hq74 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq74).elem_Ref))) // opaque call: only private locals keep their facts
+    inhale (proof != null ==> (forall hq74: Int :: { aloc(proof.slice_arr, hq74) } proof.slice_off <= hq74 && hq74 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, hq74).elem_Ref)))
+  }
+  held326 := perm(d.Distributor_root)
+  exhale acc(d.Distributor_root, held326) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_root, held326)
+  held327 := perm(tmp296.slice_arr)
+  exhale acc(tmp296.slice_arr, held327) // opaque call: only private locals keep their facts
+  inhale acc(tmp296.slice_arr, held327)
+  held328 := perm(tmp296.slice_cap)
+  exhale acc(tmp296.slice_cap, held328) // opaque call: only private locals keep their facts
+  inhale acc(tmp296.slice_cap, held328)
+  held329 := perm(tmp296.slice_len)
+  exhale acc(tmp296.slice_len, held329) // opaque call: only private locals keep their facts
+  inhale acc(tmp296.slice_len, held329)
+  held330 := perm(tmp296.slice_off)
+  exhale acc(tmp296.slice_off, held330) // opaque call: only private locals keep their facts
+  inhale acc(tmp296.slice_off, held330)
+  if (tmp297 != null) {
+    if (perm(tmp297.slice_arr) > none && perm(tmp297.slice_off) > none && perm(tmp297.slice_len) > none && perm(tmp297.slice_cap) > none) {
+      opqg335 := true
+      opqh331 := tmp297.slice_arr
+      opqh332 := tmp297.slice_off
+      opqh333 := tmp297.slice_len
+      opqh334 := tmp297.slice_cap
+    } else {
+      opqg335 := false
+      opqh331 := null
+      opqh332 := 0
+      opqh333 := 0
+      opqh334 := 0
+    }
+  } else {
+    opqg335 := false
+    opqh331 := null
+    opqh332 := 0
+    opqh333 := 0
+    opqh334 := 0
+  }
+  opqs336 := new()
+  if (opqg335) {
+    inhale (tmp297 != null ==> (forall hq68: Int :: { aloc(opqh331, hq68) } opqh332 <= hq68 && hq68 < opqh332 + opqh334 ==> opqP_opq_l336(opqs336, hq68) == perm(aloc(opqh331, hq68).elem_Int)))
+    label opq_l336 // opaque call: only private locals keep their facts
+    exhale (tmp297 != null ==> (forall hq68: Int :: { aloc(opqh331, hq68) } opqh332 <= hq68 && hq68 < opqh332 + opqh334 ==> acc(aloc(opqh331, hq68).elem_Int, opqP_opq_l336(opqs336, hq68)))) // opaque call: only private locals keep their facts
+    inhale (tmp297 != null ==> (forall hq68: Int :: { aloc(opqh331, hq68) } opqh332 <= hq68 && hq68 < opqh332 + opqh334 ==> acc(aloc(opqh331, hq68).elem_Int, opqP_opq_l336(opqs336, hq68))))
+  } else {
+    exhale (tmp297 != null ==> (forall hq68: Int :: { aloc(tmp297.slice_arr, hq68) } tmp297.slice_off <= hq68 && hq68 < tmp297.slice_off + tmp297.slice_cap ==> acc(aloc(tmp297.slice_arr, hq68).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (tmp297 != null ==> (forall hq68: Int :: { aloc(tmp297.slice_arr, hq68) } tmp297.slice_off <= hq68 && hq68 < tmp297.slice_off + tmp297.slice_cap ==> acc(aloc(tmp297.slice_arr, hq68).elem_Int)))
+  }
+  held337 := perm(d.Distributor_root)
+  exhale acc(d.Distributor_root, held337) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_root, held337)
+  held338 := perm(d.Distributor_claimed)
+  exhale acc(d.Distributor_claimed, held338) // opaque call: only private locals keep their facts
+  inhale acc(d.Distributor_claimed, held338)
+  held339 := perm(tmp298.Bitmap_words)
+  exhale acc(tmp298.Bitmap_words, held339) // opaque call: only private locals keep their facts
+  inhale acc(tmp298.Bitmap_words, held339)
+  held340 := perm(tmp299.map_Int_Int)
+  exhale acc(tmp299.map_Int_Int, held340) // opaque call: only private locals keep their facts
+  inhale acc(tmp299.map_Int_Int, held340)
+  held341 := perm(tmp298.Bitmap_count)
+  exhale acc(tmp298.Bitmap_count, held341) // opaque call: only private locals keep their facts
+  inhale acc(tmp298.Bitmap_count, held341)
   label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))

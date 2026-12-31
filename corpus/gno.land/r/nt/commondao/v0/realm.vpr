@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -289,8 +290,6 @@ field glob_daos: Ref
 field glob_invites: Ref
 
 field glob_creators: Ref
-
-field glob_executing: Bool
 
 // Funded: an interface; its methods promise nothing on their own
 method Funded_FundingDAOID(self: Ref)
@@ -842,9 +841,9 @@ method isCreator(addr: Seq[Int]) returns (res0: Bool)
   ensures acc(globals().glob_creators, 1/2)
   ensures acc(BTree(globals().glob_creators)) && acc(globals().glob_creators.bptree_BPTree_fanout) && res0 == (bstored(globals().glob_creators, gno0p9_address_String(addr)) != null)
 {
-  var tmp63: Ref
-  tmp63 := globals().glob_creators
-  res0 := bptree_BPTree_Has(tmp63, gno0p9_address_String(addr))
+  var tmp142: Ref
+  tmp142 := globals().glob_creators
+  res0 := bptree_BPTree_Has(tmp142, gno0p9_address_String(addr))
 }
 
 method subpathOf(daoID: Int) returns (res0: Seq[Int])
@@ -855,9 +854,9 @@ method subpathOf(daoID: Int) returns (res0: Seq[Int])
 
 method assertCurrent(cur: Ref)
 {
-  var tmp85: Bool
-  tmp85 := gno0p9_realm_IsCurrent(cur)
-  if ((!tmp85)) {
+  var tmp163: Bool
+  tmp163 := gno0p9_realm_IsCurrent(cur)
+  if ((!tmp163)) {
     assume false // panic
   }
 }
@@ -869,9 +868,9 @@ method isInvited(addr: Seq[Int]) returns (res0: Bool)
   ensures acc(BTree(globals().glob_invites)) && acc(globals().glob_invites.bptree_BPTree_fanout) && res0 == (bstored(globals().glob_invites, gno0p9_address_String(addr)) != null)
   ensures (forall a: Seq[Int] :: {bstored(globals().glob_invites, a)} (typeOf(bstored(globals().glob_invites, a)) == -6 && typeOf(old(bstored(globals().glob_invites, a))) == -6 ? fEq(unboxFlt(bstored(globals().glob_invites, a)), unboxFlt(old(bstored(globals().glob_invites, a)))) : (typeOf(bstored(globals().glob_invites, a)) == -5 && typeOf(old(bstored(globals().glob_invites, a))) == -5 ? fEq(unboxFlt(bstored(globals().glob_invites, a)), unboxFlt(old(bstored(globals().glob_invites, a)))) : ifaceRefEq(bstored(globals().glob_invites, a), old(bstored(globals().glob_invites, a))))))
 {
-  var tmp130: Ref
-  tmp130 := globals().glob_invites
-  res0 := bptree_BPTree_Has(tmp130, gno0p9_address_String(addr))
+  var tmp205: Ref
+  tmp205 := globals().glob_invites
+  res0 := bptree_BPTree_Has(tmp205, gno0p9_address_String(addr))
 }
 
 method assertIsInvited(addr: Seq[Int])
@@ -881,9 +880,9 @@ method assertIsInvited(addr: Seq[Int])
   ensures acc(BTree(globals().glob_invites)) && acc(globals().glob_invites.bptree_BPTree_fanout)
   ensures (forall a: Seq[Int] :: {bstored(globals().glob_invites, a)} (typeOf(bstored(globals().glob_invites, a)) == -6 && typeOf(old(bstored(globals().glob_invites, a))) == -6 ? fEq(unboxFlt(bstored(globals().glob_invites, a)), unboxFlt(old(bstored(globals().glob_invites, a)))) : (typeOf(bstored(globals().glob_invites, a)) == -5 && typeOf(old(bstored(globals().glob_invites, a))) == -5 ? fEq(unboxFlt(bstored(globals().glob_invites, a)), unboxFlt(old(bstored(globals().glob_invites, a)))) : ifaceRefEq(bstored(globals().glob_invites, a), old(bstored(globals().glob_invites, a))))))
 {
-  var tmp131: Bool
-  tmp131 := isInvited(addr)
-  if ((!tmp131)) {
+  var tmp206: Bool
+  tmp206 := isInvited(addr)
+  if ((!tmp206)) {
     assume false // panic
   }
 }
@@ -919,14 +918,14 @@ method assertDAODescriptionIsValid(description: Seq[Int])
 }
 
 method assertCallerIsCouncilMember(caller: Seq[Int], dao: Ref)
-  requires acc(globals().glob_executing, 1/2)
   requires dao != null && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing, wildcard) && acc(ASet(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard)
-  ensures acc(globals().glob_executing, 1/2)
   ensures acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc(ASet(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard) && amember(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, caller)
 {
-  var tmp132: Ref
-  tmp132 := gno__X2Eland__p__nt__commondao__v0_CommonDAO_Council(gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_mk(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing))
-  if ((!addrset_ReadonlySet_Has(addrset_ReadonlySet_v_mk(tmp132.addrset_ReadonlySet_set), caller))) {
+  var tmp207: Ref
+  var pg1: Ref
+  tmp207 := gno__X2Eland__p__nt__commondao__v0_CommonDAO_Council(gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_mk(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing))
+  pg1 := tmp207
+  if ((!addrset_ReadonlySet_Has(addrset_ReadonlySet_v_mk(pg1.addrset_ReadonlySet_set), caller))) {
     assume false // panic
   }
 }
@@ -938,7 +937,7 @@ method getDAO(daoID: Int)
   requires (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> (bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)) != null))))
   requires (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} (bstored(globals().glob_daos, k) != null ==> bkeyOf(globals().glob_daos, bstored(globals().glob_daos, k)) == k))
   ensures acc(BTree(globals().glob_daos)) && acc(globals().glob_daos.bptree_BPTree_fanout)
-  ensures (res0 != null ==> bstored(globals().glob_daos, bkeyOf(globals().glob_daos, res0)) == (res0 == null ? nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() : res0))
+  ensures (res0 != null ==> bstored(globals().glob_daos, bkeyOf(globals().glob_daos, (res0 == null ? nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() : res0))) == (res0 == null ? nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() : res0))
   ensures (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} (typeOf(bstored(globals().glob_daos, k)) == -6 && typeOf(old(bstored(globals().glob_daos, k))) == -6 ? fEq(unboxFlt(bstored(globals().glob_daos, k)), unboxFlt(old(bstored(globals().glob_daos, k)))) : (typeOf(bstored(globals().glob_daos, k)) == -5 && typeOf(old(bstored(globals().glob_daos, k))) == -5 ? fEq(unboxFlt(bstored(globals().glob_daos, k)), unboxFlt(old(bstored(globals().glob_daos, k)))) : ifaceRefEq(bstored(globals().glob_daos, k), old(bstored(globals().glob_daos, k))))))
   ensures (forall v: Ref :: {bkeyOf(globals().glob_daos, v)} bkeyOf(globals().glob_daos, v) == old(bkeyOf(globals().glob_daos, v)))
 
@@ -949,7 +948,7 @@ method mustGetDAO(daoID: Int)
   requires (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> (bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)) != null))))
   requires (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} (bstored(globals().glob_daos, k) != null ==> bkeyOf(globals().glob_daos, bstored(globals().glob_daos, k)) == k))
   ensures acc(BTree(globals().glob_daos)) && acc(globals().glob_daos.bptree_BPTree_fanout)
-  ensures res0 != null && bstored(globals().glob_daos, bkeyOf(globals().glob_daos, res0)) == (res0 == null ? nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() : res0)
+  ensures res0 != null && bstored(globals().glob_daos, bkeyOf(globals().glob_daos, (res0 == null ? nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() : res0))) == (res0 == null ? nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() : res0)
   ensures (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} (typeOf(bstored(globals().glob_daos, k)) == -6 && typeOf(old(bstored(globals().glob_daos, k))) == -6 ? fEq(unboxFlt(bstored(globals().glob_daos, k)), unboxFlt(old(bstored(globals().glob_daos, k)))) : (typeOf(bstored(globals().glob_daos, k)) == -5 && typeOf(old(bstored(globals().glob_daos, k))) == -5 ? fEq(unboxFlt(bstored(globals().glob_daos, k)), unboxFlt(old(bstored(globals().glob_daos, k)))) : ifaceRefEq(bstored(globals().glob_daos, k), old(bstored(globals().glob_daos, k))))))
   ensures (forall v: Ref :: {bkeyOf(globals().glob_daos, v)} bkeyOf(globals().glob_daos, v) == old(bkeyOf(globals().glob_daos, v)))
 

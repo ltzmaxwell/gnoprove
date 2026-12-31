@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -60,6 +61,28 @@ func TestProgramsCarryRules(t *testing.T) {
 		}
 		if loops < 30 || promises < 60 {
 			t.Errorf("%s: %d of 300 programs have a loop with rules, %d a helper with a promise", name, loops, promises)
+		}
+	}
+}
+
+// Calls that write must keep standing inside other statements: without them the
+// hunt says nothing of what is read before a call and what after it.
+func TestProgramsCallInsideStatements(t *testing.T) {
+	target := regexp.MustCompile(`(?m)^\t+\w+(\.\w+)?\[\w+\.put\(\d+, \d\)\] = `)
+	for name, write := range map[string]func(int64, int) string{"plain": program, "realm": realmProgram} {
+		calls, targets := 0, 0
+		for id := range 1000 {
+			src := write(7, id)
+			if strings.Contains(src, ".put(") {
+				calls++
+			}
+			if target.MatchString(src) {
+				targets++
+			}
+		}
+		t.Logf("%s: %d of 1000 programs call put inside a statement, %d in the index they write", name, calls, targets)
+		if calls < 60 || targets < 10 {
+			t.Errorf("%s: only %d and %d", name, calls, targets)
 		}
 	}
 }

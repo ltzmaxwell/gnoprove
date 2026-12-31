@@ -56,7 +56,7 @@ func checkPlaces(t *testing.T, want string, refused, allowed map[string]string) 
 // TestLateCallResultRefused: a call's struct result may still be the one its
 // argument points to, and a list copies it only once a later call has run.
 func TestLateCallResultRefused(t *testing.T) {
-	checkPlaces(t, "copies a struct or array only once the whole list is read", map[string]string{
+	checkPlaces(t, "only once the whole list is read", map[string]string{
 		"call result":    "func F(p *T) int { a, _ := get(p), set(p); return a.X }",
 		"through a call": "func F(p *T) int { a, _ := thru(p), set(p); return a.X }",
 		"interface":      "func F(p *T) int { a, _ := anyOf(p), set(p); return a.(T).X }",

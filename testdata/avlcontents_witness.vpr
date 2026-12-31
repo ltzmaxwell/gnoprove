@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -976,8 +977,10 @@ method Node_Has(node: Ref, key: Seq[Int]) returns (has: Bool)
 decreases (node == null ? 0 : H(node))
 {
   var tmp0: Ref
+  var pg3: Ref
   var tmp1: Bool
   var tmp2: Ref
+  var pg2: Ref
   var tmp3: Bool
   inhale perm(node.Node_height) > none ==> inI8(node.Node_height)
   inhale perm(node.Node_size) > none ==> inI64(node.Node_size)
@@ -1006,7 +1009,8 @@ decreases (node == null ? 0 : H(node))
       assert ordered(node.Node_rightNode, Seq[Int](), false, Seq[Int](), false)
       assert inTree(node.Node_rightNode, node.Node_key)
       tmp0 := Node_getLeftNode(node)
-      tmp1 := Node_Has(tmp0, key)
+      pg3 := tmp0
+      tmp1 := Node_Has(pg3, key)
       has := tmp1
       assert ordered(node.Node_leftNode, Seq[Int](), false, node.Node_key, true)
       assert ordered(node.Node_leftNode, Seq[Int](), false, Seq[Int](), false)
@@ -1025,7 +1029,8 @@ decreases (node == null ? 0 : H(node))
       assert ordered(node.Node_rightNode, Seq[Int](), false, Seq[Int](), false)
       assert inTree(node.Node_rightNode, node.Node_key)
       tmp2 := Node_getRightNode(node)
-      tmp3 := Node_Has(tmp2, key)
+      pg2 := tmp2
+      tmp3 := Node_Has(pg2, key)
       has := tmp3
       assert ordered(node.Node_leftNode, Seq[Int](), false, node.Node_key, true)
       assert ordered(node.Node_leftNode, Seq[Int](), false, Seq[Int](), false)
@@ -1075,6 +1080,7 @@ method Node_Get(node: Ref, key: Seq[Int]) returns (index: Int, value: Ref, exist
   ensures (forall lo: Seq[Int], hl: Bool, hi: Seq[Int], hh: Bool :: {orderedStep(node, lo, hl, hi, hh)} (node != null ==> orderedStep(node, lo, hl, hi, hh) == old(orderedStep(node, lo, hl, hi, hh))))
 decreases (node == null ? 0 : H(node))
 {
+  var pg1: Ref
   var rightNode: Ref
   inhale perm(node.Node_height) > none ==> inI8(node.Node_height)
   inhale perm(node.Node_size) > none ==> inI64(node.Node_size)
@@ -1117,7 +1123,8 @@ decreases (node == null ? 0 : H(node))
       assert ordered(node.Node_rightNode, node.Node_key, true, Seq[Int](), false)
       assert ordered(node.Node_rightNode, Seq[Int](), false, Seq[Int](), false)
       assert inTree(node.Node_rightNode, node.Node_key)
-      index, value, exists_g := Node_Get(Node_getLeftNode(node), key)
+      pg1 := Node_getLeftNode(node)
+      index, value, exists_g := Node_Get(pg1, key)
       assert ordered(node.Node_leftNode, Seq[Int](), false, node.Node_key, true)
       assert ordered(node.Node_leftNode, Seq[Int](), false, Seq[Int](), false)
       assert ordered(node.Node_rightNode, node.Node_key, true, Seq[Int](), false)

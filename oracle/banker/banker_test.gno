@@ -53,7 +53,7 @@ func TestOriginSend(t *testing.T) {
 
 // NewBanker carries the minting realm and the type; a readonly banker reads.
 func TestNewBanker(cur realm, t *testing.T) {
-	// assume func banker.NewBanker(bt banker.BankerType, rlm realm) *banker.Banker
+	// assume func banker.NewBanker(bt banker.BankerType, rlm realm) banker.Banker
 	//   requires bt != 0
 	//   requires bt < 4
 	//   requires bt == 1 ==> rlm.Previous().IsUserCall()
@@ -64,7 +64,7 @@ func TestNewBanker(cur realm, t *testing.T) {
 	if b := banker.NewBanker(banker.BankerTypeRealmSend, cur); b == nil {
 		t.Error("NewBanker(RealmSend, cur) = nil")
 	}
-	// assume func banker.NewReadonlyBanker() *banker.Banker
+	// assume func banker.NewReadonlyBanker() banker.Banker
 	//   ensures  canonicalBanker(result)
 	//   ensures  btype(result) == 0
 	if b := banker.NewReadonlyBanker(); b == nil {
@@ -215,4 +215,80 @@ func TestFrameIsThePackageAddress(cur realm, t *testing.T) {
 			t.Errorf("crossing frame: Address() %s, package address %s", cur.Address(), chain.PackageAddress(cur.PkgPath()))
 		}
 	}(cross(cur))
+}
+
+func coinbal(a address, d string) int64 { return coinOf(a, d) }
+func coinTotal(d string) int64          { return totalOf(d) }
+
+// pure func coinbal(a address, d string) int
+//   ensures  result >= 0
+func TestCoinbal(cur realm, t *testing.T) {
+	if n := coinbal(testutils.TestAddress("nobody"), "ugnot"); n != 0 {
+		t.Errorf("an unused address holds %d", n)
+	}
+	for _, d := range denoms[:3] {
+		if n := coinbal(cur.Address(), d); n < 0 {
+			t.Errorf("this realm holds %d of %q", n, d)
+		}
+	}
+}
+
+// pure func coinTotal(d string) int
+//   ensures  result >= 0
+func TestCoinTotal(cur realm, t *testing.T) {
+	if n := coinTotal("ugnot"); n < coinOf(cur.Address(), "ugnot") {
+		t.Errorf("the total %d is below one balance", n)
+	}
+	for _, d := range denoms[:3] {
+		if n := coinTotal(d); n < 0 {
+			t.Errorf("the total of %q is %d", d, n)
+		}
+	}
+}
+
+func originSend() chain.Coins { return unsafe.OriginSend() }
+
+// pure func originSend() chain.Coins
+//   ensures forall d string :: {result.AmountOf(d)} d == "ugnot" ==> result.AmountOf(d) == sentUgnot()
+//   ensures forall d string :: {result.AmountOf(d)} result.AmountOf(d) >= 0
+func TestOriginSendAmounts(t *testing.T) {
+	testing.SetOriginSend(coinSets[2])
+	if n := originSend().AmountOf("ugnot"); n != 1000 {
+		t.Errorf("the message sent 1000ugnot, OriginSend says %d", n)
+	}
+	for _, c := range coinSets {
+		testing.SetOriginSend(c)
+		for _, d := range denoms {
+			if n := originSend().AmountOf(d); n < 0 || n != c.AmountOf(d) {
+				t.Errorf("%v: OriginSend().AmountOf(%q) = %d", c, d, n)
+			}
+		}
+	}
+}
+
+// originSpent is what left this realm since the message began, by balance.
+var spentFrom = map[string]int64{}
+
+func originSpent(self address, d string) int64 {
+	if _, begun := spentFrom[d]; !begun {
+		testing.IssueCoins(self, chain.Coins{{d, 1000}})
+		spentFrom[d] = coinOf(self, d)
+	}
+	return spentFrom[d] - coinOf(self, d)
+}
+
+// pure func originSpent(d string) int
+//   ensures  result >= 0
+func TestOriginSpent(cur realm, t *testing.T) {
+	if n := originSpent(cur.Address(), "ugnot"); n != 0 {
+		t.Errorf("%d spent before any send", n)
+	}
+	self, user := cur.Address(), testutils.TestAddress("oracle")
+	b := banker.NewBanker(banker.BankerTypeRealmSend, cur)
+	for i := int64(1); i <= 3; i++ {
+		b.SendCoins(self, user, chain.Coins{{"ugnot", 7}})
+		if n := originSpent(self, "ugnot"); n != 7*i {
+			t.Errorf("%d spent after %d sends of 7", n, i)
+		}
+	}
 }

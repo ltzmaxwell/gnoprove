@@ -236,13 +236,14 @@ domain Flt {
 // Walking a map. Go leaves the order unspecified, so enum is uninterpreted
 // and a proof over it has to hold for whatever order it turns out to be --
 // which is exactly the promise Go makes. All that is said is that it lists
-// the keys, each once.
+// the keys, each once. walk is another number for each loop: two maps with the
+// same content, or one map walked twice, may list their keys in another order.
 domain MapEnum[K, V] {
-  function enum(m: Map[K, V]): Seq[K]
+  function enum(m: Map[K, V], walk: Int): Seq[K]
 
-  axiom enumSize { forall m: Map[K, V] :: { enum(m) } |enum(m)| == |m| }
-  axiom enumMembers { forall m: Map[K, V], k: K :: { k in enum(m) }
-                        (k in enum(m)) == (k in domain(m)) }
+  axiom enumSize { forall m: Map[K, V], walk: Int :: { enum(m, walk) } |enum(m, walk)| == |m| }
+  axiom enumMembers { forall m: Map[K, V], walk: Int, k: K :: { k in enum(m, walk) }
+                        (k in enum(m, walk)) == (k in domain(m)) }
 }
 
 // Runes. A string is its bytes here, and UTF-8 is a variable-length
@@ -324,7 +325,7 @@ method call(b: Ref, cb: Ref) returns (res0: Bool)
   res0 := tmp0
 }
 
-method plain(b: Ref) returns (res0: Bool)
+method plainCall(b: Ref) returns (res0: Bool)
   requires acc(b.Box_n, 1/2)
   ensures acc(b.Box_n, 1/2)
 {
@@ -385,28 +386,28 @@ method capturesCallback(b: Ref, cb: Ref) returns (res0: Bool)
   ensures  ClosureEnv(cb)
   ensures acc(b.Box_n, 1/2)
 {
-  var tmp10: Ref
-  var tmp11: Bool
-  var held12: Perm
+  var tmp11: Ref
+  var tmp12: Bool
   var held13: Perm
+  var held14: Perm
   inhale perm(b.Box_n) > none ==> inI64(b.Box_n)
-  tmp10 := new(lit3_env_cb)
-  inhale closureTag(tmp10) == 3
-  tmp10.lit3_env_cb := cb
-  fold ClosureEnv(tmp10)
-  tmp11 := call(b, tmp10)
+  tmp11 := new(lit3_env_cb)
+  inhale closureTag(tmp11) == 3
+  tmp11.lit3_env_cb := cb
+  fold ClosureEnv(tmp11)
+  tmp12 := call(b, tmp11)
   slot_reentry()
-  held12 := perm(b.Box_n)
-  exhale acc(b.Box_n, held12) // a call through an interface can re-enter and change this
-  inhale acc(b.Box_n, held12)
   held13 := perm(b.Box_n)
-  exhale acc(b.Box_n, held13) // opaque call: only private locals keep their facts
+  exhale acc(b.Box_n, held13) // a call through an interface can re-enter and change this
   inhale acc(b.Box_n, held13)
+  held14 := perm(b.Box_n)
+  exhale acc(b.Box_n, held14) // opaque call: only private locals keep their facts
+  inhale acc(b.Box_n, held14)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp10)
-  res0 := tmp11
+  unfold ClosureEnv(tmp11)
+  res0 := tmp12
 }
 
 method assigns(b: Ref) returns (res0: Int)
@@ -414,33 +415,33 @@ method assigns(b: Ref) returns (res0: Int)
   ensures acc(b.Box_n, 1/2)
 {
   var total_c: Ref
-  var tmp14: Ref
-  var tmp15: Bool
-  var held16: Perm
+  var tmp15: Ref
+  var tmp16: Bool
   var held17: Perm
   var held18: Perm
+  var held19: Perm
   inhale perm(b.Box_n) > none ==> inI64(b.Box_n)
   total_c := new(ptr_Int)
   total_c.ptr_Int := 0
-  tmp14 := new(lit4_env_total)
-  inhale closureTag(tmp14) == 4
-  tmp14.lit4_env_total := total_c
-  fold ClosureEnv(tmp14)
-  tmp15 := call(b, tmp14)
+  tmp15 := new(lit4_env_total)
+  inhale closureTag(tmp15) == 4
+  tmp15.lit4_env_total := total_c
+  fold ClosureEnv(tmp15)
+  tmp16 := call(b, tmp15)
   slot_reentry()
-  held16 := perm(b.Box_n)
-  exhale acc(b.Box_n, held16) // a call through an interface can re-enter and change this
-  inhale acc(b.Box_n, held16)
   held17 := perm(b.Box_n)
-  exhale acc(b.Box_n, held17) // opaque call: only private locals keep their facts
+  exhale acc(b.Box_n, held17) // a call through an interface can re-enter and change this
   inhale acc(b.Box_n, held17)
-  held18 := perm(total_c.ptr_Int)
-  exhale acc(total_c.ptr_Int, held18) // opaque call: only private locals keep their facts
-  inhale acc(total_c.ptr_Int, held18)
+  held18 := perm(b.Box_n)
+  exhale acc(b.Box_n, held18) // opaque call: only private locals keep their facts
+  inhale acc(b.Box_n, held18)
+  held19 := perm(total_c.ptr_Int)
+  exhale acc(total_c.ptr_Int, held19) // opaque call: only private locals keep their facts
+  inhale acc(total_c.ptr_Int, held19)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp14)
+  unfold ClosureEnv(tmp15)
   inhale inI64(total_c.ptr_Int)
   res0 := total_c.ptr_Int
 }
@@ -450,36 +451,36 @@ method namedResultCaptured(b: Ref) returns (res0: Int)
   ensures acc(b.Box_n, 1/2)
 {
   var res0_c: Ref
-  var tmp19: Ref
-  var tmp20: Bool
-  var held21: Perm
+  var tmp20: Ref
+  var tmp21: Bool
   var held22: Perm
   var held23: Perm
+  var held24: Perm
   inhale perm(b.Box_n) > none ==> inI64(b.Box_n)
   res0_c := new(ptr_Int)
   res0_c.ptr_Int := 0
-  tmp19 := new(lit5_env_res0)
-  inhale closureTag(tmp19) == 5
-  tmp19.lit5_env_res0 := res0_c
-  fold ClosureEnv(tmp19)
-  tmp20 := call(b, tmp19)
+  tmp20 := new(lit5_env_res0)
+  inhale closureTag(tmp20) == 5
+  tmp20.lit5_env_res0 := res0_c
+  fold ClosureEnv(tmp20)
+  tmp21 := call(b, tmp20)
   slot_reentry()
-  held21 := perm(b.Box_n)
-  exhale acc(b.Box_n, held21) // a call through an interface can re-enter and change this
-  inhale acc(b.Box_n, held21)
   held22 := perm(b.Box_n)
-  exhale acc(b.Box_n, held22) // opaque call: only private locals keep their facts
+  exhale acc(b.Box_n, held22) // a call through an interface can re-enter and change this
   inhale acc(b.Box_n, held22)
-  held23 := perm(res0_c.ptr_Int)
-  exhale acc(res0_c.ptr_Int, held23) // opaque call: only private locals keep their facts
-  inhale acc(res0_c.ptr_Int, held23)
+  held23 := perm(b.Box_n)
+  exhale acc(b.Box_n, held23) // opaque call: only private locals keep their facts
+  inhale acc(b.Box_n, held23)
+  held24 := perm(res0_c.ptr_Int)
+  exhale acc(res0_c.ptr_Int, held24) // opaque call: only private locals keep their facts
+  inhale acc(res0_c.ptr_Int, held24)
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp19)
+  unfold ClosureEnv(tmp20)
   inhale inI64(res0_c.ptr_Int)
-  if (perm(ClosureEnv(tmp19)) > none) {
-    unfold ClosureEnv(tmp19)
+  if (perm(ClosureEnv(tmp20)) > none) {
+    unfold ClosureEnv(tmp20)
   }
   res0 := res0_c.ptr_Int
 }
@@ -522,9 +523,11 @@ method lit3(fval: Ref, b: Ref) returns (res0: Bool)
   ensures acc(b.Box_n, 1/2)
 {
   var tmp9: Bool
+  var tmp10: Ref
   unfold ClosureEnv(fval)
   inhale perm(b.Box_n) > none ==> inI64(b.Box_n)
-  tmp9 := Reader_call(fval.lit3_env_cb, b)
+  tmp10 := fval.lit3_env_cb
+  tmp9 := Reader_call(tmp10, b)
   res0 := tmp9
   label ret_end
   fold ClosureEnv(fval)

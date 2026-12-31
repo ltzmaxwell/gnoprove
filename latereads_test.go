@@ -34,7 +34,7 @@ func TestLateReadRefused(t *testing.T) {
 		"new struct":     "type W struct { in S; k int }\n\nfunc F() int { a := S{1, 0}; w := &W{a, a.set(1)}; return w.in.n }\n",
 		"earlier alias":  "func F() int { a := S{1, 0}; p := &a; return of(a, p.set(1)) }\n",
 	} {
-		if _, errs := translateSrc(t, lateHead+body); !strings.Contains(strings.Join(errs, "\n"), "copies a struct or array only once the whole list is read") {
+		if _, errs := translateSrc(t, lateHead+body); !strings.Contains(strings.Join(errs, "\n"), "only once the whole list is read") {
 			t.Errorf("%s: not refused: %v", name, errs)
 		}
 	}

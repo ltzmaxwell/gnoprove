@@ -6,6 +6,9 @@ type A struct{ n int }
 // @ requires b ==> owns(p.n) && owns(q.n)
 // @ ensures b ==> res0 == 7
 func bump(b bool, p, q *A) int {
+	if b && (p == nil || q == nil) {
+		panic("nil")
+	}
 	if b {
 		p.n = 7
 		q.n = 0

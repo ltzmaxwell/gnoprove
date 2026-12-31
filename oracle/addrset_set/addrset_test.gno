@@ -150,3 +150,18 @@ func TestZeroSetHoldsNothing(t *testing.T) {
 		t.Error("zero Set is not usable")
 	}
 }
+
+func asize(s set) int { return walked(s) }
+
+// pure func asize(s *addrset.Set) int
+//   ensures  result >= 0
+func TestAsize(t *testing.T) {
+	if n := asize(sets()[0]); n != 0 {
+		t.Errorf("an empty set has size %d", n)
+	}
+	for _, s := range sets() {
+		if n := asize(s); n < 0 || n != s.Size() {
+			t.Errorf("a walk visits %d addresses of %T, Size() = %d", n, s, s.Size())
+		}
+	}
+}

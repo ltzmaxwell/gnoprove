@@ -615,10 +615,28 @@ func (t *translator) globalElemTerms(name, share string) []string {
 	}
 	if t.globalMap[name] {
 		if f := t.mapField(v.Type()); f != "" {
-			return []string{"acc(" + globalLoc(name) + "." + f + share + ")"}
+			return []string{t.globalGrant(name, globalLoc(name)+"."+f, share)}
 		}
 	}
 	return nil
+}
+
+// pathGrant is globalGrant for a path of fields: no ticket below a nil.
+func (t *translator) pathGrant(name, loc, share string) string {
+	if t.nopanicOn() {
+		return t.nopanicGrant(name, loc, share)
+	}
+	base, ok := nopanicGrantBase(loc)
+	if !ok || base == globalLoc(name) && (t.globalNonNil[name] || !t.nilable(name)) {
+		return "acc(" + loc + share + ")"
+	}
+	return "(" + base + " != null ==> acc(" + loc + share + "))"
+}
+
+// nilable says package variable name can hold null; a nil slice is an object.
+func (t *translator) nilable(name string) bool {
+	v, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var)
+	return !ok || !isStructValue(v.Type()) && !isSliceType(v.Type())
 }
 
 // globalPathTermsFor is the inferred element-field permissions for one
@@ -632,7 +650,7 @@ func (t *translator) globalPathTermsFor(method, name string) []string {
 		if p.write {
 			share = ""
 		}
-		if term := t.nopanicGrant(name, p.loc, share); term != "" {
+		if term := t.pathGrant(name, p.loc, share); term != "" {
 			out = append(out, term)
 		}
 	}
@@ -657,7 +675,7 @@ func (t *translator) calleePathTermsFor(method, name string) []string {
 		if p.write {
 			share = ""
 		}
-		if term := t.nopanicGrant(name, p.loc, share); term != "" {
+		if term := t.pathGrant(name, p.loc, share); term != "" {
 			out = append(out, term)
 		}
 	}
@@ -714,7 +732,9 @@ func (t *translator) calleePathLitClauses(name string) []string {
 			if p.write {
 				share = ""
 			}
-			out = append(out, "requires acc("+p.loc+share+")", "ensures  acc("+p.loc+share+")")
+			if term := t.pathGrant(g, p.loc, share); term != "" {
+				out = append(out, "requires "+term, "ensures  "+term)
+			}
 		}
 	}
 	return out
@@ -886,7 +906,7 @@ func (t *translator) trampolineCalleeTerms(calleePaths map[string]map[string][]p
 // accTermLoc extracts the location of one generated `acc(loc, share)` term,
 // skipping the parentheses inside a `globals()` location.
 func accTermLoc(term string) (string, bool) {
-	rest, ok := strings.CutPrefix(term, "acc(")
+	rest, ok := strings.CutPrefix(unguarded(term), "acc(")
 	if !ok {
 		return "", false
 	}
@@ -1094,6 +1114,7 @@ func (t *translator) findWrittenGlobals(files []*gnolang.FileNode, srcs [][]stri
 		t.opaqueGlobals(files, srcs, tis, addressed)
 	}()
 	t.untranslatedWrites(tis)
+	t.findNonNil(files, tis)
 	for i, fn := range files {
 		t.lines, t.ti = srcs[i], tis[i]
 		for _, ln := range t.ti.badLenLines() {
@@ -1169,6 +1190,22 @@ func (t *translator) findWrittenGlobals(files []*gnolang.FileNode, srcs [][]stri
 			if stage != gnolang.TRANS_ENTER {
 				return n, gnolang.TRANS_CONTINUE
 			}
+			if len(ns) > 1 {
+				if _, start := ns[1].(*gnolang.ValueDecl); start {
+					switch x := n.(type) {
+					case *gnolang.RefExpr:
+						t.refuseSharedStart(x.X)
+					case *gnolang.SliceExpr:
+						if t.isArrayExpr(x.X) {
+							t.refuseSharedStart(x.X)
+						}
+					case *gnolang.SelectorExpr:
+						if typ := t.ti.at(x.X.GetSpan()); t.pointerReceiver(x) && !isPointer(typ) {
+							t.refuseSharedStart(x.X)
+						}
+					}
+				}
+			}
 			switch x := n.(type) {
 			case *gnolang.AssignStmt:
 				for i, l := range x.Lhs {
@@ -1242,7 +1279,7 @@ func (t *translator) untranslatedWrites(tis []*typeIndex) {
 		t.ti = ti
 		// only a global these files name can matter to a proof here; marking
 		// any other would let its bare name shadow a local of theirs
-		named, local := map[types.Object]bool{}, map[string]bool{}
+		named := map[types.Object]bool{}
 		pkgName := ""
 		for _, f := range ti.goFiles {
 			if base := filepath.Base(ti.goFset.Position(f.Pos()).Filename); base == ti.self {
@@ -1256,35 +1293,45 @@ func (t *translator) untranslatedWrites(tis []*typeIndex) {
 						named[o] = true
 					} else if o := ti.goInfo.Defs[id]; o != nil {
 						named[o] = true
-						if v, ok := o.(*types.Var); ok && !v.IsField() && o.Parent() != ti.pkg.Scope() {
-							local[o.Name()] = true
-						}
 					}
 				}
 				return true
 			})
 		}
-		// a spec comment names a global by its bare name, unless a local
-		// or parameter of these files has that name
+		// A contract names a global by its bare name, unless the function it is
+		// about has a parameter or a variable of that name there (FP-197).
+		inSpec := func(text string, own func(string) bool) {
+			// line by line: an open quote hides nothing below it
+			for line := range strings.SplitSeq(text, "\n") {
+				line = strings.TrimSpace(line)
+				line = strings.TrimPrefix(strings.TrimPrefix(line, "//"), "/*")
+				toks := specTokens(line)
+				for i, tok := range toks {
+					g, raw := strings.CutPrefix(tok.lit, "glob_")
+					if tok.tok != token.IDENT || !raw && i > 0 && toks[i-1].tok == token.PERIOD {
+						continue
+					}
+					if o := ti.pkg.Scope().Lookup(g); o != nil && (raw || !own(g)) {
+						named[o] = true
+					}
+				}
+			}
+		}
+		for _, text := range sidecarTexts() {
+			inSpec(text, func(string) bool { return false })
+		}
 		for _, f := range ti.goFiles {
 			if !here[filepath.Base(ti.goFset.Position(f.Pos()).Filename)] {
 				continue
 			}
 			for _, cg := range f.Comments {
+				var all strings.Builder
 				for _, c := range cg.List {
-					if !strings.Contains(c.Text, "@") {
-						continue
-					}
-					for _, at := range identWord.FindAllStringIndex(c.Text, -1) {
-						w := c.Text[at[0]:at[1]]
-						if at[0] > 0 && c.Text[at[0]-1] == '.' {
-							continue // a field or method, not a global
-						}
-						if o := ti.pkg.Scope().Lookup(w); o != nil && !local[w] {
-							named[o] = true
-						}
+					if strings.Contains(c.Text, "@") {
+						all.WriteString(c.Text + "\n")
 					}
 				}
+				inSpec(all.String(), ti.ownNames(f, cg))
 			}
 		}
 		root := func(e ast.Expr) {
@@ -1322,20 +1369,22 @@ func (t *translator) untranslatedWrites(tis []*typeIndex) {
 			}
 			t.noteGlobal(v.Name(), t.viperOf(v.Type()))
 			t.globalShare[v.Name()] = true
+			t.globalNonNil[v.Name()] = false
 			if isMapType(v.Type()) {
 				t.globalMap[v.Name()] = false // its object may be replaced there
 			}
 		}
 		if !t.library {
-			takes := takenTypes(ti, pkgName)
 			for _, name := range ti.pkg.Scope().Names() { // sorted: globals are numbered as met
 				v, ok := ti.pkg.Scope().Lookup(name).(*types.Var)
-				if ok && named[v] && v.Exported() && addressTaken(v, takes, ti.pointed) {
+				if ok && named[v] && ti.setOutside(v, pkgName) {
 					t.noteGlobal(v.Name(), t.viperOf(v.Type()))
+				} else if ok && named[v] && v.Exported() && ti.realm == "" {
+					t.asLibrary = append(t.asLibrary, v.Name())
 				}
 			}
 		}
-		sibDecl := map[types.Object]bool{}
+		sibDecl, noted := map[types.Object]bool{}, map[types.Object]bool{}
 		for _, f := range ti.goFiles {
 			// a file of another package name shares only the directory
 			if here[filepath.Base(ti.goFset.Position(f.Pos()).Filename)] || f.Name.Name != pkgName {
@@ -1356,6 +1405,16 @@ func (t *translator) untranslatedWrites(tis []*typeIndex) {
 				}
 				for _, w := range writeSites(n, ti.goInfo) {
 					root(w)
+					if !takesAddress(n) {
+						continue
+					}
+					if id, ok := ast.Unparen(w).(*ast.Ident); ok && named[ti.goInfo.Uses[id]] && ti.pkg.Scope().Lookup(id.Name) == ti.goInfo.Uses[id] {
+						t.cellForGlobal(id.Name, ti.goInfo.Uses[id].Type())
+					}
+					if g := goNoAddress(ti, w); g != nil && named[g] && !noted[g] {
+						noted[g] = true
+						t.errs = append(t.errs, fmt.Sprintf("0: unsupported: %s shares %s, by its address or a slice of it, because %s is a value here that has no address; check the two files together", filepath.Base(ti.goFset.Position(n.Pos()).Filename), g.Name(), g.Name()))
+					}
 				}
 				return true
 			})
@@ -1378,6 +1437,93 @@ func (t *translator) untranslatedWrites(tis []*typeIndex) {
 				return true
 			})
 		}
+	}
+}
+
+// ownNames tells the names a contract comment reads as the parameters or the
+// variables of the function it stands in or above; a package rule has none.
+func (ti *typeIndex) ownNames(f *ast.File, cg *ast.CommentGroup) func(string) bool {
+	none := func(string) bool { return false }
+	for _, d := range f.Decls {
+		if d.End() < cg.Pos() {
+			continue
+		}
+		fd, ok := d.(*ast.FuncDecl)
+		if !ok {
+			return none
+		}
+		scope := ti.goInfo.Scopes[fd.Type] // nil: declared twice, not checked
+		own := map[string]bool{}
+		for _, l := range []*ast.FieldList{fd.Recv, fd.Type.Params, fd.Type.Results} {
+			for i := 0; l != nil && i < len(l.List); i++ {
+				for _, id := range l.List[i].Names {
+					own[id.Name] = true
+				}
+			}
+		}
+		if cg.Pos() > fd.Pos() && scope != nil {
+			return func(w string) bool {
+				in := scope.Innermost(cg.Pos())
+				if in == nil {
+					in = scope
+				}
+				at, _ := in.LookupParent(w, cg.Pos())
+				return at != nil && at != ti.pkg.Scope() && at != types.Universe
+			}
+		}
+		for _, c := range cg.List {
+			if cg.Pos() < fd.Pos() && fileKeyword(specClauseText(c.Text)) {
+				return none
+			}
+		}
+		return func(w string) bool { return own[w] }
+	}
+	return none
+}
+
+// takesAddress: n keeps a way to write its operand, and is no write itself.
+func takesAddress(n ast.Node) bool {
+	switch n.(type) {
+	case *ast.UnaryExpr, *ast.SliceExpr, *ast.SelectorExpr:
+		return true
+	}
+	return false
+}
+
+// goNoAddress is noAddress over a file not under translation.
+func goNoAddress(ti *typeIndex, e ast.Expr) types.Object {
+	inArray := isArrayType(ti.goInfo.TypeOf(e))
+	for {
+		switch x := e.(type) {
+		case *ast.ParenExpr:
+			e = x.X
+			continue
+		case *ast.IndexExpr:
+			if !isArrayType(ti.goInfo.TypeOf(x.X)) {
+				return nil
+			}
+			e, inArray = x.X, true
+			continue
+		case *ast.SelectorExpr:
+			if !isStructValue(ti.goInfo.TypeOf(x.X)) {
+				return nil
+			}
+			e = x.X
+			continue
+		case *ast.Ident:
+			v, ok := ti.goInfo.Uses[x].(*types.Var)
+			if !ok || v.Parent() != ti.pkg.Scope() {
+				return nil
+			}
+			switch v.Type().Underlying().(type) {
+			case *types.Basic, *types.Struct:
+				if !inArray {
+					return nil
+				}
+			}
+			return v
+		}
+		return nil
 	}
 }
 
@@ -1480,6 +1626,79 @@ func (t *translator) specNamesType(file *gnolang.FileNode, typ *types.Named) boo
 	return re.MatchString(strings.Join(decls, "\n"))
 }
 
+// findNonNil fills globalNonNil: a new object at the declaration and at every
+// store. Any other map or pointer variable is nil until something sets it, and
+// so it may be at an entry.
+func (t *translator) findNonNil(files []*gnolang.FileNode, tis []*typeIndex) {
+	set := func(n *gnolang.NameExpr, r gnolang.Expr) {
+		was, seen := t.globalNonNil[string(n.Name)]
+		t.globalNonNil[string(n.Name)] = (was || !seen) && r != nil && t.neverNil(r)
+	}
+	for i, fn := range files {
+		t.ti = tis[i]
+		for _, d := range fn.Decls {
+			if vd, ok := d.(*gnolang.ValueDecl); ok && !vd.Const {
+				for i := range vd.NameExprs {
+					var r gnolang.Expr
+					if len(vd.Values) == len(vd.NameExprs) {
+						r = vd.Values[i]
+					}
+					set(&vd.NameExprs[i], r)
+				}
+			}
+		}
+	}
+	for i, fn := range files {
+		t.ti = tis[i]
+		store := func(l, r gnolang.Expr) {
+			if n, ok := l.(*gnolang.NameExpr); ok && t.ti.isGlobal(n.GetSpan()) {
+				set(n, r)
+			}
+		}
+		gnolang.Transcribe(fn, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			switch x := n.(type) {
+			case *gnolang.AssignStmt:
+				for i, l := range x.Lhs {
+					var r gnolang.Expr
+					if len(x.Rhs) == len(x.Lhs) {
+						r = x.Rhs[i]
+					}
+					store(l, r)
+				}
+			case *gnolang.RangeStmt:
+				if x.Op == gnolang.ASSIGN {
+					store(x.Key, nil)
+					store(x.Value, nil)
+				}
+			case *gnolang.RefExpr:
+				store(x.X, nil)
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
+}
+
+// neverNil says r is a new map or object, and so not nil.
+func (t *translator) neverNil(r gnolang.Expr) bool {
+	if n, ok := r.(*gnolang.NameExpr); ok && t.ti.isUniverse(n, "nil") {
+		return false
+	}
+	return t.freshMap(r) || t.freshPtr(r)
+}
+
+// globalGrant is the inferred ticket for a field of the object that map or
+// pointer global name holds: none while it is nil.
+func (t *translator) globalGrant(name, loc, share string) string {
+	term := "acc(" + loc + share + ")"
+	if t.globalNonNil[name] {
+		return term
+	}
+	return "(" + globalLoc(name) + " != null ==> " + term + ")"
+}
+
 // freshPtr says r stores a pointer no other name holds: &T{...}, new(T), nil,
 // or an oracle-checked fresh tree constructor (avl.NewTree, bptree.NewBPTree32).
 func (t *translator) freshPtr(r gnolang.Expr) bool {
@@ -1521,6 +1740,45 @@ func (t *translator) freshMap(r gnolang.Expr) bool {
 	return false
 }
 
+// refuseSharedStart refuses a start value that takes the address of e, or a
+// slice of it, where e has none here (FP-204).
+func (t *translator) refuseSharedStart(e gnolang.Expr) {
+	if g := t.noAddress(e); g != "" {
+		t.errorf(e.GetSpan(), "unsupported: a package variable's start value shares %s, by its address or a slice of it, because %s is a value here that has no address", g, g)
+	}
+}
+
+// noAddress names the package variable e lies in where that is one value here
+// with no address: a write through a pointer to it would not change it.
+func (t *translator) noAddress(e gnolang.Expr) string {
+	inArray := t.isArrayExpr(e)
+	for at := e; ; {
+		switch x := at.(type) {
+		case *gnolang.IndexExpr:
+			if !t.isArrayExpr(x.X) {
+				return ""
+			}
+			at, inArray = x.X, true
+			continue
+		case *gnolang.SelectorExpr:
+			if !isStructValue(t.ti.at(x.X.GetSpan())) {
+				return ""
+			}
+			at = x.X
+			continue
+		case *gnolang.NameExpr:
+			typ := t.ti.at(x.GetSpan())
+			if typ == nil || !t.ti.isGlobal(x.GetSpan()) {
+				return ""
+			}
+			if cell := ptrField(t.viperOf(typ)); inArray || !isStructValue(typ) && (cell == "" || cell == "ptr_Ref") {
+				return string(x.Name)
+			}
+		}
+		return ""
+	}
+}
+
 // noteGlobalCell gives a scalar global a cell when its address is taken or
 // a pointer method is called on it: the value needs a location of its own.
 func (t *translator) noteGlobalCell(e gnolang.Expr) {
@@ -1528,7 +1786,10 @@ func (t *translator) noteGlobalCell(e gnolang.Expr) {
 	if !ok || !t.ti.isGlobal(name.GetSpan()) {
 		return
 	}
-	typ := t.ti.at(name.GetSpan())
+	t.cellForGlobal(string(name.Name), t.ti.at(name.GetSpan()))
+}
+
+func (t *translator) cellForGlobal(name string, typ types.Type) {
 	if typ == nil || isStructValue(typ) {
 		return
 	}
@@ -1539,9 +1800,9 @@ func (t *translator) noteGlobalCell(e gnolang.Expr) {
 	if cell == "" || cell == "ptr_Ref" {
 		return
 	}
-	t.noteGlobal(string(name.Name), "Ref")
-	t.globals[string(name.Name)] = "Ref"
-	t.globalCell[string(name.Name)] = cell
+	t.noteGlobal(name, "Ref")
+	t.globals[name] = "Ref"
+	t.globalCell[name] = cell
 }
 
 // noteGlobalWriteTo records that an assignment writes a global, for

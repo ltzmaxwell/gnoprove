@@ -48,6 +48,127 @@ func TestHalfwayPanics(t *testing.T) {
 	}
 }
 
+// TestHalfwayRunOrder: next writes total, so a stop that comes after it in the
+// VM's order is halfway, and one before it is not.
+func TestHalfwayRunOrder(t *testing.T) {
+	const head = "// @ invariant total == 0\nvar total int\n\nvar far = 9\n\nvar xs = []int{1, 2}\n\ntype T struct{ n int }\n\ntype R interface{ Run() }\n\nfunc Do(r R) { r.Run() }\n\n" +
+		"func next(k int) int {\n\ttotal = 5\n\treturn k\n}\n\nfunc add(a, b int) int { return a + b }\n\nfunc at(k int) *T {\n\ttotal = 5\n\treturn nil\n}\n\n"
+	const says = "it may run Set, stop its panic at line"
+	for line, halfway := range map[string]bool{
+		"_ = xs[next(9)]":             true,
+		"_ = xs[next(9):]":            true,
+		"_ = xs[0:next(9)]":           true,
+		"_ = xs[next(0):far]":         true,
+		"xs[next(9)] = 1":             true,
+		"xs[far] = next(1)":           true, // the store comes last
+		"xs[next(9)]++":               true,
+		"at(1).n = 1":                 true,
+		"_ = at(1).n":                 true,
+		"_ = *at(1)":                  true,
+		"_ = 1 / next(0)":             true,
+		"_ = add(next(1), xs[far])":   true,
+		"_ = add(xs[far], next(1))":   true, // add runs after next, and any call may stop
+		"_ = xs[far] + next(1)":       false,
+		"_ = []int{next(1), xs[far]}": true,
+		"_ = []int{xs[far], next(1)}": false,
+		"var x, y any = 1, 2\n\tvar a [3]bool\n\ta[next(1)] = x == y": true,
+		"var x any = next(1)\n\t_ = x.(string)":                       true,
+		"var x any = xs[far]\n\t_ = next(1)":                          false,
+		"_ = make([]int, next(-1))":                                   true,
+		"_ = next(1) == 1 && xs[far] == 1":                            true,
+		"_ = xs[far] == 1 && next(1) == 1":                            false,
+	} {
+		want := ""
+		if halfway {
+			want = says
+		}
+		refusedHalfway(t, want, head+"func Set() {\n\t"+line+"\n\ttotal = 0\n}")
+	}
+}
+
+// TestHalfwayThroughTickets: what a rule reads of an object is found through
+// every variable that leads to it, and a ticket through a pointer says it is
+// not nil.
+func TestHalfwayThroughTickets(t *testing.T) {
+	const tail = "var stop = true\n\ntype R interface{ Run() }\n\nfunc Do(r R) { r.Run() }\n\nfunc Set() {\n\tSET\n\tif stop {\n\t\tpanic(\"x\")\n\t}\n}"
+	const types = "type In struct{ n int }\n\ntype T struct {\n\tp *In\n\tn int\n}\n\n"
+	for src, bad := range map[string]bool{ // the variables, and what Set does
+		"// @ invariant acc(g.n) && g.n == 0\nvar g = &T{}\n\nvar h = g|h.n = 5":                 true,
+		"// @ invariant acc(g.n) && g.n == 0\nvar g = &T{}\n\nvar h = []*T{g}|h[0].n = 5":        true,
+		"// @ invariant acc(g.n) && g.n == 0\nvar g = &T{}\n\nvar h = &T{}|h.n = 5":              false,
+		"// @ invariant acc(g.p) && acc(g.p.n)\nvar g = &T{p: &In{}}|g.p = nil":                  true,
+		"// @ invariant acc(g.p) && acc(g.p.n)\nvar g = &T{p: &In{}}|g.p.n = 5":                  true, // cautious
+		"// @ invariant acc(g.n)\nvar g = &T{}|g.n = 5":                                          false,
+		"// @ invariant acc(g.p) && (g.p != nil ==> acc(g.p.n))\nvar g = &T{p: &In{}}|g.p.n = 5": true, // more than tickets
+	} {
+		decls, set, _ := strings.Cut(src, "|")
+		want := ""
+		if bad {
+			want = "it may run Set, stop its panic at line"
+		}
+		refusedHalfway(t, want, types+decls+"\n\n"+strings.Replace(tail, "SET", set, 1))
+	}
+}
+
+// TestReadBeforeHalfway: p.n in the middle cannot stop when a read of it before
+// surely ran, and nothing set p since.
+func TestReadBeforeHalfway(t *testing.T) {
+	const head = "// @ invariant total == 0\nvar total int\n\nvar stop = true\n\n" +
+		"type E struct{ n int }\n\ntype T struct {\n\t*E\n\tn, k int\n}\n\ntype W struct {\n\t*E\n\tk int\n}\n\nfunc (w *W) clr() { w.E = nil }\n\nfunc get() *T { return &T{} }\n\nfunc nop() {}\n\n" +
+		"var gp = &T{}\n\ntype R interface{ Run() }\n\nfunc Do(r R) { r.Run() }\n\n"
+	const says = "it may run Set, stop its panic at line"
+	for before, safe := range map[string]bool{ // p is a *T, w a *W, u a W
+		"_ = p.n":                              true,
+		"_ = p.k":                              true, // p is not nil
+		"p.k = 1":                              true,
+		"if p.n == 0 {\n\t}":                   true,
+		"if x := p.n; x == 0 {\n\t}":           true,
+		"for i := p.n; i < 1; i++ {\n\t}":      true,
+		"for p.n > 5 {\n\t}":                   true,
+		"switch p.n {\n\t}":                    true,
+		"_ = p.n\n\tnop()":                     true,
+		"_ = p.n\n\tif stop {\n\t\tnop()\n\t}": true,
+		"":                                     false,
+		"_ = p.n\n\tp = get()":                 false,
+		"_ = p.n\n\tif stop {\n\t\tp = get()\n\t}":                                                                false,
+		"_ = p.n\n\tif stop {\n\t\tp = get()\n\t\tif !stop {\n\t\t\t_ = p.n\n\t\t}\n\t}":                          false,
+		"_ = p.n\n\tfor i := 0; i < 1; i++ {\n\t\tp = get()\n\t\tif stop {\n\t\t\tbreak\n\t\t}\n\t\t_ = p.n\n\t}": false,
+		"if stop {\n\t\t_ = p.n\n\t}":                                                                             false,
+		"if stop {\n\t} else if p.n == 0 {\n\t}":                                                                  false,
+		"_ = stop || p.n == 0":                                                                                    false,
+		"for i := 0; i < 0; _ = p.n {\n\t}":                                                                       false,
+		"for i := 0; i < 0; i++ {\n\t\t_ = p.n\n\t}":                                                              false,
+		"for stop && p.n > 5 {\n\t}":                                                                              false,
+		"switch {\n\tcase stop, p.n == 0:\n\t}":                                                                   false,
+		"switch {\n\tcase stop:\n\tcase p.n == 0:\n\t}":                                                           false,
+		"_ = p.n\n\tpp := &p\n\t*pp = nil":                                                                        false,
+		"pp := &p\n\t_ = p.n\n\t*pp = nil":                                                                        false,
+		"f := func() { p = nil }\n\t_ = p.n\n\tf()":                                                               false,
+		"_ = p.n\n\tp, w = nil, nil":                                                                              false,
+		"_ = p.n\n\tvar x any = p\n\tp, _ = x.(*T)":                                                               false,
+	} {
+		want := says
+		if safe {
+			want = ""
+		}
+		refusedHalfway(t, want, head+"func Set() {\n\tp, w := get(), &W{}\n\t_ = w\n\t"+before+"\n\ttotal = 5\n\t_ = p.n\n\ttotal = 0\n}")
+	}
+	for _, before := range []string{ // n of the embedded pointer
+		"_ = w.k", "_ = w.n\n\tw.E = nil", "_ = w.n\n\tw.clr()", "_ = w.n\n\tv := w\n\tv.E = nil", "_ = w.E",
+	} {
+		for _, w := range []string{"w := &W{E: &E{}}", "w := W{E: &E{}}"} {
+			refusedHalfway(t, says, head+"func Set() {\n\t"+w+"\n\t"+before+"\n\ttotal = 5\n\t_ = w.n\n\ttotal = 0\n}")
+		}
+	}
+	for _, body := range []string{
+		"\tp := gp\n\tdefer func() {\n\t\ttotal = 5\n\t\t_ = p.n\n\t\ttotal = 0\n\t}()\n\t_ = p.n",
+		"\tp := gp\n\tfor i := 0; i < 2; i++ {\n\t\ttotal = 5\n\t\t_ = p.n\n\t\ttotal = 0\n\t\tp = nil\n\t}",
+		"\tp := gp\n\tswitch {\n\tcase stop:\n\t\tfallthrough\n\tcase p.n == 0:\n\t\ttotal = 5\n\t\t_ = p.n\n\t\ttotal = 0\n\t}",
+	} {
+		refusedHalfway(t, says, head+"func Set() {\n"+body+"\n}")
+	}
+}
+
 // refusedHalfway looks only at the refusals about halfway panics: some of
 // these lines are refused for a reason of their own too.
 func refusedHalfway(t *testing.T, want, src string) {

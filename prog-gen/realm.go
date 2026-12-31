@@ -33,6 +33,23 @@ func Fill(l []int, v int) {
 
 func Do(f func()) { f() }
 
+func Put(b *Box, v int) { b.V = v }
+
+// PutOf writes what the caller's code hands back.
+func PutOf(f func() *Box, v int) { f().V = v }
+
+type Giver interface{ Give() *Box }
+
+func PutBy(g Giver, v int) { g.Give().V = v }
+
+type Ints []int
+
+// Count gives l another type with no conversion written.
+func Count(l []int) int {
+	var n Ints = l
+	return len(n)
+}
+
 var fixed = &Box{V: 1}
 
 // Fixed hands out what nobody may write once the package is deployed.
@@ -52,6 +69,12 @@ var (
 	kept *pgl.Box
 	hook func()
 	runs int
+)
+
+// Anyone may read these, and only this realm may write them.
+var (
+	N    = 1
+	List = []int{1, 2}
 )
 
 func Mine() *pgl.Box { return mine }
@@ -82,7 +105,10 @@ func RunCross(cur realm) int {
 	return runs
 }
 
-func Reset(cur realm) { mine, kept, hook, runs = &pgl.Box{V: 1}, nil, nil, 0 }
+func Reset(cur realm) {
+	mine, kept, hook, runs = &pgl.Box{V: 1}, nil, nil, 0
+	N, List = 1, []int{1, 2}
+}
 `
 
 const (
@@ -120,6 +146,12 @@ func realmProgram(seed int64, id int) string {
 	g.noArr, g.fixed, g.addr = !g.p(10), g.p(8), g.p(50)
 	g.inv = id%3 == 2 // ofState, in main.go
 	g.header()
+	if g.holds = g.p(40); g.holds { // a box behind an embedded struct, and one a method gives
+		g.line("")
+		g.line("type I%d struct{ B *pgl.Box }\n\ntype H%d struct {\n\tI%d\n\tN int\n}", id, id, id)
+		g.line("")
+		g.line("func (i I%d) Give() *pgl.Box { return i.B }", id)
+	}
 	g.line("")
 	for i := range 2 + g.r.Intn(3) {
 		k := pick(g, kInt, kInt, kInt, kSlice, kMap, kBox, kBox, kPair, kPair, kPStruct, kStruct, kPInt, kArr, kAny)
@@ -161,6 +193,9 @@ func realmProgram(seed int64, id int) string {
 	}
 	g.line("%s = nil", g.hook())
 	g.budget = 6 + g.r.Intn(10)
+	if g.puts {
+		g.decl(kPStruct)
+	}
 	for range g.r.Intn(3) {
 		g.decl(kind(g.r.Intn(int(kAny))))
 	}
@@ -292,7 +327,24 @@ func (g *gen) realmStmt() {
 		}
 		return
 	}
-	switch g.r.Intn(16) {
+	if g.holds && g.p(35) {
+		h := fmt.Sprintf("h%d", g.next())
+		g.line("%s := H%d{I%d: I%d{B: %s}}", h, g.id, g.id, g.id, box())
+		switch v := g.expr(kInt, 0); g.r.Intn(5) {
+		case 0:
+			g.line("pgl.Put(%s.B, %s)", h, v)
+		case 1:
+			g.line("%s.B.V = %s", h, v)
+		case 2:
+			g.line("pgl.PutBy(%s, %s)", h, v)
+		case 3:
+			g.line("pgl.PutBy(&%s, %s)", h, v)
+		case 4:
+			g.line("%s.B.Set(%s)", h, v)
+		}
+		return
+	}
+	switch g.r.Intn(20) {
 	case 0, 1:
 		g.line("pgo.Run()")
 	case 2:
@@ -329,6 +381,16 @@ func (g *gen) realmStmt() {
 		g.line("%s.SetX(%s)", g.expr(kPair, 0), g.expr(kInt, 0))
 	case 13:
 		g.line("%s.Set(%s)", box(), g.expr(kInt, 0))
+	case 14:
+		g.line("pgl.PutOf(func() *pgl.Box { return %s }, %s)", box(), g.expr(kInt, 0))
+	case 15:
+		g.line("_ = pgl.Count(%s)", pick(g, "pgo.List", g.expr(kSlice, 0)))
+	case 16: // the VM always stops the first three
+		if g.p(25) {
+			g.line("%s", pick(g, "pgo.N++", "pgo.List[0] = 5", "pgo.N += 2", "_ = append(pgo.List, 1)", "_ = pgo.List[pgo.N]"))
+			return
+		}
+		fallthrough
 	default:
 		g.line("%s.V = %s", box(), g.expr(kInt, 0))
 	}

@@ -9,6 +9,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -378,6 +379,23 @@ func nopanicFormOK(n ast.Node, info *types.Info) (what string, ok bool) {
 	case *ast.SwitchStmt: // tag comparisons; interface/float tags refused (row 19)
 		return "", true
 	case *ast.TypeSwitchStmt: // the row 8 tag assert
+		if info == nil {
+			return "", true
+		}
+		var from types.Type
+		ast.Inspect(x.Assign, func(n ast.Node) bool {
+			if a, ok := n.(*ast.TypeAssertExpr); ok && a.Type == nil {
+				from = info.TypeOf(a.X)
+			}
+			return from == nil
+		})
+		for _, c := range x.Body.List {
+			for _, e := range c.(*ast.CaseClause).List {
+				if testMayCrash(from, info.TypeOf(e)) {
+					return "a test of an any for the interface " + types.ExprString(e), false
+				}
+			}
+		}
 		return "", true
 	case *ast.CaseClause: // no check
 		return "", true
@@ -437,10 +455,28 @@ func nopanicFormOK(n ast.Node, info *types.Info) (what string, ok bool) {
 		*ast.InterfaceType, *ast.Field, *ast.Ellipsis: // types; cannot panic
 		return "", true
 	case *ast.TypeAssertExpr: // row 8 tag assert
+		if info != nil && x.Type != nil && testMayCrash(info.TypeOf(x.X), info.TypeOf(x.Type)) {
+			return "a test of an any for the interface " + types.ExprString(x.Type), false
+		}
 		return "", true
 	default: // any form not named above is refused
 		return nopanicNodeKind(n), false
 	}
+}
+
+// testMayCrash: the VM stops ("should not happen") when it looks for a method
+// on a pointer to an interface or on a named pointer type, which only an
+// interface without methods can hold.
+func testMayCrash(from, to types.Type) bool {
+	if from == nil || to == nil {
+		return true
+	}
+	target, ok := to.Underlying().(*types.Interface)
+	if !ok || target.NumMethods() == 0 {
+		return false
+	}
+	held, ok := from.Underlying().(*types.Interface)
+	return !ok || held.NumMethods() == 0
 }
 
 // nopanicImplicitStep reports a selector that steps through an embedded
@@ -633,6 +669,67 @@ func (t *translator) nopanicProved(failed map[string]bool, blocked bool) map[str
 		}
 	}
 	return ok
+}
+
+// noteStores prints what the VM asks of a value from outside before it lets
+// this package keep it: no realm value, and nothing a private realm made.
+func (t *translator) noteStores() {
+	if t.ti == nil || t.pt == nil || !slices.ContainsFunc(t.pt.leadTo(t.varObjects()), func(o string) bool { return isExt(o) || t.pt.hidden[o] != nil }) {
+		return
+	}
+	defer func(ti *typeIndex) { t.ti = ti }(t.ti)
+	for _, name := range sortedKeys(t.nopanic) {
+		fd := t.ptFuncs[name]
+		if !t.nopanic[name] || fd == nil {
+			continue
+		}
+		if ti := t.ptTi[name]; ti != nil {
+			t.ti = ti
+		}
+		from := t.fromOutside(fd)
+		if len(from) == 0 || !t.fnMayPersist(fd, true, map[fnPersistKey]bool{}) {
+			continue
+		}
+		t.notePremise(fmt.Sprintf("nopanic: what %s gets from %s may be stored: it holds no realm value and nothing a private realm made (the VM stops at the end of the call)", gnoNameOr(t, name), strings.Join(from, ", ")))
+	}
+}
+
+// varObjects is every object a package variable holds.
+func (t *translator) varObjects() []string {
+	objs := map[string]bool{}
+	for _, v := range t.pt.vars {
+		objs["gv:"+v] = true
+		maps.Copy(objs, t.pt.pts["var:"+v])
+	}
+	return sortedKeys(objs)
+}
+
+// fromOutside names the parameters of fd that lead to memory, and the calls in
+// it of another realm's functions that return such a value.
+func (t *translator) fromOutside(fd *gnolang.FuncDecl) []string {
+	var out []string
+	add := func(name string, typ types.Type) {
+		if typ != nil && !isRealmValueType(typ) && reachesHeap(typ, map[types.Type]bool{}) && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	params := fd.Type.Params
+	if fd.IsMethod {
+		params = append(gnolang.FieldTypeExprs{fd.Recv}, params...)
+	}
+	for _, f := range params {
+		if f.Name != "" && f.Name != "_" {
+			add(string(f.Name), t.ti.at(f.Type.GetSpan()))
+		}
+	}
+	t.eachNode(gnolang.Body(fd.Body), func(_ []gnolang.Node, n gnolang.Node) {
+		if call, ok := n.(*gnolang.CallExpr); ok {
+			if f := t.calleeFunc(call); f != nil && f.Pkg() != nil && f.Pkg() != t.ti.pkg && isRealmPath(f.Pkg().Path()) {
+				add(exprSrc(call.Func), f.Signature().Results())
+			}
+		}
+	})
+	return out
 }
 
 // nopanicReport is the NOPANIC line: the functions proved to return whenever
@@ -2023,16 +2120,40 @@ type nopanicIfInfo struct {
 // npcVar is the method-local entry snapshot of C.
 const npcVar = "npc_entry"
 
-var (
-	npifOldRe    = regexp.MustCompile(`\bold\s*\(`)
-	npifResRe    = regexp.MustCompile(`\b(result|res[0-9]+)\b`)
-	npifTicketRe = regexp.MustCompile(`\b(acc|reads|owns|Tree)\s*\(`)
-	npifRawRe    = regexp.MustCompile(`(^|\s)raw\b`)
-	npifUnfRe    = regexp.MustCompile(`\bunfolding\b`)
-	npifQuantRe  = regexp.MustCompile(`\b(forall|exists)\b`)
-	npifRealmRe  = regexp.MustCompile(`\b(CurrentRealm|PreviousRealm)\b`)
-	npifCallRe   = regexp.MustCompile(`(\.?)\b([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
-)
+// npifForbids says what C uses that an entry condition may not, or "".
+func npifForbids(c string) string {
+	p := readPromise(c)
+	switch {
+	case !p.read:
+		return "a condition that is not one expression"
+	case len(p.bound) > 0:
+		return "a quantifier"
+	case p.names["CurrentRealm"] || p.names["PreviousRealm"] || p.fields["CurrentRealm"] || p.fields["PreviousRealm"]:
+		return "a realm value"
+	}
+	for n := range p.names {
+		if base := strings.TrimRight(n, "0123456789"); base == "result" || base == "res" && n != base {
+			return "a result"
+		}
+	}
+	what := ""
+	_ = visitPromise(c, func(n ast.Node, _ map[string]bool) bool { // read above
+		if call, ok := n.(*ast.CallExpr); ok {
+			if id, ok := ast.Unparen(call.Fun).(*ast.Ident); ok {
+				switch id.Name {
+				case "old", "oldAt":
+					what = "old(...)"
+				case "acc", "accAll", "reads", "readsAll", "owns", "ownsAll", "Tree":
+					what = "a permission (" + id.Name + ")"
+				case "unfolding":
+					what = "unfolding"
+				}
+			}
+		}
+		return what == ""
+	})
+	return what
+}
 
 // nopanicIfDecl checks a `nopanic if C` line against what C may say and
 // records C; a refused one drops F from the nopanic set, so it is never
@@ -2048,20 +2169,12 @@ func (t *translator) nopanicIfDecl(fd *gnolang.FuncDecl, info nopanicIfInfo) {
 		what = "a pure function"
 	case c == "":
 		what = "an empty condition"
-	case npifOldRe.MatchString(c):
-		what = "old(...)"
-	case npifResRe.MatchString(c):
-		what = "a result"
-	case npifTicketRe.MatchString(c):
-		what = "a permission (" + npifTicketRe.FindStringSubmatch(c)[1] + ")"
-	case npifRawRe.MatchString(c):
+	case strings.HasPrefix(c, "raw "):
 		what = "raw"
-	case npifUnfRe.MatchString(c):
-		what = "unfolding"
-	case npifQuantRe.MatchString(c):
-		what = "a quantifier"
-	case npifRealmRe.MatchString(c) || t.npifNamesRealm(fd, c):
+	case t.npifNamesRealm(fd, c):
 		what = "a realm value"
+	default:
+		what = npifForbids(c)
 	}
 	if what != "" {
 		t.errorf(fd.GetSpan(), "nopanic if: %s in %s is unsupported", what, gnoDisplayName(fd))
@@ -2071,7 +2184,7 @@ func (t *translator) nopanicIfDecl(fd *gnolang.FuncDecl, info nopanicIfInfo) {
 		}
 		return
 	}
-	t.nopanicCond[name] = strings.Join(strings.Fields(c), " ")
+	t.nopanicCond[name] = oneBlank(c)
 }
 
 // npifNamesRealm reports whether C names a realm-typed receiver or parameter.
@@ -2084,7 +2197,7 @@ func (t *translator) npifNamesRealm(fd *gnolang.FuncDecl, c string) bool {
 		if f.Name == "" || f.Name == "_" || strings.TrimPrefix(gnoTypeString(f.Type), "*") != "realm" {
 			continue
 		}
-		if regexp.MustCompile(`\b` + regexp.QuoteMeta(string(f.Name)) + `\b`).MatchString(c) {
+		if readPromise(c).names[string(f.Name)] {
 			return true
 		}
 	}
@@ -2095,12 +2208,19 @@ func (t *translator) npifNamesRealm(fd *gnolang.FuncDecl, c string) bool {
 // under F's requires, and sets the snapshot the body's rows read. A failure
 // inside npif_F or a function C calls drops F (T293 C1).
 func (t *translator) nopanicIfEmit(fd *gnolang.FuncDecl, cond string, sc *specScope, params, contract []string) (decl, snap string) {
-	for _, m := range npifCallRe.FindAllStringSubmatch(cond, -1) {
-		fn := m[2]
-		if m[1] == "." || !(fn == "len" || fn == "cap" || fn == "min" || fn == "max" || t.pure[ident(fn)] || t.pure[fn]) {
-			t.errorf(fd.GetSpan(), "nopanic if: a call to %s in %s is unsupported", fn, gnoDisplayName(fd))
-			return "", ""
+	bad := ""
+	_ = visitPromise(cond, func(n ast.Node, _ map[string]bool) bool { // read by nopanicIfDecl
+		if call, ok := n.(*ast.CallExpr); ok && bad == "" {
+			id, ok := ast.Unparen(call.Fun).(*ast.Ident)
+			if !ok || !slices.Contains([]string{"len", "cap", "min", "max", "implies"}, id.Name) && !t.pure[ident(id.Name)] && !t.pure[id.Name] {
+				bad = types.ExprString(call.Fun)
+			}
 		}
+		return true
+	})
+	if bad != "" {
+		t.errorf(fd.GetSpan(), "nopanic if: a call to %s in %s is unsupported", bad, gnoDisplayName(fd))
+		return "", ""
 	}
 	t.specWrap = true // C is Gno, evaluated at entry: its arithmetic wraps
 	out, ok := strings.CutPrefix(strings.TrimSpace(t.specClause("requires "+cond, sc, fd)), "requires ")
