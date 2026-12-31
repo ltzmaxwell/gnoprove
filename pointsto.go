@@ -65,6 +65,8 @@ type pointsTo struct {
 	into   map[string][]ptEdge // the edges from a cell, nil when they must be built again
 	linked map[ptLink]bool     // the rules flow already has edges for
 	queue  [][2]string         // what a cell gained and flow has not carried on
+	sorted map[string][]string // inOrder's lists
+	deeps  map[string]string   // deep's cells
 	grew   bool                // solve must look again
 	loads  []ptLoad
 	stores []ptStore
@@ -83,6 +85,9 @@ type pointsTo struct {
 	handedBack  map[string]bool        // the types a caller hands back to us,
 	sameField   map[string][][2]string // and by type, each object's field with the type's
 	callvals    []ptCallVal
+	whens       []ptWhen
+	codes       []ptCode
+	methods     func(*types.Named) []string // of our type, by Viper name
 	lits        map[string]bool // the objects that are function literals
 	litParams   map[string][]string
 	litResults  map[string]int
@@ -112,6 +117,7 @@ type pointsTo struct {
 	held    map[string]bool // objects someone outside may keep
 	foreign *foreignTypes
 	libs    []ptLib
+	lib     []ptGiven // what library code gets (libbag.go)
 	cellTyp map[string]types.Type  // of a parameter's or result's cell; nil when not known
 	mixed   map[string]bool        // a cell two variables of different types share
 	hidden  map[string]*writeKinds // the objects of hide
@@ -125,7 +131,7 @@ type pointsTo struct {
 }
 
 func newPointsTo() *pointsTo {
-	return &pointsTo{ran: map[string]bool{}, cellTyp: map[string]types.Type{}, refTyp: map[string]types.Type{}, impl: map[[2]types.Type]bool{}, hidden: map[string]*writeKinds{}, objs: map[string]ptObj{extObj: {}, extFresh: {}, extLib: {}}, pts: map[string]map[string]bool{},
+	return &pointsTo{sorted: map[string][]string{}, deeps: map[string]string{}, ran: map[string]bool{}, cellTyp: map[string]types.Type{}, refTyp: map[string]types.Type{}, impl: map[[2]types.Type]bool{}, hidden: map[string]*writeKinds{}, objs: map[string]ptObj{extObj: {}, extFresh: {}, extLib: {}}, pts: map[string]map[string]bool{},
 		copies: map[string][]string{}, storeFn: map[string]string{},
 		at: map[gnolang.Expr][]string{}, outside: map[string]bool{}, litExits: map[string][]ptExit{}, live: map[string]bool{},
 		exits: []ptExit{{topCell, "used in an expression the analysis does not follow", false}}}
@@ -515,6 +521,13 @@ func (p *pointsTo) solve() {
 	p.into = nil
 	for p.grew = true; p.grew; {
 		p.grew = false
+		p.whens = slices.DeleteFunc(p.whens, func(c ptWhen) bool {
+			if len(p.pts[c.when]) == 0 {
+				return false
+			}
+			p.copyTo(c.dst, c.src)
+			return true
+		})
 		p.flow()
 		for i, l := range p.loads {
 			for o := range p.pts[l.src] {
@@ -557,6 +570,9 @@ func (p *pointsTo) solve() {
 				case p.lits[o]:
 					from = fmt.Sprintf("lit:%s:%d", o, cv.i)
 				default:
+					if !isExt(o) && p.runsLib(o) {
+						p.add(cv.lib, o)
+					}
 					continue
 				}
 				for o2 := range p.pts[from] {
@@ -581,6 +597,7 @@ func (p *pointsTo) solve() {
 					srcs = append(srcs, o2)
 				}
 				p.add(ic.res, o)
+				p.add(ic.lib, o)
 				for _, o2 := range srcs {
 					p.add(ic.res, o2)
 				}
@@ -592,6 +609,21 @@ func (p *pointsTo) solve() {
 				}
 				if p.ifaceLib != nil {
 					p.ifaceLib[ic.call] = true
+				}
+			}
+		}
+		for _, c := range p.codes {
+			for o := range p.pts[c.src] {
+				if p.lits[o] || strings.HasPrefix(o, "fnval:") {
+					if c.runs.form(p.objs[o].typ) {
+						p.add(c.dst, o)
+					}
+				} else if n := p.namedOf(o); n != nil {
+					for _, name := range p.methods(n) {
+						if fd := p.funcs[name]; fd != nil && c.runs.method(name) && p.add(c.dst, "fnval:"+name) && fd.Recv.Name != "" {
+							p.add("fn:"+name+":"+string(fd.Recv.Name), o)
+						}
+					}
 				}
 			}
 		}
@@ -899,6 +931,15 @@ func (p *pointsTo) witnessDo(o string, cells []string) string {
 		frontier = next
 	}
 	return ""
+}
+
+// inOrder is what the cell holds, sorted, for reading only. A cell only ever
+// gains objects, so a list as long as the set is still the set.
+func (p *pointsTo) inOrder(cell string) []string {
+	if got := p.sorted[cell]; len(got) != len(p.pts[cell]) {
+		p.sorted[cell] = sortedKeys(p.pts[cell])
+	}
+	return p.sorted[cell]
 }
 
 func sortedKeys[V any](m map[string]V) []string {
@@ -1405,7 +1446,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 				} else if m.Pkg() != nil && !isRealmPath(m.Pkg().Path()) {
 					w.libCall(x, m, append([]string{recv}, callArgs...))
 					gives, inside := t.mayReturn(m, -1, i)
-					if inside && !gives {
+					if t.mayWrap(m, i) {
 						w.library(m, callArgs, res, x, i, recv)
 					} else {
 						w.library(m, callArgs, res, x, i)
@@ -1495,17 +1536,32 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 					w.bind(fd, recv, callArgs, x, res, i)
 				}
 				// a /p/ object behind it: the library rule with no contract
-				p.ifaces = append(p.ifaces, ptIface{x, recv, callArgs, res})
+				lib := p.fresh()
+				p.ifaces = append(p.ifaces, ptIface{x, recv, callArgs, res, lib})
 				for _, lm := range t.libMethods(m) {
+					if t.mayWrap(lm.fn, i) {
+						w.library(lm.fn, callArgs, res, x, i, lib)
+					} else {
+						w.library(lm.fn, callArgs, res, x, i)
+					}
 					w.throws(lm.fn, recv, callArgs)
 					w.mix(lm.fn, recv, callArgs, x)
+					w.callbacks(x, lib, w.when(lib, callArgs), true, lm.fn, res, i)
 				}
 			}
 		}
 	}
 	if _, isSel := x.Func.(*gnolang.SelectorExpr); !isSel || t.ti.methodOf(x.Func.GetSpan(), calleeName(x.Func)) == nil {
 		// a function value: whatever literal or function it holds returns here
-		p.callvals = append(p.callvals, ptCallVal{w.eval(x.Func), res, i, args})
+		lib := p.fresh() // or the code of one a library made, with what that holds
+		p.callvals = append(p.callvals, ptCallVal{w.eval(x.Func), res, i, args, lib})
+		shown, made := w.when(lib, args), p.fresh()
+		w.library(nil, shown, made, x, i, lib)
+		w.callbacks(x, lib, shown, true, nil, made, i)
+		p.whens = append(p.whens, ptWhen{lib, res, made})
+		w.gives(x, nil, append([]string{w.eval(x.Func)}, args...))
+	} else if sel := x.Func.(*gnolang.SelectorExpr); len(t.libMethods(t.ti.methodOf(sel.GetSpan(), string(sel.Sel)))) > 0 {
+		w.gives(x, nil, append([]string{w.eval(sel.X)}, args...))
 	}
 	if sel, ok := x.Func.(*gnolang.SelectorExpr); ok && !t.ti.isPackage(sel.X.GetSpan()) {
 		w.eval(sel.X) // an interface's receiver runs its own type's code: not handed out
@@ -1514,9 +1570,23 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 	return res
 }
 
+// when is cells, each empty until the cell lib holds something.
+func (w *ptWalk) when(lib string, cells []string) (out []string) {
+	for _, c := range cells {
+		d := ""
+		if c != "" {
+			d = w.p.fresh()
+			w.p.whens = append(w.p.whens, ptWhen{lib, d, c})
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
 // libCall notes the call x of the library function fn, nil when it is not
 // known, with args, a method's receiver first.
 func (w *ptWalk) libCall(x *gnolang.CallExpr, fn *types.Func, args []string) {
+	w.gives(x, fn, args)
 	l := ptLib{all: args, how: callText(x.Func), given: w.t.givenTypes(x)}
 	for i, a := range args {
 		if fn == nil {
@@ -1571,26 +1641,22 @@ func (w *ptWalk) library(f *types.Func, args []string, res string, x *gnolang.Ca
 	if len(back) > 0 && (made == nil || made.any || made.made) {
 		p.hide("in:"+o, p.fieldCell(o, "[*]"), made)
 	}
-	if typ := w.t.ti.at(x.GetSpan()); leadsOn(typ, i) { // what it made inside, which a later call may store in
-		var inner *writeKinds
-		if f != nil {
-			inner = w.t.makesOf(f)
-		}
-		if own := "own:" + o; !inner.none() {
-			if inner == nil {
-				inner = &writeKinds{any: true}
-			}
-			p.alloc(p.fieldCell(o, "[*]"), own, nil)
-			p.hidden[own] = inner
-			p.add(p.fieldCell(own, "[*]"), own)
-		}
+	own := ""
+	if leadsOn(w.t.ti.at(x.GetSpan()), i) {
+		own = w.madeIn(f, x)
+		p.add(p.fieldCell(o, "[*]"), own)
 	}
 	for _, a := range back {
 		d := w.deep(a)
 		if slices.Contains(self, a) {
 			p.copyTo(res, d)
 		}
-		p.copyTo(p.fieldCell(o, "[*]"), d) // a constructor may keep what it is handed
+		for _, made := range []string{o, own} { // a constructor may keep what it is handed
+			if made != "" {
+				p.copyTo(p.fieldCell(made, "[*]"), d)
+				p.copyTo(p.fieldCell(made, "[k]"), d)
+			}
+		}
 	}
 	if f != nil {
 		return
@@ -1602,6 +1668,23 @@ func (w *ptWalk) library(f *types.Func, args []string, res string, x *gnolang.Ca
 			}
 		}
 	}
+}
+
+// madeIn is the object that stands for all the library function f, called at x,
+// made inside, "" when that is nothing: a later call may store in it.
+func (w *ptWalk) madeIn(f *types.Func, x *gnolang.CallExpr) string {
+	inner := &writeKinds{any: true}
+	if f != nil {
+		if k := w.t.makesOf(f); k.none() {
+			return ""
+		} else if k != nil {
+			inner = k
+		}
+	}
+	own := "own:" + w.site(x)
+	w.p.alloc(w.p.fieldCell(own, "[*]"), own, nil)
+	w.p.hidden[own] = w.p.hidden[own].with(inner)
+	return own
 }
 
 // leadsOn: the i-th result, of a call of type typ, leads to memory that holds references.
@@ -1998,9 +2081,14 @@ func (p *pointsTo) mayBeMap(o string) bool {
 	return ok || types.IsInterface(typ)
 }
 
-// deep is a cell for all /p/ code reaches from a: a, its contents, theirs.
+// deep is a cell for all /p/ code reaches from a: a, its contents, theirs. It is
+// for reading: all who ask about a share it.
 func (w *ptWalk) deep(a string) string {
+	if d := w.p.deeps[a]; d != "" {
+		return d
+	}
 	d := w.p.fresh()
+	w.p.deeps[a] = d
 	w.p.copyTo(d, a)
 	w.p.loads = append(w.p.loads, ptLoad{d, d, "[*]", true, nil})
 	return d
@@ -2010,10 +2098,7 @@ func (w *ptWalk) deep(a string) string {
 // what cell holds; into is the types of the memory it stores such things in.
 func (p *pointsTo) hide(o, cell string, into *writeKinds) {
 	p.alloc(cell, o, nil)
-	if was := p.hidden[o]; was != nil && was != into {
-		into = &writeKinds{any: true} // two callees at one call
-	}
-	p.hidden[o] = into
+	p.hidden[o] = p.hidden[o].with(into) // there may be two callees at one call
 	p.copyTo(p.fieldCell(o, "[*]"), cell)
 	p.copyTo(p.fieldCell(o, "[k]"), cell)
 }
@@ -2092,7 +2177,18 @@ type ptCallVal struct {
 	fn, res string
 	i       int
 	args    []string // its arguments: into the held callee's parameters (T110)
+	lib     string   // the function values in fn that a library made
 }
+
+// ptCode adds to dst the functions in src that code of this form may run, and
+// the methods of our values there.
+type ptCode struct {
+	dst, src string
+	runs     *ourRuns
+}
+
+// ptWhen copies src to dst once the cell when holds anything.
+type ptWhen struct{ when, dst, src string }
 
 // fieldBase is the cell of the object a field selector reads, through the
 // embedded fields a promoted field is reached by.
@@ -2173,6 +2269,7 @@ type ptCallback struct {
 	back  []string // cells its results are stored into the contents of (a call with no contract)
 	res   []string // cells its results reach through the call's own result
 	fnGno string
+	known bool // shown holds all the caller can hand it, but for memory without references
 }
 
 // soleCall: the call's one argument is itself a call.
@@ -2214,24 +2311,46 @@ func (w *ptWalk) ownMethodsNamed(name string) []*gnolang.FuncDecl {
 	return out
 }
 
-// callbacks: each function-valued argument of a library call is shown the
-// receiver's contents and every other argument (with its contents), whatever
-// a contract says; with no contract its results may be stored back.
+// callbacks: each function of ours that a library call can get at, in what it is
+// handed or in what it kept before, may be shown all the call can get at, or a
+// new value around that; with no contract its results may be stored back.
 func (w *ptWalk) callbacks(x *gnolang.CallExpr, recv string, args []string, back bool, f *types.Func, res string, i int) {
-	p := w.p
-	var shown []string
-	if recv != "" {
-		c := p.fresh()
-		p.loads = append(p.loads, ptLoad{c, recv, "[*]", false, nil})
-		shown = append(shown, recv, c)
-	}
-	for _, a := range args {
-		if a == "" {
-			continue
+	runs := w.t.runsOurs(f)
+	for k, a := range x.Args {
+		if _, fn := nonNil(w.t.ti.at(a.GetSpan())).Underlying().(*types.Signature); fn && k < len(args) && w.p.wired != nil {
+			w.p.wired[a] = true
 		}
-		c := p.fresh()
-		p.loads = append(p.loads, ptLoad{c, a, "[*]", false, nil})
-		shown = append(shown, a, c)
+	}
+	if runs.none() {
+		return
+	}
+	p, all, fns, shown := w.p, w.p.fresh(), w.p.fresh(), w.p.fresh()
+	p.codes = append(p.codes, ptCode{fns, all, runs})
+	p.whens = append(p.whens, ptWhen{fns, shown, all})
+	for _, a := range append([]string{recv}, args...) {
+		if a != "" {
+			p.copyTo(all, w.deep(a))
+		}
+	}
+	typs := make([]types.Type, 0, len(x.Args)+1)
+	if sel, ok := x.Func.(*gnolang.SelectorExpr); ok && recv != "" {
+		typs = append(typs, w.t.ti.at(sel.X.GetSpan()))
+	}
+	for _, a := range x.Args {
+		typs = append(typs, w.t.ti.at(a.GetSpan()))
+	}
+	for _, typ := range typs { // and the methods of our own types it can call
+		for _, name := range w.t.ownMethodsIn(typ) {
+			if runs.method(name) {
+				p.add(fns, "fnval:"+name)
+			}
+		}
+	}
+	if own := w.madeIn(f, x); own != "" {
+		p.add(shown, own)
+	}
+	if made := w.t.boxesOf(f); !made.none() {
+		p.hide("shown:"+w.site(x), shown, made)
 	}
 	var into []string
 	if back {
@@ -2249,24 +2368,22 @@ func (w *ptWalk) callbacks(x *gnolang.CallExpr, recv string, args []string, back
 			break
 		}
 	}
-	for _, a := range x.Args { // and the methods of our own types it can call
-		c := ""
-		for _, name := range w.t.ownMethodsIn(w.t.ti.at(a.GetSpan())) {
-			if c == "" {
-				c = p.fresh()
-				p.callbacks = append(p.callbacks, ptCallback{c, shown, into, results, w.gno})
-			}
-			p.add(c, "fnval:"+name)
+	given := w.p.fresh() // what one of ours returns, the library may hand to the next
+	p.copyTo(shown, w.deep(given))
+	results = append(results, given)
+	p.callbacks = append(p.callbacks, ptCallback{fns, []string{shown}, into, results, w.gno, f != nil && w.t.makesOf(f) != nil})
+}
+
+// methodNames are the methods of our type n or a pointer to it, promoted ones too.
+func (t *translator) methodNames(n *types.Named) (out []string) {
+	ms := types.NewMethodSet(types.NewPointer(n))
+	for i := range ms.Len() {
+		sig := ms.At(i).Obj().Type().(*types.Signature)
+		if name := methodName(t.typeNameOf(sig.Recv().Type()), ms.At(i).Obj().Name()); t.ptFuncs[name] != nil {
+			out = append(out, name)
 		}
 	}
-	for k, a := range x.Args {
-		if _, fn := nonNil(w.t.ti.at(a.GetSpan())).Underlying().(*types.Signature); fn && k < len(args) {
-			p.callbacks = append(p.callbacks, ptCallback{args[k], shown, into, results, w.gno})
-			if p.wired != nil {
-				p.wired[a] = true
-			}
-		}
-	}
+	return out
 }
 
 // ownMethodsIn are the methods of this package's types that a holder of a value
@@ -2279,10 +2396,8 @@ func (t *translator) ownMethodsIn(typ types.Type) (out []string) {
 			return
 		}
 		seen[n] = true
-		ms := types.NewMethodSet(types.NewPointer(n)) // promoted ones too
-		for i := range ms.Len() {
-			sig := ms.At(i).Obj().Type().(*types.Signature)
-			if name := methodName(t.typeNameOf(sig.Recv().Type()), ms.At(i).Obj().Name()); t.ptFuncs[name] != nil && !slices.Contains(out, name) {
+		for _, name := range t.pt.methods(n) {
+			if !slices.Contains(out, name) {
 				out = append(out, name)
 			}
 		}
@@ -2348,6 +2463,7 @@ type ptIface struct {
 	recv string
 	args []string
 	res  string
+	lib  string // its receivers of /p/ types
 }
 
 // heldParams are the parameter cells, in argument order, of the literal,
@@ -2437,19 +2553,44 @@ func (p *pointsTo) namedOf(o string) *types.Named {
 	return n
 }
 
-// methodReceivers: o, and the own objects in its embedded fields, whose
-// promoted methods a holder of o calls.
-func (p *pointsTo) methodReceivers(o string, depth int) []string {
+// runsLib: calling a function value that is o, or was taken from it, may run a
+// library's code. A struct of ours has such a method only when it embeds one.
+func (p *pointsTo) runsLib(o string) bool {
 	n := p.namedOf(o)
-	if n == nil || depth > 4 {
-		return nil
+	if n == nil {
+		return true
 	}
-	out := []string{o}
-	if st, ok := n.Underlying().(*types.Struct); ok {
-		for i := 0; i < st.NumFields(); i++ {
-			if f := st.Field(i); f.Embedded() {
-				for _, o2 := range sortedKeys(p.pts[o+"."+f.Name()]) {
-					out = append(out, p.methodReceivers(o2, depth+1)...)
+	if _, isFunc := n.Underlying().(*types.Signature); isFunc || types.IsInterface(n) {
+		return true
+	}
+	ms := types.NewMethodSet(types.NewPointer(n))
+	for i := range ms.Len() {
+		if pkg := ms.At(i).Obj().Pkg(); pkg == nil || !p.own(pkg) {
+			return true
+		}
+	}
+	return false
+}
+
+// methodReceivers: o, and the own objects in its embedded fields, whose
+// promoted methods a holder of o calls. Each is named once.
+func (p *pointsTo) methodReceivers(o string) []string {
+	out, seen := []string{o}, map[string]bool{o: true}
+	for i := 0; i < len(out); i++ {
+		n := p.namedOf(out[i])
+		if n == nil {
+			out = slices.Delete(out, i, i+1)
+			i--
+			continue
+		}
+		st, ok := n.Underlying().(*types.Struct)
+		for j := 0; ok && j < st.NumFields(); j++ {
+			if f := st.Field(j); f.Embedded() {
+				for _, o2 := range sortedKeys(p.pts[out[i]+"."+f.Name()]) {
+					if !seen[o2] {
+						seen[o2] = true
+						out = append(out, o2)
+					}
 				}
 			}
 		}

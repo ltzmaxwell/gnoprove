@@ -761,6 +761,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 						t.shippedPreds = map[string]bool{}
 					}
 					t.shippedPreds[pm[1]] = true
+					t.notePredSays(pm[1])
 				}
 			}
 			if strings.TrimSpace(out) != "" {
@@ -4236,7 +4237,7 @@ func (t *translator) permissionPremises(fd *gnolang.FuncDecl, contract []string,
 			}
 			done[pair] = true
 			t.dropPremise("separation: "+a.name+" != "+b.name+" assumed by "+who+" (grants on", "separation: "+b.name+" != "+a.name+" assumed by "+who+" (grants on")
-			t.premises = append(t.premises, fmt.Sprintf("separation: %s != %s assumed by %s (%s && %s)", a.name, b.name, who, a.text, b.text))
+			t.noteApart(who, fmt.Sprintf("%s != %s assumed by %s (%s && %s)", a.name, b.name, who, a.text, b.text))
 		}
 	}
 }

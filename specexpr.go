@@ -1667,7 +1667,7 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		if s.sc.inPred {
 			return s.fail("old(...) is not allowed in predicate bodies")
 		}
-		if s.refuseMovedOld(x.Args[0]) {
+		if s.refuseMovedOld(x.Args[0], "") {
 			return ""
 		}
 		return fmt.Sprintf("old(%s)", args[0])
@@ -2633,7 +2633,7 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 		if err != nil || !token.IsIdentifier(l) {
 			return s.fail("old[L](e) needs a valid identifier label name")
 		}
-		if s.refuseMovedOld(args[1]) {
+		if s.refuseMovedOld(args[1], l) {
 			return ""
 		}
 		vl := ident(l)
@@ -2652,7 +2652,7 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 		if s.sc.inPred {
 			return s.fail("old(...) is not allowed in predicate bodies")
 		}
-		if s.refuseMovedOld(args[0]) {
+		if s.refuseMovedOld(args[0], "") {
 			return ""
 		}
 		a, da := s.sub(args[0])

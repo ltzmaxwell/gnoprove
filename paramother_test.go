@@ -16,13 +16,14 @@ func TestSliceDisjointnessPremise(t *testing.T) {
 	if got := strings.Join(full.premises, "\n"); !strings.Contains(got, "separation: zs != xs assumed by ParamOther") {
 		t.Errorf("full-permission premise missing: %q", got)
 	}
-	// A fraction, one slice, or a `xs != zs ==>` guard admits an aliased caller: no premise.
+	// A fraction, one slice, or a `xs != zs ==>` guard admits an aliased caller: no
+	// premise about the two, though two slices can still share cells.
 	for _, src := range []string{"testdata/opq/paramother_frac.gno", "testdata/opq/w5_selfnamed.gno", "testdata/opq/paramother_cond.gno", "testdata/opq/paramother_prec.gno"} {
 		_, tr, err := translatePackage([]string{src}, false)
 		if err != nil {
 			t.Fatalf("%s: %v", src, err)
 		}
-		if got := strings.Join(tr.premises, "\n"); strings.Contains(got, "separation:") {
+		if got := strings.Join(tr.premises, "\n"); regexp.MustCompile(`separation: \w+ != \w+`).MatchString(got) {
 			t.Errorf("%s: gained a disjointness premise: %q", src, got)
 		}
 	}

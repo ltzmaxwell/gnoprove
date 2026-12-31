@@ -381,6 +381,15 @@ func LaunderStructLocal(cur realm) {
 func LaunderArrVal(cur realm) {
 	plib2.WriteViaArrVal([1]*plib2.Box{other2.B})
 }
+`,
+			// What keeps the object: beside these, a later write of a Box is refused.
+			"keeper.gno": `// PKGPATH: gno.land/r/r11/keeper2
+package keeper2
+
+import (
+	"gno.land/p/r11/plib2"
+	"gno.land/r/r11/other2"
+)
 
 func LaunderNamedRetClosure(cur realm) func() {
 	return plib2.MakeWriterNamedRet(other2.B)
@@ -392,12 +401,14 @@ func LaunderHelperClosure(cur realm) func() {
 `,
 		}
 		vpr, tr := runTempRealms(t, files, "caller.gno")
-		if len(tr.errs) > 0 {
-			t.Fatalf("unexpected translation errors: %v", tr.errs)
+		kept, keeps := runTempRealms(t, files, "keeper.gno")
+		if errs := append(tr.errs, keeps.errs...); len(errs) > 0 {
+			t.Fatalf("unexpected translation errors: %v", errs)
 		}
-		if faults := selfCheck(vpr); len(faults) > 0 {
+		if faults := append(selfCheck(vpr), selfCheck(kept)...); len(faults) > 0 {
 			t.Fatalf("selfCheck faults: %v", faults)
 		}
+		vpr += kept
 		for _, fn := range []string{
 			"LaunderClosure",
 			"LaunderCacheKeyCollision",
@@ -417,7 +428,7 @@ func LaunderHelperClosure(cur realm) func() {
 		if body := extractVprMethod(t, vpr, "LaunderMethodCollision"); strings.Contains(body, "write check:") {
 			t.Errorf("LaunderMethodCollision has a write check:\n%s", body)
 		}
-		joinedW := strings.Join(tr.launderWrites, "\n")
+		joinedW := strings.Join(keeps.launderWrites, "\n")
 		if !strings.Contains(joinedW, "plib2.MakeWriterNamedRet returns a closure: other2.B") {
 			t.Errorf("expected MakeWriterNamedRet closure diagnostic, got:\n%s", joinedW)
 		}

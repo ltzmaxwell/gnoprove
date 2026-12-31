@@ -309,7 +309,7 @@ func heldUnwired(tr *translator, p *pointsTo) string {
 				}
 			}
 		default:
-			for _, r := range p.methodReceivers(o, 0) {
+			for _, r := range p.methodReceivers(o) {
 				n := p.namedOf(r)
 				for i := 0; i < n.NumMethods(); i++ {
 					m := n.Method(i)

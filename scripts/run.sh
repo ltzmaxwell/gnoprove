@@ -1200,12 +1200,12 @@ premise testdata/c7/paramalias_idx/paramalias_idx.gno 'separation: s[i] != s[j] 
 premise testdata/c7/paramalias_three/paramalias_three.gno 'separation: p, q, r not all one object, assumed by Same'
 premise testdata/c7/paramalias_glob/paramalias_glob.gno 'separation: p != h assumed by Div'
 premise testdata/c7/paramalias_pq/paramalias_pq.gno 'separation: p != q assumed by Bump'
-premise testdata/c7/paramalias_esc/paramalias_esc.gno 'separation: p != q assumed by bump'
+refuses testdata/c7/paramalias_esc/paramalias_esc.gno 'the tickets bump asks for hold together only where p != q'
 premise testdata/c7/paramalias_each/paramalias_each.gno 'separation: m[k] is no other object granted n'
 premise testdata/c7/paramalias_eachtwo/paramalias_eachtwo.gno 'separation: qs[i] is no other object granted n'
 premise testdata/c7/paramalias_cond_sval/paramalias_cond_sval.gno 'separation: s.p != s.q assumed by Bump'
 premise testdata/c7/paramalias_cond_link/paramalias_cond_link.gno 'separation: p != p.next assumed by Bump'
-premise testdata/c7/paramalias_cond_esc/paramalias_cond_esc.gno 'separation: p != q assumed by bump'
+refuses testdata/c7/paramalias_cond_esc/paramalias_cond_esc.gno 'the tickets bump asks for hold together only where p != q'
 premise testdata/c7/paramalias_cond_orguard/paramalias_cond_orguard.gno 'separation: p != q assumed by Bump'
 premise testdata/c7/paramalias_cond_tailor/paramalias_cond_tailor.gno 'separation: p != q assumed by Bump'
 premise testdata/c7/paramalias_cond_notguard/paramalias_cond_notguard.gno 'separation: p != q assumed by Bump'
@@ -1215,6 +1215,15 @@ premise testdata/c7/paramalias_tree_two/paramalias_tree_two.gno 'separation: p.T
 premise testdata/c7/ticketnil_bundle_in/ticketnil_bundle_in.gno 'G: t != nil'
 premise testdata/c7/ticketnil_bundle_out/ticketnil_bundle_out.gno 'G: t != nil'
 premise testdata/c7/ticketnil_type/ticketnil_type.gno 'G: x holds a *T'
+premise testdata/c7/paramalias_each_two/paramalias_each_two.gno 'separation: the granted slots of s and the granted slots of t are different places, assumed by F'
+premise testdata/c7/paramalias_sval_two_methods/paramalias_sval_two_methods.gno 'separation: s.a != s.b assumed by (S).F ('
+premise testdata/c7/paramalias_sval_four/paramalias_sval_four.gno 'separation: no 3 of s.a, s.b, s.c, s.d are one object, assumed by (S).F'
+premise testdata/c7/paramalias_slots/paramalias_slots.gno 'separation: the granted slots of s and the granted slots of t are different places, assumed by F'
+premise testdata/c7/paramalias_slots_one/paramalias_slots_one.gno 'separation: the granted slots of s and t[0] are different places, assumed by F'
+premise testdata/c7/paramalias_map_place/paramalias_map_place.gno 'F: m[k + 1] != nil'
+premise testdata/c7/paramalias_tree_values/paramalias_tree_values.gno 'F: every value kept in t is an int64 of at least 0'
+premise testdata/c7/paramalias_tree_objects/paramalias_tree_objects.gno 'F: every value kept in t is a *T that is not nil, and none is kept under two keys'
+premise testdata/c7/paramalias_btree_objects/paramalias_btree_objects.gno 'F: no value kept in t is nil, and none is kept under two keys'
 nopremise testdata/c7/paramalias_fields_ok/paramalias_fields_ok.gno
 nopremise testdata/c7/paramalias_val_ok/paramalias_val_ok.gno
 nopremise testdata/c7/paramalias_types_ok/paramalias_types_ok.gno
@@ -1357,6 +1366,7 @@ release
 echo "--- negative tests (expected to report an error):"
 mustfail 130 -partial -verify -vacuity $Z3FLAG testdata/bad.gno
 mustfail 1 -verify -vacuity $Z3FLAG testdata/badlatchalias.gno
+mustfail 1 -verify -vacuity $Z3FLAG testdata/c7/discard_div/discard_div.gno
 mustfail 1 -verify -vacuity $Z3FLAG testdata/badinvariant.gno
 [ -n "$POSITIVE" ] && finish
 must sh scripts/check-verbatim.sh

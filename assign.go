@@ -488,9 +488,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 		t.noteRefAlias(x.Lhs[i], x.Rhs[i])
 		if name, ok := x.Lhs[i].(*gnolang.NameExpr); ok && name.Name == "_" {
 			// `_ = e` only evaluates e; hoisted calls still run.
-			t.expr(x.Rhs[i], &pre, indent)
-			writeAll(&b, pre)
-			pre = nil
+			t.discard(&b, x.Rhs[i], &pre, indent)
 			continue
 		}
 		// A sliced local array is a header: its elements take the value.
@@ -1115,6 +1113,17 @@ func (t *translator) globalStructKey(l gnolang.Expr) string {
 	return ""
 }
 
+// discard evaluates e for `_ = e`. A division stays in the text, so that a
+// divisor of zero stops the proof here as it does in `x := e`.
+func (t *translator) discard(b *strings.Builder, e gnolang.Expr, pre *[]string, indent string) {
+	value := t.expr(e, pre, indent)
+	if strings.Contains(value, "gnoQuo(") || strings.Contains(value, "gnoRem(") {
+		*pre = append(*pre, fmt.Sprintf("%sassert %s == %s", indent, value, value))
+	}
+	writeAll(b, *pre)
+	*pre = nil
+}
+
 func (t *translator) parallelAssign(x *gnolang.AssignStmt, indent string) string {
 	var b strings.Builder
 	var pre []string
@@ -1130,9 +1139,7 @@ func (t *translator) parallelAssign(x *gnolang.AssignStmt, indent string) string
 			return ""
 		}
 		if n, ok := x.Lhs[i].(*gnolang.NameExpr); ok && n.Name == "_" {
-			t.expr(x.Rhs[i], &pre, indent) // still evaluated, for its calls
-			writeAll(&b, pre)
-			pre = nil
+			t.discard(&b, x.Rhs[i], &pre, indent) // still evaluated, for its calls
 			continue
 		}
 		typ := t.viperTypeAt(x.Rhs[i])

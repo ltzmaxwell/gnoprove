@@ -36,7 +36,9 @@ type codeIndex struct {
 	named    []*types.Named
 	given    map[types.Object][]ast.Expr // what each variable is assigned; a nil entry is not known
 	addr     map[types.Object]bool       // variables a pointer may lead to
+	pointed  map[types.Object]bool       // addr, without a slice variable that is only sliced
 	captured map[types.Object]bool       // variables a function literal reaches out to
+	leaves   map[types.Object]bool       // variables whose reference something else may get (keepsToItself)
 	own      []*codeUnit                 // this package's bodies, and its variables' first values
 	answers  map[string]bool             // mayWrite's answers
 	kinds    map[string]*writeKinds      // writeKindsOf's answers
@@ -47,6 +49,7 @@ type codeIndex struct {
 	libKeeps  map[ast.Node]bool          // keptLits' answer
 	spotIn    map[ast.Node]*ast.FuncDecl // the function around a realm's literal that nothing keeps
 	unitKinds map[string]*writeKinds
+	runs      map[*types.Func]*ourRuns
 	unitKept  map[string]bool
 
 	unnamedEmbeds bool // some struct type with no name embeds a type with methods
@@ -64,6 +67,7 @@ type writeScan struct {
 	held    map[types.Object]bool     // variables that may hold a watched reference
 	results map[ast.Node]map[int]bool // the same for each result of a body
 	stored  []types.Type              // types of memory a watched reference was stored in
+	boxes   []types.Type              // types of new values, kept by name or passed on, that hold one
 	units   map[ast.Node]*codeUnit    // the bodies reached
 	order   []*codeUnit
 	thrown  bool // a panic may carry a watched reference to recover
@@ -197,7 +201,7 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 	if ti.code != nil {
 		return ti.code
 	}
-	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, answers: map[string]bool{}, kinds: map[string]*writeKinds{}, valued: map[string]bool{}, handed: map[string]bool{}, unitKinds: map[string]*writeKinds{}, unitKept: map[string]bool{}}
+	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, pointed: map[types.Object]bool{}, answers: map[string]bool{}, kinds: map[string]*writeKinds{}, valued: map[string]bool{}, handed: map[string]bool{}, unitKinds: map[string]*writeKinds{}, unitKept: map[string]bool{}}
 	ti.code = ix
 	seen := map[*types.Named]bool{}
 	index := func(files []*ast.File, own bool) {
@@ -241,7 +245,7 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 						if r := fn.Type().(*types.Signature).Recv(); r != nil && isPointer(r.Type()) && !isPointer(typ) {
 							// Through an embedded pointer, the variable's own address is not taken.
 							if !ti.throughPointer(typ, fn) {
-								ix.addr[ti.direct(x.X)] = true
+								ix.addr[ti.direct(x.X)], ix.pointed[ti.direct(x.X)] = true, true
 							}
 						}
 					}
@@ -253,6 +257,9 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 					}
 				case *ast.SliceExpr:
 					ix.addr[ti.direct(x.X)] = true
+					if _, isSlice := typeUnder(ti.typeOfAST(x.X)).(*types.Slice); !isSlice {
+						ix.pointed[ti.direct(x.X)] = true
+					}
 				case *ast.AssignStmt:
 					giveAll(x.Lhs, x.Rhs)
 				case *ast.RangeStmt:
@@ -260,7 +267,7 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 				case *ast.UnaryExpr:
 					if x.Op == token.AND {
 						give(x.X, nil)
-						ix.addr[ti.direct(x.X)] = true
+						ix.addr[ti.direct(x.X)], ix.pointed[ti.direct(x.X)] = true, true
 					}
 				case *ast.ValueSpec:
 					for i, id := range x.Names {
@@ -626,9 +633,16 @@ func (s *writeScan) newStruct(x *ast.UnaryExpr) *ast.CompositeLit {
 	return lit
 }
 
-// storeNew stores the fields of a new struct.
+// storeNew stores the fields of a new struct that a pointer leads to.
 func (s *writeScan) storeNew(lit *ast.CompositeLit) {
-	st := typeUnder(s.ti.typeOfAST(lit)).(*types.Struct)
+	in := s.ti.typeOfAST(lit)
+	if ptr, ok := typeUnder(in).(*types.Pointer); ok { // {} for &T{} in a list
+		in = ptr.Elem()
+	}
+	st, ok := typeUnder(in).(*types.Struct)
+	if !ok {
+		return
+	}
 	for i, e := range lit.Elts {
 		var f types.Type
 		if kv, ok := e.(*ast.KeyValueExpr); ok {
@@ -644,7 +658,7 @@ func (s *writeScan) storeNew(lit *ast.CompositeLit) {
 			f = st.Field(i).Type()
 		}
 		if s.holds(e) {
-			s.moved(s.ti.typeOfAST(lit))
+			s.moved(in)
 			if s.moves != nil && !s.moves.made {
 				s.moves.made, s.changed = true, true
 			}
@@ -753,6 +767,7 @@ func (s *writeScan) assign(l ast.Expr, held bool) {
 	}
 	if o := s.ti.direct(l); o != nil && !s.ix.addr[o] {
 		s.hold(o)
+		s.box(o.Type())
 		return
 	}
 	s.moved(s.written(l))
@@ -1021,6 +1036,70 @@ func (s *writeScan) reachesStored(typ types.Type, seen map[types.Type]bool) bool
 	return true // an interface or a function may hold anything
 }
 
+// box notes that a new value of type typ, or one inline in it, holds a watched
+// reference: such a value is not itself a part of what the reference leads to.
+func (s *writeScan) box(typ types.Type) {
+	if typ == nil {
+		typ = types.Typ[types.Invalid] // any type
+	}
+	if !holdsRef(typ) || slices.ContainsFunc(s.boxes, func(b types.Type) bool { return sameMemory(b, typ) }) {
+		return
+	}
+	s.boxes = append(s.boxes, typ)
+	switch u := typeUnder(typ).(type) {
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			s.box(u.Field(i).Type())
+		}
+	case *types.Array:
+		s.box(u.Elem())
+	}
+}
+
+// sameMemory: one value can be made of the other with no copy of what it
+// leads to: by a conversion, or by slicing an array.
+func sameMemory(a, b types.Type) bool {
+	form := func(typ types.Type) types.Type {
+		if arr, ok := typeUnder(typ).(*types.Array); ok {
+			return types.NewSlice(arr.Elem())
+		}
+		return typeUnder(typ)
+	}
+	return types.IdenticalIgnoreTags(form(a), form(b))
+}
+
+// reachesBox: a value of typ may be, or lead to, a new value that holds a
+// watched reference.
+func (s *writeScan) reachesBox(typ types.Type, seen map[types.Type]bool) bool {
+	if len(s.boxes) == 0 || seen[typ] || typ != nil && isRealmValueType(typ) {
+		return false
+	}
+	seen[typ] = true
+	if typ == nil || slices.ContainsFunc(s.boxes, func(b types.Type) bool { return b == types.Typ[types.Invalid] || sameMemory(b, typ) }) {
+		return true
+	}
+	switch u := typeUnder(typ).(type) {
+	case *types.Basic:
+		return false
+	case *types.Pointer:
+		return s.reachesBox(u.Elem(), seen)
+	case *types.Slice:
+		return s.reachesBox(u.Elem(), seen)
+	case *types.Array:
+		return s.reachesBox(u.Elem(), seen)
+	case *types.Map:
+		return s.reachesBox(u.Key(), seen) || s.reachesBox(u.Elem(), seen)
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if s.reachesBox(u.Field(i).Type(), seen) {
+				return true
+			}
+		}
+		return false
+	}
+	return true // an interface or a function may hold anything
+}
+
 func paramObjs(ti *typeIndex, fl *ast.FieldList) []types.Object {
 	var out []types.Object
 	if fl == nil {
@@ -1242,6 +1321,9 @@ func (s *writeScan) walk(u *codeUnit) {
 		}
 		switch x := n.(type) {
 		case *ast.FuncLit:
+			if s.captures(x) {
+				s.box(s.ti.typeOfAST(x))
+			}
 			s.reach(s.ix.lits[x], false)
 			s.runs(callee{unit: s.ix.lits[x]})
 			return false
@@ -1299,6 +1381,7 @@ func (s *writeScan) walk(u *codeUnit) {
 				if types.IsInterface(fn.Type().(*types.Signature).Recv().Type()) {
 					s.note(nil)
 				}
+				s.box(fn.Type())
 				s.bind(callee{unit: s.ix.decls[fn], fn: fn, recv: x.X, pass: s.passes(x.X, fn)})
 			}
 		case *ast.UnaryExpr:
@@ -1307,9 +1390,16 @@ func (s *writeScan) walk(u *codeUnit) {
 			}
 		case *ast.CompositeLit:
 			if s.holds(x) {
+				s.box(s.ti.typeOfAST(x))
+				if _, ptr := typeUnder(s.ti.typeOfAST(x)).(*types.Pointer); ptr {
+					s.storeNew(x)
+				}
 				s.mix()
 			}
 		case *ast.CallExpr:
+			if s.ti.builtinAST(x.Fun) == "append" && s.anyHolds(x.Args[1:]) {
+				s.box(s.ti.typeOfAST(x))
+			}
 			s.call(x)
 		}
 		return true

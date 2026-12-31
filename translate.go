@@ -30,6 +30,8 @@ type translator struct {
 	userSpecModules map[string]bool      // module names loaded from user -speclib (not shipped embedded speclib/)
 	shippedPremises map[string]bool      // premises originating from shipped embedded speclib/ modules
 	shippedPreds    map[string]bool      // predicates declared by shipped embedded speclib/ modules
+	predSays        map[string]string    // hidden predicate -> what it says of its object: see modelSays
+	apart           map[string]string    // function -> what its tickets take for apart, for the reader
 	userRawViper    []string             // non-shipped raw Viper blocks/clauses/statements emitted
 	userAssumedDecl []string             // non-shipped assume func / assume pure func / bodiless pure func with ensures
 	ghostPure       []string             // bodied ghost `pure func` Viper names (probed by vacuity)
@@ -266,6 +268,7 @@ type translator struct {
 	rawTexts          []string                   // the author's Viper, as printed
 	rawWhole          *string                    // the raw lines this one begins, as one text; "" where it goes on with one
 	aboveLoop         bool                       // the ghost line being read stands above a loop
+	ruleLine          int                        // the line of the statement the ghost line being read stands above
 	ownText           bool                       // the declaration is the author's, not a used module's: no oracle tested it
 	top               string                     // the current frame id in scope: a ghost param or a fresh local
 	topEntry          string                     // a crossing function's realm parameter, which mints that frame
@@ -401,6 +404,8 @@ type translator struct {
 	opqNoInv    bool // a call in this function may have broken the invariant and does not owe it
 	invHanded   bool // the call being translated is one
 	ruleObjs    map[string]bool // ruleObjects' answer
+	bags        map[bool]*libBag
+	libMays     map[libRun]*libMay
 	opqLoopRet  bool
 	errBase     int
 	pure        map[string]bool // functions a specification may call

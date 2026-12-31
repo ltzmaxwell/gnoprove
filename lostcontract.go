@@ -6,9 +6,12 @@ package main
 // unless a call through C has nothing to check and leaves our state alone.
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
@@ -23,6 +26,7 @@ func (t *translator) refuseLostContracts() {
 	if len(bound) == 0 {
 		return
 	}
+	t.refuseBareTwins()
 	for _, f := range t.ti.goFiles {
 		var above []ast.Node
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -46,6 +50,128 @@ func (t *translator) refuseLostContracts() {
 			return true
 		})
 	}
+}
+
+// refuseBareTwins refuses a struct type in use with the fields of one that has
+// a slot, where that field has no slot: a value of the one becomes the other by
+// raw(*s), or unwritten where one type has no name, and loses the contract.
+func (t *translator) refuseBareTwins() {
+	type slot struct {
+		owner types.Type
+		at    int
+		c     string
+	}
+	var slots []slot
+	for _, name := range t.ti.pkg.Scope().Names() {
+		tn, ok := t.ti.pkg.Scope().Lookup(name).(*types.TypeName)
+		if !ok || tn.IsAlias() {
+			continue
+		}
+		if st, ok := typeUnder(tn.Type()).(*types.Struct); ok {
+			for i := range st.NumFields() {
+				c := t.slotFields[t.typeNameOf(tn.Type())+"_"+st.Field(i).Name()]
+				if owed, known := t.contractOwed[c]; c != "" && (owed || !known) {
+					slots = append(slots, slot{tn.Type(), i, c})
+				}
+			}
+		}
+	}
+	if len(slots) == 0 {
+		return
+	}
+	first := map[types.Type]token.Pos{} // each struct type, where it is first seen
+	note := func(at token.Pos, typ types.Type) {
+		eachTypeIn(typ, func(in types.Type) {
+			if _, ok := typeUnder(in).(*types.Struct); ok && (first[in] == token.NoPos || at < first[in]) {
+				first[in] = at
+			}
+		})
+	}
+	declared := map[ast.Expr]bool{} // the struct{...} of `type box struct{...}` is box itself
+	for _, f := range t.ti.goFiles {
+		ast.Inspect(f, func(n ast.Node) bool {
+			if s, ok := n.(*ast.TypeSpec); ok {
+				declared[s.Type] = true
+			}
+			return true
+		})
+	}
+	for e, tv := range t.ti.goInfo.Types {
+		if !declared[e] {
+			note(e.Pos(), tv.Type)
+		}
+	}
+	for id, o := range t.ti.goInfo.Defs {
+		if o != nil {
+			note(id.Pos(), o.Type())
+		}
+	}
+	at := map[token.Pos]string{}
+	for typ, pos := range first {
+		st := typeUnder(typ).(*types.Struct)
+		for _, s := range slots {
+			f := st.NumFields() > s.at && types.IdenticalIgnoreTags(st, typeUnder(s.owner)) && !types.Identical(typ, s.owner)
+			if f && t.slotFields[t.typeNameOf(typ)+"_"+st.Field(s.at).Name()] != s.c {
+				at[pos] = fmt.Sprintf("unsupported: %s has the fields of %s, whose %s is bound to %s, and a value of the one can become the other, where nobody checks a call of %s against %s: write `// @ slot %s` above that field too, or let the types differ",
+					t.shortType(typ), t.shortType(s.owner), st.Field(s.at).Name(), s.c, st.Field(s.at).Name(), s.c, s.c)
+			}
+		}
+	}
+	for _, pos := range slices.Sorted(maps.Keys(at)) {
+		p := t.ti.goFset.Position(pos)
+		g := gnolang.Pos{Line: p.Line, Column: p.Column}
+		t.errorf(gnolang.Span{Pos: g, End: g}, "%s", at[pos])
+	}
+}
+
+// eachTypeIn runs f on typ and on every type written in it.
+func eachTypeIn(typ types.Type, f func(types.Type)) {
+	seen := map[types.Type]bool{}
+	var in func(types.Type)
+	in = func(typ types.Type) {
+		if typ == nil || seen[typ] {
+			return
+		}
+		seen[typ] = true
+		f(typ)
+		switch x := typ.(type) {
+		case *types.Named:
+			if st, ok := x.Underlying().(*types.Struct); ok { // its fields: the struct itself is x
+				for i := range st.NumFields() {
+					in(st.Field(i).Type())
+				}
+				return
+			}
+			in(x.Underlying())
+		case *types.Alias:
+			in(types.Unalias(x))
+		case *types.Pointer:
+			in(x.Elem())
+		case *types.Slice:
+			in(x.Elem())
+		case *types.Array:
+			in(x.Elem())
+		case *types.Map:
+			in(x.Key())
+			in(x.Elem())
+		case *types.Struct:
+			for i := range x.NumFields() {
+				in(x.Field(i).Type())
+			}
+		case *types.Tuple:
+			for i := range x.Len() {
+				in(x.At(i).Type())
+			}
+		case *types.Signature:
+			in(x.Params())
+			in(x.Results())
+		case *types.Interface:
+			for i := range x.NumMethods() {
+				in(x.Method(i).Type())
+			}
+		}
+	}
+	in(typ)
 }
 
 // boundVars is each parameter, field and package variable with a contract.

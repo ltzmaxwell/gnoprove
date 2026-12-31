@@ -1284,8 +1284,10 @@ method Address(bankerID: Seq[Int]) returns (res0: Seq[Int])
     inhale (forall q119: Int :: { aloc(opqh160, q119) } opqh161 <= q119 && q119 < opqh161 + opqh163 ==> opqP_opq_l165(opqs165, q119) == perm(aloc(opqh160, q119).elem_Str))
     label opq_l165 // a call through an interface can re-enter and change this
     exhale (forall q119: Int :: { aloc(opqh160, q119) } opqh161 <= q119 && q119 < opqh161 + opqh163 ==> acc(aloc(opqh160, q119).elem_Str, opqP_opq_l165(opqs165, q119))) // a call through an interface can re-enter and change this
+    inhale (forall q119: Int :: { aloc(opqh160, q119) } opqh161 <= q119 && q119 < opqh161 + opqh163 ==> acc(aloc(opqh160, q119).elem_Str, opqP_opq_l165(opqs165, q119)))
   } else {
     exhale (forall q119: Int :: { aloc(tmp159.slice_arr, q119) } tmp159.slice_off <= q119 && q119 < tmp159.slice_off + tmp159.slice_cap ==> acc(aloc(tmp159.slice_arr, q119).elem_Str)) // a call through an interface can re-enter and change this
+    inhale (forall q119: Int :: { aloc(tmp159.slice_arr, q119) } tmp159.slice_off <= q119 && q119 < tmp159.slice_off + tmp159.slice_cap ==> acc(aloc(tmp159.slice_arr, q119).elem_Str))
   }
   held166 := perm(globals().glob_tokenKeys)
   exhale acc(globals().glob_tokenKeys, held166) // a call through an interface can re-enter and change this
@@ -1364,7 +1366,6 @@ method Address(bankerID: Seq[Int]) returns (res0: Seq[Int])
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  inhale acc(globals().glob_tokenKeys.slice_arr) && acc(globals().glob_tokenKeys.slice_off) && acc(globals().glob_tokenKeys.slice_len) && acc(globals().glob_tokenKeys.slice_cap) && globals().glob_tokenKeys.slice_off >= 0 && 0 <= globals().glob_tokenKeys.slice_len && globals().glob_tokenKeys.slice_len <= globals().glob_tokenKeys.slice_cap && (forall q157: Int :: { aloc(globals().glob_tokenKeys.slice_arr, q157) } globals().glob_tokenKeys.slice_off <= q157 && q157 < globals().glob_tokenKeys.slice_off + globals().glob_tokenKeys.slice_cap ==> acc(aloc(globals().glob_tokenKeys.slice_arr, q157).elem_Str)) && globals().glob_tokenKeys.slice_len <= globals().glob_tokenKeys.slice_cap // every entry re-establishes it
   if ((err != null)) {
     assume false // panic
   }

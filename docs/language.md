@@ -808,7 +808,8 @@ sugar       = "owns" "(" loc {"," loc} ")" | "reads" "(" loc {"," loc} ["," perm
   Any entry (exported or escaping) whose requires grants one field through two
   parameter-rooted receivers with shares summing past whole prints the same
   premise naming them (`s.p != s.q`, `p != p.next`, `s[i] != s[j]`, three or more
-  as `p, q, r not all one object`), including the automatic `*int` grants of a
+  as `p, q, r not all one object`, or `no 3 of p, q, r, s are one object`; places
+  of a slice as `the granted slots of s and t[0] are different places`), including the automatic `*int` grants of a
   function with no contract and such a grant beside a global's (`p != g`).
   A grant for each element (`forall i int :: ... ==> owns(ps[i].n)`) prints
   `separation: ps[i] is no other object granted n`.
@@ -3155,13 +3156,16 @@ reason about.
 | `unsupported%s: for each over %s, which is not an avl tree, a bptree, a slice or an array` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s gets a new value inside the loop that ranges over it, and the VM keeps walking the old map: range over a copy of the variable (old := %[1]s)` | range over a copy of the variable, as the message says |
+| ``unsupported: %s has the fields of %s, whose %s is bound to %s, and a value of the one can become the other, where nobody checks a call of %s against %s: write `// @ slot %s` above that field too, or let the types differ`` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `unsupported: %s is a type of this package, and also a word of the contract language or a ghost: rename the type` | give it a name nothing else in the package has |
 | `unsupported: %s is a variable of this package, and a specification cannot call what it holds: rename the variable if a word of the contract language or a ghost is meant` | give it a name nothing else in the package has |
 | `unsupported: %s is a word of the contract language and also a local of this function, so which one it means is not known: rename the local` | give it a name nothing else in the package has |
 | `unsupported: %s is bound to %s, and here it becomes a plain value, whose calls nobody checks against %s: call it, or hand it on where %s is asked for` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may run a method of %s that writes through %s as the owner of its receiver, which may be another realm: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s may run a method of a %s that writes other objects, and a library was handed a %s to keep, which may be another realm's object: the VM rejects a write to ours there` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write %s, which may be another realm's object and has no form a check can take: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s may write a %s, and a library was handed a %s to keep, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write what %s returns to it, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write what %s stores in an object it is lent, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write what it is handed in a method it calls on %s, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3232,6 +3236,7 @@ reason about.
 | `unsupported: the spread argument of type %s carries a %s, whose invariant cannot be checked at a call that may re-enter` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: the spread argument of type %s hands a slice of %s whose contents cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: the spread argument of type %s reaches a %s, whose reach cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: the tickets %s asks for hold together only where %s, and %s, where no call checks that: call it by name there, or ask for less` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: the two results of ite are a %s and a %s: convert one to the type of the other` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: this function reads as `pure` in one place and not in another: write `pure` on the line above func`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: this statement reads something before a call that may change it, and cannot be split here to show that order (%s): put its parts on lines of their own` | rewrite the Gno so the construct is expressible; the message names the model's limit |

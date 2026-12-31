@@ -6,6 +6,8 @@ import (
 	"go/printer"
 	"go/token"
 	"go/types"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -13,8 +15,8 @@ import (
 
 // movedName names a result or a local that old(e) reads as a plain value, or "".
 // old rewinds memory, not variables: `old(r)` is r now, so `r == old(r)` would
-// hold of any r. As a place's base or index a name only says where to look,
-// also as an argument beside a place.
+// hold of any r. As a place's base or index a name only says where to look, as
+// does an argument beside a place: setSince refuses those the body changed.
 func (s *specTrans) movedName(e ast.Expr) string {
 	first := func(es ...ast.Expr) string {
 		for _, e := range es {
@@ -134,8 +136,129 @@ func (s *specTrans) moves(name string) bool {
 	return local && (!param || s.sc.resultVars[name])
 }
 
-func (s *specTrans) refuseMovedOld(e ast.Expr) bool {
+// setSince names a variable read anywhere in e that the body may have set since
+// the label, "" for the entry: old(xs[i]) would not say which of its values.
+func (s *specTrans) setSince(e ast.Expr, label string) (name string) {
+	if !s.inBody || s.t.ti == nil || s.t.ti.goFset == nil {
+		return ""
+	}
+	ast.Inspect(e, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			if name == "" {
+				name = s.setSince(x.X, label)
+			}
+			return false
+		case *ast.Ident:
+			if name == "" && !s.sc.bound[x.Name] && s.moves(x.Name) && s.t.setBetween(x.Name, label) {
+				name = x.Name
+			}
+		}
+		return true
+	})
+	return name
+}
+
+// setBetween: code sets a variable called name, which lived at the label, on a
+// way from there to the rule being read: between the two, or in a loop round it.
+func (t *translator) setBetween(name, label string) bool {
+	from, here := 0, t.ruleLine
+	for i := min(here, len(t.lines)) - 1; label != "" && i >= 0 && from == 0; i-- {
+		if m := labelRuleRe.FindStringSubmatch(t.lines[i]); m != nil && m[1] == label {
+			from = i + 1
+		}
+	}
+	line := func(p token.Pos) int { return t.ti.goFset.Position(p).Line }
+	set := false
+	for _, f := range t.ti.goFiles {
+		if filepath.Base(t.ti.goFset.Position(f.Pos()).Filename) != t.ti.self {
+			continue
+		}
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Body == nil || here < line(fd.Pos()) || here > line(fd.End()) {
+				continue
+			}
+			around := func(n ast.Node) bool { return line(n.Pos()) < here && here <= line(n.End()) }
+			var above []ast.Node
+			ast.Inspect(fd, func(n ast.Node) bool {
+				if n == nil {
+					above = above[:len(above)-1]
+					return true
+				}
+				above = append(above, n)
+				var sets []ast.Expr
+				switch x := n.(type) {
+				case *ast.RangeStmt:
+					if x.Tok == token.ASSIGN {
+						sets = []ast.Expr{x.Key, x.Value}
+					}
+				case *ast.AssignStmt:
+					sets = x.Lhs
+				case *ast.IncDecStmt:
+					sets = []ast.Expr{x.X}
+				}
+				for _, e := range sets {
+					id, ok := e.(*ast.Ident)
+					if !ok || id.Name != name {
+						continue
+					}
+					v, _ := t.ti.goInfo.Uses[id].(*types.Var)
+					if v == nil || label != "" && line(v.Pos()) >= from || label == "" && !paramOf(fd, v) {
+						continue
+					}
+					at := line(id.Pos())
+					flows, again := at >= from && at < here, false
+					for i, n := range above {
+						switch x := n.(type) {
+						case *ast.FuncLit:
+							again = true // it may run at any time
+						case *ast.ForStmt, *ast.RangeStmt:
+							again = again || line(n.Pos()) >= from && line(n.Pos()) <= here && here <= line(n.End())
+						case *ast.IfStmt:
+							if i+1 < len(above) && (above[i+1] == x.Body && x.Else != nil && around(x.Else) || above[i+1] == x.Else && around(x.Body)) {
+								flows = false // the other branch
+							}
+						case *ast.BlockStmt:
+							if _, ends := lastOf(x).(*ast.ReturnStmt); ends && !around(x) {
+								flows = false
+							}
+						}
+					}
+					set = set || flows || again
+				}
+				return true
+			})
+		}
+	}
+	return set
+}
+
+func lastOf(b *ast.BlockStmt) ast.Stmt {
+	if len(b.List) == 0 {
+		return nil
+	}
+	return b.List[len(b.List)-1]
+}
+
+var labelRuleRe = regexp.MustCompile(`^\s*(?://\s*@|/\*\s*@)?\s*(?:raw\s+)?label\s+([A-Za-z_][A-Za-z0-9_]*)`)
+
+// paramOf: v is a parameter or the receiver of fd, or of a literal in it.
+func paramOf(fd *ast.FuncDecl, v *types.Var) bool {
+	found := false
+	ast.Inspect(fd, func(n ast.Node) bool {
+		list, ok := n.(*ast.FieldList)
+		found = found || ok && list.Pos() <= v.Pos() && v.Pos() < list.End()
+		return true
+	})
+	return found
+}
+
+func (s *specTrans) refuseMovedOld(e ast.Expr, label string) bool {
 	n := s.movedName(e)
+	if n == "" {
+		n = s.setSince(e, label)
+	}
 	if n == "" {
 		return false
 	}
