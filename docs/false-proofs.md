@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**531 of 541 closed, 10 open.**
+**546 of 556 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -633,6 +633,21 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`nopanic_test_for_an_interface`](../fp/nopanic_test_for_an_interface) | Closed | `REFUSED` | a.(I) with a caller's new(I) in a; nopanic is asserted, the VM stops |
 | [`nopanic_println_of_a_named_pointer`](../fp/nopanic_println_of_a_named_pointer) | Closed | `REFUSED` | println of a value of type P *T whose T has String; nopanic is asserted, the VM always stops |
 | [`fallthrough_after_a_redeclared_name`](../fp/fallthrough_after_a_redeclared_name) | Closed | `REFUSED` | A clause declares the switch header's a again and falls through; result == 51 is asserted, VM 55 |
+| [`tree_filled_by_a_hook_in_another_file`](../fp/tree_filled_by_a_hook_in_another_file) | Closed | `FAILS` | A function of another file, not checked, calls a kept function of the caller, which puts a string in the tree; result != 2 is asserted, VM 2 |
+| [`tree_filled_by_a_library_range`](../fp/tree_filled_by_a_library_range) | Closed | `REFUSED` | The library stores with for _, *k.T = range; result != 2 is asserted, VM 2 |
+| [`halfway_panic_after_a_library_range`](../fp/halfway_panic_after_a_library_range) | Closed | `REFUSED` | The library writes c.N with for _, c.N = range, then Set panics and its caller goes on; result == 0 is asserted for Total, VM 5 |
+| [`halfway_panic_after_a_write_to_a_part`](../fp/halfway_panic_after_a_write_to_a_part) | Closed | `REFUSED` | The same where the library writes c.N through a pointer to that field; result == 0 is asserted for Total, VM 5 |
+| [`halfway_panic_after_a_write_through_an_any`](../fp/halfway_panic_after_a_write_through_an_any) | Closed | `REFUSED` | The same where the library finds c in a field of type any; result == 0 is asserted for Total, VM 5 |
+| [`halfway_panic_after_a_write_by_a_holder`](../fp/halfway_panic_after_a_write_by_a_holder) | Closed | `REFUSED` | The same where c was put in a local struct of the library field by field; result == 0 is asserted for Total, VM 5 |
+| [`two_nopanic_lines_for_one_function`](../fp/two_nopanic_lines_for_one_function) | Closed | `REFUSED` | The code says nopanic, the rules file nopanic if x > 0, and the first was printed; nopanic is asserted, the VM panics |
+| [`assert_in_the_middle_of_a_statement`](../fp/assert_in_the_middle_of_a_statement) | Closed | `REFUSED` | assert k == 2 above F(&k) inside a return over three lines was checked after F; k == 2 is asserted, VM 1 |
+| [`nopanic_any_that_points_to_itself`](../fp/nopanic_any_that_points_to_itself) | Closed | `REFUSED` | x = &x with x an any, then x != nil; nopanic is asserted, the VM dies |
+| [`nopanic_pointer_that_points_to_itself`](../fp/nopanic_pointer_that_points_to_itself) | Closed | `REFUSED` | type Q *Q, q = &q, then q == nil; nopanic is asserted, the VM dies |
+| [`nopanic_method_value_of_a_nil_field`](../fp/nopanic_method_value_of_a_nil_field) | Closed | `FAILS` | f := p.t.V with p nil: the translation left p.t out; nopanic is asserted, the VM panics |
+| [`nopanic_method_value_of_a_division`](../fp/nopanic_method_value_of_a_division) | Closed | `FAILS` | f := (T{1 / n}).V: the translation left 1 / n out; nopanic is asserted, the VM panics at n == 0 |
+| [`nopanic_method_value_of_a_type_test`](../fp/nopanic_method_value_of_a_type_test) | Closed | `FAILS` | f := a.(T).V: the translation left the test out; nopanic is asserted, the VM panics |
+| [`nopanic_length_of_a_nil_field`](../fp/nopanic_length_of_a_nil_field) | Closed | `REFUSED` | -len(p.a) of an array is a constant to Go and the translation left p out; nopanic is asserted, the VM panics at p == nil |
+| [`nopanic_length_of_a_division`](../fp/nopanic_length_of_a_division) | Closed | `REFUSED` | The same for int(uint8(len([1]int{1 / n}))); nopanic is asserted, the VM panics at n == 0 |
 <!-- fp-list:end -->
 
 ---

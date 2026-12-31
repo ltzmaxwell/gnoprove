@@ -665,12 +665,37 @@ func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, 
 	seen := map[string]bool{}
 	for _, o := range sortedKeys(p.exposed) {
 		e := p.exposed[o]
-		if isExt(o) || e[1] == "" || seen[e[1]] {
+		if isExt(o) || e[1] == "" || seen[e[1]] || p.sealed(o) {
 			continue
 		}
 		seen[e[1]] = true
 		t.noteExposed(fmt.Sprintf("%s (%s)", e[1], e[0]))
 	}
+}
+
+// sealed: o stands for what a library made, all of it structs of its own with
+// no exported field: nothing said here can be about them (errors.New).
+func (p *pointsTo) sealed(o string) bool {
+	k := p.hidden[o]
+	if !strings.HasPrefix(o, "own:") || k == nil || k.any || k.none() {
+		return false
+	}
+	for _, typ := range k.list {
+		n, ok := types.Unalias(typ).(*types.Named)
+		if !ok || n.Obj().Pkg() == nil || p.own(n.Obj().Pkg()) {
+			return false
+		}
+		st, ok := n.Underlying().(*types.Struct)
+		if !ok {
+			return false
+		}
+		for i := range st.NumFields() {
+			if f := st.Field(i); f.Exported() || refType(f.Type()) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // ptFunc wires one function: its body, its exits as an entry, and what leaves
@@ -877,7 +902,7 @@ func (p *pointsTo) ewHeld(o string) bool {
 	}
 	typ := p.objs[o].typ
 	if typ == nil {
-		return p.hidden[o] != nil // what a library made
+		return p.hidden[o].keeps() // what a library made: a number leads to nothing
 	}
 	if ptr, ok := typ.Underlying().(*types.Pointer); ok {
 		typ = ptr.Elem()
