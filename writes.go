@@ -372,9 +372,14 @@ func (p *pointsTo) keptByLib(objs []string) bool {
 // stored is a place inside what objs, of type typ, lead to that may hold another
 // realm's object of kinds, the objects themselves left out.
 func (t *translator) stored(objs []string, typ types.Type, kinds *writeKinds) string {
-	w := &foreignWalk{t: t, kinds: kinds, seen: map[string]bool{}}
-	own := slices.DeleteFunc(slices.Clone(objs), func(o string) bool { return o == extObj })
+	own := withoutExt(objs)
+	w := &foreignWalk{t: t, kinds: kinds, lent: true, seen: map[string]bool{}}
 	return w.inside(own, typ, "")
+}
+
+// withoutExt is objs without another realm's object itself.
+func withoutExt(objs []string) []string {
+	return slices.DeleteFunc(slices.Clone(objs), func(o string) bool { return o == extObj })
 }
 
 // codeReturns: a function or method inside a value of typ, or inside what one
@@ -558,12 +563,20 @@ func (t *translator) launderIfaceCall(call *gnolang.CallExpr, args []string, arg
 	for _, lm := range t.libMethods(m) {
 		borrows := t.launderBorrows(lm.fn, recv)
 		_, elsewhere := promotedPath(lm.typ, m) // the receiver is not what the interface holds
-		elsewhere = elsewhere || t.ti.codeIndexOf().unnamedEmbeds
+		elsewhere = elsewhere || lm.inner
 		if t.refuseKeptWrite(call, lm.fn, -1, false, nil, callee, "its receiver") {
 			return
 		}
 		owners.arg(-1, recv, lm.typ, "its receiver")
-		if !borrows && !done[-1] && t.mayWrite(lm.fn, []int{-1}, false, true) && t.launderMayReachForeign(recv, lm.typ) {
+		bad := !done[-1] && t.mayWrite(lm.fn, []int{-1}, false, true)
+		if borrows { // that of another realm runs as its owner, any other as ours
+			w := &foreignWalk{t: t, kinds: t.writeKindsOf(lm.fn, -1, false), objects: true, seen: map[string]bool{}}
+			ours := withoutExt(recv)
+			bad = bad && len(ours) > 0 && w.inside(ours, lm.typ, "") != ""
+		} else {
+			bad = bad && t.launderMayReachForeign(recv, lm.typ)
+		}
+		if bad {
 			done[-1] = true
 			t.errorf(call.GetSpan(), "unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write", callee, types.TypeString(lm.typ, nil))
 		}
@@ -657,11 +670,13 @@ func (t *translator) launderMayReachForeign(objs []string, typ types.Type) bool 
 // foreignWalk looks through everything a value leads to for a place that may
 // hold another realm's object of kinds and that done, the checks emitted, lacks.
 type foreignWalk struct {
-	t     *translator
-	kinds *writeKinds
-	done  map[string]bool // nil: no place has a check
-	force bool            // every object counts as another realm's
-	seen  map[string]bool // what is being looked into: a type and its objects
+	t       *translator
+	kinds   *writeKinds
+	done    map[string]bool // nil: no place has a check
+	force   bool            // every object counts as another realm's
+	lent    bool            // an object a library lends: one of no known type is looked into too
+	objects bool            // a function is no such place
+	seen    map[string]bool // what is being looked into: a type and its objects
 }
 
 // from is the first such place in objs, of type typ, or "". path names it as
@@ -671,7 +686,7 @@ func (w *foreignWalk) from(objs []string, typ types.Type, path string) string {
 		return ""
 	}
 	_, isFn := typeUnder(typ).(*types.Signature)
-	if (w.force || mayBeForeign(objs)) && (holdsObject(typ) && !isFn || isFn && w.done == nil) && w.kinds.hits(typ) && !w.done[path] {
+	if (w.force || mayBeForeign(objs)) && (holdsObject(typ) && !isFn || isFn && w.done == nil && !w.objects) && w.kinds.hits(typ) && !w.done[path] {
 		return path + "?"
 	}
 	return w.inside(objs, typ, path)
@@ -738,10 +753,16 @@ func (w *foreignWalk) inside(objs []string, typ types.Type, path string) string 
 		return at("[*]", u.Elem(), nil, path+"[*]")
 	case *types.Interface:
 		for _, o := range objs {
-			if ot := w.t.pt.objs[o].typ; o != extObj && ot != nil && !types.IsInterface(ot) {
-				if p := w.inside([]string{o}, ot, path+".(any)"); p != "" {
-					return p
+			ot := w.t.pt.objs[o].typ
+			if o == extObj || !w.lent && (ot == nil || types.IsInterface(ot)) {
+				continue
+			}
+			if ot == nil || types.IsInterface(ot) { // no type names its places
+				if slices.Contains(w.t.pt.leadTo([]string{o}), extObj) {
+					return path + ".(any)"
 				}
+			} else if p := w.inside([]string{o}, ot, path+".(any)"); p != "" {
+				return p
 			}
 		}
 	}

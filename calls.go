@@ -272,11 +272,6 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 		// any(p) of a nil pointer, map, or slice is not nil: it goes through boxPtr below.
 		toIface := types.IsInterface(nonNil(toT)) && t.isNilRef(fromT)
 		if from != "" && from == to && !toIface {
-			// A conversion the VM rejects when the value may be another
-			// realm's object: refused, not cut, in a nopanic body (row 12).
-			if t.nopanicOn() && t.ownPath() != "" && t.foreignObject(fromT) {
-				t.nopanicRefuse(call.GetSpan(), "conversion")
-			}
 			t.conversionCut(call)
 			if from == "Int" && isIntegral(toT) {
 				return t.convertInt(call, call.Args[0], pre, indent)
@@ -1656,7 +1651,7 @@ func (t *translator) envLoopInvariants(b *strings.Builder, indent string) []stri
 // out (§8.1), which no clause here states. Reading the value as its Viper
 // encoding is the cut; the CUT line says where.
 func (t *translator) conversionCut(call *gnolang.CallExpr) {
-	if t.ownPath() == "" {
+	if t.ownPath() == "" && !t.nopanicOn() {
 		return
 	}
 	src := t.ti.at(call.Args[0].GetSpan())
@@ -1668,6 +1663,14 @@ func (t *translator) conversionCut(call *gnolang.CallExpr) {
 
 // cutAt notes once that the conversion on line cuts the path.
 func (t *translator) cutAt(line int) {
+	if t.nopanicOn() {
+		n := len(t.errs)
+		t.nopanicRefuse(lineSpan(line), "conversion of a value another realm may hold")
+		if slices.Contains(t.errs[:n], t.errs[n]) {
+			t.errs = t.errs[:n] // seen as written and as a put
+		}
+		return
+	}
 	cut := fmt.Sprintf(
 		"conversion at %s:%d from a value that may be another realm's object cuts the path: the VM rejects it (illegal conversion of readonly or externally stored value)",
 		t.ti.self, line)
@@ -1679,7 +1682,7 @@ func (t *translator) cutAt(line int) {
 // implicitCuts is conversionCut for the values of fd that become ones of
 // another type with no conversion written: `var l L = oth.S`.
 func (t *translator) implicitCuts(fd *gnolang.FuncDecl) {
-	if t.ownPath() == "" || t.ti.goFset == nil {
+	if t.ownPath() == "" && !t.nopanicOn() || t.ti.goFset == nil {
 		return
 	}
 	var exprs map[[4]int]gnolang.Expr
@@ -1707,6 +1710,9 @@ func (t *translator) implicitCuts(fd *gnolang.FuncDecl) {
 			}
 		}
 		for _, r := range rs {
+			if t.checkConstruct(lineSpan(p.Line), r.to) {
+				continue
+			}
 			if t.foreignObject(r.from) || t.foreignPart(r.from, r.to, objs) {
 				lines = append(lines, p.Line)
 			}
@@ -1799,6 +1805,13 @@ func (t *translator) foreignValue(e gnolang.Expr, to types.Type) bool {
 
 // foreignPart is foreignValue for a value of type typ that is one of objs.
 func (t *translator) foreignPart(typ, to types.Type, objs []string) bool {
+	if t.ownPath() == "" { // a library runs for any realm: only what it makes is its caller's
+		if _, basic := typeUnder(nonNil(typ)).(*types.Basic); basic || types.Identical(nonNilRaw(typ), nonNilRaw(to)) || len(objs) > 0 && !slices.ContainsFunc(objs, isExt) {
+			return false
+		}
+		b, ok := typeUnder(to).(*types.Basic)
+		return !ok || b.Info()&types.IsString == 0
+	}
 	unseen := len(objs) == 0 && t.stampMode() != "p" && t.pt != nil && t.pt.foreign.may(typ)
 	if _, basic := typeUnder(typ).(*types.Basic); typ == nil || basic || t.typeRealm(typ) == t.ownPath() || !unseen && !mayBeForeign(objs) && !slices.ContainsFunc(objs, isFreshObj) {
 		return false

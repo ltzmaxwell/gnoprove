@@ -304,6 +304,21 @@ func throughPointer(info *types.Info, x *ast.SelectorExpr) bool {
 	return false
 }
 
+// throughEmbedded: s goes through a pointer that is an embedded field.
+func throughEmbedded(s *types.Selection) bool {
+	t := s.Recv()
+	for i, k := range s.Index()[:len(s.Index())-1] {
+		if i > 0 && isPointerType(t) {
+			return true
+		}
+		if p, ok := t.Underlying().(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		t = t.Underlying().(*types.Struct).Field(k).Type()
+	}
+	return len(s.Index()) > 1 && isPointerType(t)
+}
+
 // staticCallee is the function x names, nil for a function value, a built-in
 // or a method of an interface.
 func staticCallee(info *types.Info, x *ast.CallExpr) *types.Func {
@@ -965,8 +980,15 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 	wrote, half := map[spot]bool{}, halfDone{wrote: map[spot]bool{}, into: map[libFunc]map[spot]bool{}}
 	solid := map[followed]bool{} // what a statement before this one was let do
 	jumpy := jumps(body)
+	var gones []func(types.Object) bool
 	forget := func(gone func(types.Object) bool) {
 		maps.DeleteFunc(solid, func(f followed, _ bool) bool { return gone(f.o) })
+		gones = append(gones, gone)
+	}
+	held := func(f followed) { // f.o is only set by name, and lines run as written
+		if v, ok := f.o.(*types.Var); ok && !jumpy && !h.setElsewhere[v] {
+			solid[f] = true
+		}
 	}
 	panics := func(n ast.Node, more halfDone, lib libFunc) {
 		if half.line == 0 && len(wrote)+len(more.wrote)+len(more.into) > 0 {
@@ -994,9 +1016,7 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 			if !h.ours(l) {
 				stop(l) // the VM stops a write to what another realm made
 			}
-			if p != nil && !jumpy {
-				solid[followed{p, true}] = true
-			}
+			held(followed{p, true})
 		}
 		if ix, ok := ast.Unparen(l).(*ast.IndexExpr); ok && isMapType(h.info.TypeOf(ix.X)) {
 			stop(l) // a nil map
@@ -1011,28 +1031,45 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 			ast.Inspect(n, walk)
 		}
 	}
-	// inside runs do for code that may not run: only what was solid before and
-	// after it still is.
+	// inside runs do for code that may not run, or stop halfway: what was solid
+	// before still is, unless do sets it anywhere.
 	inside := func(do func()) {
-		outer := maps.Clone(solid)
+		outer, n := maps.Clone(solid), len(gones)
 		do()
-		maps.DeleteFunc(outer, func(f followed, _ bool) bool { return !solid[f] })
 		solid = outer
+		for _, gone := range gones[n:] {
+			maps.DeleteFunc(solid, func(f followed, _ bool) bool { return gone(f.o) })
+		}
 	}
+	maybe := func(n ast.Node) { inside(func() { each(n) }) }
 	walk = func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.ForStmt:
 			if x.Init != nil {
 				each(x.Init)
 			}
-			for range 2 {
-				if x.Cond != nil {
-					each(x.Cond)
+			if x.Cond != nil {
+				each(x.Cond)
+			}
+			inside(func() {
+				for range 2 {
+					each(x.Body)
+					if x.Post != nil {
+						each(x.Post)
+					}
+					if x.Cond != nil {
+						each(x.Cond)
+					}
 				}
-				each(x.Body)
-				if x.Post != nil {
-					each(x.Post)
-				}
+			})
+			return false
+		case *ast.IfStmt:
+			if x.Init != nil {
+				each(x.Init)
+			}
+			each(x.Cond, x.Body)
+			if x.Else != nil {
+				maybe(x.Else)
 			}
 			return false
 		case *ast.RangeStmt:
@@ -1040,16 +1077,18 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 			if isPointerType(h.info.TypeOf(x.X)) {
 				stop(x)
 			}
-			for range 2 {
-				for _, l := range []ast.Expr{x.Key, x.Value} {
-					if l != nil && x.Tok == token.ASSIGN {
-						each(l)
-						write(l)
-						stop(l) // the other one, or the place of this one
+			inside(func() {
+				for range 2 {
+					for _, l := range []ast.Expr{x.Key, x.Value} {
+						if l != nil && x.Tok == token.ASSIGN {
+							each(l)
+							write(l)
+							stop(l) // the other one, or the place of this one
+						}
 					}
+					each(x.Body)
 				}
-				each(x.Body)
-			}
+			})
 			return false
 		case *ast.AssignStmt:
 			for _, r := range x.Rhs {
@@ -1078,7 +1117,7 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 		case *ast.BinaryExpr:
 			if x.Op == token.LAND || x.Op == token.LOR {
 				each(x.X)
-				inside(func() { each(x.Y) })
+				maybe(x.Y)
 				return false
 			}
 			if (x.Op == token.QUO || x.Op == token.REM || x.Op == token.SHL || x.Op == token.SHR) && h.info.Types[x.Y].Value == nil {
@@ -1113,8 +1152,8 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 				} else {
 					c := n.(*ast.CaseClause)
 					stmts = c.Body
-					for _, e := range c.List {
-						if each(e); tags[c] != nil && h.mayNotCompare(tags[c], e) {
+					for _, e := range c.List { // the body may run without any one of them
+						if maybe(e); tags[c] != nil && h.mayNotCompare(tags[c], e) {
 							stop(e)
 						}
 					}
@@ -1128,20 +1167,20 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 			}
 		case *ast.StarExpr:
 			if id, ok := ast.Unparen(x.X).(*ast.Ident); !ok || !solid[followed{h.info.Uses[id], false}] {
-				panics(x, halfDone{}, libFunc{})
+				stop(x)
 			}
 		case *ast.SliceExpr, *ast.TypeAssertExpr:
 			panics(n, halfDone{}, libFunc{})
 		case *ast.SelectorExpr:
-			if id, ok := ast.Unparen(x.X).(*ast.Ident); ok {
-				if o := h.info.Uses[id]; throughPointer(h.info, x) && !solid[followed{o, false}] {
-					panics(x, halfDone{}, libFunc{})
-					if !jumpy {
-						solid[followed{o, false}] = true
-					}
-				}
-			} else if throughPointer(h.info, x) {
-				panics(x, halfDone{}, libFunc{})
+			if !throughPointer(h.info, x) {
+				break
+			}
+			id, ok := ast.Unparen(x.X).(*ast.Ident)
+			if !ok || throughEmbedded(h.info.Selections[x]) || !solid[followed{h.info.Uses[id], false}] {
+				stop(x)
+			}
+			if ok && isPointerType(h.info.TypeOf(id)) {
+				held(followed{h.info.Uses[id], false})
 			}
 		case *ast.CallExpr:
 			h.call(x, each, wrote, panics)
@@ -1150,7 +1189,7 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 		case nil, *ast.Ident, *ast.BasicLit, *ast.FuncLit, *ast.ParenExpr, *ast.UnaryExpr, *ast.KeyValueExpr,
 			*ast.ArrayType, *ast.StructType, *ast.FuncType, *ast.InterfaceType, *ast.MapType, *ast.Ellipsis,
 			*ast.Field, *ast.FieldList, *ast.DeclStmt, *ast.GenDecl, *ast.ValueSpec, *ast.TypeSpec,
-			*ast.ExprStmt, *ast.IfStmt, *ast.TypeSwitchStmt, *ast.ReturnStmt, *ast.BranchStmt,
+			*ast.ExprStmt, *ast.TypeSwitchStmt, *ast.ReturnStmt, *ast.BranchStmt,
 			*ast.LabeledStmt, *ast.EmptyStmt, *ast.Comment, *ast.CommentGroup:
 			// these do nothing themselves that can stop
 		default:
@@ -1163,7 +1202,8 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 		ast.Inspect(body, walk)
 	}
 	for range 2 {
-		each(later...) // they run last, in the other order
+		clear(solid)
+		each(later...) // they run last, in the other order, wherever the body stopped
 	}
 	return wrote, half
 }
@@ -1181,8 +1221,8 @@ func (h *halves) owner(l ast.Expr) types.Object {
 		switch x := ast.Unparen(l).(type) {
 		case *ast.SelectorExpr:
 			if throughPointer(h.info, x) {
-				if s := h.info.Selections[x]; len(s.Index()) > 1 {
-					return nil // through an embedded pointer
+				if throughEmbedded(h.info.Selections[x]) {
+					return nil
 				}
 				l = &ast.StarExpr{X: x.X}
 			} else {

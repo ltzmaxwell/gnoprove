@@ -226,7 +226,20 @@ func (t *translator) runsOurs(fn *types.Func) *ourRuns {
 		r.any = fn == nil
 		return r
 	}
+	own := func(m *types.Func) {
+		r.methods[methodName(t.typeNameOf(m.Signature().Recv().Type()), m.Name())] = true
+	}
 	t.libCode(ix.decls[fn], func(s *writeScan, _ *codeUnit, n ast.Node) {
+		if sel, ok := n.(*ast.SelectorExpr); ok { // called here, or a value for later
+			if f, ok := s.ti.objectOf(sel.Sel).(*types.Func); ok && f.Signature().Recv() != nil && types.IsInterface(f.Signature().Recv().Type()) {
+				for _, m := range ix.methodsFor(f) {
+					if m.fn != nil && m.fn.Pkg() == t.ti.pkg {
+						own(m.fn)
+					}
+				}
+			}
+			return
+		}
 		x, ok := n.(*ast.CallExpr)
 		if !ok || s.ti.isTypeAST(x.Fun) {
 			return
@@ -238,19 +251,16 @@ func (t *translator) runsOurs(fn *types.Func) *ourRuns {
 		case *ast.SelectorExpr:
 			obj = s.ti.objectOf(f.Sel)
 		}
-		switch f := obj.(type) {
-		case *types.Builtin:
-		case *types.Func:
-			if sig := f.Type().(*types.Signature); sig.Recv() != nil && types.IsInterface(sig.Recv().Type()) {
-				for _, m := range ix.methodsFor(f) {
-					if m.fn != nil && m.fn.Pkg() == t.ti.pkg {
-						r.methods[methodName(t.typeNameOf(m.fn.Type().(*types.Signature).Recv().Type()), m.fn.Name())] = true
-					}
-				}
-			}
+		switch obj.(type) {
+		case *types.Builtin, *types.Func:
 		default:
 			if sig, _ := typeUnder(s.ti.typeOfAST(x.Fun)).(*types.Signature); sig != nil && !slices.ContainsFunc(r.forms, func(g *types.Signature) bool { return sameForm(g, sig) }) {
 				r.forms = append(r.forms, sig)
+				for fn, uses := range ix.values { // a library made it of our object
+					if fn.Pkg() == t.ti.pkg && fn.Signature().Recv() != nil && sameForm(fn.Signature(), sig) && slices.ContainsFunc(uses, func(u valueUse) bool { return !u.own }) {
+						own(fn)
+					}
+				}
 			}
 		}
 	})
@@ -516,6 +526,13 @@ func (t *translator) callGets(call *gnolang.CallExpr, k *libMay, m types.Type) b
 		if ok && t.ti.methodOf(sel.GetSpan(), string(sel.Sel)) != nil && !t.ti.denotesType(sel.X.GetSpan()) {
 			e = sel.X
 		}
+		if ok && isIfaceType(t.ti.at(sel.X.GetSpan())) { // the receiver is what lies behind it
+			if m2 := t.ti.methodOf(sel.GetSpan(), string(sel.Sel)); m2 != nil && slices.ContainsFunc(t.libMethods(m2), func(lm method) bool {
+				return t.from(k, lm.typ, m, true) || !isPointer(lm.typ) && t.from(k, types.NewPointer(lm.typ), m, true)
+			}) {
+				return true
+			}
+		}
 		if typ := t.ti.at(e.GetSpan()); typ == nil || t.from(k, typ, m, true) || !isPointer(typ) && t.from(k, types.NewPointer(typ), m, true) {
 			return true
 		}
@@ -570,17 +587,24 @@ func (t *translator) refuseBag(call *gnolang.CallExpr) bool {
 			}
 			return nil
 		}
-		for _, m := range k.crosses.all() {
-			if typ := foreign(m); typ != nil {
-				t.errorf(call.GetSpan(), "unsupported: %s may write a %s, and a library was handed a %s to keep, which may be another realm's object: the VM rejects that write", callText(call.Func), t.bagType(m), t.bagType(typ))
-				return true
+		// the first in the alphabet: the types come in no fixed order
+		first := func(ms []types.Type, say string) bool {
+			msg := ""
+			for _, m := range ms {
+				if typ := foreign(m); typ != nil {
+					if one := fmt.Sprintf(say, callText(call.Func), t.bagType(m), t.bagType(typ)); msg == "" || one < msg {
+						msg = one
+					}
+				}
 			}
+			if msg != "" {
+				t.errorf(call.GetSpan(), "%s", msg)
+			}
+			return msg != ""
 		}
-		for _, m := range k.crosses.owners {
-			if typ := foreign(m); typ != nil {
-				t.errorf(call.GetSpan(), "unsupported: %s may run a method of a %s that writes other objects, and a library was handed a %s to keep, which may be another realm's object: the VM rejects a write to ours there", callText(call.Func), t.bagType(m), t.bagType(typ))
-				return true
-			}
+		if first(k.crosses.all(), "unsupported: %s may write a %s, and a library was handed a %s to keep, which may be another realm's object: the VM rejects that write") ||
+			first(k.crosses.owners, "unsupported: %s may run a method of a %s that writes other objects, and a library was handed a %s to keep, which may be another realm's object: the VM rejects a write to ours there") {
+			return true
 		}
 	}
 	return false

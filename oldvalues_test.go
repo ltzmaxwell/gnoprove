@@ -30,6 +30,42 @@ func TestOldOfAVariableRefused(t *testing.T) {
 	}
 }
 
+// TestOldOfASetVariable: every way to set the variable a rule reads under old,
+// and every way for that set to reach the rule.
+func TestOldOfASetVariable(t *testing.T) {
+	const want = "old goes back in memory only"
+	const top = "package p\n\ntype V struct{ k int }\n\n// @ pure\nfunc id(p *V, k int) int { return k }\n\n"
+	sets := map[string]string{ // the parameter, the set, what old reads
+		"k int|k = 7": "k", "k int|(k) = 7": "k", "k int|((k)) = 7": "k", "k int|k++": "k", "k int|(k)++": "k",
+		"k int|k += 7": "k", "k int|_, k = 1, 7": "k",
+		"v V|v.k = 7": "v.k", "v V|(v).k++": "v.k", "v V|(v.k) = 7": "v.k", "v V|v = V{7}": "v.k",
+		"v [2]int|v[0] = 7": "v[0]", "v [2]int|(v[0])++": "v[0]", "v [2]V|v[1].k = 7": "v[1].k",
+	}
+	flows := map[string]bool{ // SET and RULE placed, and whether the set reaches the rule
+		"SET\n\tRULE":                                  true,
+		"RULE\n\tSET":                                  false,
+		"if c {\n\tSET\n\t}\n\tRULE":                   true,
+		"if c {\n\tSET\n\treturn\n\t}\n\tRULE":         false,
+		"for i := 0; i < 2; i++ {\n\tRULE\n\tSET\n\t}": true,
+		"for {\n\tSET\n\tif c {\n\tbreak\n\t}\n\treturn\n\t}\n\tRULE":                       true,
+		"for i := 0; i < 2; i++ {\n\tif c {\n\tSET\n\tcontinue\n\t}\n\treturn\n\t}\n\tRULE": true,
+		"for i := 0; i < 2; i++ {\n\tif c {\n\tSET\n\treturn\n\t}\n\t}\n\tRULE":             false,
+		"switch {\n\tcase c:\n\tSET\n\tbreak\n\tdefault:\n\treturn\n\t}\n\tRULE":            true,
+		"{\n\tSET\n\t}\n\tRULE": true,
+	}
+	for set, reads := range sets {
+		param, set, _ := strings.Cut(set, "|")
+		for flow, bad := range flows {
+			rule := "// @ assert id(p, " + reads + ") == old(id(p, " + reads + "))\n\t_ = c"
+			src := "func F(p *V, " + param + ", c bool) {\n\t" + strings.NewReplacer("SET", set, "RULE", rule).Replace(flow) + "\n}"
+			_, errs := translateSrc(t, top+src+"\n")
+			if got := strings.Contains(strings.Join(errs, "\n"), want); got != bad {
+				t.Errorf("refused %v, want %v: %v\n%s", got, bad, errs, src)
+			}
+		}
+	}
+}
+
 // TestResultNameTakenRefused: res0 and result name the unnamed result, unless
 // the program calls something else so.
 func TestResultNameTakenRefused(t *testing.T) {

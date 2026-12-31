@@ -452,7 +452,8 @@ func (t *translator) globalGrants(clause string, depth int, scale *big.Rat) []gl
 		if in, ok := strings.CutPrefix(g.recv, "aloc("); ok && parenClose(g.recv, 4) == len(g.recv)-1 {
 			g.slot = !usesQuantVar(splitClauseAt(in, ",")[0])
 		}
-		if t.rootGrant(&g) {
+		if g.recv != "globals()" { // the variables themselves: no object of anyone
+			t.rootGrant(&g)
 			out = append(out, g)
 		}
 	}
@@ -495,12 +496,15 @@ func (t *translator) getterGrant(g *globalGrant) bool {
 }
 
 // rootGrant fills g's root from its receiver, false when no global is in it.
-func (t *translator) rootGrant(g *globalGrant) bool {
+func (t *translator) rootGrant(g *globalGrant) {
 	rm := globRootRe.FindStringSubmatchIndex(g.recv)
 	for rm != nil && rm[0] > 0 && isIdentByte(g.recv[rm[0]-1]) {
 		next := globRootRe.FindStringSubmatchIndex(g.recv[rm[1]:])
 		if next == nil {
-			return t.getterGrant(g)
+			if !t.getterGrant(g) {
+				anyGrant(g)
+			}
+			return
 		}
 		for k := range next {
 			if next[k] >= 0 {
@@ -510,7 +514,10 @@ func (t *translator) rootGrant(g *globalGrant) bool {
 		rm = next
 	}
 	if rm == nil {
-		return t.paramGrant(g) || t.getterGrant(g)
+		if !t.paramGrant(g) && !t.getterGrant(g) {
+			anyGrant(g)
+		}
+		return
 	}
 	if rm[2] >= 0 {
 		g.root = g.recv[rm[2]:rm[3]]
@@ -523,8 +530,10 @@ func (t *translator) rootGrant(g *globalGrant) bool {
 		g.recv[rm[1]+1:] == t.globalCell[g.root] {
 		g.deep = false
 	}
-	return true
 }
+
+// anyGrant roots a grant whose place nothing names (forall p *T :: owns(p.f)).
+func anyGrant(g *globalGrant) { g.root, g.param, g.deep = g.recv, true, true }
 
 // predFootprint is P(args) as the direct grants its body makes, every formal
 // bound. A bodiless P is a resource keyed by its name on each global argument
@@ -544,6 +553,11 @@ func (t *translator) predFootprint(p, args string, g globalGrant, depth int, sca
 	}
 	if bodiless || len(pa.formals) != len(as) || strings.Contains(pa.body, "forall") || depth > 8 || selfRec >= 2 {
 		var out []globalGrant
+		if len(as) == 0 && !bodiless {
+			g.recv, g.key, g.vkey, g.opaque, g.amt = p+"()", "*", "*", true, scale
+			anyGrant(&g)
+			return []globalGrant{g}
+		}
 		for _, a := range as {
 			h := g
 			h.recv, h.key = a, p+"()"
@@ -551,10 +565,9 @@ func (t *translator) predFootprint(p, args string, g globalGrant, depth int, sca
 				h.key, h.opaque, h.amt = "*", true, scale
 			}
 			h.vkey = h.key
-			if t.rootGrant(&h) {
-				h.deep = h.deep || h.opaque
-				out = append(out, h)
-			}
+			t.rootGrant(&h)
+			h.deep = h.deep || h.opaque
+			out = append(out, h)
 		}
 		return out
 	}

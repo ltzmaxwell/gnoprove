@@ -9,6 +9,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"slices"
 )
 
@@ -34,6 +35,7 @@ type codeIndex struct {
 	lits     map[*ast.FuncLit]*codeUnit
 	values   map[*types.Func][]valueUse // functions and methods used as values
 	named    []*types.Named
+	structs  []types.Type                // the struct types with no name that get methods by embedding
 	given    map[types.Object][]ast.Expr // what each variable is assigned; a nil entry is not known
 	addr     map[types.Object]bool       // variables a pointer may lead to
 	pointed  map[types.Object]bool       // addr, without a slice variable that is only sliced
@@ -52,7 +54,7 @@ type codeIndex struct {
 	runs      map[*types.Func]*ourRuns
 	unitKept  map[string]bool
 
-	unnamedEmbeds bool // some struct type with no name embeds a type with methods
+	only map[*types.Interface]bool // onlyHere's answers
 
 	caught   map[*types.Func]bool // functions whose panic others may recover
 	recovers bool                 // this package, or what it defers, recovers
@@ -198,11 +200,14 @@ func (s *writeScan) ownerRuns(c callee) bool {
 }
 
 func (ti *typeIndex) codeIndexOf() *codeIndex {
-	if ti.code != nil {
-		return ti.code
+	if ti.shares == nil {
+		ti.shares = &packageCheck{}
+	}
+	if ti.shares.code != nil {
+		return ti.shares.code
 	}
 	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, pointed: map[types.Object]bool{}, answers: map[string]bool{}, kinds: map[string]*writeKinds{}, valued: map[string]bool{}, handed: map[string]bool{}, unitKinds: map[string]*writeKinds{}, unitKept: map[string]bool{}}
-	ti.code = ix
+	ti.shares.code = ix
 	seen := map[*types.Named]bool{}
 	index := func(files []*ast.File, own bool) {
 		called := map[ast.Expr]bool{}
@@ -250,10 +255,10 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 						}
 					}
 				case *ast.TypeSpec:
-					namedAs[x.Type] = true
+					namedAs[x.Type] = !x.Assign.IsValid()
 				case *ast.StructType:
-					for _, fl := range x.Fields.List {
-						ix.unnamedEmbeds = ix.unnamedEmbeds || !namedAs[x] && len(fl.Names) == 0
+					if typ := ti.typeOfAST(x); typ != nil && !namedAs[x] && types.NewMethodSet(types.NewPointer(typ)).Len() > 0 {
+						ix.structs = append(ix.structs, typ)
 					}
 				case *ast.SliceExpr:
 					ix.addr[ti.direct(x.X)] = true
@@ -321,6 +326,15 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 		index(files, false)
 	}
 	index(ti.goFiles, true)
+	for fn, uses := range maps.Clone(ix.values) { // f := s.Keep, s an interface: each of its types' own
+		if r := fn.Signature().Recv(); r != nil && types.IsInterface(r.Type()) {
+			for _, m := range ix.methodsFor(fn) {
+				if m.fn != nil {
+					ix.values[m.fn] = append(ix.values[m.fn], uses...)
+				}
+			}
+		}
+	}
 	return ix
 }
 
@@ -329,27 +343,112 @@ type method struct {
 	unit *codeUnit
 	fn   *types.Func
 	typ  types.Type
+	// inner: an interface may hold typ inside one of via, which embeds another.
+	inner bool
+	via   []types.Type
 }
 
-// methodsFor is each checked type's body for the interface method fn.
-func (ix *codeIndex) methodsFor(fn *types.Func) (out []method) {
-	it, _ := typeUnder(fn.Type().(*types.Signature).Recv().Type()).(*types.Interface)
-	if it == nil {
-		return []method{{}}
-	}
+// withMethods are the checked types that may have methods, but no interfaces.
+func (ix *codeIndex) withMethods() (out []types.Type) {
 	for _, nt := range ix.named {
-		if types.IsInterface(nt) || !types.Implements(types.NewPointer(nt), it) {
-			continue
+		if !types.IsInterface(nt) {
+			out = append(out, nt)
 		}
-		o, _, _ := types.LookupFieldOrMethod(types.NewPointer(nt), true, fn.Pkg(), fn.Name())
-		m, _ := o.(*types.Func)
-		if m == nil {
-			out = append(out, method{typ: nt})
-		} else if !types.IsInterface(m.Type().(*types.Signature).Recv().Type()) { // an embedded one: its own types are listed too
-			out = append(out, method{ix.decls[m], m, nt})
+	}
+	return append(out, ix.structs...)
+}
+
+func (ix *codeIndex) implementers(it *types.Interface) (out []types.Type) {
+	for _, typ := range ix.withMethods() {
+		if types.Implements(types.NewPointer(typ), it) {
+			out = append(out, typ)
 		}
 	}
 	return out
+}
+
+// methodsFor is each checked type's body for the interface method fn. A type may
+// have fn from an interface it embeds, whose types need not implement fn's own.
+func (ix *codeIndex) methodsFor(fn *types.Func) (out []method) {
+	if it, _ := typeUnder(fn.Signature().Recv().Type()).(*types.Interface); it == nil {
+		return []method{{}}
+	}
+	type one struct {
+		fn  *types.Func
+		typ types.Type
+	}
+	at := map[one]int{}
+	seen := map[*types.Func]bool{fn: true}
+	var via []types.Type
+	for todo := []*types.Func{fn}; len(todo) > 0; todo = todo[1:] {
+		for _, typ := range ix.implementers(typeUnder(todo[0].Signature().Recv().Type()).(*types.Interface)) {
+			o, _, _ := types.LookupFieldOrMethod(types.NewPointer(typ), true, fn.Pkg(), fn.Name())
+			m, _ := o.(*types.Func)
+			if m != nil && types.IsInterface(m.Signature().Recv().Type()) {
+				via = append(via, typ)
+				if !seen[m] {
+					seen[m] = true
+					todo = append(todo, m)
+				}
+				continue
+			}
+			i, ok := at[one{m, typ}]
+			if !ok {
+				i = len(out)
+				at[one{m, typ}] = i
+				out = append(out, method{fn: m, typ: typ})
+				if m != nil {
+					out[i].unit = ix.decls[m]
+				}
+			}
+			out[i].inner = out[i].inner || todo[0] != fn
+		}
+	}
+	for i := range out {
+		if out[i].inner {
+			out[i].via = via
+		}
+	}
+	return out
+}
+
+// onlyHere: only the package that declares the interface of fn makes types for
+// it, as a method of it is hidden and no type another package can embed has it.
+func (ix *codeIndex) onlyHere(fn *types.Func) bool {
+	it, _ := typeUnder(fn.Signature().Recv().Type()).(*types.Interface)
+	if it == nil {
+		return false
+	}
+	if yes, ok := ix.only[it]; ok {
+		return yes
+	}
+	if ix.only == nil {
+		ix.only = map[*types.Interface]bool{}
+	}
+	yes := false
+	for i := range it.NumMethods() {
+		m := it.Method(i)
+		yes = yes || !m.Exported() && m.Pkg() != nil && !slices.ContainsFunc(m.Pkg().Scope().Names(), func(name string) bool {
+			tn, ok := m.Pkg().Scope().Lookup(name).(*types.TypeName)
+			if !ok || !tn.Exported() {
+				return false
+			}
+			o, _, _ := types.LookupFieldOrMethod(tn.Type(), true, m.Pkg(), m.Name())
+			_, has := o.(*types.Func)
+			return has
+		})
+	}
+	ix.only[it] = yes // for an interface that embeds itself through a type
+	for _, typ := range ix.implementers(it) {
+		for i := 0; yes && i < it.NumMethods(); i++ {
+			o, _, _ := types.LookupFieldOrMethod(types.NewPointer(typ), true, it.Method(i).Pkg(), it.Method(i).Name())
+			if m, _ := o.(*types.Func); m != nil && types.IsInterface(m.Signature().Recv().Type()) {
+				yes = ix.onlyHere(m)
+			}
+		}
+	}
+	ix.only[it] = yes
+	return yes
 }
 
 // typeOfAST is the checked type of e, in this package or an imported one.
@@ -860,10 +959,11 @@ func (s *writeScan) callees(x *ast.CallExpr) (out []callee, all bool) {
 		if isRealmValueType(sig.Recv().Type()) {
 			return nil, true // the VM's own realm value: its methods only read
 		}
-		all = !s.open || s.fromLib(recv) || hasHiddenMethod(sig.Recv().Type())
+		all = !s.open || s.fromLib(recv) || s.ix.onlyHere(fn)
 		pass := s.passes(recv, fn)
 		for _, m := range s.ix.methodsFor(fn) {
-			out = append(out, callee{unit: m.unit, fn: m.fn, typ: m.typ, expr: expr, recv: recv, pass: pass || s.passesType(m.typ, fn, false), args: args})
+			through := slices.ContainsFunc(append(slices.Clip(m.via), m.typ), func(typ types.Type) bool { return s.passesType(typ, fn, false) })
+			out = append(out, callee{unit: m.unit, fn: m.fn, typ: m.typ, expr: expr, recv: recv, pass: pass || through, args: args})
 			all = all && m.unit != nil
 		}
 		return out, all && len(out) > 0
@@ -886,6 +986,9 @@ func (s *writeScan) callees(x *ast.CallExpr) (out []callee, all bool) {
 		}
 	}
 	for fn := range s.ix.values {
+		if r := fn.Signature().Recv(); r != nil && types.IsInterface(r.Type()) {
+			continue // values has its types' methods too
+		}
 		if same(fn.Type().(*types.Signature)) {
 			out = append(out, callee{unit: s.ix.decls[fn], fn: fn, args: x.Args})
 		}
@@ -916,17 +1019,6 @@ func (s *writeScan) exactly(fun ast.Expr, args []ast.Expr) (out []callee, ok boo
 		}
 	}
 	return out, len(out) > 0
-}
-
-// hasHiddenMethod: only the package declaring typ, an interface, can implement it.
-func hasHiddenMethod(typ types.Type) bool {
-	it, _ := typeUnder(typ).(*types.Interface)
-	for i := 0; it != nil && i < it.NumMethods(); i++ {
-		if !it.Method(i).Exported() {
-			return true
-		}
-	}
-	return false
 }
 
 // fromLib: e is read from fixed /p/ state, so checked code made its value.
@@ -1380,6 +1472,9 @@ func (s *writeScan) walk(u *codeUnit) {
 			if fn, ok := s.ti.objectOf(x.Sel).(*types.Func); ok && !s.qualified(x) && !s.ti.isTypeAST(x.X) && len(s.ix.values[fn]) > 0 && (s.holds(x.X) || s.place(x.X) || s.passes(x.X, fn)) {
 				if types.IsInterface(fn.Type().(*types.Signature).Recv().Type()) {
 					s.note(nil)
+					for _, m := range s.ix.methodsFor(fn) {
+						s.bind(callee{unit: m.unit, fn: m.fn, typ: m.typ, recv: x.X, pass: true})
+					}
 				}
 				s.box(fn.Type())
 				s.bind(callee{unit: s.ix.decls[fn], fn: fn, recv: x.X, pass: s.passes(x.X, fn)})

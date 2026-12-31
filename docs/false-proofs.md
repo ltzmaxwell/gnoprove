@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**445 of 456 closed, 11 open.**
+**476 of 487 closed, 11 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -548,6 +548,37 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`foreign_object_through_a_kept_callback`](../fp/foreign_object_through_a_kept_callback) | Closed | `REFUSED` | the same callback, kept by the library and called later; result == 5, VM panics |
 | [`foreign_object_through_a_callback_in_a_map`](../fp/foreign_object_through_a_callback_in_a_map) | Closed | `REFUSED` | the same callback, kept in a map the library made empty and then filled; result == 5, VM panics |
 | [`foreign_object_through_a_kept_interface_value`](../fp/foreign_object_through_a_kept_interface_value) | Closed | `REFUSED` | the same, by a method of ours on a value the library kept as any; result == 5, VM panics |
+| [`foreign_object_through_a_method_taken_as_a_value`](../fp/foreign_object_through_a_method_taken_as_a_value) | Closed | `REFUSED` | The library runs our Take as f := a.Take; f(m), and we keep m; result == 5 is asserted, the VM always panics |
+| [`foreign_object_through_a_library_method_value`](../fp/foreign_object_through_a_library_method_value) | Closed | `REFUSED` | The same with a method Keep of the library itself; result == 5 is asserted, the VM always panics |
+| [`rule_kept_over_a_method_taken_as_a_value`](../fp/rule_kept_over_a_method_taken_as_a_value) | Closed | `FAILS` | f := s.Keep; f(c) keeps x0 in q, and q.Bump() writes it; the rule x0.N == 0 is taken for granted again; result == 0 is asserted, VM 1 |
+| [`foreign_object_through_an_embedded_interface`](../fp/foreign_object_through_an_embedded_interface) | Closed | `REFUSED` | The library wraps our value in a struct that embeds the interface and runs it through a wider one; result == 5 is asserted, the VM always panics |
+| [`write_through_an_embedded_interface`](../fp/write_through_an_embedded_interface) | Closed | `REFUSED` | set(&H{&q{}}, b) writes a box of another realm, by a method H only has from its embedded interface; result == 5 is asserted, the VM always panics |
+| [`rule_kept_over_an_embedded_interface`](../fp/rule_kept_over_an_embedded_interface) | Closed | `FAILS` | q.Bump() writes x0 through such a method; the rule x0.N == 0 is taken for granted again; result == 0 is asserted, VM 1 |
+| [`write_through_an_unnamed_struct`](../fp/write_through_an_unnamed_struct) | Closed | `REFUSED` | struct{ *q; *x } has the method that writes a box of another realm by embedding only; result == 5 is asserted, the VM always panics |
+| [`rule_kept_over_an_unnamed_struct`](../fp/rule_kept_over_an_unnamed_struct) | Closed | `FAILS` | q.Bump() writes x0 through a method of an unnamed struct; the rule x0.N == 0 is taken for granted again; result == 0 is asserted, VM 1 |
+| [`hidden_method_got_by_embedding_a_library_type`](../fp/hidden_method_got_by_embedding_a_library_type) | Closed | `FAILS` | Another realm embeds *num.N, which has the hidden method, and gives SetB a body that writes our box; result == 5 is asserted, the VM always panics |
+| [`contract_of_a_function_value_from_a_later_file`](../fp/contract_of_a_function_value_from_a_later_file) | Closed | `REFUSED` | f := put; f(-5) stands in a file before the one of put, whose requires x >= 0 nobody checks; result >= 0 is asserted, VM -5 |
+| [`contracts_of_values_from_a_later_file`](../fp/contracts_of_values_from_a_later_file) | Closed | `REFUSED` | The same for a method, for a function handed on, and for tickets that need two objects; result >= 0 is asserted, VM -5 |
+| [`rule_with_cur_and_a_method_given_out_later`](../fp/rule_with_cur_and_a_method_given_out_later) | Closed | `REFUSED` | Give, in the last file, hands out one.put, which writes total for any caller; only boss may is asserted, and someone else sets it to -5 |
+| [`raw_requires_on_init`](../fp/raw_requires_on_init) | Closed | `REFUSED` | raw requires \|strconv_Itoa(-5)\| == 4 on init, which nothing calls and owes it; result >= 0 is asserted, VM -2 |
+| [`tickets_for_every_object_in_a_function_value`](../fp/tickets_for_every_object_in_a_function_value) | Closed | `REFUSED` | put asks for p.n of every p beside a.n, so a == nil is taken for sure in it; result >= 0 is asserted, VM -5 |
+| [`tickets_for_every_other_object_in_a_function_value`](../fp/tickets_for_every_other_object_in_a_function_value) | Closed | `REFUSED` | put asks for p.n of every p but a, beside b.n, so a == b is taken for sure in it; result >= 0 is asserted, VM -5 |
+| [`old_of_a_variable_set_in_brackets`](../fp/old_of_a_variable_set_in_brackets) | Closed | `REFUSED` | (xs) = ys and (k)++ set the variable old reads; it is what it was is asserted, VM false |
+| [`old_of_a_variable_set_in_part`](../fp/old_of_a_variable_set_in_part) | Closed | `REFUSED` | v.k = 7 and v[0] = 7 set a part of the variable old reads; it is what it was is asserted, VM false |
+| [`old_of_a_variable_set_before_a_break`](../fp/old_of_a_variable_set_before_a_break) | Closed | `REFUSED` | A loop whose last line returns is still left by break and continue, after xs = ys; it is what it was is asserted, VM false |
+| [`halfway_embedded_nil_pointer`](../fp/halfway_embedded_nil_pointer) | Closed | `REFUSED` | p.k was read, so p.n of the embedded nil pointer counted as safe between total = 5 and total = 0; result == 0 is asserted, VM 5 |
+| [`halfway_embedded_pointer_cleared`](../fp/halfway_embedded_pointer_cleared) | Closed | `REFUSED` | p.E = nil after p.n was read, and p.n counted as safe again; result == 0 is asserted, VM 5 |
+| [`halfway_embedded_pointer_cleared_by_a_method`](../fp/halfway_embedded_pointer_cleared_by_a_method) | Closed | `REFUSED` | h.clr() sets h.E = nil after h.n was read; result == 0 is asserted, VM 5 |
+| [`halfway_pointer_cleared_through_its_address`](../fp/halfway_pointer_cleared_through_its_address) | Closed | `REFUSED` | *pp = nil with pp := &p, after p.n was read; result == 0 is asserted, VM 5 |
+| [`halfway_read_in_a_loop_step`](../fp/halfway_read_in_a_loop_step) | Closed | `REFUSED` | p.n was read in the step of a loop that runs no round; result == 0 is asserted, VM 5 |
+| [`halfway_read_in_a_second_case_value`](../fp/halfway_read_in_a_second_case_value) | Closed | `REFUSED` | p.n was read in case a, p.n, where a was true; result == 0 is asserted, VM 5 |
+| [`halfway_read_in_a_case_fallen_into`](../fp/halfway_read_in_a_case_fallen_into) | Closed | `REFUSED` | p.n was read in the test of a case reached by fallthrough; result == 0 is asserted, VM 5 |
+| [`halfway_read_in_an_else_if`](../fp/halfway_read_in_an_else_if) | Closed | `REFUSED` | p.n was read in the test of an else if that never ran; result == 0 is asserted, VM 5 |
+| [`nopanic_value_becomes_another_realms_type`](../fp/nopanic_value_becomes_another_realms_type) | Closed | `REFUSED` | var l oth.L = x, l = []int{1} and return []int{1} make a value of a type of another realm; nopanic is asserted, the VM always panics |
+| [`nopanic_conversion_of_another_realms_map`](../fp/nopanic_conversion_of_another_realms_map) | Closed | `REFUSED` | M(k) of a map of another realm, with only a CUT line said; nopanic is asserted, the VM panics |
+| [`foreign_object_put_in_through_a_pointer_to_an_interface`](../fp/foreign_object_put_in_through_a_pointer_to_an_interface) | Closed | `REFUSED` | our callback puts another realm's object in what the library lends it through (*z).Put, and the library writes it; result == 5 is asserted, the VM always panics |
+| [`library_object_behind_an_interface_of_ours`](../fp/library_object_behind_an_interface_of_ours) | Closed | `REFUSED` | a library object holding another realm's object is called through an interface type of ours, whose method writes it; result == 5 is asserted, the VM always panics |
+| [`foreign_receiver_of_ours_behind_an_interface`](../fp/foreign_receiver_of_ours_behind_an_interface) | Closed | `REFUSED` | another realm's object was given ours to keep and writes it as that realm, called through an interface; result == 5 is asserted, the VM always panics |
 <!-- fp-list:end -->
 
 ---

@@ -81,24 +81,49 @@ func plainGno(src []byte, ti *typeIndex) (out []byte, p *plain) {
 	return []byte(p.text(0, len(src))), p
 }
 
-// inPlainGno is the file at path in plain Gno, with its types. Text the checker
-// likes less than the source (a goto over a new name) is not used.
-func inPlainGno(path string, src []byte) ([]byte, *typeIndex) {
-	ti := checkTypes(path, src)
-	out, p := plainGno(src, ti)
-	ti.notPlain = p.left
-	if bytes.Equal(out, src) {
-		return src, ti
+// inPlainGno is the files at paths in plain Gno, with their types. Text the
+// checker likes less than the source (a goto over a new name) is not used.
+func inPlainGno(paths []string, srcs [][]byte) ([][]byte, []*typeIndex) {
+	was := checkFiles(paths, srcs)
+	outs, ps := slices.Clone(srcs), make([]*plain, len(paths))
+	split := false
+	for i, ti := range was {
+		outs[i], ps[i] = plainGno(srcs[i], ti)
+		ti.notPlain = ps[i].left
+		split = split || !bytes.Equal(outs[i], srcs[i])
 	}
-	if now := checkTypes(path, out); now.goInfo != nil && now.goErrs <= ti.goErrs {
-		now.stands, now.notPlain, now.asPure = p.stands, p.left, ti.asPure
-		now.vmTypes, now.runeInts = ti.vmTypes, ti.runeInts // the VM runs the source, whose places the split may hide
-		return out, now
+	if !split {
+		return srcs, was
 	}
-	for _, e := range p.edits {
-		ti.notPlain[1+bytes.Count(src[:e.from], []byte("\n"))] = "a goto passes it, or the split line does not type-check"
+	worse := func(now []*typeIndex) bool {
+		for i, ti := range now {
+			if ti.goInfo == nil || ti.goErrs > was[i].goErrs {
+				return true
+			}
+		}
+		return false
 	}
-	return src, ti
+	now := checkFiles(paths, outs)
+	if worse(now) {
+		for i := range paths { // which of them is it
+			one := slices.Clone(srcs)
+			one[i] = outs[i]
+			if bytes.Equal(outs[i], srcs[i]) || !worse(checkFiles(paths, one)) {
+				continue
+			}
+			outs[i] = srcs[i]
+			for _, e := range ps[i].edits {
+				ps[i].left[1+bytes.Count(srcs[i][:e.from], []byte("\n"))] = "a goto passes it, or the split line does not type-check"
+			}
+			ps[i].stands = nil
+		}
+		now = checkFiles(paths, outs)
+	}
+	for i, ti := range now {
+		ti.stands, ti.notPlain, ti.asPure = ps[i].stands, ps[i].left, was[i].asPure
+		ti.vmTypes, ti.runeInts = was[i].vmTypes, was[i].runeInts // the VM runs the source, whose places the split may hide
+	}
+	return outs, now
 }
 
 // refuseNotPlain refuses what the layer left as written: the translation

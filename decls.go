@@ -2563,8 +2563,12 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		// A clause can translate to nothing -- `cb is C` binds a callback
 		// rather than stating anything -- and a blank line is not a clause.
 		out := t.specClause(clause, scope, fd)
-		if kw, rest := splitLeadingWord(clause); (kw == "requires" || kw == "preserves") && !gen && out != "" && fd.Name == "init" && !fd.IsMethod {
-			if !t.ticketsOnly(rest) {
+		stated, raw := cutSpecKW(strings.TrimSpace(clause), "raw")
+		if !raw {
+			stated = clause
+		}
+		if kw, rest := splitLeadingWord(stated); (kw == "requires" || kw == "preserves") && !gen && out != "" && fd.Name == "init" && !fd.IsMethod {
+			if raw || !t.ticketsOnly(rest) {
 				t.errorf(fd.GetSpan(), "unsupported in init: `%s %s`, because nothing calls init and owes it: state an invariant, or assume it in the body", kw, rest)
 			}
 			t.notePremise(fmt.Sprintf("init: %s assumed when the package starts (nothing calls init to owe it)", rest))
@@ -2711,7 +2715,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 					}
 				}
 				if len(written) > 0 {
-					t.errorf(fd.GetSpan(), "rule %s names cur, but non-crossing entry %s writes %s",
+					t.errorf(fd.GetSpan(), "unsupported: rule %s names cur, but non-crossing entry %s writes %s",
 						r.name, gnoDisplayName(fd), strings.Join(written, ", "))
 				} else if via, obj := t.writesRuleObject(fd, r.expr); via != "" {
 					t.errorf(fd.GetSpan(), "unsupported: rule %s names cur, but non-crossing entry %s may write %s through %s",

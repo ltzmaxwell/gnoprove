@@ -124,6 +124,7 @@ type pointsTo struct {
 	pkg     *types.Package
 	impl    map[[2]types.Type]bool // implements' answers
 	named   []*types.Named         // every type of the checked packages
+	code    *codeIndex
 	refTyp  map[string]types.Type  // of the place an address object names; nil when not known
 	lent    map[string]bool        // objects another realm holds while a call of ours runs
 	others  []types.Type           // of what code that may be another realm's gets while a call of ours runs
