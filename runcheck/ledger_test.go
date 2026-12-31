@@ -335,4 +335,7 @@ func TestPrograms(t *testing.T) {
 		}
 	}
 	fmt.Println("total", n, "beliefs", good, "blind", blind)
+	if n["FOUND"] > 0 || good == 0 {
+		t.Errorf("%d beliefs the VM shows to be false, %d held", n["FOUND"], good)
+	}
 }

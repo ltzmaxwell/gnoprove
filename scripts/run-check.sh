@@ -20,5 +20,5 @@ if [ ! -f "$vm/runhook.go" ]; then
 	printf '%s\n' 'package gnolang' '' '// RunHook is told of each function entry (false) and return (true).' 'var RunHook func(m *Machine, leave bool)' >"$vm/runhook.go"
 fi
 cp go.mod "$o/go.mod"; cp go.sum "$o/go.sum"
-go mod edit -replace "github.com/gnolang/gno=$o/gno" "$o/go.mod"
-go test -tags runcheck -modfile "$o/go.mod" "$@" ./runcheck
+GOWORK=off go mod edit -replace "github.com/gnolang/gno=$o/gno" "$o/go.mod"
+GOWORK=off go test -tags runcheck -modfile "$o/go.mod" "$@" ./runcheck
