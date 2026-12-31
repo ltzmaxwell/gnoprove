@@ -6,9 +6,11 @@ import (
 	"go/parser"
 	"go/printer"
 	"go/token"
+	"go/types"
 	"maps"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
@@ -22,7 +24,15 @@ import (
 // zero edits and all diagnostics preserve original line numbers.
 var sidecarSpecFlag string
 
+// sidecarNopanicAttr holds, on a function a rules file calls nopanic, the
+// nopanicLines of the source alone.
 const sidecarNopanicAttr = "gnoprove.sidecarNopanic"
+
+// nopanicLines is how many `nopanic` lines a function has, and what they say.
+type nopanicLines struct {
+	n    int
+	info nopanicIfInfo
+}
 
 // sidecarInvariants returns all package-level invariants declared across
 // every comma-separated -spec file, using the same parser and `//@`
@@ -443,6 +453,7 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 	}
 
 	code := readDecls(srcs)
+	nopanics := map[*gnolang.FuncDecl]*nopanicLines{}
 	for _, rawPath := range strings.Split(sidecarSpecFlag, ",") {
 		path := strings.TrimSpace(rawPath)
 		if path == "" {
@@ -468,7 +479,17 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 		t.sidecarGhosts = append(t.sidecarGhosts, ps.ghostBlocks...)
 		t.invariants = append(t.invariants, ps.invariants...)
 		t.entryRules = append(t.entryRules, ps.rules...)
+		for _, diff := range t.otherImports(ps.file) {
+			t.errs = append(t.errs, fmt.Sprintf("-spec %s: %s: refused, the promises would be read with the source's", path, diff))
+		}
+		for _, inv := range ps.invariants {
+			t.oneMeaning(inv, 0, nil)
+		}
+		for _, r := range ps.rules {
+			t.oneMeaning(r.expr, 0, nil)
+		}
 		for _, ti := range ps.typeInvs {
+			t.oneMeaning(ti.body, 0, nil)
 			t.noteTypeInv(ti.typ, ti.name, ti.body, 0)
 		}
 		for key, clauses := range ps.funcs {
@@ -495,17 +516,20 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 				// Apply nopanic / nopanic if attributes on fd so the pre-body
 				// nopanic collection in decls.go sees sidecar nopanic clauses.
 				// attachSidecarSpecs runs in both analysePasses and the main
-				// pass over the same AST, so only count duplicates within this
-				// pass (plus any inline // @ nopanic on fd itself).
-				nopanics := 0
-				info := nopanicIfInfo{}
-				if inline, _ := fd.GetAttribute(nopanicAttr).(bool); inline {
-					if _, fromSidecar := fd.GetAttribute(sidecarNopanicAttr).(bool); !fromSidecar {
-						nopanics = 1
-						info, _ = fd.GetAttribute(nopanicIfAttr).(nopanicIfInfo)
+				// pass over the same AST, so count the lines within this pass,
+				// of every rules file, plus any inline // @ nopanic on fd.
+				np := nopanics[fd]
+				if np == nil {
+					np = &nopanicLines{}
+					if inline, ok := fd.GetAttribute(sidecarNopanicAttr).(nopanicLines); ok {
+						*np = inline // as the source has it, from the first pass
+					} else if inline, _ := fd.GetAttribute(nopanicAttr).(bool); inline {
+						np.n = 1
+						np.info, _ = fd.GetAttribute(nopanicIfAttr).(nopanicIfInfo)
 					}
+					nopanics[fd] = np
 				}
-				sawSidecar := false
+				inline, sawSidecar := *np, false
 				for _, clause := range clauses {
 					cond, isIf := strings.CutPrefix(clause, "nopanic if")
 					if isIf && cond != "" && cond[0] != ' ' && cond[0] != '\t' && cond[0] != '(' {
@@ -513,19 +537,21 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 					}
 					if clause == "nopanic" || isIf {
 						sawSidecar = true
-						nopanics++
-						if nopanics > 1 {
-							info.dup = true
+						np.n++
+						if np.n > 1 {
+							np.info.dup = true
 						}
 						if isIf {
-							info.cond, info.isIf = strings.TrimSpace(cond), true
+							np.info.cond, np.info.isIf = strings.TrimSpace(cond), true
 						}
 					}
 				}
 				if sawSidecar {
 					fd.SetAttribute(nopanicAttr, true)
-					fd.SetAttribute(sidecarNopanicAttr, true)
-					fd.SetAttribute(nopanicIfAttr, info)
+					if _, seen := fd.GetAttribute(sidecarNopanicAttr).(nopanicLines); !seen {
+						fd.SetAttribute(sidecarNopanicAttr, inline)
+					}
+					fd.SetAttribute(nopanicIfAttr, np.info)
 				}
 			}
 			t.sidecarAt[ptr] = append(t.sidecarAt[ptr], clauses...)
@@ -563,6 +589,44 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 			t.sidecarAt[ptr] = append(t.sidecarAt[ptr], clauses...)
 		}
 	}
+}
+
+// otherImports lists the imports of a rules file that a source file does not
+// have, or gives another package's name: the promises are read with the source's.
+func (t *translator) otherImports(af *ast.File) []string {
+	var out []string
+	for _, spec := range af.Imports {
+		path, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			continue
+		}
+		var imp *types.Package
+		for _, ti := range t.pkgTIs {
+			if ti != nil && ti.pkg != nil && imp == nil {
+				if i := slices.IndexFunc(ti.pkg.Imports(), func(p *types.Package) bool { return p.Path() == path }); i >= 0 {
+					imp = ti.pkg.Imports()[i]
+				}
+			}
+		}
+		if imp == nil {
+			out = append(out, fmt.Sprintf("it imports %s, which the source does not", path))
+			continue
+		}
+		name := imp.Name()
+		if spec.Name != nil {
+			name = spec.Name.Name
+		}
+		for _, ti := range t.pkgTIs {
+			if ti == nil || ti.pkg == nil {
+				continue
+			}
+			if p, _ := ti.importNamed(name); p != nil && p.Path() != path {
+				out = append(out, fmt.Sprintf("`%s` is %s here and %s in the source", name, path, p.Path()))
+				break
+			}
+		}
+	}
+	return out
 }
 
 // checkSidecarParamNames rejects a sidecar stub whose receiver or parameter

@@ -5,6 +5,7 @@ package main
 // This file holds the rules T287c models; the rest are refused, never cut.
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/token"
@@ -298,6 +299,183 @@ func (t *translator) nopanicWalk(fd *gnolang.FuncDecl) {
 	if bad != "" {
 		t.nopanicRefuse(fd.GetSpan(), bad)
 	}
+	if at := cmp.Or(pointerLoop(t.ti.goFset, t.ti.goFiles, t.ti.goInfo), t.ti.libs.loops()); at != "" {
+		t.nopanicRefuse(fd.GetSpan(), "a pointer that may lead back to itself ("+at+"; the VM dies when it reads one)")
+	}
+	ast.Inspect(fn, func(n ast.Node) bool {
+		if v, ok := t.ti.goInfo.Uses[identOf(n)].(*types.Var); ok && isEmptyInterface(v.Type()) && t.anyFromOutside() {
+			t.notePremise("nopanic: no any that " + t.nopanicWho() + " reads leads back to itself through pointers alone: the VM dies when it reads one")
+			return false
+		}
+		return true
+	})
+}
+
+// saw: e, of the body being translated, was read, with the checks it needs.
+func (t *translator) saw(e gnolang.Expr) {
+	if t.inMethod != "" && e != nil {
+		if t.seen == nil {
+			t.seen = map[[4]int]bool{}
+		}
+		s := e.GetSpan()
+		t.seen[[4]int{s.Pos.Line, s.Pos.Column, s.End.Line, s.End.Column}] = true
+	}
+}
+
+// leftOut refuses fd when its translation left out a call, or under nopanic
+// anything that may panic: the VM runs it all the same.
+func (t *translator) leftOut(fd *gnolang.FuncDecl, refused bool) {
+	fn := t.nopanicGoFunc(fd)
+	if refused || fn == nil || fn.Body == nil {
+		return
+	}
+	info, left, called := t.ti.goInfo, "", map[ast.Expr]bool{}
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		if _, lit := n.(*ast.FuncLit); lit || left != "" {
+			return false // a literal's body is a function of its own
+		}
+		e, ok := n.(ast.Expr)
+		if !ok {
+			return true
+		}
+		if tv := info.Types[e]; tv.IsType() || tv.Value != nil {
+			return false
+		}
+		c, call := e.(*ast.CallExpr)
+		if call {
+			called[ast.Unparen(c.Fun)] = true
+			if !t.nopanicOn() {
+				if callsBuiltin(info, c) == "panic" {
+					return false // nothing after it is claimed
+				}
+				call = mayAct(info, c)
+			}
+		}
+		if s, ok := e.(*ast.SelectorExpr); ok && called[e] && info.Selections[s] != nil && info.Selections[s].Kind() == types.MethodVal {
+			return true // callTarget's
+		}
+		a, b := t.ti.goFset.Position(e.Pos()), t.ti.goFset.Position(e.End())
+		if (call || t.nopanicOn() && mayStop(info, e)) && !t.seen[[4]int{a.Line, a.Column, b.Line, b.Column}] {
+			left = fmt.Sprintf("`%s` at line %d", types.ExprString(e), a.Line)
+		}
+		return true
+	})
+	if left != "" {
+		t.errorf(fd.GetSpan(), "%s in %s is unsupported: the translation leaves it out, and the VM runs it", left, gnoDisplayName(fd))
+	}
+}
+
+// mayAct: c runs code that may write, so it cannot be left out unseen.
+func mayAct(info *types.Info, c *ast.CallExpr) bool {
+	fun := ast.Unparen(c.Fun)
+	if info.Types[fun].IsType() {
+		return false // a conversion
+	}
+	if _, lit := fun.(*ast.FuncLit); lit {
+		return false // its body is read where it stands
+	}
+	switch b := callsBuiltin(info, c); b {
+	case "":
+	case "append", "copy", "delete", "clear":
+		return true
+	default:
+		return false
+	}
+	if s, ok := fun.(*ast.SelectorExpr); ok {
+		if f, ok := info.Uses[s.Sel].(*types.Func); ok && f.Pkg() != nil && strings.HasPrefix(f.Pkg().Path(), "chain/runtime") {
+			return false // reads the call chain
+		}
+		return !isRealmValueType(info.TypeOf(s.X))
+	}
+	return true
+}
+
+// mayStop: e itself, and not only a part of it, may panic.
+func mayStop(info *types.Info, e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.StarExpr, *ast.IndexExpr, *ast.SliceExpr, *ast.TypeAssertExpr, *ast.CallExpr:
+		return true
+	case *ast.SelectorExpr:
+		s := info.Selections[x]
+		return s != nil && (s.Indirect() || isPointer(s.Recv()) || types.IsInterface(s.Recv()))
+	case *ast.BinaryExpr:
+		switch x.Op {
+		case token.QUO, token.REM, token.SHL, token.SHR, token.EQL, token.NEQ:
+			return true // == of two any may compare what has no ==
+		}
+	}
+	return false
+}
+
+// anyFromOutside: others may hand this package an any, as an argument or as
+// what a call of their code returns.
+func (t *translator) anyFromOutside() bool {
+	holds := func(typ types.Type) bool { return typeReaches(typ, t.ti.pkg, isEmptyInterface) }
+	found := false
+	for _, f := range t.ti.goFiles {
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.FuncDecl:
+				o := t.ti.goInfo.Defs[x.Name]
+				found = found || o != nil && o.Exported() && holds(o.(*types.Func).Signature().Params())
+			case *ast.FuncLit:
+				found = found || holds(t.ti.goInfo.TypeOf(x).(*types.Signature).Params())
+			case *ast.CallExpr:
+				fn := staticCallee(t.ti.goInfo, x)
+				found = found || !t.ti.goInfo.Types[x.Fun].IsType() && callsBuiltin(t.ti.goInfo, x) == "" &&
+					(fn == nil || fn.Pkg() != nil && isRealmPath(fn.Pkg().Path())) && holds(t.ti.goInfo.TypeOf(x))
+			}
+			return !found
+		})
+	}
+	return found
+}
+
+func identOf(n ast.Node) *ast.Ident { id, _ := n.(*ast.Ident); return id }
+
+func isEmptyInterface(typ types.Type) bool {
+	i, ok := typeUnder(typ).(*types.Interface)
+	return ok && i.Empty()
+}
+
+// pointerLoop is where a file puts a pointer to an any into an any, or declares
+// a pointer to itself. Only so can a pointer lead back to itself through nothing
+// but pointers, and the VM dies when it reads such a one.
+func pointerLoop(fset *token.FileSet, files []*ast.File, info *types.Info) string {
+	loops := func(typ types.Type) (toAny, toSelf bool) {
+		seen := map[types.Type]bool{}
+		for !seen[typ] {
+			seen[typ] = true
+			p, ok := typeUnder(typ).(*types.Pointer)
+			if !ok {
+				return len(seen) > 1 && isEmptyInterface(typ), false
+			}
+			typ = types.Unalias(p.Elem())
+		}
+		return true, true
+	}
+	at := ""
+	note := func(n ast.Node) {
+		if p := fset.Position(n.Pos()); at == "" {
+			at = fmt.Sprintf("%s:%d", filepath.Base(p.Filename), p.Line)
+		}
+	}
+	for _, f := range files {
+		eachPut(f, info, func(to, from types.Type, n ast.Node) {
+			if toAny, _ := loops(from); toAny && isEmptyInterface(to) {
+				note(n)
+			}
+		})
+		ast.Inspect(f, func(n ast.Node) bool {
+			if ts, ok := n.(*ast.TypeSpec); ok && info.Defs[ts.Name] != nil {
+				if _, self := loops(info.Defs[ts.Name].Type()); self {
+					note(n)
+				}
+			}
+			return at == ""
+		})
+	}
+	return at
 }
 
 // nopanicGoFunc is the go/ast function this Gno declaration is, so the

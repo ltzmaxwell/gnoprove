@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 )
@@ -29,7 +30,7 @@ type swallows struct {
 	direct map[string]bool // calls recover itself, so works when deferred
 	deep   map[string]bool // it, or what it calls, recovers
 	// writes is the types of what it, or what it calls, changes behind a
-	// pointer, slice or map.
+	// pointer, slice or map; with throughKey, what that pointer points to.
 	writes map[string]map[string]bool
 	// dyn is what a function calls through an interface or a function value,
 	// impl what such a call may run among the libraries; see mayWrite.
@@ -42,6 +43,15 @@ type swallows struct {
 	// handedOut is, by package path, the types it hands around (keeps.go).
 	handedOut map[string]map[string]bool
 	std       map[string]bool // paths the importer took from the standard library
+	loop      []string        // pointerLoop's answers
+}
+
+// loops is where a library builds what pointerLoop looks for.
+func (s *swallows) loops() string {
+	if s == nil {
+		return ""
+	}
+	return strings.Join(s.loop, ", ")
 }
 
 func newSwallows() *swallows {
@@ -91,9 +101,15 @@ func (s *swallows) note(gofs []*ast.File, info *types.Info, pkg *types.Package) 
 					}
 					wrote[p.typ] = true
 				}
+				for _, k := range throughTypes(info, l) {
+					wrote[throughKey+k] = true
+				}
 			}
 			var walk func(ast.Node) bool
 			walk = func(n ast.Node) bool {
+				for _, l := range storeSites(n) {
+					write(l)
+				}
 				switch x := n.(type) {
 				case *ast.FuncLit:
 					lits++
@@ -101,12 +117,6 @@ func (s *swallows) note(gofs []*ast.File, info *types.Info, pkg *types.Package) 
 					ast.Inspect(x.Body, walk)
 					lits--
 					return false
-				case *ast.AssignStmt:
-					for _, l := range x.Lhs {
-						write(l)
-					}
-				case *ast.IncDecStmt:
-					write(x.X)
 				case *ast.CallExpr:
 					switch callsBuiltin(info, x) {
 					case "recover", "revive":
@@ -115,7 +125,7 @@ func (s *swallows) note(gofs []*ast.File, info *types.Info, pkg *types.Package) 
 					case "delete", "copy", "append":
 						if t := info.TypeOf(x.Args[0]); t != nil {
 							for _, k := range spotTypes(t) {
-								wrote[k] = true
+								wrote[k], wrote[throughKey+k] = true, true
 							}
 						}
 					}
@@ -417,12 +427,14 @@ func (h halfDone) size() int {
 
 // spot is what a write may have changed: a package variable, or a value of
 // type typ behind a pointer, slice or map; param when that came in as a
-// parameter or the receiver.
+// parameter or the receiver. With call set it is what that call of library
+// code, or of a function known only when it runs, may change.
 type spot struct {
 	v     *types.Var
 	typ   string
 	param bool
 	in    bool // something in v or behind it, not v as a whole
+	call  *ast.CallExpr
 }
 
 // findSwallowed fills swallowed for file self; half is of the whole package.
@@ -1440,6 +1452,7 @@ func (h *halves) call(x *ast.CallExpr, each func(...ast.Node), wrote map[spot]bo
 			return
 		}
 	}
+	wrote[spot{call: x}] = true
 	for _, a := range x.Args {
 		maps.Copy(wrote, h.behind(a, h.info.TypeOf(a), lib))
 	}
@@ -1639,15 +1652,52 @@ func (h *halves) behind(e ast.Expr, t types.Type, lib map[string]bool) map[spot]
 		return nil
 	}
 	out := map[spot]bool{}
-	for k, whole := range leadsTo(t) {
-		if whole && (lib == nil || has(lib, k)) {
-			if v != nil && packageVar(v) {
-				return map[spot]bool{{v: v, in: true}: true}
-			}
+	eachLed(t, func(k string, at ledAs, u types.Type) {
+		hit := at == ledWhole && (lib == nil || has(lib, k)) || at == ledPart && has(lib, throughKey+k)
+		if a, ok := u.(*types.Array); ok && at != ledCopy { // x[:] leads to its elements
+			hit = hit || has(lib, throughKey+spotType(types.NewSlice(a.Elem())))
+		}
+		if hit {
 			out[spot{typ: k, param: fromOutside(v)}] = true
 		}
+	})
+	if len(out) > 0 && v != nil && packageVar(v) {
+		return map[spot]bool{{v: v, in: true}: true}
 	}
 	return out
+}
+
+// throughKey marks, in swallows.writes, a type that a pointer or slice written
+// through leads to: a pointer to a part of a value changes that value too.
+const throughKey = "through "
+
+// throughTypes is what the last pointer, slice or map on the way to the place l
+// leads to: a P for p.a.b = x, a []T for s[i].a = x.
+func throughTypes(info *types.Info, l ast.Expr) []string {
+	for {
+		var x ast.Expr
+		switch e := ast.Unparen(l).(type) {
+		case *ast.SelectorExpr:
+			x = e.X
+		case *ast.IndexExpr:
+			x = e.X
+		case *ast.StarExpr:
+			x = e.X
+		default:
+			return nil
+		}
+		t := info.TypeOf(x)
+		if t == nil {
+			return nil
+		}
+		switch u := t.Underlying().(type) {
+		case *types.Pointer:
+			return spotTypes(u.Elem())
+		case *types.Slice, *types.Map:
+			return spotTypes(t)
+		}
+		l = x
+	}
 }
 
 func fromOutside(v *types.Var) bool {
@@ -1676,43 +1726,64 @@ func spotTypes(t types.Type) []string {
 // a write can be to such a value as a whole, and not to a part of another.
 func leadsTo(t types.Type) map[string]bool {
 	out := map[string]bool{}
-	var walk func(types.Type, bool)
-	walk = func(t types.Type, whole bool) {
-		k := spotType(t)
-		if was, seen := out[k]; seen && (was || !whole) {
-			return
-		}
-		all := spotTypes(t)
-		for _, k := range all {
-			out[k] = out[k] || whole
-		}
-		switch u := t.Underlying().(type) {
-		case *types.Pointer:
-			walk(u.Elem(), true)
-		case *types.Slice:
-			for _, k := range all {
-				out[k] = true
-			}
-			walk(u.Elem(), false)
-		case *types.Array:
-			walk(u.Elem(), false)
-		case *types.Map:
-			for _, k := range all {
-				out[k] = true
-			}
-			walk(u.Key(), false)
-			walk(u.Elem(), false)
-		case *types.Struct:
-			for i := range u.NumFields() {
-				walk(u.Field(i).Type(), false)
-			}
-		case *types.Interface, *types.Signature:
-			out[anyType] = false
-		}
-	}
-	walk(t, false)
+	eachLed(t, func(k string, at ledAs, _ types.Type) { out[k] = out[k] || at == ledWhole })
 	return out
 }
+
+// eachLed calls on for each type leadsTo lists, maybe more than once, with how
+// a value of it lies there and the type under it.
+func eachLed(t types.Type, on func(k string, at ledAs, under types.Type)) {
+	seen := map[string]ledAs{}
+	var walk func(types.Type, ledAs)
+	walk = func(t types.Type, at ledAs) {
+		if seen[spotType(t)] >= at {
+			return
+		}
+		u := t.Underlying()
+		in := at // how its parts lie
+		switch u.(type) {
+		case *types.Slice, *types.Map:
+			at, in = ledWhole, ledPart
+		case *types.Pointer:
+			in = ledWhole
+		default:
+			in = min(at, ledPart)
+		}
+		for _, k := range spotTypes(t) {
+			seen[k] = max(seen[k], at)
+			on(k, at, u)
+		}
+		switch u := u.(type) {
+		case *types.Pointer:
+			walk(u.Elem(), in)
+		case *types.Slice:
+			walk(u.Elem(), in)
+		case *types.Array:
+			walk(u.Elem(), in)
+		case *types.Map:
+			walk(u.Key(), in)
+			walk(u.Elem(), in)
+		case *types.Struct:
+			for i := range u.NumFields() {
+				walk(u.Field(i).Type(), in)
+			}
+		case *types.Interface, *types.Signature:
+			on(anyType, in, u)
+		}
+	}
+	walk(t, ledCopy)
+}
+
+// ledAs is how a value lies in what a t leads to: in the t itself, which the
+// one it is handed to has a copy of; in memory behind a pointer, slice or map;
+// or as all a pointer leads to, or a slice's or map's own elements.
+type ledAs int
+
+const (
+	ledCopy ledAs = iota + 1
+	ledPart
+	ledWhole
+)
 
 // changeable: a callee given a t can change what it leads to.
 func changeable(t types.Type) bool {
@@ -1819,9 +1890,10 @@ func has(set map[string]bool, k string) bool { _, ok := set[k]; return ok }
 // a rule about a type the type itself.
 type ruleReads struct {
 	rule  string
-	names map[string]bool // the variables
-	leads map[string]bool // leadsTo of the variables, or of the type; nil: only the variables count
-	typ   string          // the type, "" for a rule about variables
+	names map[string]bool        // the variables
+	leads map[string]bool        // leadsTo of the variables, or of the type; nil: only the variables count
+	typ   string                 // the type, "" for a rule about variables
+	objs  func() map[string]bool // the objects it reads, see objectsRead
 }
 
 // halfDoneRule is a function that may panic after it wrote what a rule of the
@@ -1834,7 +1906,8 @@ func (t *translator) halfDoneRule(half []halfDone) (halfDone, string) {
 	if t.rulesRead == nil {
 		t.rulesRead = []ruleReads{}
 		vars := func(rule, expr string) {
-			r := ruleReads{rule: rule, names: t.ruleMentionedGlobals(expr), leads: map[string]bool{}}
+			r := ruleReads{rule: rule, names: t.ruleMentionedGlobals(expr), leads: map[string]bool{},
+				objs: sync.OnceValue(func() map[string]bool { return t.objectsRead(expr, nil) })}
 			for n := range r.names {
 				if o := scope.Lookup(n); o != nil {
 					maps.Copy(r.leads, leadsTo(o.Type()))
@@ -1853,7 +1926,8 @@ func (t *translator) halfDoneRule(half []halfDone) (halfDone, string) {
 		}
 		for _, inv := range t.tinv.invs {
 			if o := scope.Lookup(inv.typ); o != nil {
-				t.rulesRead = append(t.rulesRead, ruleReads{rule: "invariant " + inv.typ + "(" + inv.binder + "): " + inv.clause, leads: leadsTo(o.Type()), typ: spotType(o.Type())})
+				t.rulesRead = append(t.rulesRead, ruleReads{rule: "invariant " + inv.typ + "(" + inv.binder + "): " + inv.clause, leads: leadsTo(o.Type()), typ: spotType(o.Type()),
+					objs: sync.OnceValue(func() map[string]bool { return t.objectsReadOf(inv) })})
 			}
 		}
 	}
@@ -1889,7 +1963,8 @@ func (t *translator) halfDoneRule(half []halfDone) (halfDone, string) {
 }
 
 // onlyTickets: inv claims fields and bundles of the shipped library and nothing
-// about what is in them, so only a write to its variables breaks it. A longer
+// about what is in them (v != nil speaks of the variable v), so only a write to
+// its variables breaks it. A longer
 // path says of each pointer on the way that it is not nil, and whose it is.
 func (t *translator) onlyTickets(inv string) bool {
 	e, err := goTree(inv)
@@ -1902,6 +1977,9 @@ func (t *translator) isTicket(e ast.Expr) bool {
 	case *ast.BinaryExpr:
 		if x.Op == token.LAND {
 			return t.isTicket(x.X) && t.isTicket(x.Y)
+		}
+		if x.Op == token.NEQ && ident(x.X) && types.ExprString(x.Y) == "nil" {
+			return true
 		}
 		size, cut := strings.CutPrefix(types.ExprString(x), "len(")
 		v, room, _ := strings.Cut(size, ") <= cap(")
@@ -1943,6 +2021,9 @@ func (t *translator) ownField(v, name string) bool {
 // its name or another's, or was handed an object of this package. What a
 // parameter of a rule's own type leads to is the "panics:" assumption's.
 func (t *translator) breaksRule(r ruleReads, h halfDone, p spot) bool {
+	if p.call != nil {
+		return r.leads != nil && t.callMayWrite(p.call, r)
+	}
 	if r.typ != "" {
 		if p.v != nil {
 			to := leadsTo(p.v.Type())
@@ -1968,6 +2049,43 @@ func (t *translator) breaksRule(r ruleReads, h halfDone, p spot) bool {
 		}
 	}
 	return false
+}
+
+// callMayWrite: what x runs may write an object r reads, as the points-to flow
+// tells it (libMayWrite). A call of a file not translated here is judged by the
+// types it hands over alone.
+func (t *translator) callMayWrite(x *ast.CallExpr, r ruleReads) bool {
+	if t.pt == nil {
+		return false
+	}
+	if t.callOf == nil {
+		t.callOf = map[string]placedCall{}
+		for i, f := range t.pkgFiles {
+			if ti := t.pkgTIs[i]; ti != nil {
+				gnolang.Transcribe(f, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, s gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+					if c, ok := n.(*gnolang.CallExpr); ok && s == gnolang.TRANS_ENTER {
+						sp := c.GetSpan()
+						t.callOf[fmt.Sprint(ti.self, sp.Pos.Line, sp.Pos.Column, sp.End.Line, sp.End.Column)] = placedCall{c, ti}
+					}
+					return n, gnolang.TRANS_CONTINUE
+				})
+			}
+		}
+	}
+	from, to := t.ti.goFset.Position(x.Pos()), t.ti.goFset.Position(x.End())
+	c, ok := t.callOf[fmt.Sprint(filepath.Base(from.Filename), from.Line, from.Column, to.Line, to.Column)]
+	if !ok {
+		return false
+	}
+	defer func(ti *typeIndex) { t.ti = ti }(t.ti)
+	t.ti = c.ti
+	return t.libMayWrite(c.call, r.objs())
+}
+
+// placedCall is a call and the types of the file it is in.
+type placedCall struct {
+	call *gnolang.CallExpr
+	ti   *typeIndex
 }
 
 // shareObjects: package variable name may lead to an object one of others does.

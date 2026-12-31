@@ -1527,10 +1527,9 @@ func goNoAddress(ti *typeIndex, e ast.Expr) types.Object {
 	}
 }
 
-// writeSites lists what n writes or lets be written later: assignment
-// targets, ++/--, a range with =, &x, x[:] of an array value, and the
-// receiver of a pointer method called or taken as a value on a value.
-func writeSites(n ast.Node, info *types.Info) []ast.Expr {
+// storeSites lists the places the statement n stores in: assignment targets,
+// ++/--, and a range with =. Any other node stores in none.
+func storeSites(n ast.Node) []ast.Expr {
 	switch x := n.(type) {
 	case *ast.AssignStmt:
 		return x.Lhs
@@ -1540,6 +1539,17 @@ func writeSites(n ast.Node, info *types.Info) []ast.Expr {
 		if x.Tok == token.ASSIGN {
 			return slices.DeleteFunc([]ast.Expr{x.Key, x.Value}, func(e ast.Expr) bool { return e == nil })
 		}
+	}
+	return nil
+}
+
+// writeSites lists what n writes or lets be written later: storeSites, &x,
+// x[:] of an array value, and the receiver of a pointer method called or taken
+// as a value on a value.
+func writeSites(n ast.Node, info *types.Info) []ast.Expr {
+	switch x := n.(type) {
+	case *ast.AssignStmt, *ast.IncDecStmt, *ast.RangeStmt:
+		return storeSites(n)
 	case *ast.UnaryExpr:
 		if x.Op == token.AND {
 			return []ast.Expr{x.X}
