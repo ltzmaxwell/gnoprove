@@ -1233,6 +1233,7 @@ nopremise testdata/c7/paramalias_cond_ok/paramalias_cond_ok.gno
 premise testdata/c8/entryhalf/entryhalf.gno 'panics: Stops does not panic after it writes what `invariant total >= 0` reads'
 premise testdata/c8/rawcall/rawcall.gno 'F: five is called here in the proof only (raw call)'
 premise testdata/c8/keeps/keeps.gno 'nopanic: what Keep gets from x may be stored: it holds no realm value'
+premise testdata/c8/selfany/selfany.gno 'nopanic: no any that Get reads leads back to itself through pointers alone'
 # rev10 (C8-1, C8-2): compound ops are the expanded `l = l op rhs`, and a
 # store through *p carries the load's nil assert; map inc/dec is a nil map.
 provemsg -verify -vacuity $Z3FLAG testdata/nopanic/c8/cshl/cshl.gno '// nopanic: shift'

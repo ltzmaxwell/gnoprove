@@ -1044,6 +1044,9 @@ func composeBodyAccess[T interface {
 		if n == nil {
 			return false
 		}
+		for _, l := range storeSites(n) {
+			recordWriteLHS(l)
+		}
 		switch x := n.(type) {
 		case *ast.BinaryExpr:
 			if x.Op == token.EQL || x.Op == token.NEQ {
@@ -1058,12 +1061,6 @@ func composeBodyAccess[T interface {
 					}
 				}
 			}
-		case *ast.AssignStmt:
-			for _, l := range x.Lhs {
-				recordWriteLHS(l)
-			}
-		case *ast.IncDecStmt:
-			recordWriteLHS(x.X)
 		case *ast.UnaryExpr:
 			if x.Op == token.AND {
 				if _, bare := x.X.(*ast.Ident); !bare {

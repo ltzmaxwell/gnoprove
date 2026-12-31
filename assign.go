@@ -323,6 +323,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 					stagingTmps = append(stagingTmps, ptrTmp)
 					pre = append(pre, fmt.Sprintf("%s%s := %s", indent, ptrTmp, ptrExpr))
 					t.nopanicNilGuard(star.X, ptrTmp, &pre, indent)
+					t.saw(star)
 					tmp := t.fresh(typ)
 					t.declare(&b, indent, tmp, typ)
 					if gt := t.ti.at(l.GetSpan()); gt != nil {
@@ -637,6 +638,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 				// A write through *p dereferences whatever the target type
 				// is; the load's nil assert belongs on the store too (C8-2).
 				t.nopanicNilGuard(star.X, target, &pre, indent)
+				t.saw(star)
 				snap := t.fresh(adtName(key))
 				pre = append(pre,
 					fmt.Sprintf("%svar %s: %s", indent, snap, adtName(key)),

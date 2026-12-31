@@ -21,10 +21,10 @@ and no extra specification module: the three ghost helpers `heightFits`,
 not Gno code.
 
 The certificate `certificate.json` says `verdict: PARTIAL`; its summary is
-`20 of 20 functions proved on 180 raw Viper blocks (outside GnoVM core), 17
+`20 of 20 functions proved on 180 raw Viper blocks (outside GnoVM core), 24
 premises assumed that nothing checks; vacuity PASS/PASS; an excerpt of gno.land/p/nt/avl/v0, not the package`. It is
 `PARTIAL` rather than `PROVED` because it covers an excerpt, not the package:
-the summary names the seventeen separation premises, and `assumed`, `notCovered`
+the summary names the 24 premises, and `assumed`, `notCovered`
 and `refused` are empty. The 180 raw blocks are hints written in Viper inside the
 source (170 are `assert`): the prover checks each one, and none is an `assume`
 or `inhale`. Its vacuity fields are `contracts: PASS`,
@@ -253,9 +253,16 @@ The premise lists below are copied from the certificate. Its
 `premisesTested` list is empty: no clause here has a VM oracle under
 `oracle/`, so no premise is in the tested column.
 
-Nothing checks these seventeen separation premises; they are assumptions of the
-model, not facts about the program:
+Nothing checks these 24 premises. The first seven speak of what a caller stores
+in the tree, the other seventeen are assumptions of the model:
 
+- `nopanic: no any that (*Node).Get reads leads back to itself through pointers alone: the VM dies when it reads one`
+- `nopanic: no any that (*Node).Remove reads leads back to itself through pointers alone: the VM dies when it reads one`
+- `nopanic: no any that (*Node).Set reads leads back to itself through pointers alone: the VM dies when it reads one`
+- `nopanic: no any that (*Tree).Get reads leads back to itself through pointers alone: the VM dies when it reads one`
+- `nopanic: no any that (*Tree).Remove reads leads back to itself through pointers alone: the VM dies when it reads one`
+- `nopanic: no any that (*Tree).Set reads leads back to itself through pointers alone: the VM dies when it reads one`
+- `nopanic: no any that NewNode reads leads back to itself through pointers alone: the VM dies when it reads one`
 - `separation: Mem(node) assumed to have no cycle and no shared node by (*Node).Get (a recursive predicate's unfoldings are distinct)`
 - `separation: Mem(node) assumed to have no cycle and no shared node by (*Node).Has (a recursive predicate's unfoldings are distinct)`
 - `separation: Mem(node) assumed to have no cycle and no shared node by (*Node).Remove (a recursive predicate's unfoldings are distinct)`

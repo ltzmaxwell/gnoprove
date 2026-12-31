@@ -2392,7 +2392,6 @@ method GovDAO_PreCreateProposal(g: Ref, a0: Int, rlm: Ref, r: dao_ProposalReques
     inhale acc(globals().glob_law, held64)
     held65 := perm(tmp63.Law_Supermajority)
     exhale acc(tmp63.Law_Supermajority, held65) // a call through an interface can re-enter and change this
-    inhale acc(tmp63.Law_Supermajority, held65)
     held66 := perm(globals().glob_ErrMemberNotFound)
     exhale acc(globals().glob_ErrMemberNotFound, held66) // opaque call: only private locals keep their facts
     inhale acc(globals().glob_ErrMemberNotFound, held66)
@@ -2583,6 +2582,7 @@ method GovDAO_PreCreateProposal(g: Ref, a0: Int, rlm: Ref, r: dao_ProposalReques
     label opq_w2
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+    inhale globals().glob_law != null && acc(globals().glob_law.Law_Supermajority) // every entry re-establishes it
     tmp111 := errors_New(tmp57)
     res1 := tmp111
     goto ret_end

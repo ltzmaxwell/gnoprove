@@ -13,6 +13,7 @@ import (
 // plain call with the receiver passed first, which is how the receiver is
 // already translated in declarations.
 func (t *translator) callTarget(call *gnolang.CallExpr, pre *[]string, indent string) (string, []string, bool) {
+	t.saw(call)
 	// Every call emission path (expression, statement, defer, multi-value
 	// assign, forwarded return, multi-arg inner call) enters through
 	// callTarget, so realm crossing, frozen /p/, and type-pun checks run

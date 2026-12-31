@@ -2441,19 +2441,25 @@ func (t *translator) libWritesRule(call *gnolang.CallExpr) bool {
 		return false
 	}
 	rule := t.ruleObjects()
-	if len(rule) == 0 {
-		return false
-	}
+	return len(rule) > 0 && t.libMayWrite(call, rule)
+}
+
+// libMayWrite: library code that call runs may write an object of rule, by an
+// argument, its receiver, or what either keeps hidden.
+func (t *translator) libMayWrite(call *gnolang.CallExpr, rule map[string]bool) bool {
 	// writes: from objs the code may reach a rule's object of the kinds k. Of no
 	// object known, it may be any.
 	writes := func(objs []string, typ types.Type, k *writeKinds) bool {
-		if typ != nil && !holdsRef(typ) || k.none() {
+		if typ != nil && (!holdsRef(typ) || isRealmValueType(typ)) || k.none() { // the VM makes every realm value
 			return false
 		}
 		if len(objs) == 0 {
 			objs = sortedKeys(rule)
 		}
-		return slices.ContainsFunc(t.pt.leadTo(objs), func(o string) bool { return rule[o] && k.hitsObject(t.pt.objs[o].typ) })
+		return slices.ContainsFunc(t.pt.leadTo(objs), func(o string) bool {
+			_, code := typeUnder(t.pt.objs[o].typ).(*types.Signature) // what it captured is an object of its own
+			return rule[o] && !code && k.hitsObject(t.pt.objs[o].typ)
+		})
 	}
 	not := func(objs []string, skip func(o string) bool) ([]string, bool) {
 		left := slices.DeleteFunc(slices.Clone(objs), skip)
@@ -2531,29 +2537,41 @@ func (t *translator) ruleObjects() map[string]bool {
 		return t.ruleObjs
 	}
 	t.ruleObjs = map[string]bool{}
-	add := func(clause string, binder map[string]string) {
-		for _, c := range t.clauseObjects(clause, binder) {
-			for _, o := range t.pt.objectsAt(c.path) {
-				t.ruleObjs[o] = true
-				if !t.pt.ownTyped(o) {
-					for _, in := range t.pt.leadTo([]string{o}) {
-						t.ruleObjs[in] = true
-					}
+	for _, inv := range t.invariants {
+		maps.Copy(t.ruleObjs, t.objectsRead(inv, nil))
+	}
+	for _, inv := range t.tinv.invs {
+		maps.Copy(t.ruleObjs, t.objectsReadOf(inv))
+	}
+	return t.ruleObjs
+}
+
+// objectsRead is ruleObjects of one clause; bound says what object, as "@o", a
+// name of the clause stands for.
+func (t *translator) objectsRead(clause string, bound map[string]string) map[string]bool {
+	out := map[string]bool{}
+	for _, c := range t.clauseObjects(clause, bound) {
+		for _, o := range t.pt.objectsAt(c.path) {
+			out[o] = true
+			if !t.pt.ownTyped(o) {
+				for _, in := range t.pt.leadTo([]string{o}) {
+					out[in] = true
 				}
 			}
 		}
 	}
-	for _, inv := range t.invariants {
-		add(inv, nil)
-	}
-	for _, ti := range t.tinv.invs {
-		for _, o := range sortedKeys(t.pt.objs) {
-			if typ := t.pt.objs[o].typ; typ != nil && strings.TrimPrefix(t.typeNameOf(typ), "*") == ti.typ {
-				add(ti.clause, map[string]string{ti.binder: "@" + o})
-			}
+	return out
+}
+
+// objectsReadOf is what a rule about a type reads, of all its objects.
+func (t *translator) objectsReadOf(inv typeInv) map[string]bool {
+	out := map[string]bool{}
+	for _, o := range sortedKeys(t.pt.objs) {
+		if typ := t.pt.objs[o].typ; typ != nil && strings.TrimPrefix(t.typeNameOf(typ), "*") == inv.typ {
+			maps.Copy(out, t.objectsRead(inv.clause, map[string]string{inv.binder: "@" + o}))
 		}
 	}
-	return t.ruleObjs
+	return out
 }
 
 // writesRuleObject: what fd is handed (its name) by which it may write an

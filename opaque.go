@@ -2293,7 +2293,7 @@ func (t *translator) noteOpaquePreds(declarations string) {
 	}
 	t.fixed = fixedNames(text, t.onceNames())
 	t.predClaims = predClaims(text, t.fixed)
-	if len(t.predSays) > 0 && t.otherFilesWrite() {
+	if len(t.predSays) > 0 && t.uncheckedWrites() {
 		for pred := range t.predSays {
 			t.predClaims[pred] = true
 		}

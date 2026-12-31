@@ -63,6 +63,11 @@ func (k *writeKinds) with(more *writeKinds) *writeKinds {
 
 func (k *writeKinds) none() bool { return k != nil && !k.any && len(k.list) == 0 }
 
+// keeps: such memory can hold a reference.
+func (k *writeKinds) keeps() bool {
+	return k != nil && (k.any || slices.ContainsFunc(k.list, func(typ types.Type) bool { return refType(insideOf(typ)) }))
+}
+
 // hits: a value of type typ may lead straight to memory of one of these types,
 // or to memory one of them is part of.
 func (k *writeKinds) hits(typ types.Type) bool {
@@ -440,7 +445,7 @@ func (t *translator) boxesOf(fn *types.Func) *writeKinds {
 	return k
 }
 
-// makesOf is the types of the memory for references that fn's code makes, or
+// makesOf is the types of the memory that fn's code makes, or
 // finds in a variable of its package. nil stands for every type.
 func (t *translator) makesOf(fn *types.Func) *writeKinds {
 	ix := t.ti.codeIndexOf()
@@ -463,11 +468,7 @@ func (t *translator) makesOf(fn *types.Func) *writeKinds {
 
 // makes adds to k what the body u makes, and reaches the bodies it calls.
 func (s *writeScan) makes(u *codeUnit, k *writeKinds) {
-	made := func(typ types.Type) {
-		if typ == nil || refType(insideOf(typ)) {
-			k.add(typ)
-		}
-	}
+	made := func(typ types.Type) { k.add(typ) } // of plain numbers too: a rule may read them
 	seen := map[types.Type]bool{}
 	var found func(typ types.Type) // memory made elsewhere: all that typ leads to
 	found = func(typ types.Type) {
