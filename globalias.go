@@ -953,7 +953,7 @@ func statesDistinct(clause, a, b string) bool {
 	}
 	want := []string{a + "!=" + b, b + "!=" + a}
 	for _, c := range splitClauseAt(g, "&&") {
-		if slices.Contains(want, strings.Join(strings.Fields(stripParens(c)), "")) {
+		if slices.Contains(want, noBlank(stripParens(c))) {
 			return true
 		}
 	}

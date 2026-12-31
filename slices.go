@@ -186,6 +186,9 @@ func (t *translator) reslice(x *gnolang.SliceExpr, pre *[]string, indent string)
 // permissions are inhaled because the memory is fresh, which is how any
 // separation-logic front-end models allocation.
 func (t *translator) makeSlice(call *gnolang.CallExpr, pre *[]string, indent string) string {
+	if t.checkConstruct(call.GetSpan(), t.ti.at(call.Args[0].GetSpan()), true) {
+		return "0"
+	}
 	// make(map[K]V) and make(map[K]V, n): the hint says nothing a proof can
 	// use, so both give the same empty map.
 	if _, isMap := nonNil(t.ti.at(call.Args[0].GetSpan())).(*types.Map); isMap {
@@ -536,7 +539,7 @@ func (t *translator) heapOwner(key string) string { return key }
 // three different things, so the kind is decided here rather than guessed
 // at further down.
 func (t *translator) compositeLit(x *gnolang.CompositeLitExpr, pre *[]string, indent string) string {
-	if t.checkConstruct(x.GetSpan(), t.ti.at(x.GetSpan())) {
+	if t.checkConstruct(x.GetSpan(), t.ti.at(x.GetSpan()), true) {
 		return "0"
 	}
 	if t.refuseSiblingUse(t.ti.at(x.GetSpan()), x.GetSpan(), false) {
@@ -1057,7 +1060,7 @@ func (t *translator) newObject(call *gnolang.CallExpr, pre *[]string, indent str
 		t.errorf(call.GetSpan(), "new of this type is unsupported")
 		return "0"
 	}
-	if t.checkConstruct(call.GetSpan(), ptr.Elem()) {
+	if t.checkConstruct(call.GetSpan(), ptr.Elem(), true) {
 		return "0"
 	}
 	if t.refuseSiblingUse(ptr.Elem(), call.GetSpan(), true) {

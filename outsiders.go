@@ -646,7 +646,8 @@ func calledWith(h types.Type, take func(types.Type) bool) bool {
 }
 
 // typeReaches: typ, or a type a value of typ holds, is one want accepts. Only pkg
-// fills its own unexported fields, so nothing from outside is in them.
+// fills its own unexported fields, so nothing from outside is in them; an
+// embedded one shows what it holds.
 func typeReaches(typ types.Type, pkg *types.Package, want func(types.Type) bool) bool {
 	seen := map[types.Type]bool{}
 	var in func(h types.Type) bool
@@ -675,7 +676,7 @@ func typeReaches(typ types.Type, pkg *types.Package, want func(types.Type) bool)
 			}
 		case *types.Struct:
 			for i := 0; i < u.NumFields(); i++ {
-				if f := u.Field(i); (f.Exported() || f.Pkg() != pkg) && in(f.Type()) {
+				if f := u.Field(i); (f.Exported() || f.Embedded() || f.Pkg() != pkg) && in(f.Type()) {
 					return true
 				}
 			}

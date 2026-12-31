@@ -855,7 +855,7 @@ func (t *translator) externallyAddressableStruct(name string) bool {
 			return false
 		case *types.Struct:
 			for i := 0; i < u.NumFields(); i++ {
-				if f := u.Field(i); f.Exported() && exposes(f.Type(), seen) {
+				if f := u.Field(i); (f.Exported() || f.Embedded()) && exposes(f.Type(), seen) {
 					return true
 				}
 			}

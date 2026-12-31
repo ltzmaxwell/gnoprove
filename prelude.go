@@ -8,6 +8,7 @@ package main
 import (
 	"fmt"
 	"go/types"
+	"maps"
 	"math/big"
 	"slices"
 	"strings"
@@ -588,10 +589,16 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	t.loopVars = nil
 	// A lifted literal is its own body, so what decls.go clears per body is
 	// cleared here -- except callbackOf, which the literal inherits because
-	// a captured cb is bound on the ENCLOSING function's parameter. A
+	// a captured cb is bound on the ENCLOSING function's parameter, and which
+	// a parameter or result of its own hides. A
 	// closure left pending by the enclosing call unfolded a name this
 	// method cannot see, costing the whole file.
 	t.closeAfter, t.frames = nil, nil
+	defer func(of map[string]string) { t.callbackOf = of }(t.callbackOf)
+	t.callbackOf = maps.Clone(t.callbackOf)
+	for _, f := range slices.Concat(x.Type.Params, x.Type.Results) {
+		delete(t.callbackOf, string(f.Name))
+	}
 
 	ftype := x.Type
 	if contract != "" {

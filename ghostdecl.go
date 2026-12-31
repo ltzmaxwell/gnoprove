@@ -1044,6 +1044,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		}
 		name = methodName(recv, bare)
 		sc = sc.with(recvName, owner)
+		sc.recv = recvName
 		recvVName := ident(recvName)
 		if t.pkgFuncs[recvVName] {
 			recvVName += "_p"
@@ -1140,6 +1141,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	if strings.Contains(bare, ".") || strings.Contains(recvType, ".") || (fnObj != nil && fnObj.Pkg() != nil && !t.isLocalPkg(fnObj.Pkg())) {
 		sc.externalAssume = true
 	}
+	t.callbackOf, t.callbackCtx = map[string]string{}, map[string][]string{} // those of this function alone
 	if len(lines) == 2 {
 		for _, line := range clauseLines(lines[1]) {
 			if line = strings.TrimSpace(line); line != "" {
@@ -1511,7 +1513,7 @@ func pureOracleRuns(src string) bool {
 	quoted := pureQuotes[lines[0]]
 	pureQuotesMu.Unlock()
 	for _, l := range lines[1:] {
-		if strings.HasPrefix(l, "ensures") && !quoted[strings.Join(strings.Fields(l), " ")] {
+		if strings.HasPrefix(l, "ensures") && !quoted[oneBlank(l)] {
 			return false
 		}
 	}
@@ -1614,7 +1616,7 @@ func pureOracleQuotes() map[string]map[string]bool {
 			if !ok || !strings.HasPrefix(rest, "  ") {
 				break
 			}
-			clauses = append(clauses, strings.Join(strings.Fields(rest), " "))
+			clauses = append(clauses, oneBlank(rest))
 		}
 		for j < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[j]), "//") {
 			j++

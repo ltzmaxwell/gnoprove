@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**476 of 487 closed, 11 open.**
+**503 of 513 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -112,7 +112,7 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`realms_vacuous_nopanic`](../fp/realms_vacuous_nopanic) | **Open** | `REFUSED` | A vacuity miss: the nopanic-if condition is impossible, so the claim promises nothing; a panic alone does not disprove it |
 | [`refused_entry_reentry`](../fp/refused_entry_reentry) | Closed | `REFUSED` | A refused exported writer drops out of the re-entry set; g==0 is asserted, VM 7 |
 | [`separation_premise_package_global`](../fp/separation_premise_package_global) | Closed | `REFUSED` | A package-global holder gets no separation premise; result==1 is asserted, VM 2 |
-| [`wrapped_clause_nbsp`](../fp/wrapped_clause_nbsp) | **Open** | `ERROR` | A NBSP before a clause keeps raw mode and drops the line; fails only through INTERNAL, so never closes |
+| [`wrapped_clause_nbsp`](../fp/wrapped_clause_nbsp) | Closed | `REFUSED` | A no-break space before a clause dropped the line; a contract with a sign that only looks like a blank is now refused |
 | [`sibdirect_scalar_global`](../fp/sibdirect_scalar_global) | Closed | `FAILS` | A scalar package var written only by a sibling-file body; the whole package form now fails the claim (VM 7) |
 | [`string_literal_ghost_block`](../fp/string_literal_ghost_block) | **Open** | `VERIFIES` | A /*@raw*/ block inside a string literal is mis-scanned; over-refusal, fail-closed, no false proof |
 | [`ghost_g_suffix_collision`](../fp/ghost_g_suffix_collision) | **Open** | `FAILS` | ghostCollision compares after ident() renaming; a _g raw-Viper collision is not refused; no source witness |
@@ -579,6 +579,32 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`foreign_object_put_in_through_a_pointer_to_an_interface`](../fp/foreign_object_put_in_through_a_pointer_to_an_interface) | Closed | `REFUSED` | our callback puts another realm's object in what the library lends it through (*z).Put, and the library writes it; result == 5 is asserted, the VM always panics |
 | [`library_object_behind_an_interface_of_ours`](../fp/library_object_behind_an_interface_of_ours) | Closed | `REFUSED` | a library object holding another realm's object is called through an interface type of ours, whose method writes it; result == 5 is asserted, the VM always panics |
 | [`foreign_receiver_of_ours_behind_an_interface`](../fp/foreign_receiver_of_ours_behind_an_interface) | Closed | `REFUSED` | another realm's object was given ours to keep and writes it as that realm, called through an interface; result == 5 is asserted, the VM always panics |
+| [`foreign_object_through_a_method_expression`](../fp/foreign_object_through_a_method_expression) | Closed | `REFUSED` | The library runs f := (*Q).Keep; f(q, k); result == 5 is asserted, the VM always panics |
+| [`rule_kept_over_a_method_expression`](../fp/rule_kept_over_a_method_expression) | Closed | `FAILS` | f := (*Q).Keep; f(q, c) keeps x0 in q, and q.Bump() writes it; the rule x0.N == 0 is taken for granted again; result == 0 is asserted, VM 1 |
+| [`method_expression_in_a_library_list`](../fp/method_expression_in_a_library_list) | Closed | `REFUSED` | The library keeps (*Box).SetN in a list and runs it on its own fixed object; result == 5 is asserted, the VM always panics |
+| [`library_println_runs_an_error_method`](../fp/library_println_runs_an_error_method) | Closed | `FAILS` | println(e) in the library runs e.Error(), which writes a box of another realm; result == 5 is asserted, the VM always panics |
+| [`println_runs_a_library_error_method`](../fp/println_runs_a_library_error_method) | Closed | `REFUSED` | The same with our own println(&num.E{B: oth.B}); result == 5 is asserted, the VM always panics |
+| [`rule_kept_over_a_library_println`](../fp/rule_kept_over_a_library_println) | Closed | `FAILS` | q.Bump() prints c, whose Error writes c.N; the rule x0.N == 0 is taken for granted again; result == 0 is asserted, VM 1 |
+| [`println_writes_a_modelled_tree`](../fp/println_writes_a_modelled_tree) | Closed | `REFUSED` | avl/ledger says a tree holds int64; println(&num.E{T: t}) runs an Error that puts a string in; result != 2 is asserted, VM 2 |
+| [`function_value_writes_a_modelled_tree`](../fp/function_value_writes_a_modelled_tree) | Closed | `REFUSED` | The same with f := (&num.E{T: t}).SetF(); f("a", "x"), the bound Set of the tree; result != 2 is asserted, VM 2 |
+| [`named_result_written_by_a_deferred_call`](../fp/named_result_written_by_a_deferred_call) | Closed | `FAILS` | defer fin(&r); return b lets fin write the box of another realm through r; result == 5 is asserted, the VM always panics |
+| [`error_method_by_embedding_run_by_println`](../fp/error_method_by_embedding_run_by_println) | Closed | `REFUSED` | The library prints W{e}, whose Error is that of our E, which requires n >= 0; got >= 0 is asserted, VM -5 |
+| [`halfway_through_a_changed_function_parameter`](../fp/halfway_through_a_changed_function_parameter) | Closed | `REFUSED` | The library gives its parameter f a new value, which runs our Set and stops its panic; got == 0 is asserted, VM 5 |
+| [`halfway_through_a_function_value_a_library_made`](../fp/halfway_through_a_function_value_a_library_made) | Closed | `REFUSED` | f := num.Mk(Set); f() runs a method of the library that stops the panic of Set; got == 0 is asserted, VM 5 |
+| [`old_of_a_variable_set_on_the_loops_line`](../fp/old_of_a_variable_set_on_the_loops_line) | Closed | `REFUSED` | k = 7; for … stands on one line, so old in the loop rule was read after k = 7; it is what it was is asserted, VM false |
+| [`old_in_a_deferred_function`](../fp/old_in_a_deferred_function) | Closed | `REFUSED` | The rule stands above k = 7 in a deferred function, which runs after it; it is what it was is asserted, VM false |
+| [`old_of_a_label_after_an_odd_blank`](../fp/old_of_a_label_after_an_odd_blank) | Closed | `REFUSED` | A no-break space stands before label L, so nobody saw that k = 7 comes after it; it is what it was is asserted, VM false |
+| [`nopanic_blanks_in_a_string`](../fp/nopanic_blanks_in_a_string) | Closed | `FAILS` | nopanic if s != "a  b" was read with one blank; nopanic is asserted, the VM panics on "a b" |
+| [`callback_promise_about_the_receiver`](../fp/callback_promise_about_the_receiver) | Closed | `REFUSED` | requires q is Pos, on the receiver, is asked of nobody; result > 0 is asserted, VM -1 |
+| [`halfway_slice_bound_after_its_write`](../fp/halfway_slice_bound_after_its_write) | Closed | `REFUSED` | xs[next(9):] writes total first and stops at the slice after; got == 0 is asserted, VM 5 |
+| [`halfway_comparison_after_the_place`](../fp/halfway_comparison_after_the_place) | Closed | `REFUSED` | a[next(1)] = x == y writes total first and stops at the comparison after; got == 0 is asserted, VM 5 |
+| [`halfway_through_a_second_variable`](../fp/halfway_through_a_second_variable) | Closed | `REFUSED` | h = g is a second variable for the object of the rule, and h.n = 5 stops halfway; got == 0 is asserted, VM 5 |
+| [`halfway_pointer_the_tickets_go_through`](../fp/halfway_pointer_the_tickets_go_through) | Closed | `REFUSED` | acc(g.p) && acc(g.p.n) also says g.p != nil, and Set leaves g.p nil; result is asserted, VM false |
+| [`nopanic_conversion_to_another_realms_interface`](../fp/nopanic_conversion_to_another_realms_interface) | Closed | `REFUSED` | oth.I(u) of an interface another realm declares; nopanic is asserted, the VM always panics |
+| [`nopanic_new_of_another_realms_number`](../fp/nopanic_new_of_another_realms_number) | Closed | `REFUSED` | new(oth.Level) of a number type another realm declares; nopanic is asserted, the VM always panics |
+| [`tree_changed_by_a_callers_function`](../fp/tree_changed_by_a_callers_function) | Closed | `REFUSED` | The caller hands F its own tree and a function that puts a string in it; result != 2 is asserted, VM 2 |
+| [`tree_changed_by_a_callers_method`](../fp/tree_changed_by_a_callers_method) | Closed | `REFUSED` | The same through a method of an interface value the caller hands in; result != 2 is asserted, VM 2 |
+| [`exported_tree_changed_while_a_function_runs`](../fp/exported_tree_changed_while_a_function_runs) | Closed | `REFUSED` | F puts its new tree in the exported variable T, and the function handed in fills T; result != 2 is asserted, VM 2 |
 <!-- fp-list:end -->
 
 ---

@@ -2312,7 +2312,7 @@ func (t *translator) addressOf(x *gnolang.RefExpr, pre *[]string, indent string)
 		return "0"
 	}
 	t.markSlotLit(lit)
-	if t.checkConstruct(lit.GetSpan(), t.ti.at(lit.GetSpan())) {
+	if t.checkConstruct(lit.GetSpan(), t.ti.at(lit.GetSpan()), true) {
 		return "0"
 	}
 	return t.structLitAddr(lit, x.GetSpan(), t.ti.at(lit.GetSpan()), pre, indent)

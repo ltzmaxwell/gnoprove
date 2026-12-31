@@ -34,7 +34,7 @@ func cutStubFlag(src string) (out, cond string, flagged bool, err string) {
 		if c = strings.TrimSpace(c); !ok || c == "" {
 			return src, "", false, "a nopanic line is `nopanic` or `nopanic if C`"
 		}
-		cond = strings.Join(strings.Fields(c), " ")
+		cond = oneBlank(c)
 	}
 	return strings.Join(keep, "\n"), cond, flagged, ""
 }

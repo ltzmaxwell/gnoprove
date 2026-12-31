@@ -56,6 +56,7 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 					t.callArgs = map[*gnolang.CallExpr][]string{}
 				}
 				t.callArgs[call] = args
+				t.launderPrint(call)
 				stub := t.printDispatchStub(string(fn.Name))
 				t.beforeCall(call, stub, args, pre, indent)
 				*pre = append(*pre, fmt.Sprintf("%s%s()", indent, stub))
@@ -227,7 +228,7 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 	if len(call.Args) == 1 && t.ti.denotesType(call.Func.GetSpan()) {
 		// A conversion TO a foreign /r/ type produces a value only its
 		// realm may allocate (§6 row 6).
-		if t.checkConstruct(call.GetSpan(), t.ti.at(call.GetSpan())) {
+		if t.checkConstruct(call.GetSpan(), t.ti.at(call.GetSpan()), false) {
 			return "0"
 		}
 		if what := t.holdsSlot(t.ti.at(call.GetSpan())); what != "" {
@@ -1710,7 +1711,7 @@ func (t *translator) implicitCuts(fd *gnolang.FuncDecl) {
 			}
 		}
 		for _, r := range rs {
-			if t.checkConstruct(lineSpan(p.Line), r.to) {
+			if t.checkConstruct(lineSpan(p.Line), r.to, false) {
 				continue
 			}
 			if t.foreignObject(r.from) || t.foreignPart(r.from, r.to, objs) {

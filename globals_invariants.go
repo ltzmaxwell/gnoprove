@@ -463,7 +463,7 @@ func extractDecreasesClauses(text string) []string {
 		}
 		// Collapse internal newlines/tabs so multi-line `decreases\n  *`
 		// normalizes to `*` while still preserving words like `0 if false`.
-		out = append(out, strings.Join(strings.Fields(rest), " "))
+		out = append(out, oneBlank(rest))
 	}
 	return out
 }

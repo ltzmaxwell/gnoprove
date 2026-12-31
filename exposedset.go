@@ -11,6 +11,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"iter"
 	"maps"
 	"regexp"
 	"slices"
@@ -910,6 +911,22 @@ func (p *pointsTo) allFields(o string) []string {
 	return []string{"[*]"}
 }
 
+// bySpan yields the nodes of one function in source order, so that the reason
+// printed for what several of them let out is always the same.
+func bySpan[K interface {
+	comparable
+	GetSpan() gnolang.Span
+}](m map[K]string) iter.Seq2[K, string] {
+	keys := slices.SortedFunc(maps.Keys(m), func(a, b K) int { return a.GetSpan().Compare(b.GetSpan()) })
+	return func(yield func(K, string) bool) {
+		for _, k := range keys {
+			if !yield(k, m[k]) {
+				return
+			}
+		}
+	}
+}
+
 // ptFrameExits: what leaves fd's frame in w's copy (escaping literals'
 // captures and results, &x, method-value receivers).
 func (t *translator) ptFrameExits(p *pointsTo, fd *gnolang.FuncDecl, w *ptWalk) {
@@ -920,7 +937,7 @@ func (t *translator) ptFrameExits(p *pointsTo, fd *gnolang.FuncDecl, w *ptWalk) 
 		}
 	}
 	out := exitOut
-	for x, why := range t.litEsc {
+	for x, why := range bySpan(t.litEsc) {
 		// kept by an own callee, or lent to a library: out when the flow exposes it
 		held, lent := why == "", t.inCall[why]
 		if t.litStays[x] {
@@ -954,12 +971,12 @@ func (t *translator) ptFrameExits(p *pointsTo, fd *gnolang.FuncDecl, w *ptWalk) 
 		}
 		out = exitOut
 	}
-	for x, why := range t.refEsc {
+	for x, why := range bySpan(t.refEsc) {
 		if why != "" {
 			p.exits = append(p.exits, ptExit{w.eval(x.X), "its address " + why, t.inCall[why]})
 		}
 	}
-	for x, why := range t.mvEsc {
+	for x, why := range bySpan(t.mvEsc) {
 		if why != "" {
 			p.exits = append(p.exits, ptExit{w.eval(x.X), "the receiver of the method value ." + string(x.Sel) + ", " + why, t.inCall[why]})
 		}

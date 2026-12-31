@@ -70,3 +70,26 @@ func TestSetOutside(t *testing.T) {
 		}
 	}
 }
+
+// TestSetThroughEmbedded: an embedded field shows what it holds, even where
+// its type has a hidden name.
+func TestSetThroughEmbedded(t *testing.T) {
+	for _, in := range []string{"In", "in"} {
+		vpr, _ := translateOneBlind(t, strings.ReplaceAll(`package p
+
+var X int
+
+type IN struct{ P *int }
+
+type Arg struct{ IN }
+
+func Set(a Arg) { *a.P = 1 }
+
+// @ ensures result == 0
+func Get() int { return X }
+`, "IN", in))
+		if !strings.Contains(vpr, "res0 := globals().glob_X") {
+			t.Errorf("embedding %s: X is read as a fixed value in\n%s", in, vpr)
+		}
+	}
+}

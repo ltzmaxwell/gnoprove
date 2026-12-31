@@ -9,6 +9,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -633,6 +634,67 @@ func (t *translator) nopanicProved(failed map[string]bool, blocked bool) map[str
 		}
 	}
 	return ok
+}
+
+// noteStores prints what the VM asks of a value from outside before it lets
+// this package keep it: no realm value, and nothing a private realm made.
+func (t *translator) noteStores() {
+	if t.ti == nil || t.pt == nil || !slices.ContainsFunc(t.pt.leadTo(t.varObjects()), func(o string) bool { return isExt(o) || t.pt.hidden[o] != nil }) {
+		return
+	}
+	defer func(ti *typeIndex) { t.ti = ti }(t.ti)
+	for _, name := range sortedKeys(t.nopanic) {
+		fd := t.ptFuncs[name]
+		if !t.nopanic[name] || fd == nil {
+			continue
+		}
+		if ti := t.ptTi[name]; ti != nil {
+			t.ti = ti
+		}
+		from := t.fromOutside(fd)
+		if len(from) == 0 || !t.fnMayPersist(fd, true, map[fnPersistKey]bool{}) {
+			continue
+		}
+		t.notePremise(fmt.Sprintf("nopanic: what %s gets from %s may be stored: it holds no realm value and nothing a private realm made (the VM stops at the end of the call)", gnoNameOr(t, name), strings.Join(from, ", ")))
+	}
+}
+
+// varObjects is every object a package variable holds.
+func (t *translator) varObjects() []string {
+	objs := map[string]bool{}
+	for _, v := range t.pt.vars {
+		objs["gv:"+v] = true
+		maps.Copy(objs, t.pt.pts["var:"+v])
+	}
+	return sortedKeys(objs)
+}
+
+// fromOutside names the parameters of fd that lead to memory, and the calls in
+// it of another realm's functions that return such a value.
+func (t *translator) fromOutside(fd *gnolang.FuncDecl) []string {
+	var out []string
+	add := func(name string, typ types.Type) {
+		if typ != nil && !isRealmValueType(typ) && reachesHeap(typ, map[types.Type]bool{}) && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	params := fd.Type.Params
+	if fd.IsMethod {
+		params = append(gnolang.FieldTypeExprs{fd.Recv}, params...)
+	}
+	for _, f := range params {
+		if f.Name != "" && f.Name != "_" {
+			add(string(f.Name), t.ti.at(f.Type.GetSpan()))
+		}
+	}
+	t.eachNode(gnolang.Body(fd.Body), func(_ []gnolang.Node, n gnolang.Node) {
+		if call, ok := n.(*gnolang.CallExpr); ok {
+			if f := t.calleeFunc(call); f != nil && f.Pkg() != nil && f.Pkg() != t.ti.pkg && isRealmPath(f.Pkg().Path()) {
+				add(exprSrc(call.Func), f.Signature().Results())
+			}
+		}
+	})
+	return out
 }
 
 // nopanicReport is the NOPANIC line: the functions proved to return whenever
@@ -2087,7 +2149,7 @@ func (t *translator) nopanicIfDecl(fd *gnolang.FuncDecl, info nopanicIfInfo) {
 		}
 		return
 	}
-	t.nopanicCond[name] = strings.Join(strings.Fields(c), " ")
+	t.nopanicCond[name] = oneBlank(c)
 }
 
 // npifNamesRealm reports whether C names a realm-typed receiver or parameter.

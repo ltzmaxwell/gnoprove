@@ -2069,10 +2069,10 @@ func (t *translator) typeRealm(typ types.Type) string {
 }
 
 // foreignRealm is the path of the other /r/ realm that declares typ, or "":
-// the package being translated and every /p/ and stdlib type stay allowed,
-// as do named types whose underlying type is not an object (basic, interface,
-// function): a conversion to those allocates nothing (§6 row 6).
-func (t *translator) foreignRealm(typ types.Type) string {
+// the package being translated and every /p/ and stdlib type stay allowed. Any
+// realm may convert to a named basic or function type, whose values the VM
+// counts as fixed, but new and make none of another realm's (§6 row 6).
+func (t *translator) foreignRealm(typ types.Type, made bool) string {
 	own := t.ownPath()
 	if own == "" || typ == nil {
 		return ""
@@ -2081,12 +2081,12 @@ func (t *translator) foreignRealm(typ types.Type) string {
 	if n == nil || n.Obj().Pkg() == nil {
 		return ""
 	}
-	// Only objects are allocated by their realm. A named basic, interface
-	// or function type is a value the VM lets any realm convert (§6 row 6).
 	switch n.Underlying().(type) {
-	case *types.Struct, *types.Array, *types.Slice, *types.Map:
+	case *types.Struct, *types.Array, *types.Slice, *types.Map, *types.Pointer, *types.Interface:
 	default:
-		return ""
+		if !made {
+			return ""
+		}
 	}
 	p := n.Obj().Pkg().Path()
 	if t.isLocalPkg(n.Obj().Pkg()) {
@@ -2103,10 +2103,11 @@ func goTypeName(typ types.Type) string {
 	return types.TypeString(typ, func(p *types.Package) string { return p.Path() })
 }
 
-// checkConstruct refuses a composite literal, new, or conversion that would
-// produce a value of a type another /r/ realm declares (§3.2 item 2, §6 row 6).
-func (t *translator) checkConstruct(span gnolang.Span, typ types.Type) bool {
-	r := t.foreignRealm(typ)
+// checkConstruct refuses a composite literal, new or make (made), or a
+// conversion that would produce a value of a type another /r/ realm declares
+// (§3.2 item 2, §6 row 6).
+func (t *translator) checkConstruct(span gnolang.Span, typ types.Type, made bool) bool {
+	r := t.foreignRealm(typ, made)
 	if r == "" {
 		return false
 	}

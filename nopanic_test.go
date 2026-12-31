@@ -485,3 +485,29 @@ func TestNopanicConversion(t *testing.T) {
 		}
 	}
 }
+
+// TestNopanicStores: a function that never panics may still be stopped at the
+// end of its call by what it stored, so that is printed.
+func TestNopanicStores(t *testing.T) {
+	for src, want := range map[string]string{
+		"var kept any\n\n// @ nopanic\nfunc Keep(cur realm, x any) { kept = x }":                               "x",
+		"var kept []int\n\n// @ nopanic\nfunc Keep(cur realm, n int, x []int) { kept = x }":                    "x",
+		"var kept func()\n\n// @ nopanic\nfunc Keep(cur realm, x func()) { kept = x }":                         "x",
+		"var kept any\n\nfunc put(x any) { kept = x }\n\n// @ nopanic\nfunc Keep(cur realm, x any) { put(x) }": "x",
+		"var kept any\n\nfunc Keep(cur realm, x any) { kept = x }":                                             "",
+		"var kept int\n\n// @ nopanic\nfunc Keep(cur realm, x int) { kept = x }":                               "",
+		"var kept string\n\n// @ nopanic\nfunc Keep(cur realm, x string) { kept = x }":                         "",
+		"var n int\n\n// @ nopanic\nfunc Keep(cur realm, x []int) { n = len(x) }":                              "",
+	} {
+		_, tr := runTempRealms(t, map[string]string{"w.gno": "// PKGPATH: gno.land/r/demo/sto\npackage sto\n\n" + src + "\n"}, "w.gno")
+		got := ""
+		for _, p := range tr.premises {
+			if strings.HasPrefix(p, "nopanic: what Keep gets from ") {
+				got, _, _ = strings.Cut(strings.TrimPrefix(p, "nopanic: what Keep gets from "), " may be stored")
+			}
+		}
+		if got != want {
+			t.Errorf("printed %q, want %q: %v\n%s", got, want, tr.errs, src)
+		}
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 )
@@ -245,6 +246,8 @@ func (s *writeScan) callReplaces(x *ast.CallExpr, typ types.Type, seen map[ast.N
 	case "append", "copy", "clear":
 		sl, ok := typeUnder(s.ti.typeOfAST(x.Args[0])).(*types.Slice)
 		return ok && hasInside(sl.Elem(), typ)
+	case "print", "println":
+		return slices.ContainsFunc(s.ti.printed(x), func(c *ast.CallExpr) bool { return s.callReplaces(c, typ, seen) })
 	default:
 		return false
 	}

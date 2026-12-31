@@ -48,6 +48,68 @@ func TestHalfwayPanics(t *testing.T) {
 	}
 }
 
+// TestHalfwayRunOrder: next writes total, so a stop that comes after it in the
+// VM's order is halfway, and one before it is not.
+func TestHalfwayRunOrder(t *testing.T) {
+	const head = "// @ invariant total == 0\nvar total int\n\nvar far = 9\n\nvar xs = []int{1, 2}\n\ntype T struct{ n int }\n\ntype R interface{ Run() }\n\nfunc Do(r R) { r.Run() }\n\n" +
+		"func next(k int) int {\n\ttotal = 5\n\treturn k\n}\n\nfunc add(a, b int) int { return a + b }\n\nfunc at(k int) *T {\n\ttotal = 5\n\treturn nil\n}\n\n"
+	const says = "it may run Set, stop its panic at line"
+	for line, halfway := range map[string]bool{
+		"_ = xs[next(9)]":             true,
+		"_ = xs[next(9):]":            true,
+		"_ = xs[0:next(9)]":           true,
+		"_ = xs[next(0):far]":         true,
+		"xs[next(9)] = 1":             true,
+		"xs[far] = next(1)":           true, // the store comes last
+		"xs[next(9)]++":               true,
+		"at(1).n = 1":                 true,
+		"_ = at(1).n":                 true,
+		"_ = *at(1)":                  true,
+		"_ = 1 / next(0)":             true,
+		"_ = add(next(1), xs[far])":   true,
+		"_ = add(xs[far], next(1))":   true, // add runs after next, and any call may stop
+		"_ = xs[far] + next(1)":       false,
+		"_ = []int{next(1), xs[far]}": true,
+		"_ = []int{xs[far], next(1)}": false,
+		"var x, y any = 1, 2\n\tvar a [3]bool\n\ta[next(1)] = x == y": true,
+		"var x any = next(1)\n\t_ = x.(string)":                       true,
+		"var x any = xs[far]\n\t_ = next(1)":                          false,
+		"_ = make([]int, next(-1))":                                   true,
+		"_ = next(1) == 1 && xs[far] == 1":                            true,
+		"_ = xs[far] == 1 && next(1) == 1":                            false,
+	} {
+		want := ""
+		if halfway {
+			want = says
+		}
+		refusedHalfway(t, want, head+"func Set() {\n\t"+line+"\n\ttotal = 0\n}")
+	}
+}
+
+// TestHalfwayThroughTickets: what a rule reads of an object is found through
+// every variable that leads to it, and a ticket through a pointer says it is
+// not nil.
+func TestHalfwayThroughTickets(t *testing.T) {
+	const tail = "var stop = true\n\ntype R interface{ Run() }\n\nfunc Do(r R) { r.Run() }\n\nfunc Set() {\n\tSET\n\tif stop {\n\t\tpanic(\"x\")\n\t}\n}"
+	const types = "type In struct{ n int }\n\ntype T struct {\n\tp *In\n\tn int\n}\n\n"
+	for src, bad := range map[string]bool{ // the variables, and what Set does
+		"// @ invariant acc(g.n) && g.n == 0\nvar g = &T{}\n\nvar h = g|h.n = 5":                 true,
+		"// @ invariant acc(g.n) && g.n == 0\nvar g = &T{}\n\nvar h = []*T{g}|h[0].n = 5":        true,
+		"// @ invariant acc(g.n) && g.n == 0\nvar g = &T{}\n\nvar h = &T{}|h.n = 5":              false,
+		"// @ invariant acc(g.p) && acc(g.p.n)\nvar g = &T{p: &In{}}|g.p = nil":                  true,
+		"// @ invariant acc(g.p) && acc(g.p.n)\nvar g = &T{p: &In{}}|g.p.n = 5":                  true, // cautious
+		"// @ invariant acc(g.n)\nvar g = &T{}|g.n = 5":                                          false,
+		"// @ invariant acc(g.p) && (g.p != nil ==> acc(g.p.n))\nvar g = &T{p: &In{}}|g.p.n = 5": true, // more than tickets
+	} {
+		decls, set, _ := strings.Cut(src, "|")
+		want := ""
+		if bad {
+			want = "it may run Set, stop its panic at line"
+		}
+		refusedHalfway(t, want, types+decls+"\n\n"+strings.Replace(tail, "SET", set, 1))
+	}
+}
+
 // TestReadBeforeHalfway: p.n in the middle cannot stop when a read of it before
 // surely ran, and nothing set p since.
 func TestReadBeforeHalfway(t *testing.T) {
