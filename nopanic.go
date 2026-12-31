@@ -872,7 +872,7 @@ func (t *translator) nopanicProved(failed map[string]bool, blocked bool) map[str
 // noteStores prints what the VM asks of a value from outside before it lets
 // this package keep it: no realm value, and nothing a private realm made.
 func (t *translator) noteStores() {
-	if t.ti == nil || t.pt == nil || !slices.ContainsFunc(t.pt.leadTo(t.varObjects()), func(o string) bool { return isExt(o) || t.pt.hidden[o] != nil }) {
+	if t.ti == nil || t.pt == nil || !slices.ContainsFunc(t.pt.leadTo(t.varObjects()), func(o string) bool { return isExt(o) || t.pt.hidden[o].keeps() }) {
 		return
 	}
 	defer func(ti *typeIndex) { t.ti = ti }(t.ti)

@@ -63,6 +63,11 @@ func (k *writeKinds) with(more *writeKinds) *writeKinds {
 
 func (k *writeKinds) none() bool { return k != nil && !k.any && len(k.list) == 0 }
 
+// keeps: such memory can hold a reference.
+func (k *writeKinds) keeps() bool {
+	return k != nil && (k.any || slices.ContainsFunc(k.list, func(typ types.Type) bool { return refType(insideOf(typ)) }))
+}
+
 // hits: a value of type typ may lead straight to memory of one of these types,
 // or to memory one of them is part of.
 func (k *writeKinds) hits(typ types.Type) bool {
