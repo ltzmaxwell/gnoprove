@@ -437,3 +437,49 @@ func Read(c *Counter) int { return c.count }
 		}
 	}
 }
+
+// A sample whose place for a ticket is not there breaks the requires: the test
+// must drop it, not blame the function for what it does then.
+func TestOracleGenTicketGuard(t *testing.T) {
+	src := `package pp
+
+type T struct{ n int }
+
+// @ requires owns(x.(*T).n)
+// @ ensures result >= 0
+func G(x any) int {
+	if _, ok := x.(*T); !ok {
+		return -5
+	}
+	return 0
+}
+
+// @ requires owns(p.n)
+// @ ensures result >= 0
+func H(p *T) int { return 0 }
+
+// @ requires owns(q)
+// @ ensures result >= 0
+func I(q *T) int { return 0 }
+`
+	path := filepath.Join(t.TempDir(), "pp.gno")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := oracleGenerateOpts(path, []byte(src), ogenOpts{Fuzz: 5, Seed: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"if !(gnoproveOracleReaches(func() { _ = x.(*T).n })) {",
+		"if !(gnoproveOracleReaches(func() { _ = p.n })) {",
+		"if !(q != nil) {",
+	} {
+		if !strings.Contains(res.src, want) {
+			t.Errorf("generated oracle test lacks %q:\n%s", want, res.src)
+		}
+	}
+	if n := strings.Count(res.src, "func gnoproveOracleReaches("); n != 1 {
+		t.Errorf("the helper is written %d times", n)
+	}
+}

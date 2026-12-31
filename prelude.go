@@ -949,7 +949,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 					}
 				}
 				if len(written) > 0 {
-					t.errorf(x.GetSpan(), "rule %s names cur, but escaping closure in %s writes %s",
+					t.errorf(x.GetSpan(), "unsupported: rule %s names cur, but escaping closure in %s writes %s",
 						r.name, who, strings.Join(written, ", "))
 				}
 				continue

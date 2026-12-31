@@ -459,3 +459,29 @@ func npifVacuityRun(t *testing.T, file string, n int) (string, string) {
 	_, _, why := npifVacuity(tr, filepath.Join(t.TempDir(), "p.vpr"), "", vpr)
 	return tr.nopanicReport(nil, false, true), why
 }
+
+// TestNopanicConversion: the VM stops a conversion, written or not, of what
+// another realm holds, and a library cannot tell whose value it was given.
+func TestNopanicConversion(t *testing.T) {
+	const top = "package p\n\ntype M map[string]int\n\ntype L []int\n\ntype B []byte\n\n// @ nopanic\n"
+	for src, bad := range map[string]bool{
+		"func F(k map[string]int) { _ = M(k) }":                             true,
+		"func F(k map[string]int) {\n\tvar m M = k\n\t_ = m\n}":             true,
+		"func F(k map[string]int) M { return k }":                           true,
+		"func F(k M) map[string]int { return k }":                           true,
+		"func G(k M) {}\n\n// @ nopanic\nfunc F(k map[string]int) { G(k) }": true,
+		"func F() { _ = M(map[string]int{}) }":                              false,
+		"func F() M { return map[string]int{} }":                            false,
+		"func F() {\n\tx := []int{1}\n\t_ = L(x)\n}":                        false,
+		"func F(k M) { _ = M(k) }":                                          false, // the same type: the VM drops it
+		"func F(k M) M { return k }":                                        false,
+		"func F(b []byte) string { return string(b) }":                      false,
+		"func F(b B) string { return string(b) }":                           false,
+		"func F(n int) int64 { return int64(n) }":                           false,
+	} {
+		_, errs := translateSrc(t, top+src+"\n")
+		if got := strings.Contains(strings.Join(errs, "\n"), "nopanic: conversion"); got != bad {
+			t.Errorf("refused %v, want %v: %v\n%s", got, bad, errs, src)
+		}
+	}
+}

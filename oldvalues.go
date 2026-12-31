@@ -159,6 +159,18 @@ func (s *specTrans) setSince(e ast.Expr, label string) (name string) {
 	return name
 }
 
+// jumpsBy: n holds a jump of one of these kinds, not looking into literals.
+func jumpsBy(n ast.Node, kinds ...token.Token) (yes bool) {
+	ast.Inspect(n, func(n ast.Node) bool {
+		if b, ok := n.(*ast.BranchStmt); ok {
+			yes = yes || slices.Contains(kinds, b.Tok)
+		}
+		_, lit := n.(*ast.FuncLit)
+		return !lit
+	})
+	return yes
+}
+
 // setBetween: code sets a variable called name, which lived at the label, on a
 // way from there to the rule being read: between the two, or in a loop round it.
 func (t *translator) setBetween(name, label string) bool {
@@ -199,16 +211,15 @@ func (t *translator) setBetween(name, label string) bool {
 					sets = []ast.Expr{x.X}
 				}
 				for _, e := range sets {
-					id, ok := e.(*ast.Ident)
-					if !ok || id.Name != name {
+					if e == nil {
 						continue
 					}
-					v, _ := t.ti.goInfo.Uses[id].(*types.Var)
-					if v == nil || label != "" && line(v.Pos()) >= from || label == "" && !paramOf(fd, v) {
+					v, _ := t.ti.direct(e).(*types.Var) // (v), v.f and v[i] of an array too
+					if v == nil || v.Name() != name || label != "" && line(v.Pos()) >= from || label == "" && !paramOf(fd, v) {
 						continue
 					}
-					at := line(id.Pos())
-					flows, again := at >= from && at < here, false
+					at := line(e.Pos())
+					flows, again := at >= from && at < here, jumpsBy(fd.Body, token.GOTO)
 					for i, n := range above {
 						switch x := n.(type) {
 						case *ast.FuncLit:
@@ -220,7 +231,7 @@ func (t *translator) setBetween(name, label string) bool {
 								flows = false // the other branch
 							}
 						case *ast.BlockStmt:
-							if _, ends := lastOf(x).(*ast.ReturnStmt); ends && !around(x) {
+							if _, ends := lastOf(x).(*ast.ReturnStmt); ends && !around(x) && !jumpsBy(x, token.BREAK, token.CONTINUE) {
 								flows = false
 							}
 						}

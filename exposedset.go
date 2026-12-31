@@ -548,7 +548,8 @@ func (t *translator) locObject(loc string) string {
 // one EXPOSED entry per exposed object a package variable reaches.
 func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
 	p := newPointsTo()
-	p.named, p.pkg = t.ti.codeIndexOf().named, t.ti.pkg
+	p.code = t.ti.codeIndexOf()
+	p.named, p.pkg = p.code.named, t.ti.pkg
 	p.own = func(pk *types.Package) bool { return t.isLocalPkg(pk) || t.ti != nil && pk == t.ti.pkg }
 	p.forged = t.forgeable
 	p.foreign = t.foreignTypesOf(p)

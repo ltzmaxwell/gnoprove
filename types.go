@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -199,7 +200,7 @@ type typeIndex struct {
 	impImplicits map[ast.Node]types.Object
 	putAs        map[ast.Node][]retype // the imports' (noteRetypes)
 	ownPutAs     map[ast.Node][]retype // see retypesOf
-	code         *codeIndex
+	shares       *packageCheck // with its sibling files
 	// Uses of locals holding a /p/ package variable's pointer, and names of
 	// /p/ packages: a method call that writes through one writes frozen
 	// state (frozen.go).
@@ -587,26 +588,69 @@ func after(a, b [2]int) bool {
 	return a[0] > b[0] || (a[0] == b[0] && a[1] > b[1])
 }
 
-// checkTypes type-checks the package the file belongs to -- every .gno in its
-// directory, since a type is usually declared in a sibling file -- the way
-// GnoVM does: as a mem package through gnolang.GoParseMemPackage, then
-// go/types. Type errors are tolerated: a partially typed package still gives
-// the translator far more than it can infer on its own.
-func checkTypes(path string, src []byte) *typeIndex {
-	files, directive := packageFilesInfo(path, src)
-	mpkg := &std.MemPackage{
-		Name:  packageName(src),
-		Path:  "gno.land/p/translated/" + packageName(src),
-		Files: files,
-		Type:  gnolang.MPUserProd,
-	}
+// packageCheck is one type-check of a whole package. Its files share it, so a
+// type, a function or a mark on one is the same thing in each of them.
+type packageCheck struct {
+	files     []*std.MemFile
+	directive string // see packageFilesInfo
+	path      string
+	gofset    *token.FileSet
+	gofs      []*ast.File
+	info      *types.Info
+	imp       *gnoImporter
+	pkg       *types.Package
+	errs      int
+	code      *codeIndex // see codeIndexOf
+}
 
+// checkTypes is checkFiles for a file translated alone.
+func checkTypes(path string, src []byte) *typeIndex {
+	return checkFiles([]string{path}, [][]byte{src})[0]
+}
+
+// checkFiles type-checks the package the files at paths belong to -- every
+// .gno in their directory, since a type is usually declared in a sibling file
+// -- the way GnoVM does: as a mem package through gnolang.GoParseMemPackage,
+// then go/types. Type errors are tolerated: a partially typed package still
+// gives the translator far more than it can infer on its own.
+func checkFiles(paths []string, srcs [][]byte) []*typeIndex {
+	out := make([]*typeIndex, len(paths))
+	for i, path := range paths {
+		if out[i] != nil {
+			continue
+		}
+		abs, _ := filepath.Abs(path)
+		var with []int // the files of one package: a -realms file is one alone
+		for j := i; j < len(paths); j++ {
+			other, _ := filepath.Abs(paths[j])
+			if j == i || filepath.Dir(other) == filepath.Dir(abs) && packageName(srcs[j]) == packageName(srcs[i]) &&
+				!realmFileSet[abs] && !realmFileSet[other] {
+				with = append(with, j)
+			}
+		}
+		given := make([]*std.MemFile, len(with))
+		for k, j := range with {
+			given[k] = &std.MemFile{Name: filepath.Base(paths[j]), Body: string(srcs[j])}
+		}
+		pc := checkPackage(path, given)
+		for _, j := range with {
+			out[j] = pc.index(paths[j], srcs[j])
+		}
+	}
+	return out
+}
+
+func checkPackage(path string, given []*std.MemFile) *packageCheck {
+	name := packageName([]byte(given[0].Body))
+	c := &packageCheck{path: "gno.land/p/translated/" + name}
+	c.files, c.directive = packageFilesInfo(path, given)
+	mpkg := &std.MemPackage{Name: name, Path: c.path, Files: c.files, Type: gnolang.MPUserProd}
 	gofset, _, gofs, _, _, err := gnolang.GoParseMemPackage(mpkg, nil)
 	if err != nil || len(gofs) == 0 {
-		return &typeIndex{lineDirective: directive}
+		return c
 	}
-
-	info := &types.Info{
+	c.gofset, c.gofs = gofset, gofs
+	c.info = &types.Info{
 		Types:     map[ast.Expr]types.TypeAndValue{},
 		Defs:      map[*ast.Ident]types.Object{},
 		Implicits: map[ast.Node]types.Object{},
@@ -614,19 +658,28 @@ func checkTypes(path string, src []byte) *typeIndex {
 		// x.M(): a method selection is recorded here rather than in Uses.
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 	}
-	imp := newGnoImporter(path)
-	errs := 0
+	c.imp = newGnoImporter(path)
 	conf := types.Config{
-		Error:                    func(error) { errs++ }, // keep going on what cannot be resolved
-		Importer:                 imp,
+		Error:                    func(error) { c.errs++ }, // keep going on what cannot be resolved
+		Importer:                 c.imp,
 		DisableUnusedImportCheck: true,
 	}
-	checked, _ := conf.Check(mpkg.Path, gofset, gofs, info)
+	c.pkg, _ = conf.Check(c.path, gofset, gofs, c.info)
+	return c
+}
+
+// index is what the translator asks by position in the file at path.
+func (c *packageCheck) index(path string, src []byte) *typeIndex {
+	if c.info == nil {
+		return &typeIndex{lineDirective: c.directive}
+	}
+	files, directive, gofset, gofs, info, imp, checked, errs := c.files, c.directive, c.gofset, c.gofs, c.info, c.imp, c.pkg, c.errs
 
 	// Index only this file's positions: the fset spans the whole package, and
 	// line/column repeat across its files.
 	self := filepath.Base(path)
 	idx := &typeIndex{
+		shares:        c,
 		self:          self,
 		bySpan:        map[[4]int]types.Type{},
 		narrowest:     map[[2]int]types.Type{},
@@ -940,7 +993,7 @@ func checkTypes(path string, src []byte) *typeIndex {
 	idx.badLen = badLenLines(gofs, gofset, info, self, imp)
 	mr := &mixedRune{info: info, mixed: imp.mixedRunes, badPkg: imp.runeIntPkg}
 	mr.mark(gofs)
-	idx.runeInts = mr.lines(gofs, gofset, mpkg.Path, self, imp)
+	idx.runeInts = mr.lines(gofs, gofset, c.path, self, imp)
 	idx.vmTypes = otherOnVM(gofs, gofset, info, checked, self)
 	notePointed(info, imp.pointed)
 	idx.pointed, idx.heldRuns = imp.pointed, imp.heldRuns
@@ -1253,7 +1306,7 @@ func markPState(info *types.Info, stateObjs map[types.Object]bool, lhs, rhs ast.
 // packageFiles is the file under translation plus its siblings, which is what
 // makes a type declared in another file of the same package visible.
 func packageFiles(path string, src []byte) []*std.MemFile {
-	files, _ := packageFilesInfo(path, src)
+	files, _ := packageFilesInfo(path, []*std.MemFile{{Name: filepath.Base(path), Body: string(src)}})
 	return files
 }
 
@@ -1362,13 +1415,14 @@ func specModuleGhostNames(src []byte, valueMap bool) []string {
 // packageFilesInfo is packageFiles and the first package file it found with a
 // line directive, or a file it could not read. A directive anywhere in the
 // package moves positions every type index in it is keyed on.
-func packageFilesInfo(path string, src []byte) ([]*std.MemFile, string) {
-	self := filepath.Base(path)
-	name := packageName(src)
-	files := []*std.MemFile{{Name: self, Body: string(src)}}
+func packageFilesInfo(path string, given []*std.MemFile) ([]*std.MemFile, string) {
+	name := packageName([]byte(given[0].Body))
+	files := slices.Clone(given)
 	directive := ""
-	if hasLineDirectiveText(files[0].Body) {
-		directive = self
+	for _, f := range given {
+		if directive == "" && hasLineDirectiveText(f.Body) {
+			directive = f.Name
+		}
 	}
 	if abs, _ := filepath.Abs(path); realmFileSet[abs] {
 		return append(files, builtinsFile(name)), directive
@@ -1383,7 +1437,7 @@ func packageFilesInfo(path string, src []byte) ([]*std.MemFile, string) {
 	}
 	for _, e := range entries {
 		file := e.Name()
-		if e.IsDir() || file == self || !strings.HasSuffix(file, ".gno") ||
+		if e.IsDir() || slices.ContainsFunc(given, func(f *std.MemFile) bool { return f.Name == file }) || !strings.HasSuffix(file, ".gno") ||
 			strings.HasSuffix(file, "_test.gno") || strings.HasSuffix(file, "_filetest.gno") {
 			continue
 		}

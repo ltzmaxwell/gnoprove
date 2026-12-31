@@ -3163,9 +3163,7 @@ reason about.
 | `unsupported: %s is bound to %s, and here it becomes a plain value, whose calls nobody checks against %s: call it, or hand it on where %s is asked for` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may run a method of %s that writes through %s as the owner of its receiver, which may be another realm: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
-| `unsupported: %s may run a method of a %s that writes other objects, and a library was handed a %s to keep, which may be another realm's object: the VM rejects a write to ours there` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write %s, which may be another realm's object and has no form a check can take: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
-| `unsupported: %s may write a %s, and a library was handed a %s to keep, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write what %s returns to it, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write what %s stores in an object it is lent, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write what it is handed in a method it calls on %s, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3218,7 +3216,9 @@ reason about.
 | ``unsupported: nothing reads `%s` inside a pure function: put what it promises above the function`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: passing the realm value %s to %s alongside package storage: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: passing the realm value %s to %s, which may store it in package state: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: rule %s names cur, but escaping closure in %s writes %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: rule %s names cur, but non-crossing entry %s may write %s through %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: rule %s names cur, but non-crossing entry %s writes %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: storing the realm value %s as a map key in %s: realm values are ephemeral ("cannot persist realm value")` | use a map key and value type the ghost language carries |
 | `unsupported: storing the realm value %s in %s: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: storing the realm value %s in the closure capture: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |

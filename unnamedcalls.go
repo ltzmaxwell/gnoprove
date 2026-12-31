@@ -257,8 +257,8 @@ func (t *translator) sortsWithOwnLen(fn *types.Func) bool {
 		_, method := o.(*types.Func)
 		return method && len(at) > 1 && len(atLen) > 0 && !slices.Equal(at[:len(at)-1], atLen[:len(atLen)-1])
 	}
-	for _, nt := range t.ti.codeIndexOf().named {
-		if mixed(nt) {
+	for _, typ := range t.ti.codeIndexOf().withMethods() {
+		if mixed(typ) {
 			return false
 		}
 	}
@@ -368,8 +368,8 @@ func (t *translator) runByPrint(typ types.Type) (out []*types.Func) {
 	of := []types.Type{typ}
 	if typ == nil || types.IsInterface(typ) {
 		of = nil
-		for _, nt := range t.ti.codeIndexOf().named {
-			of = append(of, types.NewPointer(nt))
+		for _, typ := range t.ti.codeIndexOf().withMethods() {
+			of = append(of, types.NewPointer(typ))
 		}
 	}
 	for _, typ := range of {

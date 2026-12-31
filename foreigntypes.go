@@ -76,11 +76,11 @@ func (f *foreignTypes) given(typ types.Type) {
 			f.given(u.Field(i).Type())
 		}
 	case *types.Interface:
-		for _, n := range f.p.named {
-			ptr := types.NewPointer(n)
-			if types.IsInterface(n) || !f.p.own(n.Obj().Pkg()) || !types.Implements(ptr, u) {
+		for _, typ := range f.p.code.implementers(u) {
+			if n, ok := typ.(*types.Named); ok && !f.p.own(n.Obj().Pkg()) {
 				continue
 			}
+			ptr := types.NewPointer(typ)
 			ms := types.NewMethodSet(ptr)
 			for i := range ms.Len() {
 				if fn, ok := ms.At(i).Obj().(*types.Func); ok && fn.Exported() {
@@ -143,10 +143,8 @@ func (f *foreignTypes) reach(typ types.Type) {
 		for i := range u.NumMethods() {
 			f.reach(u.Method(i).Type())
 		}
-		for _, n := range f.p.named {
-			if !types.IsInterface(n) && types.Implements(types.NewPointer(n), u) {
-				f.reach(types.NewPointer(n))
-			}
+		for _, typ := range f.p.code.implementers(u) {
+			f.reach(types.NewPointer(typ))
 		}
 	}
 }

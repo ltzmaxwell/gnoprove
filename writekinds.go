@@ -21,12 +21,12 @@ type writeKinds struct {
 	// owners are the receivers, by what they point to, whose owner does such a
 	// write: one of another argument of the call must be this realm's too.
 	owners []types.Type
-	made   bool           // the code may put a watched value in new memory
-	boxes  []types.Type   // the new values it puts a watched one in
-	gave   bool           // code behind the parameter was handed, or returned, a reference
-	wide   bool           // the code asks a watched value for another interface
-	named  []*types.Named // every type of the checked packages
-	exact  bool           // an object is such memory itself, not what leads to it
+	made   bool         // the code may put a watched value in new memory
+	boxes  []types.Type // the new values it puts a watched one in
+	gave   bool         // code behind the parameter was handed, or returned, a reference
+	wide   bool         // the code asks a watched value for another interface
+	typs   []types.Type // every type of the checked packages that may have methods
+	exact  bool         // an object is such memory itself, not what leads to it
 }
 
 func (k *writeKinds) add(typ types.Type) bool {
@@ -152,8 +152,8 @@ func (k *writeKinds) leadsTo(typ types.Type) bool {
 					return true
 				}
 			}
-			return slices.ContainsFunc(k.named, func(n *types.Named) bool {
-				return !types.IsInterface(n) && types.Implements(types.NewPointer(n), it) && in(types.NewPointer(n))
+			return slices.ContainsFunc(k.typs, func(typ types.Type) bool {
+				return types.Implements(types.NewPointer(typ), it) && in(types.NewPointer(typ))
 			})
 		})
 	}
@@ -381,7 +381,7 @@ func (t *translator) unitKindsVia(u *codeUnit, i int, byExpr bool, how int) *wri
 	s.run(false)
 	s.ownersRun()
 	k := s.kinds
-	if k.named, k.wide = ix.named, s.given != nil && s.widens(); s.given != nil && !s.gave {
+	if k.typs, k.wide = ix.withMethods(), s.given != nil && s.widens(); s.given != nil && !s.gave {
 		k = &writeKinds{}
 	}
 	k.gave = s.gave
