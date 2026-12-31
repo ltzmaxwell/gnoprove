@@ -552,6 +552,13 @@ func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, 
 	p.own = func(pk *types.Package) bool { return t.isLocalPkg(pk) || t.ti != nil && pk == t.ti.pkg }
 	p.forged = t.forgeable
 	p.foreign = t.foreignTypesOf(p)
+	names := map[*types.Named][]string{}
+	p.methods = func(n *types.Named) []string {
+		if _, ok := names[n]; !ok {
+			names[n] = t.methodNames(n)
+		}
+		return names[n]
+	}
 	t.pt, t.ptFuncs, t.ptTi = p, map[string]*gnolang.FuncDecl{}, map[string]*typeIndex{}
 	t.ownSitePrefixes = map[string]bool{}
 	for _, ti := range tis {
@@ -769,6 +776,9 @@ func (t *translator) ptHeld(p *pointsTo, decl func(string) (*gnolang.FuncDecl, [
 	for _, cb := range p.callbacks { // a library calls a callback with what it likes
 		for _, o := range sortedKeys(p.pts[cb.fn]) {
 			for _, q := range p.heldParams(o) {
+				if typ := p.cellTyp[q]; cb.known && typ != nil && !types.IsInterface(typ) && leadsOn(typ, 0) {
+					continue
+				}
 				changed = p.add(q, p.givenObj(extLib, q)) || changed
 			}
 		}
@@ -823,7 +833,7 @@ func (t *translator) ptHeld(p *pointsTo, decl func(string) (*gnolang.FuncDecl, [
 					}
 				}
 			}
-			for _, r := range p.methodReceivers(o, 0) {
+			for _, r := range p.methodReceivers(o) {
 				n := p.namedOf(r)
 				for i := 0; n != nil && i < n.NumMethods(); i++ {
 					m := n.Method(i)
@@ -865,7 +875,7 @@ func (p *pointsTo) ewHeld(o string) bool {
 	}
 	typ := p.objs[o].typ
 	if typ == nil {
-		return false
+		return p.hidden[o] != nil // what a library made
 	}
 	if ptr, ok := typ.Underlying().(*types.Pointer); ok {
 		typ = ptr.Elem()
@@ -880,6 +890,9 @@ func (p *pointsTo) ewHeld(o string) bool {
 // allFields are o's field names, or its contents ("[*]", a map's keys "[k]").
 func (p *pointsTo) allFields(o string) []string {
 	typ := p.objs[o].typ
+	if typ == nil {
+		return []string{"[*]", "[k]"}
+	}
 	if ptr, ok := typ.Underlying().(*types.Pointer); ok {
 		typ = ptr.Elem()
 	}

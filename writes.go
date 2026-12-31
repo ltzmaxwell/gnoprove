@@ -1251,11 +1251,11 @@ func (t *translator) launderFieldObjects(objs []string, field string) []string {
 			add(extObj)
 			continue
 		}
-		for _, sub := range sortedKeys(t.pt.pts[o+"."+field]) {
+		for _, sub := range t.pt.inOrder(o + "." + field) {
 			add(sub)
 		}
 		if field != "[*]" {
-			for _, sub := range sortedKeys(t.pt.pts[o+".[*]"]) {
+			for _, sub := range t.pt.inOrder(o + ".[*]") {
 				add(sub)
 			}
 		}

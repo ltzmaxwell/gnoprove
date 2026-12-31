@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**433 of 444 closed, 11 open.**
+**445 of 456 closed, 11 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -536,6 +536,18 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`tickets_through_two_getters_of_one_object`](../fp/tickets_through_two_getters_of_one_object) | Closed | `REFUSED` | F owns one().n and two().n, which are one field; its requires cannot hold, so its body proves anything; result >= 0 is asserted, VM -5 |
 | [`kept_foreign_object_writes_ours`](../fp/kept_foreign_object_writes_ours) | Closed | `REFUSED` | a library keeps the Doer of another realm in a function value and Run has it write our Box; the write runs as that realm; result == 5, VM panics |
 | [`lent_list_brings_a_foreign_object_that_writes_ours`](../fp/lent_list_brings_a_foreign_object_that_writes_ours) | Closed | `REFUSED` | a library puts the Doer of another realm in a list it lends its own code, which has it write our Box; result == 5, VM panics |
+| [`foreign_object_through_a_returned_map`](../fp/foreign_object_through_a_returned_map) | Closed | `REFUSED` | the library gives K in a new map to another realm, which puts its own Box in it; Set writes that Box; result == 5, VM panics |
+| [`foreign_object_through_a_returned_struct`](../fp/foreign_object_through_a_returned_struct) | Closed | `REFUSED` | the library gives K inside a struct, and another realm puts its own Box in it; Set writes that Box; result == 5, VM panics |
+| [`foreign_object_through_an_interface_result`](../fp/foreign_object_through_an_interface_result) | Closed | `REFUSED` | the same map, asked for through an interface; result == 5, VM panics |
+| [`foreign_object_through_a_struct_receiver`](../fp/foreign_object_through_a_struct_receiver) | Closed | `REFUSED` | a struct that holds K puts it in a new map for another realm; result == 5, VM panics |
+| [`foreign_object_through_a_callback`](../fp/foreign_object_through_a_callback) | Closed | `REFUSED` | the library shows our callback a new map that holds K, and another realm puts its own Box in K; result == 5, VM panics |
+| [`foreign_object_made_and_shown`](../fp/foreign_object_made_and_shown) | Closed | `REFUSED` | the library makes K, shows it to our callback in a map and returns it too; result == 5, VM panics |
+| [`foreign_object_through_an_interface_callback`](../fp/foreign_object_through_an_interface_callback) | Closed | `REFUSED` | the same callback, called through an interface; result == 5, VM panics |
+| [`foreign_object_through_a_library_closure`](../fp/foreign_object_through_a_library_closure) | Closed | `REFUSED` | the same callback, called by a function value the library made; result == 5, VM panics |
+| [`foreign_object_from_a_library_closure`](../fp/foreign_object_from_a_library_closure) | Closed | `REFUSED` | a function value the library made returns K in a new map; result == 5, VM panics |
+| [`foreign_object_through_a_kept_callback`](../fp/foreign_object_through_a_kept_callback) | Closed | `REFUSED` | the same callback, kept by the library and called later; result == 5, VM panics |
+| [`foreign_object_through_a_callback_in_a_map`](../fp/foreign_object_through_a_callback_in_a_map) | Closed | `REFUSED` | the same callback, kept in a map the library made empty and then filled; result == 5, VM panics |
+| [`foreign_object_through_a_kept_interface_value`](../fp/foreign_object_through_a_kept_interface_value) | Closed | `REFUSED` | the same, by a method of ours on a value the library kept as any; result == 5, VM panics |
 <!-- fp-list:end -->
 
 ---

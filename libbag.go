@@ -76,6 +76,11 @@ func (t *translator) bagOf(kept bool) *libBag {
 		}
 		for _, c := range inside[o] {
 			cell(c, p.fieldType(o, c[len(o)+1:]))
+			if k := p.hidden[o]; k != nil && p.pts[c][extObj] { // in any memory it stands for
+				for _, typ := range k.contents() {
+					cell(c, typ)
+				}
+			}
 		}
 		if p.lits[o] { // our function: the library gets what it returns
 			sig, _ := typeUnder(p.objs[o].typ).(*types.Signature)
@@ -114,6 +119,42 @@ func (t *translator) bagOf(kept bool) *libBag {
 	return b
 }
 
+// contents is the types of the references that memory of these types holds.
+func (k *writeKinds) contents() (out []types.Type) {
+	if k.any {
+		return []types.Type{types.Universe.Lookup("any").Type()}
+	}
+	var in func(typ types.Type)
+	in = func(typ types.Type) {
+		switch u := typeUnder(typ).(type) {
+		case *types.Struct:
+			for i := range u.NumFields() {
+				in(u.Field(i).Type())
+			}
+		case *types.Array:
+			in(u.Elem())
+		default:
+			if holdsRef(typ) {
+				out = append(out, typ)
+			}
+		}
+	}
+	for _, typ := range k.list {
+		switch u := typeUnder(typ).(type) {
+		case *types.Pointer:
+			in(u.Elem())
+		case *types.Slice:
+			in(u.Elem())
+		case *types.Map:
+			in(u.Key())
+			in(u.Elem())
+		default:
+			in(typ)
+		}
+	}
+	return out
+}
+
 // libCode calls each with every node of the library bodies a call of fn may run,
 // its own when u is not nil. A function value may be any of the same form.
 func (t *translator) libCode(u *codeUnit, each func(s *writeScan, u *codeUnit, n ast.Node)) (s *writeScan) {
@@ -149,6 +190,75 @@ func (t *translator) libCode(u *codeUnit, each func(s *writeScan, u *codeUnit, n
 		})
 	}
 	return s
+}
+
+// ourRuns is the code of ours that a library function may run: function values
+// of these forms and these methods, by Viper name.
+type ourRuns struct {
+	any     bool
+	forms   []*types.Signature
+	methods map[string]bool
+}
+
+func (r *ourRuns) none() bool { return !r.any && len(r.forms) == 0 && len(r.methods) == 0 }
+
+func (r *ourRuns) method(name string) bool { return r.any || r.methods[name] }
+
+func (r *ourRuns) form(typ types.Type) bool {
+	sig, _ := typeUnder(typ).(*types.Signature)
+	return r.any || sig == nil || slices.ContainsFunc(r.forms, func(g *types.Signature) bool { return sameForm(g, sig) })
+}
+
+// sameForm: a value of the one may be called as the other, receivers aside.
+func sameForm(a, b *types.Signature) bool {
+	return types.Identical(types.NewSignatureType(nil, nil, nil, a.Params(), a.Results(), a.Variadic()),
+		types.NewSignatureType(nil, nil, nil, b.Params(), b.Results(), b.Variadic()))
+}
+
+// runsOurs is the code of ours that fn may run, nil being a function not known.
+func (t *translator) runsOurs(fn *types.Func) *ourRuns {
+	ix := t.ti.codeIndexOf()
+	if r := ix.runs[fn]; r != nil {
+		return r
+	}
+	r := &ourRuns{methods: map[string]bool{}}
+	if ix.decls[fn] == nil {
+		r.any = fn == nil
+		return r
+	}
+	t.libCode(ix.decls[fn], func(s *writeScan, _ *codeUnit, n ast.Node) {
+		x, ok := n.(*ast.CallExpr)
+		if !ok || s.ti.isTypeAST(x.Fun) {
+			return
+		}
+		var obj types.Object
+		switch f := ast.Unparen(x.Fun).(type) {
+		case *ast.Ident:
+			obj = s.ti.objectOf(f)
+		case *ast.SelectorExpr:
+			obj = s.ti.objectOf(f.Sel)
+		}
+		switch f := obj.(type) {
+		case *types.Builtin:
+		case *types.Func:
+			if sig := f.Type().(*types.Signature); sig.Recv() != nil && types.IsInterface(sig.Recv().Type()) {
+				for _, m := range ix.methodsFor(f) {
+					if m.fn != nil && m.fn.Pkg() == t.ti.pkg {
+						r.methods[methodName(t.typeNameOf(m.fn.Type().(*types.Signature).Recv().Type()), m.fn.Name())] = true
+					}
+				}
+			}
+		default:
+			if sig, _ := typeUnder(s.ti.typeOfAST(x.Fun)).(*types.Signature); sig != nil && !slices.ContainsFunc(r.forms, func(g *types.Signature) bool { return sameForm(g, sig) }) {
+				r.forms = append(r.forms, sig)
+			}
+		}
+	})
+	if ix.runs == nil {
+		ix.runs = map[*types.Func]*ourRuns{}
+	}
+	ix.runs[fn] = r
+	return r
 }
 
 // libBodies are the library bodies call may start: of a method or function with

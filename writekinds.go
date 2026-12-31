@@ -21,7 +21,8 @@ type writeKinds struct {
 	// owners are the receivers, by what they point to, whose owner does such a
 	// write: one of another argument of the call must be this realm's too.
 	owners []types.Type
-	made   bool           // the code puts a watched value in a new struct
+	made   bool           // the code may put a watched value in new memory
+	boxes  []types.Type   // the new values it puts a watched one in
 	gave   bool           // code behind the parameter was handed, or returned, a reference
 	wide   bool           // the code asks a watched value for another interface
 	named  []*types.Named // every type of the checked packages
@@ -43,6 +44,21 @@ func (k *writeKinds) add(typ types.Type) bool {
 	}
 	k.list = append(k.list, typ)
 	return true
+}
+
+// with is the types of k and of more, where only more may be nil: any type.
+func (k *writeKinds) with(more *writeKinds) *writeKinds {
+	if more == nil || more.any {
+		return &writeKinds{any: true}
+	}
+	if k == nil || k == more {
+		return more
+	}
+	out := &writeKinds{any: k.any, list: slices.Clone(k.list)}
+	for _, typ := range more.list {
+		out.add(typ)
+	}
+	return out
 }
 
 func (k *writeKinds) none() bool { return k != nil && !k.any && len(k.list) == 0 }
@@ -398,8 +414,29 @@ func (t *translator) movesOf(fn *types.Func) *writeKinds {
 		}
 		s.run(false)
 		k = s.moves
+		k.boxes = s.boxes
+		if mk := t.makesOf(fn); !k.made { // new memory, filled after it was made
+			k.made = mk == nil || mk.any || slices.ContainsFunc(k.list, mk.has)
+		}
 	}
 	ix.kinds[key] = k
+	return k
+}
+
+// boxesOf is the types of the new values in which fn's code may put what it is
+// handed: the memory it stores in, and structs, arrays and lists it passes on.
+func (t *translator) boxesOf(fn *types.Func) *writeKinds {
+	moves, k := t.movesOf(fn), &writeKinds{}
+	if moves == nil || moves.any {
+		k.any = true
+		return k
+	}
+	for _, typ := range append(slices.Clone(moves.list), moves.boxes...) {
+		if typ == types.Typ[types.Invalid] {
+			typ = nil
+		}
+		k.add(typ)
+	}
 	return k
 }
 
@@ -580,7 +617,8 @@ func (t *translator) mayReturn(fn *types.Func, i, result int) (self, inside bool
 		s.run(false)
 		sig := fn.Type().(*types.Signature)
 		self = result >= sig.Results().Len() || s.results[u.node][result]
-		wraps := result >= sig.Results().Len() || s.reachesStored(sig.Results().At(result).Type(), map[types.Type]bool{})
+		wraps := result >= sig.Results().Len() || s.reachesStored(sig.Results().At(result).Type(), map[types.Type]bool{}) ||
+			self && s.reachesBox(sig.Results().At(result).Type(), map[types.Type]bool{})
 		inside = self || wraps
 		if self && result < sig.Results().Len() && isFuncType(sig.Results().At(result).Type()) && !typeReaches(ps[min(i, len(ps)-1)].Type(), nil, func(h types.Type) bool { return isFuncType(h) || types.IsInterface(h) }) {
 			self, wraps = false, true // a new function that captured it
