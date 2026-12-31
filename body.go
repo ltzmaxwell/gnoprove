@@ -1235,7 +1235,7 @@ func (t *translator) rebuildValue(sel *gnolang.SelectorExpr, rhs string, pre *[]
 	value = fmt.Sprintf("%s(%s)", ctorName(owner), strings.Join(args, ", "))
 
 	// The base is itself a field of a value or an array element: rebuild outward.
-	if inner, ok := sel.X.(*gnolang.SelectorExpr); ok && isStructValue(t.ti.at(inner.X.GetSpan())) {
+	if inner, ok := sel.X.(*gnolang.SelectorExpr); ok && isStructValue(t.ti.at(inner.X.GetSpan())) && !t.boxedBase(inner) {
 		return t.rebuildValue(inner, value, pre, indent)
 	}
 	if ix, ok := sel.X.(*gnolang.IndexExpr); ok && t.isArrayExpr(ix.X) {
