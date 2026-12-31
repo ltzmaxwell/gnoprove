@@ -32,3 +32,23 @@ func TestPairs(t *testing.T) {
 		}
 	}
 }
+
+// TestPairShares: a small share holds every use, and the shares are disjoint.
+func TestPairShares(t *testing.T) {
+	uses, seen := map[string]bool{}, map[int]bool{}
+	for seed := range int64(3) {
+		for _, id := range pairIDs(seed, 2000) {
+			if seen[id] {
+				t.Fatalf("combination %d is in two shares", id)
+			}
+			seen[id] = true
+			if seed == 0 {
+				_, _, use := pairName(id)
+				uses[use] = true
+			}
+		}
+	}
+	if len(uses) != len(pairUses) {
+		t.Errorf("2000 programs hold %d of %d uses", len(uses), len(pairUses))
+	}
+}

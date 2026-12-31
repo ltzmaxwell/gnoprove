@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math/rand"
 	"regexp"
 	"strings"
 )
@@ -175,6 +176,14 @@ var pairUses = []string{
 }
 
 func pairCount() int { return len(pairTypes) * len(pairSources) * len(pairUses) }
+
+// pairIDs is share number seed of n combinations, from all of them shuffled:
+// the first n as they are numbered would hold few of the uses.
+func pairIDs(seed int64, n int) []int {
+	all := rand.New(rand.NewSource(1)).Perm(pairCount())
+	at := int(seed*int64(n)) % len(all)
+	return append(all[at:], all[:at]...)[:n]
+}
 
 // pairName says in words which combination id is.
 func pairName(id int) (t pairType, s pairSource, use string) {

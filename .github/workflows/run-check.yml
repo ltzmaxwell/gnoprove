@@ -1,5 +1,5 @@
 # The translation beside the VM (runcheck/), without the prover: every machine
-# writes its own sample of type x place x use programs (prog-gen -pairs), runs
+# writes its own share of type x place x use programs (prog-gen -pairs), runs
 # them on the VM, and is red on a belief the VM shows to be false.
 name: run-check
 
@@ -44,9 +44,9 @@ jobs:
           gno-repo: ${{ env.GNO_REPO }}
       - name: write and translate
         env:
-          SEED: ${{ github.run_number }}0${{ matrix.part }}
           PROGRAMS: ${{ inputs.programs || '6000' }}
         run: |
+          SEED=$((GITHUB_RUN_NUMBER * 6 + ${{ matrix.part }}))
           mkdir -p "$RUNNER_TEMP/bin"
           go build -o "$RUNNER_TEMP/bin/gnoprove" .
           go build -o "$RUNNER_TEMP/bin/prog-gen" ./prog-gen
