@@ -2478,6 +2478,9 @@ func (t *translator) libWritesRule(call *gnolang.CallExpr) bool {
 	sel, isSel := call.Func.(*gnolang.SelectorExpr)
 	fn := t.calleeFunc(call)
 	if fn == nil { // a function value: a library may have made it
+		if t.bagRule(call, rule) {
+			return true
+		}
 		made, ours := not(t.launderObjects(call.Func), func(o string) bool { return isExt(o) || t.pt.isFn(o) && t.pt.mvRecv[o] == "" })
 		return !ours && (writes(made, nil, nil) || args(func(int) *writeKinds { return nil }))
 	}
@@ -2518,7 +2521,7 @@ func (t *translator) libWritesRule(call *gnolang.CallExpr) bool {
 			return true
 		}
 	}
-	return false
+	return t.bagRule(call, rule)
 }
 
 // ruleObjects are the objects the package's rules read, and all that one of

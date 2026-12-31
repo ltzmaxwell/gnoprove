@@ -8,6 +8,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,10 +17,19 @@ import (
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 )
 
+// apartMark stands before what a function's tickets take for apart.
+const apartMark = "(apart)"
+
 // refuseOwedUnnamed refuses each function of owed, those with a requires beyond
 // permission, that code in this run may call without naming it.
 func (t *translator) refuseOwedUnnamed(owed []certRequire) {
-	if t.ti == nil || t.ti.goFset == nil || len(owed) == 0 {
+	if t.ti == nil || t.ti.goFset == nil {
+		return
+	}
+	for _, who := range slices.Sorted(maps.Keys(t.apart)) {
+		owed = append(owed, certRequire{Func: who, Clause: apartMark + t.apart[who]})
+	}
+	if len(owed) == 0 {
 		return
 	}
 	ix := t.ti.codeIndexOf()
@@ -36,12 +46,17 @@ func (t *translator) refuseOwedUnnamed(owed []certRequire) {
 			if (how == "" || sorted) && ix.handed[t.viperNameOf(fn)] && !slices.Contains(t.ownedReq[r.Func], r.Clause) {
 				how, sorted = "it is used as a value", false
 			}
-			if how == "" || t.owedAnyway(fd, r.Clause) || sorted && t.sortKeeps(fn, fd, r.Clause) {
+			what, apart := strings.CutPrefix(r.Clause, apartMark)
+			if how == "" || !apart && t.owedAnyway(fd, r.Clause) || sorted && t.sortKeeps(fn, fd, r.Clause) {
 				continue
 			}
 			done[r.Func] = true
 			p := t.ti.goFset.Position(fd.Pos())
 			at := gnolang.Pos{Line: p.Line, Column: p.Column}
+			if apart {
+				t.errorf(gnolang.Span{Pos: at, End: at}, "unsupported: the tickets %s asks for hold together only where %s, and %s, where no call checks that: call it by name there, or ask for less", r.Func, what, how)
+				continue
+			}
 			t.errorf(gnolang.Span{Pos: at, End: at}, "unsupported: %s requires %s, and %s, where no call checks that: test it inside the function instead, and ask for its tickets where it holds", r.Func, r.Clause, how)
 		}
 	}

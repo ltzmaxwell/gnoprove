@@ -36,7 +36,9 @@ type codeIndex struct {
 	named    []*types.Named
 	given    map[types.Object][]ast.Expr // what each variable is assigned; a nil entry is not known
 	addr     map[types.Object]bool       // variables a pointer may lead to
+	pointed  map[types.Object]bool       // addr, without a slice variable that is only sliced
 	captured map[types.Object]bool       // variables a function literal reaches out to
+	leaves   map[types.Object]bool       // variables whose reference something else may get (keepsToItself)
 	own      []*codeUnit                 // this package's bodies, and its variables' first values
 	answers  map[string]bool             // mayWrite's answers
 	kinds    map[string]*writeKinds      // writeKindsOf's answers
@@ -197,7 +199,7 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 	if ti.code != nil {
 		return ti.code
 	}
-	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, answers: map[string]bool{}, kinds: map[string]*writeKinds{}, valued: map[string]bool{}, handed: map[string]bool{}, unitKinds: map[string]*writeKinds{}, unitKept: map[string]bool{}}
+	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, pointed: map[types.Object]bool{}, answers: map[string]bool{}, kinds: map[string]*writeKinds{}, valued: map[string]bool{}, handed: map[string]bool{}, unitKinds: map[string]*writeKinds{}, unitKept: map[string]bool{}}
 	ti.code = ix
 	seen := map[*types.Named]bool{}
 	index := func(files []*ast.File, own bool) {
@@ -241,7 +243,7 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 						if r := fn.Type().(*types.Signature).Recv(); r != nil && isPointer(r.Type()) && !isPointer(typ) {
 							// Through an embedded pointer, the variable's own address is not taken.
 							if !ti.throughPointer(typ, fn) {
-								ix.addr[ti.direct(x.X)] = true
+								ix.addr[ti.direct(x.X)], ix.pointed[ti.direct(x.X)] = true, true
 							}
 						}
 					}
@@ -253,6 +255,9 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 					}
 				case *ast.SliceExpr:
 					ix.addr[ti.direct(x.X)] = true
+					if _, isSlice := typeUnder(ti.typeOfAST(x.X)).(*types.Slice); !isSlice {
+						ix.pointed[ti.direct(x.X)] = true
+					}
 				case *ast.AssignStmt:
 					giveAll(x.Lhs, x.Rhs)
 				case *ast.RangeStmt:
@@ -260,7 +265,7 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 				case *ast.UnaryExpr:
 					if x.Op == token.AND {
 						give(x.X, nil)
-						ix.addr[ti.direct(x.X)] = true
+						ix.addr[ti.direct(x.X)], ix.pointed[ti.direct(x.X)] = true, true
 					}
 				case *ast.ValueSpec:
 					for i, id := range x.Names {

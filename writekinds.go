@@ -471,7 +471,11 @@ func (s *writeScan) makes(u *codeUnit, k *writeKinds) {
 	ast.Inspect(u.body, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.CompositeLit, *ast.SliceExpr:
-			made(s.ti.typeOfAST(x.(ast.Expr)))
+			typ := s.ti.typeOfAST(x.(ast.Expr))
+			made(typ)
+			if p, ok := typeUnder(typ).(*types.Pointer); ok { // {} for &T{} in a list
+				made(p.Elem())
+			}
 		case *ast.Ident:
 			v, ok := s.ti.objectOf(x).(*types.Var)
 			switch {
@@ -576,13 +580,27 @@ func (t *translator) mayReturn(fn *types.Func, i, result int) (self, inside bool
 		s.run(false)
 		sig := fn.Type().(*types.Signature)
 		self = result >= sig.Results().Len() || s.results[u.node][result]
-		inside = self || s.reachesStored(sig.Results().At(result).Type(), map[types.Type]bool{})
+		wraps := result >= sig.Results().Len() || s.reachesStored(sig.Results().At(result).Type(), map[types.Type]bool{})
+		inside = self || wraps
 		if self && result < sig.Results().Len() && isFuncType(sig.Results().At(result).Type()) && !typeReaches(ps[min(i, len(ps)-1)].Type(), nil, func(h types.Type) bool { return isFuncType(h) || types.IsInterface(h) }) {
-			self = false // a new function that captured it
+			self, wraps = false, true // a new function that captured it
 		}
-		ix.answers[key], ix.answers[key+" inside"] = self, inside
+		ix.answers[key], ix.answers[key+" inside"], ix.answers[key+" wraps"] = self, inside, wraps
 	}
 	return self, inside
+}
+
+// mayWrap: the given result of the method fn may be a new object that leads to
+// the receiver's memory, whether or not it may also be a part of it.
+func (t *translator) mayWrap(fn *types.Func, result int) bool {
+	self, inside := t.mayReturn(fn, -1, result)
+	ix := t.ti.codeIndexOf()
+	if u := ix.decls[fn]; u != nil && self {
+		if ps := paramObjs(t.ti, u.recv); len(ps) > 0 && ps[0] != nil {
+			return ix.answers[fmt.Sprintf("%p %v %d returns wraps", fn, ps[0].Pos(), result)]
+		}
+	}
+	return inside
 }
 
 func isFuncType(typ types.Type) bool {

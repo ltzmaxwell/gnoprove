@@ -22,6 +22,11 @@ func isPlainPlace(typ types.Type) bool {
 
 // alone: o is a function's own variable that no pointer or literal holds.
 func (ix *codeIndex) alone(ti *typeIndex, o types.Object) bool {
+	return ix.private(ti, o) && !ix.addr[o]
+}
+
+// private: alone, or a slice variable that is sliced: that shares its cells, not it.
+func (ix *codeIndex) private(ti *typeIndex, o types.Object) bool {
 	if ix.captured == nil {
 		ix.captured = map[types.Object]bool{}
 		for lit := range ix.lits {
@@ -36,7 +41,7 @@ func (ix *codeIndex) alone(ti *typeIndex, o types.Object) bool {
 		}
 	}
 	v, ok := o.(*types.Var)
-	return ok && !isPkgLevel(v) && !ix.addr[v] && !ix.captured[v]
+	return ok && !isPkgLevel(v) && !ix.pointed[v] && !ix.captured[v]
 }
 
 // sharesPlace: the struct or array op gives is still the one some place holds.

@@ -16,6 +16,38 @@ import (
 // Two ways around them are refused: a library function that has no contract and
 // writes such an object, and an interface whose methods do.
 
+// modelSays is what a shipped predicate without a body tells a proof about the
+// object beyond the ticket: whoever hands one in owes it. "" is nothing more.
+var modelSays = map[string]string{
+	"avl/ledger Tree":      "every value kept in %s is an int64 of at least 0",
+	"avl/objects TreeOf_T": "every value kept in %s is a *T that is not nil, and none is kept under two keys",
+	"avl/map MapTree":      "no value kept in %s is nil",
+	"avl/pkgmap Tree":      "no value kept in %s is nil",
+	"avl/set SetTree":      "",
+	"bptree/map BTree":     "no value kept in %s is nil, and none is kept under two keys",
+	"bptree/set BSetTree":  "",
+	"fifo/strlist StrList": "every entry of %s is a string",
+	"addrset/set ASet":     "",
+	"chain/banker Bank":    "",
+	"grc20/ledger Ledger":  "",
+	"ownable/owner Owned":  "",
+	"uint256/uint256 U256": "",
+}
+
+// notePredSays keeps modelSays for pred of the module being read.
+func (t *translator) notePredSays(pred string) {
+	key := t.specModule + " " + pred
+	if t.specModuleArg != "" {
+		key = t.specModule + " " + strings.TrimSuffix(pred, "_"+t.specModuleArg) + "_T"
+	}
+	if says := modelSays[key]; says != "" {
+		if t.predSays == nil {
+			t.predSays = map[string]string{}
+		}
+		t.predSays[pred] = strings.Replace(says, "*T ", "*"+t.specModuleArg+" ", 1)
+	}
+}
+
 // modelWrite is a place where the library type owner may be written.
 type modelWrite struct {
 	line  int

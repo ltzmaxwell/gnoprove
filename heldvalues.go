@@ -113,7 +113,7 @@ func (s *specTrans) value(e ast.Expr, text string) string {
 		last := x.Args[len(x.Args)-1]
 		switch fn.Name {
 		case "old", "oldAt", "unfolding":
-			inner := s.expr(last)
+			inner, _ := s.sub(last) // read before: its tests are owed there
 			held := s.value(last, inner)
 			if held == inner || s.err != "" {
 				return text
@@ -123,7 +123,7 @@ func (s *specTrans) value(e ast.Expr, text string) string {
 			}
 		case "ite":
 			for _, a := range x.Args[1:] {
-				if v := s.expr(a); s.value(a, v) != v {
+				if v, _ := s.sub(a); s.value(a, v) != v {
 					return s.fail("`%s` cannot be compared here: it is held as an object; name its fields", exprText(a))
 				}
 			}

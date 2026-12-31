@@ -233,6 +233,7 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 		if m, ok := s.GetAttribute(scopeBeforeAttr).(map[string]string); ok {
 			t.loopNames = mergeNames(t.loopNames, m)
 		}
+		outer := t.loopNames
 		if m, ok := s.GetAttribute(loopShadowAttr).(map[string]string); ok {
 			t.loopNames = mergeNames(t.loopNames, m)
 		}
@@ -249,18 +250,20 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 		}
 		// A loop header's own variables are in scope for its invariant, which
 		// is translated before forStmt runs Init (T199 fix 6).
-		savedVars := t.loopVars
+		savedVars, inner := t.loopVars, t.loopNames
 		wholes := rawWholes(ghosts)
 		for i := range ghosts {
-			t.loopVars = savedVars
+			t.loopVars, t.loopNames = savedVars, inner
 			if isLoop(s) && (strings.HasPrefix(ghosts[i], "invariant ") || strings.HasPrefix(ghosts[i], "decreases")) {
 				t.loopVars = mergeNameSet(t.loopVars, loopHeaderVars(s))
+			} else {
+				t.loopNames = outer // any other rule runs before the loop
 			}
-			t.aboveLoop, t.rawWhole = isLoop(s), wholes[i]
+			t.aboveLoop, t.rawWhole, t.ruleLine = isLoop(s), wholes[i], s.GetSpan().Pos.Line
 			ghosts[i] = t.ghostStmt(ghosts[i], fd)
 			t.aboveLoop, t.rawWhole = false, nil
 		}
-		t.loopVars = savedVars
+		t.loopVars, t.loopNames = savedVars, inner
 		if isLoop(s) {
 			// `invariant` lines go inside the while header
 			var before []string
@@ -338,6 +341,7 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 				continue
 			}
 			t.rawWhole = wholes[i]
+			t.ruleLine = endLine
 			ghost = t.ghostStmt(ghost, fd)
 			t.rawWhole = nil
 			fmt.Fprintf(&b, "%s%s\n", indent, ghost)
@@ -1747,9 +1751,9 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 					fmt.Fprintf(&b, "%sinhale %s != %s\n", indent, ident(string(subj.Name)), ident(gno))
 					a, w := string(subj.Name), gnoDisplayName(fd)
 					t.dropPremise("separation: "+a+" != "+gno+" assumed by "+w+" (grants on", "separation: "+gno+" != "+a+" assumed by "+w+" (grants on")
-					t.premises = append(t.premises, fmt.Sprintf(
-						"separation: %s != %s assumed by %s (%s && %s, and a caller cannot grant full permission to one slice twice)",
-						string(subj.Name), gno, gnoDisplayName(fd), owners[string(subj.Name)], owners[gno]))
+					t.noteApart(w, fmt.Sprintf(
+						"%s != %s assumed by %s (%s && %s, and a caller cannot grant full permission to one slice twice)",
+						a, gno, w, owners[a], owners[gno]))
 					break
 				}
 			}

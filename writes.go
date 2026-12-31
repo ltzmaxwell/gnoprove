@@ -32,6 +32,11 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 		return
 	}
 	t.launderAt = call.GetSpan()
+	defer func(n int) {
+		if len(t.errs) == n {
+			t.refuseBag(call)
+		}
+	}(len(t.errs))
 	t.launderIfaceCall(call, args, argBase, pre, indent)
 	t.launderValueCall(call, args, argBase, pre, indent)
 	if lib, _ := t.libCallSite(call); !lib {

@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**414 of 425 closed, 11 open.**
+**433 of 444 closed, 11 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -517,6 +517,25 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`whole_number_to_float32_rounds_once`](../fp/whole_number_to_float32_rounds_once) | Closed | `FAILS` | float32(n) and float32(float64(n)) are said to be equal; true is asserted, VM false |
 | [`whole_constant_in_a_float32`](../fp/whole_constant_in_a_float32) | Closed | `REFUSED` | The VM rounds a whole constant twice on its way to a float32; true is asserted, VM false |
 | [`foreign_object_from_a_function_a_function_returns`](../fp/foreign_object_from_a_function_a_function_returns) | Closed | `REFUSED` | num.Maker(mk).Set() writes what a function mk returns gives back, a foreign object; result == 5 is asserted, the VM always panics |
+| [`rule_kept_over_a_box_put_in_a_lent_cell`](../fp/rule_kept_over_a_box_put_in_a_lent_cell) | Closed | `FAILS` | init puts x0 in a cell g lends, SetAll writes it there, and the rule x0.N == 0 is taken for granted again; result == 0 is asserted, VM 5 |
+| [`rule_kept_over_a_box_put_through_a_lib_method`](../fp/rule_kept_over_a_box_put_through_a_lib_method) | Closed | `FAILS` | init puts x0 into g with g.Put, SetAll writes it, and the rule x0.N == 0 is taken for granted again; result == 0 is asserted, VM 5 |
+| [`foreign_object_through_a_library_constructor`](../fp/foreign_object_through_a_library_constructor) | Closed | `REFUSED` | NewT keeps the object another realm lends, and SetAll writes it; result == 5 is asserted, the VM always panics |
+| [`foreign_object_given_to_a_library_function_we_get`](../fp/foreign_object_given_to_a_library_function_we_get) | Closed | `REFUSED` | The library hands our literal a function y that writes, and y gets an object of another realm; result == 5 is asserted, the VM always panics |
+| [`foreign_object_given_to_one_through_an_interface`](../fp/foreign_object_given_to_one_through_an_interface) | Closed | `REFUSED` | The library hands our method Do a function y, and y gets an object of another realm; result == 5 is asserted, the VM always panics |
+| [`foreign_object_put_in_a_keeper_we_get`](../fp/foreign_object_put_in_a_keeper_we_get) | Closed | `REFUSED` | The library hands our method Fill a keeper k and writes what is in it, an object of another realm; result == 5 is asserted, the VM always panics |
+| [`rule_kept_over_a_box_our_literal_puts_in_a_lent_cell`](../fp/rule_kept_over_a_box_our_literal_puts_in_a_lent_cell) | Closed | `FAILS` | Our literal puts a fresh box in the cell a library lends it, and x0 is that box; the rule x0.N == 0 is taken for granted again; result == 0 is asserted, VM 5 |
+| [`rule_kept_over_a_box_a_library_hands_out`](../fp/rule_kept_over_a_box_a_library_hands_out) | Closed | `FAILS` | q.Out() hands out what q keeps, x0, and SetX writes it; the rule x0.N == 0 is taken for granted again; result == 0 is asserted, VM 5 |
+| [`contract_lost_by_a_struct_conversion`](../fp/contract_lost_by_a_struct_conversion) | Closed | `REFUSED` | raw(*s) drops the contract Check of the field f, whose requires x >= 0 nobody checks at r.f(-5); result >= 0 is asserted, VM -5 |
+| [`type_test_under_an_if_in_a_requires`](../fp/type_test_under_an_if_in_a_requires) | Closed | `FAILS` | keeps(b, t, v) reads v.(T) only where b is false, and was taken to say so of v always; result is asserted, VM false |
+| [`old_of_a_changed_argument_beside_a_place`](../fp/old_of_a_changed_argument_beside_a_place) | Closed | `REFUSED` | old(pick(p, k)) reads the k of now, not the one of the start; k is what it was is asserted, VM false |
+| [`old_of_a_changed_slice`](../fp/old_of_a_changed_slice) | Closed | `REFUSED` | old(len(xs)) after xs = ys is the length ys had; the length is what it was is asserted, VM false |
+| [`old_of_a_changed_pointer`](../fp/old_of_a_changed_pointer) | Closed | `REFUSED` | old(id(p)) after p = q is q; p is the box it was is asserted, VM false |
+| [`tickets_that_need_two_objects_in_a_function_value`](../fp/tickets_that_need_two_objects_in_a_function_value) | Closed | `REFUSED` | put asks for all of a.n and all of d.n, so a != d is taken for granted; f(x, x) runs it with nobody checking that; result >= 0 is asserted, VM -5 |
+| [`tickets_that_need_two_objects_through_an_interface`](../fp/tickets_that_need_two_objects_through_an_interface) | Closed | `REFUSED` | Put asks for all of a.n and all of d.n, so a != d is taken for granted; i.Put(x, x) runs it with nobody checking that; result >= 0 is asserted, VM -5 |
+| [`half_tickets_of_one_object_in_a_function_value`](../fp/half_tickets_of_one_object_in_a_function_value) | Closed | `REFUSED` | Three half tickets of a, b and c hold together only where the three are not one object; f(x, x, x, y) runs put with nobody checking that; result >= 0 is asserted, VM -5 |
+| [`tickets_through_two_getters_of_one_object`](../fp/tickets_through_two_getters_of_one_object) | Closed | `REFUSED` | F owns one().n and two().n, which are one field; its requires cannot hold, so its body proves anything; result >= 0 is asserted, VM -5 |
+| [`kept_foreign_object_writes_ours`](../fp/kept_foreign_object_writes_ours) | Closed | `REFUSED` | a library keeps the Doer of another realm in a function value and Run has it write our Box; the write runs as that realm; result == 5, VM panics |
+| [`lent_list_brings_a_foreign_object_that_writes_ours`](../fp/lent_list_brings_a_foreign_object_that_writes_ours) | Closed | `REFUSED` | a library puts the Doer of another realm in a list it lends its own code, which has it write our Box; result == 5, VM panics |
 <!-- fp-list:end -->
 
 ---

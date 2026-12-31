@@ -112,6 +112,7 @@ type pointsTo struct {
 	held    map[string]bool // objects someone outside may keep
 	foreign *foreignTypes
 	libs    []ptLib
+	lib     []ptGiven // what library code gets (libbag.go)
 	cellTyp map[string]types.Type  // of a parameter's or result's cell; nil when not known
 	mixed   map[string]bool        // a cell two variables of different types share
 	hidden  map[string]*writeKinds // the objects of hide
@@ -1405,7 +1406,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 				} else if m.Pkg() != nil && !isRealmPath(m.Pkg().Path()) {
 					w.libCall(x, m, append([]string{recv}, callArgs...))
 					gives, inside := t.mayReturn(m, -1, i)
-					if inside && !gives {
+					if t.mayWrap(m, i) {
 						w.library(m, callArgs, res, x, i, recv)
 					} else {
 						w.library(m, callArgs, res, x, i)
@@ -1506,6 +1507,9 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 	if _, isSel := x.Func.(*gnolang.SelectorExpr); !isSel || t.ti.methodOf(x.Func.GetSpan(), calleeName(x.Func)) == nil {
 		// a function value: whatever literal or function it holds returns here
 		p.callvals = append(p.callvals, ptCallVal{w.eval(x.Func), res, i, args})
+		w.gives(x, nil, append([]string{w.eval(x.Func)}, args...))
+	} else if sel := x.Func.(*gnolang.SelectorExpr); len(t.libMethods(t.ti.methodOf(sel.GetSpan(), string(sel.Sel)))) > 0 {
+		w.gives(x, nil, append([]string{w.eval(sel.X)}, args...))
 	}
 	if sel, ok := x.Func.(*gnolang.SelectorExpr); ok && !t.ti.isPackage(sel.X.GetSpan()) {
 		w.eval(sel.X) // an interface's receiver runs its own type's code: not handed out
@@ -1517,6 +1521,7 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 // libCall notes the call x of the library function fn, nil when it is not
 // known, with args, a method's receiver first.
 func (w *ptWalk) libCall(x *gnolang.CallExpr, fn *types.Func, args []string) {
+	w.gives(x, fn, args)
 	l := ptLib{all: args, how: callText(x.Func), given: w.t.givenTypes(x)}
 	for i, a := range args {
 		if fn == nil {

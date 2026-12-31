@@ -5,6 +5,7 @@ package main
 // words, unless the body panics on it before it does anything.
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -67,7 +68,11 @@ func (t *translator) noteTicketFacts(fd *gnolang.FuncDecl, contract, author []st
 	for _, c := range contract {
 		if kw, r := splitLeadingWord(stripViperComments(c)); kw == "requires" {
 			t.ticketFacts(r, nil, nil, func(recv, field string, guards []string) {
-				if field == typeFact || field == unreadFact {
+				pred, content := strings.CutPrefix(field, contentFact)
+				if content && globTxtRe.MatchString(recv) {
+					return // this package filled it, under the model's own rules
+				}
+				if field == typeFact || field == unreadFact || content {
 					when := ""
 					for _, g := range guards {
 						if _, beside := strings.CutPrefix(g, besideGuard); !beside {
@@ -76,6 +81,14 @@ func (t *translator) noteTicketFacts(fd *gnolang.FuncDecl, contract, author []st
 					}
 					if field == unreadFact {
 						add(ticketFact{text: when + gnoLens(gnoNil(t.grantRecvText(elemText(recv)))), path: recv})
+						return
+					}
+					if content {
+						path := gnoLens(gnoNil(t.grantRecvText(elemText(dropBrackets(recv)))))
+						if root := reIdent.FindString(path); strings.HasPrefix(path, root) && names[root] != "" {
+							path = names[root] + path[len(root):]
+						}
+						add(ticketFact{text: when + fmt.Sprintf(t.predSays[pred], path)})
 						return
 					}
 					at := strings.LastIndex(recv, ".(")
@@ -121,8 +134,9 @@ func (t *translator) noteTicketFacts(fd *gnolang.FuncDecl, contract, author []st
 }
 
 const (
-	typeFact     = "(type)"   // in place of a ticket's field: x.(T) says that x holds a T
-	unreadFact   = "(unread)" // a clause with a ticket in a shape not known here
+	typeFact     = "(type)"    // in place of a ticket's field: x.(T) says that x holds a T
+	unreadFact   = "(unread)"  // a clause with a ticket in a shape not known here
+	contentFact  = "(content)" // and the hidden predicate that says it: see predSays
 	forEachGuard = "forall "
 	besideGuard  = "beside " // what the same printed clause says next to the ticket
 )
@@ -319,6 +333,10 @@ func (t *translator) ticketFacts(clause string, guards, in []string, found func(
 		return
 	}
 	pa, ok := t.predAcc[m[1]]
+	if t.predSays[m[1]] != "" && len(args) == 1 {
+		found(strings.TrimSpace(args[0]), contentFact+m[1], guards)
+		return
+	}
 	if !ok || pa.body == "" || len(pa.formals) != len(args) || slices.Contains(in, m[1]) {
 		return
 	}
@@ -611,8 +629,8 @@ func (w *firstUse) local(e ast.Expr) bool {
 		e = ast.Unparen(sel.X)
 	}
 	id, ok := e.(*ast.Ident)
-	if !ok || id.Name == w.fact.when || id.Name == reIdent.FindString(w.fact.path) || strings.Contains(w.fact.path, "["+id.Name+"]") {
-		return false
+	if !ok || slices.Contains(reIdent.FindAllString(w.fact.path+" "+w.fact.when, -1), id.Name) {
+		return false // path would name another place from here on
 	}
 	o := w.ti.objectOf(id)
 	return id.Name == "_" || o != nil && o.Parent() != w.ti.pkg.Scope()
