@@ -338,8 +338,12 @@ func (t *translator) leftOut(fd *gnolang.FuncDecl, refused bool) {
 		if !ok {
 			return true
 		}
-		if tv := info.Types[e]; tv.IsType() || tv.Value != nil {
+		tv := info.Types[e]
+		if tv.IsType() || tv.Value != nil && !measures(info, e) {
 			return false
+		}
+		if tv.Value != nil {
+			return true // len(p.a) is a constant to Go, and the VM reads p
 		}
 		c, call := e.(*ast.CallExpr)
 		if call {
@@ -363,6 +367,19 @@ func (t *translator) leftOut(fd *gnolang.FuncDecl, refused bool) {
 	if left != "" {
 		t.errorf(fd.GetSpan(), "%s in %s is unsupported: the translation leaves it out, and the VM runs it", left, gnoDisplayName(fd))
 	}
+}
+
+// measures: e holds a len or a cap.
+func measures(info *types.Info, e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok {
+			b := callsBuiltin(info, c)
+			found = found || b == "len" || b == "cap"
+		}
+		return !found
+	})
+	return found
 }
 
 // mayAct: c runs code that may write, so it cannot be left out unseen.
@@ -393,11 +410,14 @@ func mayAct(info *types.Info, c *ast.CallExpr) bool {
 // mayStop: e itself, and not only a part of it, may panic.
 func mayStop(info *types.Info, e ast.Expr) bool {
 	switch x := e.(type) {
-	case *ast.StarExpr, *ast.IndexExpr, *ast.SliceExpr, *ast.TypeAssertExpr, *ast.CallExpr:
+	case *ast.StarExpr, *ast.IndexExpr, *ast.SliceExpr, *ast.CallExpr:
 		return true
+	case *ast.TypeAssertExpr:
+		_, ok := info.TypeOf(e).(*types.Tuple) // v, ok := a.(T)
+		return x.Type != nil && !ok
 	case *ast.SelectorExpr:
 		s := info.Selections[x]
-		return s != nil && (s.Indirect() || isPointer(s.Recv()) || types.IsInterface(s.Recv()))
+		return s != nil && s.Kind() != types.MethodExpr && (s.Indirect() || isPointer(s.Recv()) || types.IsInterface(s.Recv()))
 	case *ast.BinaryExpr:
 		switch x.Op {
 		case token.QUO, token.REM, token.SHL, token.SHR, token.EQL, token.NEQ:
