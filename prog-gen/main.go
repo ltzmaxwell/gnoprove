@@ -225,6 +225,9 @@ func report(why map[string]int) {
 }
 
 func falsePromise(p *prog) string {
+	if *bare && p.panics && *pairs {
+		return "// @ nopanic\n"
+	}
 	if *bare {
 		return ""
 	}
@@ -268,7 +271,13 @@ func source(ps []*prog, promise func(*prog) string) string {
 		if strings.HasPrefix(c, stateClaim) {
 			c = ""
 		}
-		b.WriteString("\n" + strings.Replace(p.src, head, "\n"+c+head[1:], 1))
+		src := p.src
+		if *bare && c != "" { // nopanic: of what it calls too
+			src = strings.ReplaceAll(src, "\nfunc ", "\n"+c+"func ")
+			c = ""
+			head = "\n" + head // not there
+		}
+		b.WriteString("\n" + strings.Replace(src, head, "\n"+c+head[1:], 1))
 	}
 	return b.String()
 }

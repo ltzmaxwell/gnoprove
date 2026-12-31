@@ -24,7 +24,10 @@ var pairTypes = []pairType{
 	{"W", `W("abc")`, `W("de")`, `V += "x"`, "r = r*13 + len(V)"},
 	{"S", "S{1, 2}", "S{3, 4}", "V.X = 7", "r = r*13 + V.X*3 + V.Y"},
 	{"O", "O{S{1, 2}, 3}", "O{S{4, 5}, 6}", "V.X = 7", "r = r*13 + V.X*3 + V.Z"},
+	{"D", "D{S{1, 2}, 3}", "D{S{4, 5}, 6}", "V.in.X = 7", "r = r*13 + V.in.X*3 + V.Z"},
+	{"G", "G{D{S{1, 2}, 3}, 4}", "G{D{S{4, 5}, 6}, 7}", "V.d.in.X = 7", "r = r*13 + V.d.in.X*3 + V.d.Z + V.Z"},
 	{"*S", "&S{1, 2}", "&S{3, 4}", "V.X = 7", "if V != nil { r = r*13 + V.X*3 + V.Y }"},
+	{"*S", "(*S)(nil)", "&S{3, 4}", "V.X = 7", "r = r*13 + V.X*3 + V.Y"},
 	{"[2]int", "[2]int{1, 2}", "[2]int{3, 4}", "V[0] = 7", "r = r*13 + V[0]*3 + V[1]"},
 	{"A", "A{1, 2}", "A{3, 4}", "V[0] = 7", "r = r*13 + V[0]*3 + V[1]"},
 	{"[2]S", "[2]S{{1, 2}, {3, 4}}", "[2]S{{5, 6}, {7, 8}}", "V[0].X = 7", "r = r*13 + V[0].X*3 + V[1].Y"},
@@ -67,6 +70,15 @@ var pairSources = []pairSource{
 	{"a literal", "", "LA", ""},
 	{"a conversion", "a := LA", "(T)(a)", "a = LB"},
 	{"a type assertion", "var i any = LA", "i.(T)", "i = LB"},
+	{"behind nil", "var p *T", "*p", ""},
+	{"a field of nil", "var b *B", "b.V", ""},
+	{"promoted by nil", "var b EP", "b.V", ""},
+	{"past the end", "xs := []T{LA}", "xs[1]", ""},
+	{"past the end by a call", "xs := []T{LA}", "xs[ix(st)]", ""},
+	{"a map's nil", "m := map[int]*B{}", "m[1].V", ""},
+	{"another type", "var i any = 2.5", "i.(T)", ""},
+	{"a call of nil", "var fl func() T", "fl()", ""},
+	{"a division", "a := LA", "(a / T(st.cnt))", ""},
 	{"a function literal", "a := LA; fl := func() T { st.cnt++; return a }", "fl()", "a = LB"},
 }
 
@@ -113,6 +125,16 @@ var pairUses = []string{
 	"E.X++",
 	"E.X += st.cnt + 2",
 	"E.S = S{8, 9}",
+	"p := &E.in; AFTER; p.X = 8; SH(E)",
+	"p := &E.in; p.X = 8; v := E; p.X = 9; SH(v)",
+	"p := &E.in; E = LB; SH(E); r += p.X",
+	"p := &E.d; p.in.X = 8; v := E; CH(v); SH(E); r += p.Z",
+	"p := &E.d.in; p.X = 8; v := E.d; v.in.Y = 9; SH(E); r += v.in.X",
+	"p := &E.d.in; q := &E.d; *q = D{S{7, 8}, 9}; SH(E); r += p.X",
+	"E.in = S{8, 9}; AFTER; SH(E)",
+	"f := E.in.M; AFTER; r = f()",
+	"f := E.in.PM; AFTER; f(); SH(E)",
+	"f := E.d.in.M; AFTER; r = f()",
 	"E[0]++",
 	"E[0] += 2",
 	"E[1], E[0] = E[0], E[1]",
@@ -190,9 +212,12 @@ func pairProgram(_ int64, id int) string {
 	if strings.Contains(src.after, "= LB") || strings.Contains(src.after, "CH(") {
 		place = "v9 := " + src.e + "; SH(v9)"
 	}
+	if src.after == "" {
+		use = strings.NewReplacer("AFTER; ", "", " AFTER }", " }").Replace(use)
+	}
 	body := replaceWord(use, "AFTER", src.after)
 	body = replaceWord(body, "E", src.e)
-	body = src.before + "\n" + body + "\n" + place
+	body = strings.Trim(src.before+"\n"+body+"\n"+place, "\n")
 	body = t.fill(body)
 	for _, r := range [][2]string{{"LA", t.a}, {"LB", t.b}, {"T", t.typ}} {
 		body = replaceWord(body, r[0], r[1])
@@ -200,6 +225,7 @@ func pairProgram(_ int64, id int) string {
 	decls := `type N int
 // @ ensures result == int(n)
 func (n N) M() int { return int(n) }
+// @ requires n != nil
 func (n *N) PM() { *n = 9 }
 type F bool
 type W string
@@ -208,8 +234,11 @@ type A [2]int
 type S struct{ X, Y int }
 // @ ensures result == s.X*3 + s.Y
 func (s S) M() int { return s.X*3 + s.Y }
+// @ requires s != nil
 func (s *S) PM() { s.X = 9 }
 type O struct { S; Z int }
+type D struct { in S; Z int }
+type G struct { d D; Z int }
 type I interface{ M() int }
 type B struct { V T; n int }
 // @ requires b != nil && st != nil
@@ -235,7 +264,7 @@ func at(st *St) *B { st.cnt++; return st.h }
 	decls = replaceWord(strings.Replace(decls, "MKRULE", rule, 1), "T", t.typ)
 	all := decls + "\nfunc P() int {\nr := 0\nst := &St{h: &B{}}\n" + body + "\nreturn r*13 + st.cnt\n}\n"
 	// Each program's names are its own: many share a file on the VM.
-	for _, n := range []string{"N", "F", "W", "L", "A", "S", "O", "I", "B", "E", "EP", "St", "ix", "mk", "at", "P"} {
+	for _, n := range []string{"N", "F", "W", "L", "A", "S", "O", "D", "G", "I", "B", "E", "EP", "St", "ix", "mk", "at", "P"} {
 		all = replaceWord(all, n, fmt.Sprintf("%s%d", n, id))
 	}
 	return all

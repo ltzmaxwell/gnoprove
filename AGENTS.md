@@ -335,7 +335,7 @@ Measure before and after; revert anything that only moves the cause.
 | `fp-count.sh -check`, `-vm` | a wrong proof in `fp/LIST` coming back; the ledger page is generated from the list |
 | `go run ./prog-gen -out DIR` | a wrong proof in a random program: it runs each on the VM and asks for `result != ` the answer; by hand, `-only N` repeats one; `-realm` writes realms that share state with another, and asks of every third that a variable never holds what several calls left in it |
 | `sh scripts/run-check.sh` | a wrong translation, without the prover: runs the emitted Viper beside the VM from the same state, call by call, and reports a belief the VM shows to be false (`runcheck/`) |
-| `go run ./prog-gen -pairs -bare -out DIR` | programs for the line above: every type, from every place a value comes from, in every use; run them with `RUNCHECK_PROGS=DIR/false sh scripts/run-check.sh -run TestPrograms -v` |
+| `go run ./prog-gen -pairs -bare -out DIR` | programs for the line above: every type, from every place a value comes from, in every use; run them with `RUNCHECK_PROGS=DIR sh scripts/run-check.sh -run TestPrograms -v` |
 | `scripts/random.sh`, `random-programs` in GitHub Actions | the same on 10 machines, new seeds every night or by hand for longer; the `total` job adds them up, and a log's first line repeats its seed |
 | `check-waves.sh` | an upstream package whose verdict changed; `wave_status.py` writes the counts the READMEs quote |
 | `TestNoNewNameTextComparisons` | code that decides by a name's spelling; `oracle/NAMETEXT` lists the sites left |

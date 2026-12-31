@@ -297,6 +297,8 @@ func TestPrograms(t *testing.T) {
 		n["programs"]++
 		var found []string
 		refused := "" // a function whose own proof fails: what its callers believe is no finding
+		src, _ := os.ReadFile(filepath.Join(root, "tr", id, "p.gno"))
+		nopanic := strings.Contains(string(src), "// @ nopanic\nfunc P")
 		for _, a := range rec.acts {
 			r := Check(p, a, func(string, bool, *Clause) bool { return false })
 			good, blind = good+r.Checked, blind+r.Blind
@@ -308,9 +310,16 @@ func TestPrograms(t *testing.T) {
 			case r.Refused != "":
 				n["REFUSED"]++
 				refused = a.Fn + " " + r.Refused
+			case strings.HasPrefix(r.Unknown, "no body"): // a literal, read where it stands
+				n["nobody"]++
 			case r.Unknown != "":
 				n["UNKNOWN"]++
 				fmt.Println("  UNKNOWN", id, a.Fn, r.Unknown)
+			case nopanic && a.Panicked && r.Unsure != "":
+				n["UNSURE"]++
+				fmt.Println("  UNSURE", id, a.Fn, r.Unsure)
+			case nopanic && a.Panicked:
+				found = append(found, a.Fn+": the VM panicked, and no check of the translation fails")
 			default:
 				n["ok"]++
 			}

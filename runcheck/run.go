@@ -32,6 +32,7 @@ type Result struct {
 	Skipped string // the caller broke a promise the author wrote
 	Checked int    // beliefs compared with the VM
 	Blind   int    // beliefs it could not compare
+	Unsure  string // a check of the translation that it could not decide
 	Doubt   string // a condition only the prover can settle: if it says no, a finding means nothing
 }
 
@@ -750,8 +751,12 @@ func (r *run) stmt(s *Stmt) (to string) {
 	case "goto":
 		panic(jump{s.S})
 	case "assert":
-		if v := r.pure(s.E, r.env, r.st); v == no {
+		switch v := r.pure(s.E, r.env, r.st); v {
+		case no:
 			panic(refuse{fmt.Sprintf("line %d: assert fails: %s", s.Line, text(s.E))})
+		case yes:
+		default:
+			r.Unsure = fmt.Sprintf("line %d: %s", s.Line, text(s.E))
 		}
 	case "inhale", "assume":
 		r.take(s.E, r.env, r.st, one, func(e *Node, v RV) {
