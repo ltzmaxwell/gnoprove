@@ -97,7 +97,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/demo/gnorkle/gnorkle/v0/instance.gno":                9,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/demo/gnorkle/gnorkle/v0/whitelist.gno":               0,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/demo/tests/launderpkg/v0/launderpkg.gno":             2,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/gnoland/blog/v0/blog.gno":                            5,    // a contract-less call may write through an interface/any argument; Blog_Render value receiver (FP-21)
+		"corpus/gno.land/p/gnoland/blog/v0/blog.gno":                            6,    // a contract-less call may write through an interface/any argument; Blog_Render value receiver (FP-21)
 		"corpus/gno.land/p/gnoland/boards/exts/hub/v0/comment.gno":              1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/gnoland/boards/exts/hub/v0/thread.gno":               1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/gnoland/boards/exts/permissions/v0/permissions.gno":  45,   // opaque + non-pure method calls + R11 closure/escape checks
@@ -124,16 +124,16 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/moul/md/v0/md.gno":                                   8,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/moul/typeutil/v0/typeutil.gno":                       143,  // opaque + non-pure IsZero in spec (R9-3 F-11B)
 		"corpus/gno.land/p/moul/ulist/v0/ulist.gno":                             7,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/nt/avl/rotree/v0/rotree.gno":                         1,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/avl/rotree/v0/rotree.gno":                         6,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/bptree/list/v0/list.gno":                          17,   // T247: one nested reach is forgotten type-wide now
 		"corpus/gno.land/p/nt/bptree/rotree/v0/rotree.gno":                      5,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/bptree/v0/tree.gno":                               632,  // opaque args + loop/eval-order soundness guards + R12 C-06 loop slice havoc
 		"corpus/gno.land/p/mason/md/v0/md.gno":                                  1,    // R13-1: permission on LHS of ==> refused
-		"corpus/gno.land/p/nt/commondao/v0/commondao.gno":                       40,   // opaque args + R11/R13 closure/local-struct loop checks
+		"corpus/gno.land/p/nt/commondao/v0/commondao.gno":                       41,   // opaque args + R11/R13 closure/local-struct loop checks
 		"corpus/gno.land/p/nt/commondao/v0/commondao_options.gno":               2,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/nt/commondao/v0/proposal_storage.gno":                2,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/commondao/v0/proposal_storage.gno":                4,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/commondao/v0/readonly.gno":                        3,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/nt/commondao/v0/record.gno":                          13,   // a contract-less call may write through an interface/any argument; ReadonlyVotingRecord value receivers (FP-21)
+		"corpus/gno.land/p/nt/commondao/v0/record.gno":                          16,   // a contract-less call may write through an interface/any argument; ReadonlyVotingRecord value receivers (FP-21)
 		"corpus/gno.land/p/nt/eip712/v0/eip191.gno":                             1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/groups/v0/groups.gno":                             0,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/mdalert/v0/mdalert.gno":                           6,    // T247: six nested reaches are forgotten type-wide now
@@ -317,7 +317,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gnoland/coins/coins.gno":                             15,   // +1 R6-2 F-11: coinsort.Sort(chain.Coins) refused while validCoins is pure
 		"corpus/gno.land/r/gnoland/ghverify/contract.gno":                       2,    // a file of the package is not in the run, so no invariant is kept; an unnamed function value
 		"corpus/gno.land/r/gnoland/home" + "/home.gno":                          0,    // a contract-less call may write through its func() string argument, whose reach the model c
-		"corpus/gno.land/r/gnops/valopers/valopers.gno":                         22,   // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"corpus/gno.land/r/gnops/valopers/valopers.gno":                         39,   // a contract-less call may write through its any argument, whose reach the model cannot boun
 		"corpus/gno.land/r/gov/dao/treasury/v0/treasury.gno":                    6,    // init func-lit escape + param-global aliasing + R12 C-06 loop slice havoc
 		"corpus/tests/zrealm_crossrealm30.gno":                                  3,    // a contract-less call may write through its any argument, whose reach the model cannot boun
 		"corpus/tests/zrealm_crossrealm30b.gno":                                 3,    // a contract-less call may write through its any argument, whose reach the model cannot boun
@@ -386,7 +386,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/nt/ownable2step/v0/ownable2step.gno":                 0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/nt/pausable/v0/pausable.gno":                         18,   // T239: the contract reads Owned, which no declaration emits
 		"corpus/gno.land/p/nt/poa/v0/poa.gno":                                   0,    // T228: opaque-call forget refusals
-		"corpus/gno.land/p/nt/svg/v0/svg.gno":                                   12,   // T228 + R13-1: permission inside || refused
+		"corpus/gno.land/p/nt/svg/v0/svg.gno":                                   14,   // T228 + R13-1: permission inside || refused
 		"corpus/gno.land/p/nt/treasury/v0/banker_coins.gno":                     4,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/onbloc/int256/v0/arithmetic.gno":                     6,    // non-pure sibling IsZero in standalone spec (R9-3 F-11B)
 		"corpus/gno.land/p/onbloc/int256/v0/cmp.gno":                            6,    // non-pure sibling Eq/Sign/Cmp in standalone spec (R9-3 F-11B)
@@ -404,8 +404,8 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gnoland/boards2/v0/format.gno":                       3,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gnoland/boards2/v0/permissions_validators_basic.gno": 6,   // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gnoland/boards2/v0/uris_board.gno":                   9,   // T228: opaque-call forget refusals
-		"corpus/gno.land/r/gnops/valopers/admin.gno":                            4,    // T228: opaque-call forget refusals
-		"corpus/gno.land/r/gnops/valopers/init.gno":                             2,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/gnops/valopers/admin.gno":                            5,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/gnops/valopers/init.gno":                             3,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gnops/valopers/proposal/proposal.gno":                0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gov/dao/impl/v0/govdao.gno":                          24,   // refused bodiless pure func statusOf + param-global aliasing + R12 opaque dedup
 		"corpus/gno.land/r/nt/commondao/v0/realm.gno":                           21,   // refused bodiless pure func membersOwner + invariant callers

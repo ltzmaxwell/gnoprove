@@ -84,6 +84,8 @@ func ownerOf(t types.Type) string {
 func findModelWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, self string, s *swallows, heldRuns map[string]bool) ([]modelWrite, map[string]bool) {
 	var out []modelWrite
 	reads := valuesRead(gofs, info)
+	held := passedAcross(gofs, info, pkg)
+	maps.DeleteFunc(held, func(owner string, _ bool) bool { return !reads[owner] })
 	tested := append([]types.Type(nil), s.tested...)
 	for _, f := range gofs {
 		tested = append(tested, testedIfaces(f, info)...)
@@ -114,8 +116,12 @@ func findModelWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pk
 				msg: fmt.Sprintf("a call of %s is unsupported: it has no contract and may write a %s", what, typ)})
 		}
 		oneOf := func(x *ast.CallExpr, what, key string) { // which one is not known, so no contract speaks for it
-			for _, name := range slices.Sorted(maps.Keys(s.impl[key])) {
-				for _, typ := range sortedKeys(s.mayWrite(name)) {
+			all := map[string]bool{}
+			for name := range s.impl[key] {
+				maps.Copy(all, s.mayWrite(name))
+			}
+			for _, typ := range sortedKeys(all) {
+				if held[typ] {
 					note(x, what, "", typ)
 				}
 			}
@@ -181,9 +187,7 @@ func findModelWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pk
 	for i := range out {
 		out[i].read = reads[out[i].owner]
 	}
-	handed := passedAcross(gofs, info, pkg)
-	maps.DeleteFunc(handed, func(owner string, _ bool) bool { return !reads[owner] })
-	return out, handed
+	return out, held
 }
 
 // runsOthers: x may run code of another package that is not a library's own.
@@ -225,14 +229,22 @@ func runsOthers(x *ast.CallExpr, info *types.Info, pkg *types.Package, lits map[
 }
 
 // passedAcross lists the library types (spotType) of which a value may pass
-// between this package and other code, by the types of what passes. Code that
-// can only hold a struct of ours does not reach its hidden fields.
+// between this package and other code, by the types of what passes and by
+// what a library's struct shows. A hidden field is reached only by the functions
+// of its package, whose types count.
 func passedAcross(gofs []*ast.File, info *types.Info, pkg *types.Package) map[string]bool {
 	out, seen := map[string]bool{}, map[types.Type]bool{}
 	var pass func(typ types.Type)
 	tuple := func(tup *types.Tuple) {
 		for v := range tup.Variables() {
 			pass(v.Type())
+		}
+	}
+	fields := func(u *types.Struct) {
+		for f := range u.Fields() {
+			if f.Exported() || f.Embedded() {
+				pass(f.Type())
+			}
 		}
 	}
 	pass = func(typ types.Type) {
@@ -264,17 +276,20 @@ func passedAcross(gofs []*ast.File, info *types.Info, pkg *types.Package) map[st
 				pass(m.Type())
 			}
 		case *types.Struct:
-			for f := range u.Fields() {
-				if f.Exported() || f.Embedded() || f.Pkg() != pkg {
-					pass(f.Type())
-				}
-			}
+			fields(u)
 		}
 	}
 	called := map[ast.Expr]bool{}
 	for _, f := range gofs {
 		eachConversion(f, info, func(_, from types.Type, _ ast.Node) { pass(from) })
 		ast.Inspect(f, func(n ast.Node) bool {
+			if e, ok := n.(ast.Expr); ok {
+				if lib := namedOf(info.TypeOf(e)); lib != nil && lib.Obj().Pkg() != pkg {
+					if u, ok := lib.Underlying().(*types.Struct); ok {
+						fields(u)
+					}
+				}
+			}
 			switch x := n.(type) {
 			case *ast.FuncDecl:
 				if fn, ok := info.Defs[x.Name].(*types.Func); ok && fn.Exported() {
@@ -320,12 +335,9 @@ func passedAcross(gofs []*ast.File, info *types.Info, pkg *types.Package) map[st
 				for _, a := range x.Args {
 					pass(info.TypeOf(a))
 				}
-				from := fn == nil || openMethod(fn) || fn.Pkg() == nil || isRealmPath(fn.Pkg().Path())
-				if sel, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && !from && fn.Signature().Recv() != nil {
-					from = typeReaches(info.TypeOf(sel.X), nil, mayBeCode)
-				}
-				if from || slices.ContainsFunc(x.Args, func(a ast.Expr) bool { return typeReaches(info.TypeOf(a), nil, mayBeCode) }) {
-					pass(info.TypeOf(x)) // else what a library gives back is new, or was given
+				if fn == nil || fn.Signature().Recv() != nil || fn.Pkg() == nil || isRealmPath(fn.Pkg().Path()) ||
+					slices.ContainsFunc(x.Args, func(a ast.Expr) bool { _, basic := info.TypeOf(a).Underlying().(*types.Basic); return !basic }) {
+					pass(info.TypeOf(x)) // else what a library makes of numbers and strings is new
 				}
 			case *ast.FuncLit:
 				pass(info.TypeOf(x))
@@ -334,6 +346,9 @@ func passedAcross(gofs []*ast.File, info *types.Info, pkg *types.Package) map[st
 				case *types.Func: // used as a value
 					if !called[x] {
 						pass(o.Type())
+						if r := o.Signature().Recv(); r != nil {
+							pass(r.Type())
+						}
 					}
 				case *types.Var:
 					if o.Pkg() != nil && o.Pkg() != pkg && o.Parent() == o.Pkg().Scope() {

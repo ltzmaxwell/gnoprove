@@ -88,7 +88,7 @@ and `-vm` runs on the real VM. **Closed** means the prover fails or refuses the 
 and a VM test shows it is false. **Open** rows are not finished: see each row's note.
 
 <!-- fp-list:begin -->
-**502 of 513 closed, 11 open.**
+**503 of 513 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -112,7 +112,7 @@ and a VM test shows it is false. **Open** rows are not finished: see each row's 
 | [`realms_vacuous_nopanic`](../fp/realms_vacuous_nopanic) | **Open** | `REFUSED` | A vacuity miss: the nopanic-if condition is impossible, so the claim promises nothing; a panic alone does not disprove it |
 | [`refused_entry_reentry`](../fp/refused_entry_reentry) | Closed | `REFUSED` | A refused exported writer drops out of the re-entry set; g==0 is asserted, VM 7 |
 | [`separation_premise_package_global`](../fp/separation_premise_package_global) | Closed | `REFUSED` | A package-global holder gets no separation premise; result==1 is asserted, VM 2 |
-| [`wrapped_clause_nbsp`](../fp/wrapped_clause_nbsp) | **Open** | `ERROR` | A NBSP before a clause keeps raw mode and drops the line; fails only through INTERNAL, so never closes |
+| [`wrapped_clause_nbsp`](../fp/wrapped_clause_nbsp) | Closed | `REFUSED` | A no-break space before a clause dropped the line; a contract with a sign that only looks like a blank is now refused |
 | [`sibdirect_scalar_global`](../fp/sibdirect_scalar_global) | Closed | `FAILS` | A scalar package var written only by a sibling-file body; the whole package form now fails the claim (VM 7) |
 | [`string_literal_ghost_block`](../fp/string_literal_ghost_block) | **Open** | `VERIFIES` | A /*@raw*/ block inside a string literal is mis-scanned; over-refusal, fail-closed, no false proof |
 | [`ghost_g_suffix_collision`](../fp/ghost_g_suffix_collision) | **Open** | `FAILS` | ghostCollision compares after ident() renaming; a _g raw-Viper collision is not refused; no source witness |
