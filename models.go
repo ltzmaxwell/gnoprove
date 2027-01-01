@@ -294,7 +294,7 @@ func runsOthers(x *ast.CallExpr, lits map[*types.Var]bool, heldRuns map[string]b
 			return held && (!ok || g.gives(sig, body))
 		}
 		tv := info.Types[a]
-		if tv.Type == nil || tv.Value != nil || tv.IsNil() || isRealmType(tv.Type) {
+		if tv.Type == nil || tv.IsNil() || isRealmType(tv.Type) {
 			return false
 		}
 		return isFuncType(tv.Type) || held && (g.code(tv.Type) || typeReaches(tv.Type, nil, func(h types.Type) bool {

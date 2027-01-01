@@ -40,3 +40,82 @@ func TestUnreadPromiseFile(t *testing.T) {
 		t.Errorf("given with -spec, yet named: %v", got)
 	}
 }
+
+// TestConstantCarriesCode: a constant whose type has methods of ours hands
+// those methods over like any other value of that type.
+func TestConstantCarriesCode(t *testing.T) {
+	const sink = `// PKGPATH: gno.land/r/demo/w
+package w
+
+// @ invariant a == b
+var a, b int
+
+type T int
+
+type N int
+
+const (
+	X T = 1
+	Y N = 1
+)
+
+func (T) Error() string {
+	a++
+	if a > 0 {
+		panic("x")
+	}
+	b++
+	return ""
+}
+
+func F(cur realm, g func(any)) int {
+	CALL
+	return a - b
+}
+`
+	for call, bad := range map[string]bool{"g(X)": true, "g(X + 1)": true, "g(T(1))": true, "g(Y)": false, "g(1)": false} {
+		_, tr := runTempRealms(t, map[string]string{"w.gno": strings.Replace(sink, "CALL", call, 1)}, "w.gno")
+		if errs := strings.Join(tr.errs, "\n"); strings.Contains(errs, "which is given code") != bad || !bad && errs != "" {
+			t.Errorf("%s: refused must be %v\n%s", call, bad, errs)
+		}
+	}
+	const lib = "package num\n\ntype Giver interface{ Give() func() }\n\ntype K struct{}\n\ntype Q struct{}\n\ntype Doer interface{}\n\nfunc Go(v any) { v.(Giver).Give()() }\n"
+	const top = `// PKGPATH: gno.land/r/demo/w
+package w
+
+import (
+	"gno.land/p/demo/num"
+	"gno.land/p/nt/avl/v0"
+)
+
+// @ use "avl/ledger"
+
+var keep *avl.Tree
+
+var cb func()
+
+type T int
+
+const X T = 1
+
+func (T) Give() func() { return cb }
+
+func Get() *avl.Tree { return keep }
+
+func F(cur realm, f func()) {
+	cb = f
+	t := avl.NewTree()
+	keep = t
+	num.Go(X)
+	_ = t.Get("a")
+}
+`
+	_, tr := runTempRealms(t, map[string]string{
+		"p/gno.land/p/demo/num/gnomod.toml": "module = \"gno.land/p/demo/num\"\ngno = \"0.9\"\n",
+		"p/gno.land/p/demo/num/num.gno":     lib,
+		"w.gno":                             top,
+	}, "w.gno")
+	if errs := strings.Join(tr.errs, "\n"); !strings.Contains(errs, "the model in use says what") {
+		t.Errorf("a constant given to a library beside a tree is not refused: %q", errs)
+	}
+}

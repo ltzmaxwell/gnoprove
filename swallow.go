@@ -590,7 +590,7 @@ func mayRecover(x *ast.CallExpr, info *types.Info, lits map[*types.Var]bool, s *
 // holds none of ours, nor does plain data of the standard library.
 func carriesCode(info *types.Info, a ast.Expr, std map[string]bool) bool {
 	tv := info.Types[a]
-	return !plainStd(tv.Type, std) && tv.Type != nil && !tv.IsNil() && tv.Value == nil && !isRealmType(tv.Type) && (runnable(tv.Type) || holdsCode(tv.Type, map[types.Type]bool{}))
+	return !plainStd(tv.Type, std) && tv.Type != nil && !tv.IsNil() && !isRealmType(tv.Type) && (runnable(tv.Type) || holdsCode(tv.Type, map[types.Type]bool{}))
 }
 
 // plainStd: t is declared by the VM or its standard library and leads to
