@@ -1231,6 +1231,9 @@ nopremise testdata/c7/paramalias_nonentry_ok/paramalias_nonentry_ok.gno
 nopremise testdata/c7/paramalias_bodiless_ok/paramalias_bodiless_ok.gno
 nopremise testdata/c7/paramalias_cond_ok/paramalias_cond_ok.gno
 premise testdata/c8/entryhalf/entryhalf.gno 'panics: Stops does not panic after it writes what `invariant total >= 0` reads'
+premise testdata/c8/purehalf/purehalf.gno 'panics: no call of strings.Repeat in Set panics after a write there'
+premise testdata/c8/localhalf/localhalf.gno 'panics: Run does not panic after it writes what `invariant acc(c.n) && c.n == 0` reads'
+premise testdata/c8/typehalf/typehalf.gno 'panics: (*Counter).Set does not panic after it writes to c'
 premise testdata/c8/rawcall/rawcall.gno 'F: five is called here in the proof only (raw call)'
 premise testdata/c8/keeps/keeps.gno 'nopanic: what Keep gets from x may be stored: it holds no realm value'
 premise testdata/c8/selfany/selfany.gno 'nopanic: no any that Get reads leads back to itself through pointers alone'
