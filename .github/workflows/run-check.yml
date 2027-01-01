@@ -1,0 +1,62 @@
+# The translation beside the VM (runcheck/), without the prover: every machine
+# writes its own share of type x place x use programs (prog-gen -pairs), runs
+# them on the VM, and is red on a belief the VM shows to be false.
+name: run-check
+
+on:
+  schedule:
+    - cron: '20 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      programs:
+        description: 'Programs to write per machine'
+        required: false
+        default: '6000'
+
+concurrency:
+  group: gnoprove-run-check
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  GNO_REPO: ${{ vars.GNO_REPO || 'https://github.com/gnolang/gno' }}
+
+defaults:
+  run:
+    working-directory: tools/gnoprove
+
+jobs:
+  pairs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools/gnoprove
+      - uses: ./tools/gnoprove/.github/actions/setup
+        with:
+          gno-repo: ${{ env.GNO_REPO }}
+      - name: write and translate
+        env:
+          PROGRAMS: ${{ inputs.programs || '6000' }}
+        run: |
+          SEED=$((GITHUB_RUN_NUMBER * 6 + ${{ matrix.part }}))
+          mkdir -p "$RUNNER_TEMP/bin"
+          go build -o "$RUNNER_TEMP/bin/gnoprove" .
+          go build -o "$RUNNER_TEMP/bin/prog-gen" ./prog-gen
+          go build -C "$GNOROOT" -o "$RUNNER_TEMP/bin/gno" ./gnovm/cmd/gno
+          echo "repeat: go run ./prog-gen -pairs -bare -n $PROGRAMS -seed $SEED -out DIR"
+          "$RUNNER_TEMP/bin/prog-gen" -pairs -bare -n "$PROGRAMS" -seed "$SEED" -out "$RUNNER_TEMP/pairs" \
+            -gnoprove "$RUNNER_TEMP/bin/gnoprove" -gno "$RUNNER_TEMP/bin/gno"
+      - name: beside the VM
+        run: |
+          RUNCHECK_PROGS="$RUNNER_TEMP/pairs" sh scripts/run-check.sh -run TestPrograms -v -timeout 0 > "$RUNNER_TEMP/run-check.log" 2>&1 || rc=$?
+          grep -E 'FOUND|UNSURE|^total|^---|^FAIL|panic' "$RUNNER_TEMP/run-check.log" | head -100
+          grep '^total' "$RUNNER_TEMP/run-check.log" >> "$GITHUB_STEP_SUMMARY" || true
+          exit "${rc:-0}"
