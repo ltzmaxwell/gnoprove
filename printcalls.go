@@ -80,8 +80,8 @@ func printCalls(info *types.Info, e ast.Expr, typ types.Type) (out []ast.Expr) {
 }
 
 // writePrints writes the calls out in files: println(e) becomes
-// println(e.Error()). Values that come later, or many from one call, go through
-// a function literal: defer func(p0 T) { println(p0.Error()) }(e).
+// println(e.Error()). Values that come later go through a function literal:
+// defer func(p0 T) { println(p0.Error()) }(e).
 func writePrints(files []*ast.File, info *types.Info, pkg *types.Package) {
 	print := func(call *ast.CallExpr, later bool) {
 		if b := callsBuiltin(info, call); b != "print" && b != "println" {
@@ -98,15 +98,8 @@ func writePrints(files []*ast.File, info *types.Info, pkg *types.Package) {
 			return out, found
 		}
 		var typs []types.Type
-		for _, a := range call.Args {
-			if tup, ok := info.TypeOf(a).(*types.Tuple); ok {
-				later = later || tup.Len() > 1
-				for i := range tup.Len() {
-					typs = append(typs, tup.At(i).Type())
-				}
-			} else {
-				typs = append(typs, info.TypeOf(a))
-			}
+		for _, a := range call.Args { // spreadArgs left one value in each
+			typs = append(typs, info.TypeOf(a))
 		}
 		if !later {
 			call.Args, _ = args(call.Args, typs)

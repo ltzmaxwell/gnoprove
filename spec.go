@@ -720,7 +720,7 @@ func stripComments(s string) string {
 // one quantifier, so a trigger on the innermost covers every variable.
 func (s *specTrans) quantifier(q quantified) string {
 	sc := s.sc
-	var vars, names, ranges []string
+	var vars, names, ranges, strs []string
 	kind := q.kind
 	for {
 		goType := s.t.resolveTypeName(q.typ)
@@ -736,12 +736,17 @@ func (s *specTrans) quantifier(q quantified) string {
 		names = append(names, q.name)
 		if kind == "exists" || s.strict || s.sc.strict || s.assumed() && !boundedBy(q.body, q.name) {
 			in, ok := s.t.valueRange(ident(q.name), goType, 0)
-			if kind != "exists" && !s.strict && !s.sc.strict {
-				if !ok && s.sc.inAssume {
-					in, ok = s.t.narrowRange(ident(q.name), goType, 0)
-				}
-				// No rule can spell a string whose bytes are out of range.
+			given := kind != "exists" && !s.strict && !s.sc.strict
+			if !ok && given && s.sc.inAssume && s.t.shipped {
+				in, ok = s.t.narrowRange(ident(q.name), goType, 0)
+			}
+			// A shipped rule holds of every list of numbers, bytes or not. An
+			// author's is true of strings alone: its trigger must see to it.
+			if given || s.t.shipped && s.sc.inAssume {
 				in = slices.DeleteFunc(in, func(r string) bool { return strings.HasPrefix(r, "(forall ") })
+				if isString(goType) && !s.t.shipped {
+					strs = append(strs, q.name)
+				}
 			}
 			if !ok {
 				return s.fail("%s over %s is unsupported here: the values of that type cannot be told from others", kind, q.typ)
@@ -778,8 +783,11 @@ func (s *specTrans) quantifier(q quantified) string {
 	// No permission is added for the elements a for each reads: a share beside
 	// the author's ownsAll sums past whole, so only an empty slice would do.
 	var parts []string
+	outer := s.t.placed
+	defer func() { s.t.placed = outer }()
 	for _, trig := range triggers {
 		var terms []string
+		s.t.placed = map[string]bool{}
 		trigTrans := &specTrans{t: s.t, sc: inner.sc, fd: s.fd, inTrigger: true, inBody: s.inBody}
 		for _, term := range splitArgs(trig) {
 			text := trigTrans.text(term)
@@ -788,8 +796,17 @@ func (s *specTrans) quantifier(q quantified) string {
 		if trigTrans.err != "" && s.err == "" {
 			s.err = trigTrans.err
 		}
+		for _, name := range strs {
+			if !s.t.placed[name] && s.err == "" {
+				return s.fail("unsupported: a list of numbers may stand for %s in {%s}, and this forall is taken as given: trigger it by %s as the argument of a function or the key of a map", name, trig, name)
+			}
+		}
 		parts = append(parts, "{"+strings.Join(terms, ", ")+"}")
 	}
+	if len(strs) > 0 && len(triggers) == 0 {
+		return s.fail("unsupported: a list of numbers may stand for %s, and this forall is taken as given: write a trigger with %s as the argument of a function or the key of a map", strs[0], strs[0])
+	}
+	s.t.placed = outer
 	inner.wantBool = true
 	out := inner.text(body)
 	if inner.err != "" && s.err == "" {

@@ -47,6 +47,7 @@ def advice(t):
     rules = (
         ("is held in", "name the tree in the contract, has(t, keyOf(t, p)), or reach it from an exported entry"),
         ("no permission is inferred", "write owns/reads for the pointer named, which states the share the author means"),
+        ("may stand for", "give the forall a trigger that has the string as an argument or as a map key"),
         ("no map form", "write the forall over has(m, k) the message gives"),
         ("declared by this package", "write the ghost function the message names, or rename the declaration"),
         ("name of this contract", "write the ghost function the message names, or rename the parameter"),

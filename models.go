@@ -87,8 +87,16 @@ func findModelWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pk
 	held := passedAcross(gofs, info, pkg)
 	maps.DeleteFunc(held, func(owner string, _ bool) bool { return !reads[owner] })
 	tested := append([]types.Type(nil), s.tested...)
+	g := &givers{info: info, pkg: pkg, s: s, bodies: map[*types.Func]*ast.BlockStmt{}, grown: grownLocals(gofs, info)}
 	for _, f := range gofs {
 		tested = append(tested, testedIfaces(f, info)...)
+		for _, d := range f.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok {
+				if fn, ok := info.Defs[fd.Name].(*types.Func); ok {
+					g.bodies[fn] = fd.Body
+				}
+			}
+		}
 	}
 	for _, f := range gofs {
 		if filepath.Base(fset.Position(f.Pos()).Filename) != self {
@@ -130,14 +138,8 @@ func findModelWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pk
 		call = func(x *ast.CallExpr, what string) {
 			if b := callsBuiltin(info, x); b == "print" || b == "println" {
 				for _, a := range x.Args { // it may run a method of each
-					typs := []types.Type{info.TypeOf(a)}
-					if tup, ok := typs[0].(*types.Tuple); ok {
-						typs = tupleTypes(tup)
-					}
-					for _, typ := range typs {
-						for _, m := range printCalls(info, a, typ) {
-							call(&ast.CallExpr{Fun: m.(*ast.CallExpr).Fun, Lparen: x.Lparen}, b+", which runs Error or String of what it is given,")
-						}
+					for _, m := range printCalls(info, a, info.TypeOf(a)) {
+						call(&ast.CallExpr{Fun: m.(*ast.CallExpr).Fun, Lparen: x.Lparen}, b+", which runs Error or String of what it is given,")
 					}
 				}
 				return
@@ -176,7 +178,7 @@ func findModelWrites(gofs []*ast.File, fset *token.FileSet, info *types.Info, pk
 			ast.Inspect(d, func(n ast.Node) bool {
 				if x, ok := n.(*ast.CallExpr); ok {
 					call(x, types.ExprString(x.Fun))
-					if runsOthers(x, info, pkg, lits, heldRuns) {
+					if runsOthers(x, lits, heldRuns, g) {
 						out = append(out, modelWrite{line: fset.Position(x.Lparen).Line, msg: types.ExprString(x.Fun)})
 					}
 				}
@@ -259,7 +261,8 @@ func (t *translator) uncheckedWrites() bool {
 }
 
 // runsOthers: x may run code of another package that is not a library's own.
-func runsOthers(x *ast.CallExpr, info *types.Info, pkg *types.Package, lits map[*types.Var]bool, heldRuns map[string]bool) bool {
+func runsOthers(x *ast.CallExpr, lits map[*types.Var]bool, heldRuns map[string]bool, g *givers) bool {
+	info, pkg := g.info, g.pkg
 	if info.Types[x.Fun].IsType() || ownLit(info, x.Fun, lits) {
 		return false
 	}
@@ -283,17 +286,119 @@ func runsOthers(x *ast.CallExpr, info *types.Info, pkg *types.Package, lits map[
 	}
 	return slices.ContainsFunc(given, func(a ast.Expr) bool {
 		if own := namedFunc(info, a); ownLit(info, a, lits) || own != nil && own.Pkg() == pkg && !openMethod(own) {
-			return false
+			sig, ok := typeUnder(info.TypeOf(a)).(*types.Signature)
+			body := g.bodies[own]
+			if lit, isLit := ast.Unparen(a).(*ast.FuncLit); isLit {
+				body = lit.Body
+			}
+			return held && (!ok || g.gives(sig, body))
 		}
 		tv := info.Types[a]
 		if tv.Type == nil || tv.Value != nil || tv.IsNil() || isRealmType(tv.Type) {
 			return false
 		}
-		return isFuncType(tv.Type) || held && typeReaches(tv.Type, nil, func(h types.Type) bool {
-			n, named := types.Unalias(h).(*types.Named)
-			return mayBeCode(h) || named && n.Obj().Pkg() != nil && n.Obj().Pkg() != pkg && isRealmPath(n.Obj().Pkg().Path()) && runnable(types.NewPointer(h))
-		})
+		return isFuncType(tv.Type) || held && (g.code(tv.Type) || typeReaches(tv.Type, nil, func(h types.Type) bool {
+			n, _ := types.Unalias(h).(*types.Named)
+			for i := 0; n != nil && n.Obj().Pkg() == pkg && i < n.NumMethods(); i++ {
+				if m := n.Method(i); g.gives(m.Signature(), g.bodies[m]) {
+					return true
+				}
+			}
+			return false
+		}))
 	})
+}
+
+// givers finds the functions of ours that give a library that calls them code
+// of others: by a result, or by a store in what they are handed.
+type givers struct {
+	info   *types.Info
+	pkg    *types.Package
+	s      *swallows
+	bodies map[*types.Func]*ast.BlockStmt
+	grown  map[*types.Var]bool // see grownLocals
+	seen   map[*ast.BlockStmt]bool
+}
+
+// code: a value of type t may lead to code of others.
+func (g *givers) code(t types.Type) bool {
+	return t != nil && typeReaches(t, nil, func(h types.Type) bool {
+		n, named := types.Unalias(h).(*types.Named)
+		return mayBeCode(h) || named && n.Obj().Pkg() != nil && n.Obj().Pkg() != g.pkg && isRealmPath(n.Obj().Pkg().Path()) && runnable(types.NewPointer(h))
+	})
+}
+
+func (g *givers) gives(sig *types.Signature, body *ast.BlockStmt) bool {
+	if g.code(sig.Results()) {
+		return true
+	}
+	if body == nil {
+		return slices.ContainsFunc(tupleTypes(sig.Params()), func(t types.Type) bool { return !isFuncType(t) && g.code(t) })
+	}
+	g.seen = map[*ast.BlockStmt]bool{}
+	return g.stores(body)
+}
+
+// stores: body, or a function of ours that it calls, stores what may lead to
+// code of others somewhere else than in a variable of its own.
+func (g *givers) stores(body *ast.BlockStmt) (found bool) {
+	if g.seen[body] {
+		return false // the first look at it answers
+	}
+	g.seen[body] = true
+	ast.Inspect(body, func(n ast.Node) bool {
+		for _, l := range storeSites(n) {
+			if _, name := ast.Unparen(l).(*ast.Ident); !name && g.code(g.info.TypeOf(l)) {
+				found = true
+			}
+		}
+		if x, ok := n.(*ast.CallExpr); ok && !found {
+			found = g.passes(x)
+		}
+		return !found
+	})
+	return found
+}
+
+// passes: the call x stores such a value, or may.
+func (g *givers) passes(x *ast.CallExpr) bool {
+	given := func(a ast.Expr) bool { return g.code(g.info.TypeOf(a)) }
+	switch b := callsBuiltin(g.info, x); {
+	case b == "append":
+		id, _ := ast.Unparen(x.Args[0]).(*ast.Ident)
+		v, _ := g.info.Uses[id].(*types.Var)
+		return len(x.Args) > 1 && given(x.Args[0]) && !g.grown[v] && !g.info.Types[x.Args[0]].IsNil()
+	case b != "":
+		return b == "copy" && given(x.Args[0])
+	case g.info.Types[x.Fun].IsType():
+		return false
+	}
+	if _, lit := ast.Unparen(x.Fun).(*ast.FuncLit); lit {
+		return false // its body is read where it stands
+	}
+	fn := namedFunc(g.info, x.Fun)
+	if fn != nil && g.bodies[fn] != nil {
+		return g.stores(g.bodies[fn])
+	}
+	if !slices.ContainsFunc(x.Args, given) {
+		return false
+	}
+	if fn == nil || openMethod(fn) || fn.Pkg() == g.pkg {
+		return true
+	}
+	to := []types.Type{}
+	if sel, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && fn.Signature().Recv() != nil {
+		to = append(to, g.info.TypeOf(sel.X))
+	}
+	for _, a := range x.Args {
+		to = append(to, g.info.TypeOf(a))
+	}
+	for typ := range g.s.mayWrite(fn.FullName()) {
+		if slices.ContainsFunc(to, func(t types.Type) bool { return t != nil && g.s.mayReach(t, typ, g.pkg, true) }) {
+			return true
+		}
+	}
+	return false
 }
 
 // passedAcross lists the library types (spotType) of which a value may pass
@@ -684,12 +789,21 @@ func noteRetypes(n ast.Node, info *types.Info, out map[ast.Node][]retype) {
 		}
 	}
 	eachPut(n, info, note)
+	compared := func(a, b ast.Expr) { // one is made the other's type
+		for _, p := range [][2]ast.Expr{{a, b}, {b, a}} {
+			if _, basic := typeUnder(info.TypeOf(p[0])).(*types.Basic); !basic {
+				note(info.TypeOf(p[0]), info.TypeOf(p[1]), p[1])
+			}
+		}
+	}
 	ast.Inspect(n, func(n ast.Node) bool { // append(a, b...) takes b as a []T
-		if x, ok := n.(*ast.SwitchStmt); ok && x.Tag != nil { // a case is compared as the tag's type, or the tag as its
+		if x, ok := n.(*ast.BinaryExpr); ok && (x.Op == token.EQL || x.Op == token.NEQ) {
+			compared(x.X, x.Y)
+		}
+		if x, ok := n.(*ast.SwitchStmt); ok && x.Tag != nil {
 			for _, c := range x.Body.List {
 				for _, e := range c.(*ast.CaseClause).List {
-					note(info.TypeOf(x.Tag), info.TypeOf(e), e)
-					note(info.TypeOf(e), info.TypeOf(x.Tag), x.Tag)
+					compared(x.Tag, e)
 				}
 			}
 		}

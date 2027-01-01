@@ -95,7 +95,7 @@ also shared the inner structs and arrays of a value read from storage with its c
 copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tests at 18 places.
 
 <!-- fp-list:begin -->
-**547 of 557 closed, 10 open.**
+**566 of 576 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -655,6 +655,25 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`nopanic_method_value_of_a_type_test`](../fp/nopanic_method_value_of_a_type_test) | Closed | `FAILS` | f := a.(T).V: the translation left the test out; nopanic is asserted, the VM panics |
 | [`nopanic_length_of_a_nil_field`](../fp/nopanic_length_of_a_nil_field) | Closed | `REFUSED` | -len(p.a) of an array is a constant to Go and the translation left p out; nopanic is asserted, the VM panics at p == nil |
 | [`nopanic_length_of_a_division`](../fp/nopanic_length_of_a_division) | Closed | `REFUSED` | The same for int(uint8(len([1]int{1 / n}))); nopanic is asserted, the VM panics at n == 0 |
+| [`one_call_gives_all_the_arguments`](../fp/one_call_gives_all_the_arguments) | Closed | `REFUSED` | num.Write(two(t)): two gives the tree and a string, and no check met them one by one; result != 2 is asserted, the VM gives 2 |
+| [`one_call_gives_a_function_to_run`](../fp/one_call_gives_a_function_to_run) | Closed | `REFUSED` | num.Run(two(f)): two gives the caller's function, which sets a string in our ledger tree; result != 2 is asserted, the VM gives 2 |
+| [`one_call_gives_a_realm_value`](../fp/one_call_gives_a_realm_value) | Closed | `REFUSED` | put(two(1, cur)) stores a realm value; result == 5 is asserted, the VM always panics |
+| [`one_call_gives_another_realms_object`](../fp/one_call_gives_another_realms_object) | Closed | `REFUSED` | w.Write(two()): a library writes another realm's box; result == 5 is asserted, the VM always panics |
+| [`one_call_gives_code_that_stops_halfway`](../fp/one_call_gives_code_that_stops_halfway) | Closed | `REFUSED` | num.Try(two(func() { … })) recovers a panic between two writes; the rule c.N == 0 is asserted, the VM reads 5 |
+| [`callback_gives_the_library_a_function`](../fp/callback_gives_the_library_a_function) | Closed | `REFUSED` | num.Write(func() func() { return f }) runs the caller's f; result != 2 is asserted, the VM gives 2 |
+| [`callback_stores_code_through_a_helper`](../fp/callback_stores_code_through_a_helper) | Closed | `REFUSED` | num.RunK(func() *num.K { k := &num.K{}; put(k, f); return k }): put stores the caller's f in k, which num runs; result != 2 is asserted, the VM gives 2 |
+| [`callback_copies_code_into_a_list`](../fp/callback_copies_code_into_a_list) | Closed | `REFUSED` | num.RunL(func() []func() { fs := make([]func(), 1); copy(fs, []func(){f}); return fs }); result != 2 is asserted, the VM gives 2 |
+| [`printed_object_holds_a_function_in_an_any`](../fp/printed_object_holds_a_function_in_an_any) | Closed | `REFUSED` | println(k): k's String runs what its []any holds, which writes our tree; result != 2 is asserted, the VM gives 2 |
+| [`rule_over_strings_meets_a_list_of_numbers`](../fp/rule_over_strings_meets_a_list_of_numbers) | Closed | `REFUSED` | forall s string :: {len(s)} was used for the []int{300} of the body; result == 5 is asserted, the VM gives 3 |
+| [`callback_rule_over_strings_meets_a_list_of_numbers`](../fp/callback_rule_over_strings_meets_a_list_of_numbers) | Closed | `REFUSED` | The same in what a callback contract promises; result == 5 is asserted, the VM gives 3 |
+| [`rule_over_slices_meets_another_type_of_slice`](../fp/rule_over_slices_meets_another_type_of_slice) | Closed | `REFUSED` | forall s []int was used for a []string; result == 5 is asserted, the VM gives 3 |
+| [`rule_over_pointers_meets_another_type_of_pointer`](../fp/rule_over_pointers_meets_another_type_of_pointer) | Closed | `REFUSED` | forall p *S was used for a *Q, which a helper of the promises took for a *S; result == 5 is asserted, the VM gives 3 |
+| [`prefix_rules_meet_a_list_of_numbers`](../fp/prefix_rules_meet_a_list_of_numbers) | Closed | `FAILS` | The two rules of strings.HasPrefix disagreed about a []int{300}; result == 5 is asserted, the VM gives 3 |
+| [`suffix_rules_meet_a_list_of_numbers`](../fp/suffix_rules_meet_a_list_of_numbers) | Closed | `FAILS` | The same for strings.HasSuffix, told by another function's promise; result == 5 is asserted, the VM gives 3 |
+| [`nopanic_conversion_of_another_realms_struct`](../fp/nopanic_conversion_of_another_realms_struct) | Closed | `REFUSED` | T(s) of a copy of another realm's struct; nopanic is asserted, the VM always panics |
+| [`nopanic_comparison_with_another_realms_array`](../fp/nopanic_comparison_with_another_realms_array) | Closed | `REFUSED` | a == oth.AA makes my [2]int an oth.A; nopanic is asserted, the VM always panics |
+| [`field_of_another_realms_unnamed_struct`](../fp/field_of_another_realms_unnamed_struct) | Closed | `FAILS` | u := oth.U; u.N = 5: a struct type with no name belongs to the realm that wrote it; result == 5 is asserted, the VM always panics |
+| [`nopanic_map_key_of_no_bytes_from_storage`](../fp/nopanic_map_key_of_no_bytes_from_storage) | Closed | `REFUSED` | A stored [0]byte is read back without its list, and a map stops on it; nopanic is asserted, the VM panics |
 | [`previous_realm_is_the_callers_own_value`](../fp/previous_realm_is_the_callers_own_value) | Closed | `FAILS` | A crossed call's cur.Previous() was the caller's cur; Prev(cross(cur)) == cur is asserted, the VM hands out a copy that is never current: false |
 <!-- fp-list:end -->
 
