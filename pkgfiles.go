@@ -49,11 +49,23 @@ func filesOf(dir string, keep func(name string) bool) ([]string, error) {
 	}
 	var out []string
 	for _, e := range entries {
-		if !e.IsDir() && keep(e.Name()) {
-			out = append(out, filepath.Join(dir, e.Name()))
+		if path := filepath.Join(dir, e.Name()); !e.IsDir() && keep(e.Name()) && !isRulesFile(path) {
+			out = append(out, path)
 		}
 	}
 	return out, nil
+}
+
+// isRulesFile reports a file given with -spec. It may stand beside the code, but
+// its author leaves it out of the package.
+func isRulesFile(path string) bool {
+	abs, _ := filepath.Abs(path)
+	for _, spec := range strings.Split(sidecarSpecFlag, ",") {
+		if given, _ := filepath.Abs(strings.TrimSpace(spec)); strings.TrimSpace(spec) != "" && given == abs {
+			return true
+		}
+	}
+	return false
 }
 
 // modulePath is the path the module file of dir gives, "" without such a file.

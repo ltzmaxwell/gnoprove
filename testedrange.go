@@ -102,7 +102,7 @@ func (t *translator) outsideSource() []string {
 	}
 	for _, c := range t.written {
 		loose := !c.isPackage() // a folder of programs, where a file may stand alone
-		if c.errs > c.inits && loose {
+		if loose { // the VM's parser drops the first of two functions of one name unsaid
 			c = withoutClashes(c)
 		}
 		if c.errs > c.inits && loose {
@@ -183,6 +183,9 @@ func withoutClashes(c *packageCheck) *packageCheck {
 			!slices.ContainsFunc(top(f.Body), func(n string) bool { return slices.Contains(ours, n) }) {
 			files = append(files, f)
 		}
+	}
+	if len(files) == len(c.files) {
+		return c
 	}
 	return checkWith(c.dir, c.given, files, c.directive)
 }
@@ -679,6 +682,7 @@ func (r *ranger) call(x *ast.CallExpr) {
 		return
 	}
 	r.out(r.callee(fn), x.Pos())
+	r.h.passed(x, fn.Signature())
 }
 
 // calleesInside are functions of other packages that are inside by name.
@@ -807,8 +811,8 @@ type holders struct {
 
 type keeping struct {
 	e     ast.Expr
-	into  ast.Expr // `x.f = append(x.f, ...)` keeps what x.f had
-	times int
+	into  ast.Expr         // `x.f = append(x.f, ...)` keeps what x.f had
+	loops []*ast.BlockStmt // around it
 }
 
 func newHolders(r *ranger, sig *types.Signature) *holders {
@@ -892,9 +896,10 @@ func (h *holders) put(l, x ast.Expr) {
 	if id, ok := ast.Unparen(l).(*ast.Ident); ok && id.Name == "_" || !h.shared(l) {
 		return
 	}
+	h.copied(x)
 	if o := h.local(l); o != nil {
 		h.from[o] = append(h.from[o], x)
-		if from := h.local(x); from != nil && from != o || h.copies(x) {
+		if from := h.local(x); from != nil && from != o {
 			h.keep(x, nil) // two names, one object
 		}
 		return
@@ -906,6 +911,37 @@ func (h *holders) put(l, x ast.Expr) {
 func (h *holders) copies(x ast.Expr) bool {
 	_, ok := h.r.c.info.TypeOf(x).Underlying().(*types.Struct)
 	return ok && h.shared(x)
+}
+
+// copied notes that a struct is copied from where x reads it, with its objects.
+func (h *holders) copied(x ast.Expr) {
+	switch e := ast.Unparen(x).(type) {
+	case *ast.CompositeLit:
+		return
+	case *ast.CallExpr:
+		if h.r.c.info.Types[e.Fun].IsType() {
+			h.copied(e.Args[0])
+		}
+		return
+	}
+	if h.copies(x) {
+		h.r.out(outHolders, x.Pos())
+	}
+}
+
+// passed notes what a call of a function of this package is given.
+func (h *holders) passed(x *ast.CallExpr, sig *types.Signature) {
+	if h == nil {
+		return
+	}
+	if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && sig.Recv() != nil && !isPointer(sig.Recv().Type()) {
+		h.copied(s.X)
+	}
+	for i, a := range x.Args {
+		if h.copied(a); sig.Variadic() && !x.Ellipsis.IsValid() && i >= sig.Params().Len()-1 {
+			h.element(a) // the call makes a list of these
+		}
+	}
 }
 
 // ranged notes that a range's variable names what the list holds.
@@ -922,6 +958,7 @@ func (h *holders) ranged(s *ast.RangeStmt) {
 // element notes that x is put in a new struct, list or map.
 func (h *holders) element(x ast.Expr) {
 	if h != nil && h.shared(x) {
+		h.copied(x)
 		h.keep(x, nil)
 	}
 }
@@ -948,15 +985,7 @@ func (h *holders) loop(b *ast.BlockStmt, in func()) {
 
 // keep notes that x gets a holder that outlives this statement.
 func (h *holders) keep(x, into ast.Expr) {
-	times := 1
-	for _, o := range h.roots(x) {
-		for _, b := range h.loops {
-			if o.Pos() < b.Pos() || o.Pos() > b.End() {
-				times = 2 // once a round
-			}
-		}
-	}
-	h.keeps = append(h.keeps, keeping{x, into, times})
+	h.keeps = append(h.keeps, keeping{x, into, slices.Clone(h.loops)})
 }
 
 // finish judges what the function kept and gave, all its assignments known.
@@ -970,7 +999,10 @@ func (h *holders) finish() {
 			h.r.out(outHolders, k.e.Pos())
 		}
 		for _, o := range h.objects(h.roots(k.e)) {
-			kept[o] += k.times
+			kept[o]++
+			if slices.ContainsFunc(k.loops, func(b *ast.BlockStmt) bool { return o.Pos() < b.Pos() || o.Pos() > b.End() }) {
+				kept[o]++ // once a round
+			}
 		}
 	}
 	give := func(n map[types.Object]int) {

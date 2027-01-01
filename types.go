@@ -1429,7 +1429,7 @@ func packageFilesInfo(path string, given []*std.MemFile) ([]*std.MemFile, string
 	}
 	for _, e := range entries {
 		file := e.Name()
-		if e.IsDir() || slices.ContainsFunc(given, func(f *std.MemFile) bool { return f.Name == file }) || !loadedWith(given[0].Name, file) {
+		if e.IsDir() || slices.ContainsFunc(given, func(f *std.MemFile) bool { return f.Name == file }) || !loadedWith(given[0].Name, file) || isRulesFile(filepath.Join(filepath.Dir(path), file)) {
 			continue
 		}
 		body, err := os.ReadFile(filepath.Join(filepath.Dir(path), file))
