@@ -80,6 +80,7 @@
 | **FP-55** | **A leak through a `var` named like a type** | The parser gives the names of a `var` no position, so what such a name means could not be looked up. A local `var held any = tree`, in a package with a type `held`, was taken for the type, and returning the tree through it was not seen: `sum(tree) == total` was proved while anyone could change the tree. | `placeVarNames` (`names.go`) gives each `var` name its position before any pass runs; `litCaptures` (`body.go`) asks go/types whose variable a closure uses. | [`TestVarNamesHaveTheirPosition`](../names_test.go); [`leak_through_var_named_type`](../fp/leak_through_var_named_type) | **Closed** |
 | **FP-56** | **A library writes its own fixed state unseen** | A `/p/` package's variables are fixed once it is deployed, and the VM panics on a write. The scan that refuses such calls matched a few written forms: a write through a helper's result, a field, a map, a method value or a callback was missed, and so was a fixed reference the realm kept in a local or a field before handing it back, or a function a caller hands over inside a struct. With no `nopanic` promise the call was proved. | `mayWrite` (`whowrites.go`) follows every body the call may run, by object and not by spelling, and refuses what it cannot follow. The check on another realm's object handed to a library now asks it too. | [`TestWhoWritesFixedState`](../whowrites_test.go), [`TestUnknownCallbackWritesFixedState`](../whowrites_test.go), [`TestForeignRealmRunsUnknownCallback`](../whowrites_test.go), [`TestForeignRealmWritesAsOwner`](../whowrites_test.go); [`library_state_by_return`](../fp/library_state_by_return), [`library_state_by_local`](../fp/library_state_by_local), [`library_state_by_callback`](../fp/library_state_by_callback) | **Closed** |
 | **FP-57** | **Another realm's object held inside mine** | A library method runs as the owner of its receiver, and the VM panics when it writes an object of another realm held inside. The check on held objects was skipped when nothing else in the file used the struct, when the receiver was a local struct or might itself be another realm's, and it passed when the contents could not be read. | `writeKindsOf` (`writekinds.go`) lists the kinds of object the method may write; `launderCheckValue` (`writes.go`) asks who owns each one held inside, and fails on what it cannot read. `refuseMissing` (`prelude.go`) reports a missing package used by a package variable's initial value. | [`TestLibraryMethodMixedOwners`](../whowrites_test.go), [`TestMissingImportInPackageVariable`](../whowrites_test.go); [`library_method_mixed_owners`](../fp/library_method_mixed_owners) | **Closed** |
+| **FP-391** | **The output file of two runs at once** | The generated file was written to the `-o` path and read back for the proof. Another run with the same path could replace it in between, or have it half written, and `verified` was then said of a program that was never proved. | `backendRun` (`main.go`) gives the prover the text this run wrote (`wroteVpr`), for the proof, the vacuity probes and the certificate alike; the file on disk is only for reading. | [`TestProvesTheTextItWrote`](../attack27_test.go) | **Closed** |
 
 ## Re-run Cases
 
@@ -95,7 +96,7 @@ also shared the inner structs and arrays of a value read from storage with its c
 copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tests at 18 places.
 
 <!-- fp-list:begin -->
-**583 of 593 closed, 10 open.**
+**587 of 597 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -692,6 +693,10 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`conversion_stops_between_two_writes`](../fp/conversion_stops_between_two_writes) | Closed | `REFUSED` | T(oth.SS) stops between total = 5 and total = 0, and the caller recovers; Total() == 0 is asserted, the VM gives 5 |
 | [`unwritten_conversion_stops_between_two_writes`](../fp/unwritten_conversion_stops_between_two_writes) | Closed | `REFUSED` | list = oth.Names makes another realm's []string a List, which stops halfway; Total() == 0 is asserted, the VM gives 5 |
 | [`local_writes_the_rules_object_halfway`](../fp/local_writes_the_rules_object_halfway) | Closed | `REFUSED` | q := s.p; q.n = 5 stops before q.n = 0, and the caller recovers; only the contract of Run names c; Total() == 0 is asserted, the VM gives 5 |
+| [`saved_method_of_a_field`](../fp/saved_method_of_a_field) | Closed | `REFUSED` | f := b.V.Set; b.V = 6; f() writes b.V; result == 6 is asserted, the VM gives 9 |
+| [`saved_method_of_an_array_element`](../fp/saved_method_of_an_array_element) | Closed | `REFUSED` | f := xs[1].Set; xs[1] = 3; f() writes xs[1]; result == 3 is asserted, the VM gives 9 |
+| [`method_of_a_field_handed_on`](../fp/method_of_a_field_handed_on) | Closed | `REFUSED` | call(b.V.Set) writes b.V; result == 6 is asserted, the VM gives 9 |
+| [`saved_method_of_a_nested_struct`](../fp/saved_method_of_a_nested_struct) | Closed | `REFUSED` | f := d.in.Put; d.in.X = 6; f() writes d.in.X; result == 6 is asserted, the VM gives 9 |
 <!-- fp-list:end -->
 
 ---
