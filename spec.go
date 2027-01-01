@@ -1113,8 +1113,10 @@ func (t *translator) annotationsAbove(line int) []string {
 	var raw []string
 	nopanics := 0
 	delete(t.nopanicIf, line)
-	if line < 2 {
-		return nil // a synthetic block has no source line above it
+	if line < 2 || line > len(t.lines) {
+		// A synthetic block has no source line above it; a //line directive
+		// can name one past the end, and then the file is refused.
+		return nil
 	}
 	for _, i := range annotationLines(t.lines, line) {
 		clause := specClauseText(t.lines[i])
