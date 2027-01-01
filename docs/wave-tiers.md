@@ -32,7 +32,7 @@ Why a package does not prove: `failed`: the prover cannot prove a rule; `refused
 
 - **Waves 1–7 (70 unmodified upstream `gnolang/gno` packages at `GNO_COMMIT`):**
   - **671 source `func`/method declarations** across the 70 target packages (`661` explicitly annotated in `examples/wave{1..7}/specs/*.spec.gno`, `10` unannotated helpers checked against package/type invariants and safety).
-  - Across the **661 annotated functions** (**1021 `ensures` clauses**): **389 functional**, **191 framing/shape-only**, and **81 `ensures true`**.
+  - Across the **661 annotated functions** (**1022 `ensures` clauses**): **389 functional**, **191 framing/shape-only**, and **81 `ensures true`**.
 - **GnoSwap Mainnet (`gnoswap-labs/gnoswap@bd08145`, 9 Viper+Z3 modules + 2 Lean 4 bit-level files):**
   - **168 source `func`/method declarations** in scope (`162` explicitly annotated in `examples/gnoswap/*.spec.gno`, `6` unannotated helpers/inits checked against realm invariants; `referral/v1.Render` excluded), translating to **170 Viper methods** (including lifted closures / combined `init_genesis`).
   - Across the **162 annotated functions** (**406 `ensures` clauses**): **150 functional**, **12 framing/shape-only**, and **0 `ensures true`**.
@@ -135,7 +135,7 @@ Each package's tier is then assigned mechanically from its function counts (no m
 | wave6 | `p/demo/tests/launderattack/v0` | 15 | 14 | 12 | 0 | 2 | 15 | **Tier 1** |
 | wave7 | `p/nt/fixed/v0` | 62 | 62 | 42 | 3 | 17 | 77 | **Tier 2** |
 | wave7 | `p/jeronimoalbi/mdform/v0` | 11 | 11 | 11 | 0 | 0 | 43 | **Tier 1** |
-| wave7 | `p/nt/markdown/sanitize/v0` | 34 | 34 | 7 | 24 | 3 | 40 | **Tier 2** |
+| wave7 | `p/nt/markdown/sanitize/v0` | 34 | 34 | 7 | 24 | 3 | 41 | **Tier 2** |
 | wave7 | `p/moul/addrset/v0` | 13 | 13 | 8 | 5 | 0 | 26 | **Tier 1** |
 | wave7 | `p/nt/addrset/v0` | 12 | 12 | 8 | 4 | 0 | 24 | **Tier 1** |
 | wave7 | `p/nt/accesscontrol/v0` | 9 | 9 | 9 | 0 | 0 | 25 | **Tier 1** |
