@@ -6,7 +6,7 @@
 //   - imageSchemeAllowed rejects "//", "javascript:", and "mailto:" URLs while
 //     allowing "http://", "https://"
 //   - hasURLScheme rejects empty strings and path-relative "/" strings
-//   - CodeFence returns a backtick fence of length >= 1 (and >= minCount when minCount >= 1)
+//   - CodeFence returns a backtick fence of length >= 1, and >= minCount up to the library's limit of 1024
 //   - setBit frames its bitmap pointers; all 34 sanitizers verify cleanly
 package sanitize
 
@@ -31,7 +31,8 @@ func hasURLScheme(s string) bool
 func imageSchemeAllowed(s string) bool
 
 // @ ensures len(result) >= 1
-// @ ensures minCount >= 1 ==> len(result) >= minCount
+// @ ensures 1 <= minCount && minCount <= 1024 ==> len(result) >= minCount
+// @ ensures minCount > 1024 ==> len(result) >= 1024
 func CodeFence(content string, minCount int) string
 
 // @ requires lo != nil && hi != nil && acc(lo) && acc(hi)
