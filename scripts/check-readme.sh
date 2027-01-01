@@ -80,15 +80,9 @@ while read -r _ i got; do
 	[ "$got" = "$corpus" ] || bad "corpus $i is at $got, docs/details.md says $corpus"
 done < "$OUT.corpus"
 
-# A dirty .gno under a root would pass as the clean commit; other dirt is ignored.
-for root in examples/gno.land/p examples/gno.land/r gnovm/stdlibs; do
-	git -C "$GNO" status --porcelain --untracked-files=all -- "$root" > "$OUT.dirty"
-	if grep '\.gno$' "$OUT.dirty" > "$OUT.dgno"; then
-		bad "$root has modified or untracked .gno files:"; cat "$OUT.dgno"
-	fi
-	n=$(grep -cv '\.gno$' "$OUT.dirty" || true)
-	[ "$n" = 0 ] || { echo "ignored in $root ($n non-.gno):"; grep -v '\.gno$' "$OUT.dirty"; }
-done
+# A dirty .gno would pass as the clean commit; other dirt is ignored.
+sh scripts/gno-tree.sh -clean "$GNO" > "$OUT.dgno"
+[ ! -s "$OUT.dgno" ] || { bad "$GNO has modified or untracked .gno files:"; cat "$OUT.dgno"; }
 
 # Every numeric row is either re-derived or stamped; stamps agree with the prose.
 stamp=$(grep '^Backend rows are stamped' "$OUT.sec" | sed -n 's/^[^`]*`\([0-9a-f]*\)`.*/\1/p')

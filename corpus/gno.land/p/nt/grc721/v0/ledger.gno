@@ -37,7 +37,7 @@ type Extension interface {
 }
 
 type Token struct {
-	id     string // origRealm + "." + symbol + "." + id
+	id     string // raw creation pkgpath + "." + symbol + "." + id
 	name   string
 	symbol string
 	// origRealm is the PkgPath of the realm that created the token, captured

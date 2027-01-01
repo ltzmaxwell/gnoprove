@@ -19,7 +19,7 @@ runs:
         GNO_REPO: ${{ inputs.gno-repo }}
       run: |
         git clone --filter=blob:none "$GNO_REPO" ../../gno
-        git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
+        sh scripts/gno-tree.sh ../../gno
         printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
         echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
     - uses: actions/setup-go@v5

@@ -31,7 +31,7 @@ Why a package does not prove: `failed`: the prover cannot prove a rule; `refused
 ## Exact Count Reconciliation
 
 - **Waves 1–7 (70 unmodified upstream `gnolang/gno` packages at `GNO_COMMIT`):**
-  - **670 source `func`/method declarations** across the 70 target packages (`661` explicitly annotated in `examples/wave{1..7}/specs/*.spec.gno`, `9` unannotated helpers checked against package/type invariants and safety).
+  - **671 source `func`/method declarations** across the 70 target packages (`661` explicitly annotated in `examples/wave{1..7}/specs/*.spec.gno`, `10` unannotated helpers checked against package/type invariants and safety).
   - Across the **661 annotated functions** (**1021 `ensures` clauses**): **389 functional**, **191 framing/shape-only**, and **81 `ensures true`**.
 - **GnoSwap Mainnet (`gnoswap-labs/gnoswap@bd08145`, 9 Viper+Z3 modules + 2 Lean 4 bit-level files):**
   - **168 source `func`/method declarations** in scope (`162` explicitly annotated in `examples/gnoswap/*.spec.gno`, `6` unannotated helpers/inits checked against realm invariants; `referral/v1.Render` excluded), translating to **170 Viper methods** (including lifted closures / combined `init_genesis`).
@@ -132,7 +132,7 @@ Each package's tier is then assigned mechanically from its function counts (no m
 | wave6 | `p/nt/grc721/enumerable/v0` | 15 | 15 | 9 | 6 | 0 | 26 | **Tier 1** |
 | wave6 | `p/leon/coinsort/v0` | 8 | 8 | 5 | 2 | 1 | 14 | **Tier 1** |
 | wave6 | `p/moul/mdtable/v0` | 2 | 2 | 2 | 0 | 0 | 3 | **Tier 1** |
-| wave6 | `p/demo/tests/launderattack/v0` | 14 | 14 | 12 | 0 | 2 | 15 | **Tier 1** |
+| wave6 | `p/demo/tests/launderattack/v0` | 15 | 14 | 12 | 0 | 2 | 15 | **Tier 1** |
 | wave7 | `p/nt/fixed/v0` | 62 | 62 | 42 | 3 | 17 | 77 | **Tier 2** |
 | wave7 | `p/jeronimoalbi/mdform/v0` | 11 | 11 | 11 | 0 | 0 | 43 | **Tier 1** |
 | wave7 | `p/nt/markdown/sanitize/v0` | 34 | 34 | 7 | 24 | 3 | 40 | **Tier 2** |
@@ -143,7 +143,7 @@ Each package's tier is then assigned mechanically from its function counts (no m
 | wave7 | `r/demo/closuretest` | 4 | 4 | 4 | 0 | 0 | 5 | **Tier 1** |
 | wave7 | `r/nt/grc20reg/v0` | 11 | 11 | 6 | 2 | 3 | 14 | **Tier 2** |
 | wave7 | `r/gnoland/coins` | 9 | 9 | 2 | 6 | 1 | 12 | **Tier 2** |
-| **Total** | **70 packages** | **670** | **661** | **389** | **191** | **81** | **1021** | **34 T1 / 24 T2 / 12 T3** |
+| **Total** | **70 packages** | **671** | **661** | **389** | **191** | **81** | **1021** | **34 T1 / 24 T2 / 12 T3** |
 
 ### GnoSwap Mainnet (Viper+Z3 Sidecars)
 

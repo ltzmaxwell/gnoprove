@@ -608,15 +608,14 @@ value held in a struct, a closure environment or a package variable keeps its `f
 a property of the value, not of the scope that holds it.
 
 **Previous and origin** (T122). The other realm methods are frame relations too, read by the frame
-model rather than the opaque `std/realm` stub. `r.Previous()` is `framePrev(frameOf(r))`, the realm the
-frame that minted `r` was called from (`framePrev` of the tx root is the nil user realm); `r.PkgPath()`
+model rather than the opaque `std/realm` stub. `r.Previous()` is `framePrev(frameOf(r))`, a copy of
+the realm value the frame that minted `r` was called with (`framePrev` of the tx root is the nil user realm); `r.PkgPath()`
 is `frameRealmPath(r)`, `r.Address()` is `frameRealmAddr(r)`, and `r.IsUser()`, `r.IsUserCall()`,
 `r.IsUserRun()` and `r.IsCode()` are the predicates `frameIsUser(r)`, `frameIsUserCall(r)`,
 `frameIsUserRun(r)` and `frameIsCode(r)`, with the same definitions the shipped `std/realm` stub carries
 (`frameIsUserCall`/`frameIsCode` from `frameRealmPath`, `frameIsUser` as their union, and a user realm's previous nil).
-A crossing call from a caller whose own `cur` is `c` assumes, in the callee's entry,
-`framePrev(frameOf(cur)) == c` with `frameRealmPath(c)` the caller's path, so `cur.Previous()` inside the
-callee is the caller's realm. For a package that loads `chain/banker`, a crossing entry also inhales the
+`cross(c)` hands the callee a copy of `c`: `cur.Previous()` there has `c`'s path, address, user class and
+previous realm, but it is not `c`, and nothing says it is current (the VM: it never is). For a package that loads `chain/banker`, a crossing entry also inhales the
 banker origin credit: the keeper credits the message's coins to the target realm before the call
 (banker: origin credit), so `coinbal(cur.Address(), d) >= originSend().AmountOf(d)` and `originSpent(d) == 0`
 when the previous frame is the user call. The runtime/unsafe frame stubs read the same relations:

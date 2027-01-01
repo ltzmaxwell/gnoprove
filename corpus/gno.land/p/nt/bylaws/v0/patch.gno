@@ -101,8 +101,8 @@ func (p Patch) IsNoop() bool {
 // @ ensures  reads(b.docs) && reads(BTree(b.docs))
 // @ ensures  result2 != nil || result.Path == path
 func (b *Bylaws) Diff(path, proposed string) (Patch, error) {
-	cur, exists := b.Get(path)
-	return DiffTexts(path, cur, proposed, exists)
+	current, exists := b.Get(path)
+	return DiffTexts(path, current, proposed, exists)
 }
 
 // DiffTexts builds the patch transforming base into proposed for the
@@ -233,15 +233,15 @@ func (b *Bylaws) Apply(p Patch) error {
 	if !IsValidPath(p.Path) {
 		return ErrInvalidPath
 	}
-	cur, exists := b.Get(p.Path)
+	current, exists := b.Get(p.Path)
 	curHash := ""
 	if exists {
-		curHash = HashText(cur)
+		curHash = HashText(current)
 	}
 	if p.Base != curHash {
 		return ErrStalePatch
 	}
-	out, err := replay(cur, p.Ops)
+	out, err := replay(current, p.Ops)
 	if err != nil {
 		return err
 	}

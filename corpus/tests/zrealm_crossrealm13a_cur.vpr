@@ -302,6 +302,9 @@ domain RealmClass {
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
 }
 
+// frameRealmAddr(r): the address the realm value r presents to the caller.
+function frameRealmAddr(r: Ref): Seq[Int]
+
 // a 13-byte string constant
 function strLit_06d55b144696d3fd(): Seq[Int]
   ensures |result| == 13
@@ -370,9 +373,6 @@ function strLit_e1233585f0ea8e3c(): Seq[Int]
   ensures result[8] == 109
   ensures result[9] == 123
   ensures result[10] == 32
-
-// frameRealmAddr(r): the address the realm value r presents to the caller.
-function frameRealmAddr(r: Ref): Seq[Int]
 
 // a 5-byte string constant
 function strLit_54c57d895beec70c(): Seq[Int]
@@ -491,32 +491,32 @@ method format(addr: Seq[Int], path: Seq[Int], top2: Int) returns (res0: Seq[Int]
 method renderCur(cur: Ref) returns (res0: Seq[Int])
 {
   var top3: Int
-  var tmp18: Seq[Int]
+  var tmp21: Seq[Int]
   inhale frameOf(cur) == top3
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 100, 101, 109, 111, 47, 103, 114, 111, 117, 112, 115) // the crossing entry runs in its own realm
-  tmp18 := format(frameRealmAddr(cur), frameRealmPath(cur), top3)
-  res0 := tmp18
+  tmp21 := format(frameRealmAddr(cur), frameRealmPath(cur), top3)
+  res0 := tmp21
 }
 
 method PrintRealm(cur: Ref)
 {
   var top5: Int
-  var tmp21: Seq[Int]
-  var pg1: Seq[Int]
-  var tmp22: Seq[Int]
-  var tmp23: Seq[Int]
-  var pg2: Seq[Int]
   var tmp24: Seq[Int]
+  var pg1: Seq[Int]
+  var tmp25: Seq[Int]
+  var tmp26: Seq[Int]
+  var pg2: Seq[Int]
+  var tmp27: Seq[Int]
   inhale frameOf(cur) == top5
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 100, 101, 109, 111, 47, 103, 114, 111, 117, 112, 115) // the crossing entry runs in its own realm
-  tmp21 := pad(strLit_359a980ffe44ce31(), top5)
-  pg1 := tmp21
+  tmp24 := pad(strLit_359a980ffe44ce31(), top5)
+  pg1 := tmp24
   assert frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 100, 101, 109, 111, 47, 103, 114, 111, 117, 112, 115) // renderCur assumes it at its start: it runs in its own realm
-  tmp22 := renderCur(cur)
-  tmp23 := pad(strLit_15d12273cc1b202f(), top5)
-  pg2 := tmp23
+  tmp25 := renderCur(cur)
+  tmp26 := pad(strLit_15d12273cc1b202f(), top5)
+  pg2 := tmp26
   assert frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 100, 101, 109, 111, 47, 103, 114, 111, 117, 112, 115) // renderPrev assumes it at its start: it runs in its own realm
-  tmp24 := renderPrev(cur)
+  tmp27 := renderPrev(cur)
   slot_reentry()
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
