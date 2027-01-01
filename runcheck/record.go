@@ -87,7 +87,7 @@ func (r *recorder) hook(m *gno.Machine, leave bool) {
 	fr := &m.Frames[i]
 	for n := len(r.stack); n > 0 && (r.stack[n-1].idx > i || !leave && r.stack[n-1].idx == i); n = len(r.stack) {
 		if a := r.stack[n-1].act; a != nil {
-			a.Panicked = true
+			a.Panicked, a.Why = true, why(m)
 		}
 		r.stack = r.stack[:n-1]
 	}
@@ -139,7 +139,7 @@ func (r *recorder) hook(m *gno.Machine, leave bool) {
 	}
 	if m.Exception != nil && m.Exception != fr.LastException { // it leaves by a panic
 		if top.act != nil {
-			top.act.Panicked = true
+			top.act.Panicked, top.act.Why = true, why(m)
 		}
 		return
 	}
@@ -515,6 +515,13 @@ func (c *copier) mapv(m *gno.MapValue, t gno.Type) {
 	}
 }
 
+func why(m *gno.Machine) string {
+	if m.Exception == nil {
+		return ""
+	}
+	return m.Exception.Sprint(m)
+}
+
 // Record runs the tests of the package in dir and records the runs of the
 // functions declared in the packages want accepts. pkgs maps import paths to
 // folders for packages that are not in the gno repository.
@@ -533,6 +540,11 @@ func Record(root, dir, path string, pkgs map[string]string, want func(string) bo
 		gno.RunHook = nil
 		if e := recover(); e != nil {
 			err = fmt.Errorf("%v %s", e, out.String())
+		}
+		for _, f := range r.stack { // what the VM itself gave up in
+			if f.act != nil && err != nil {
+				f.act.Panicked, f.act.Why = true, err.Error()
+			}
 		}
 	}()
 	mpkg := gno.MustReadMemPackage(dir, path, gno.MPAnyAll)

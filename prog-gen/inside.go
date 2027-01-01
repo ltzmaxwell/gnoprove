@@ -1379,7 +1379,10 @@ func (g *rgen) body() {
 	if g.p(60) {
 		g.line("zz := 0")
 		for range 1 + g.r.Intn(2) {
-			g.twist(g.r.Intn(len(twists)))
+			g.twist(twists[g.r.Intn(len(twists))])
+		}
+		if g.realm && g.p(50) {
+			g.twist(callerTwists[g.r.Intn(len(callerTwists))])
 		}
 		twisty = " + zz"
 	}
@@ -1420,6 +1423,17 @@ func insideClaim(p *prog, holds bool) string {
 	return "// @ ensures " + ways[p.id/3%len(ways)] + "\n"
 }
 
+// asCaller makes a realm's program be called by the test itself, by a user or
+// by another realm: a test in the package has the same address as the package.
+func asCaller(id int) string {
+	if !*realm {
+		return ""
+	}
+	return []string{"",
+		"\ttesting.SetRealm(testing.NewUserRealm(\"g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5\"))\n",
+		"\ttesting.SetRealm(testing.NewCodeRealm(\"gno.land/r/gnoprove/other\"))\n"}[id%3]
+}
+
 // insideTest calls each P, and prints its three results.
 func insideTest(ps []*prog, at string) string {
 	var t strings.Builder
@@ -1436,6 +1450,7 @@ func insideTest(ps []*prog, at string) string {
 			fmt.Fprintf(&t, "\tfunc() {\n\t\tdefer func() {\n\t\t\tif recover() != nil {\n\t\t\t\tprintln(\"@P%d panic 0\")\n\t\t\t}\n\t\t}()\n%s\t}()\n", p.id, call)
 			continue
 		}
+		t.WriteString(asCaller(p.id)) // out here: inside revive, cur stays the test's own
 		fmt.Fprintf(&t, "\tif e := revive(func() {\n%s\t}); e != nil {\n\t\tprintln(\"@P%d panic\", e)\n\t}\n", call, p.id)
 		if ofState(p.id) {
 			state := fmt.Sprintf("g%d_0", p.id)

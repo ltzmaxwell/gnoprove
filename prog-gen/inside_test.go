@@ -27,23 +27,31 @@ func insideOnly(t *testing.T, inRealm bool, n int) []*prog {
 
 // Every twist compiles in every place, and its declarations come with it.
 func TestTwistsCompile(t *testing.T) {
-	for id := range len(twists) * twistPlaces {
+	for id := range len(allTwists) * twistPlaces {
 		src := twistProgram(1, id)
 		if err := wellTyped(src); err != nil {
-			t.Errorf("twist %d, place %d: %v\n%s", id%len(twists), id/len(twists), err, src)
+			t.Errorf("twist %d, place %d: %v\n%s", id%len(allTwists), id/len(allTwists), err, src)
+		}
+		if out := source([]*prog{{id: id, src: src, val: "4"}}, falsePromise); !strings.Contains(out, "\n// @ ensures result != 4\nfunc P") {
+			t.Fatalf("twist %d, place %d: no promise\n%s", id%len(allTwists), id/len(allTwists), out)
 		}
 	}
 }
 
 // Every start compiles in every layout, its files put together again.
 func TestStartsCompile(t *testing.T) {
-	was := *realm
-	t.Cleanup(func() { *realm = was })
-	for _, *realm = range []bool{false, true} {
-		for id := range len(starts) * startLayouts * startInits {
-			src := startProgram(1, id)
-			if err := wellTyped(regexp.MustCompile("(?m)^"+fileMark+".*$").ReplaceAllString(src, "")); err != nil {
-				t.Errorf("start %d, realm %v: %v\n%s", id, *realm, err, src)
+	was, late := *realm, *after
+	t.Cleanup(func() { *realm, *after = was, late })
+	for _, *after = range []bool{false, true} {
+		for _, *realm = range []bool{false, true} {
+			for id := range len(starts) * startLayouts * startInits {
+				src := startProgram(1, id)
+				if err := wellTyped(regexp.MustCompile("(?m)^"+fileMark+".*$").ReplaceAllString(src, "")); err != nil {
+					t.Errorf("start %d, realm %v, after %v: %v\n%s", id, *realm, *after, err, src)
+				}
+				if *after && strings.Contains(src, "func init()") {
+					t.Errorf("start %d still has an init function:\n%s", id, src)
+				}
 			}
 		}
 	}

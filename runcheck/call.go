@@ -51,7 +51,67 @@ func (r *run) call(e *Node, en env, s *state) RV {
 			return x
 		}
 	}
+	if v := r.promised(n, a, s); v != nil {
+		return v
+	}
 	return unk{"function " + n}
+}
+
+// promised reads the value of a function without a body from its promise that
+// "result == e": so the file writes a text constant.
+func (r *run) promised(n string, a []RV, s *state) RV {
+	f := r.p.Funcs[n]
+	if f == nil || f.HasBody || r.depth > 200 {
+		return nil
+	}
+	r.depth++
+	defer func() { r.depth-- }()
+	in := env{}
+	for i, p := range f.Params {
+		in[p.Name] = a[i]
+	}
+	for _, c := range f.Pos {
+		e := c.E
+		if e.Op != "==" || e.A[0].Op != "id" || e.A[0].S != "result" || strings.Contains(text(e.A[1]), "result") {
+			continue
+		}
+		if v := r.ev(e.A[1], in, s); !isUnk(v) {
+			return v
+		}
+	}
+	return nil
+}
+
+// caller reads a field of a realm value: its address, its path or the realm
+// before it. They never change, so the latest snapshot will do.
+func (r *run) caller(v RV, name string) RV {
+	x, ok := v.(*ref)
+	if !ok || x == nil || r.st.snap == nil {
+		return nil
+	}
+	e := r.st.snap.index()[x.find().id]
+	if e == nil || e.obj == nil {
+		return nil
+	}
+	t, _ := e.obj.T.(gno.Type)
+	if t == nil {
+		return nil
+	}
+	st, ok := gno.BaseOf(t).(*gno.StructType)
+	if !ok {
+		return nil
+	}
+	for i, f := range st.Fields {
+		if string(f.Name) != name || i >= len(e.obj.F) {
+			continue
+		}
+		vt := &Type{Name: "Seq", A: []*Type{{Name: "Int"}}}
+		if name == "prev" {
+			vt = &Type{Name: "Ref"}
+		}
+		return r.conv(r.st.snap, e.obj.F[i], vt, f.Type, nil)
+	}
+	return nil
 }
 
 func (r *run) share(p *Node, en env, s *state) RV {
@@ -186,6 +246,21 @@ func (r *run) known(n string, a []RV, s *state) RV {
 		}
 	}
 	switch n {
+	case "frameRealmAddr":
+		return r.caller(a[0], "addr")
+	case "frameRealmPath":
+		return r.caller(a[0], "pkgPath")
+	case "frameOf":
+		if x, ok := a[0].(*ref); ok && x != nil {
+			return app{n, a}
+		}
+	case "framePrev", "frameCurrent":
+		if f, ok := a[0].(app); ok && f.f == "frameOf" {
+			if n == "frameCurrent" {
+				return f.a[0]
+			}
+			return r.caller(f.a[0], "prev")
+		}
 	case "aloc":
 		x, ok1 := a[0].(*ref)
 		i, ok2 := intOf(a[1])

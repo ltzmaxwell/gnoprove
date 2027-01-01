@@ -112,15 +112,16 @@ func Reset(cur realm) {
 `
 
 const (
-	pglPath   = "gno.land/p/gnoprove/pgl"
-	pgoPath   = "gno.land/r/gnoprove/pgo"
-	realmPath = "gno.land/r/gnoprove/pg"
+	pglPath     = "gno.land/p/gnoprove/pgl"
+	pgoPath     = "gno.land/r/gnoprove/pgo"
+	realmPath   = "gno.land/r/gnoprove/pg"
+	libraryPath = "gno.land/p/gnoprove/pg"
 )
 
 // realmImports is the import block src needs: Gno refuses an unused one.
 func realmImports(src string) string {
 	var b strings.Builder
-	for _, path := range []string{"errors", "strconv", "strings", pglPath, pgoPath} {
+	for _, path := range []string{"chain/markdown", "chain/runtime", "chain/runtime/unsafe", "errors", "html", "math", "math/bits", "strconv", "strings", pglPath, pgoPath} {
 		if strings.Contains(src, path[strings.LastIndex(path, "/")+1:]+".") {
 			fmt.Fprintf(&b, "import %q\n", path)
 		}

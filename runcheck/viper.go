@@ -88,6 +88,7 @@ type Prog struct {
 	Axioms  map[string]Clause // by name
 	Order   []string          // methods in file order
 	Celled  map[string]bool   // fields whose value sits in a cell of its own: x.f.ptr_T
+	Read    map[string]bool   // fields the file reads; it only writes, or holds, the others
 }
 
 type tok struct {
@@ -709,5 +710,60 @@ func Parse(src string) (o *Prog, err error) {
 	for p.peek().k != 0 {
 		p.top()
 	}
+	o.reads()
 	return o, nil
+}
+
+// reads notes each field the file reads, in its code or in a promise.
+func (o *Prog) reads() {
+	o.Read = map[string]bool{}
+	var in func(e *Node)
+	in = func(e *Node) {
+		if e == nil {
+			return
+		}
+		if e.Op == "." {
+			o.Read[e.S] = true
+		}
+		if e.Op == "call" && e.S == "acc" && len(e.A) > 0 && e.A[0].Op == "." { // holding it is not reading it
+			for _, a := range append(e.A[0].A[:1:1], e.A[1:]...) {
+				in(a)
+			}
+			return
+		}
+		for _, a := range e.A {
+			in(a)
+		}
+	}
+	clauses := func(l []Clause) {
+		for _, c := range l {
+			in(c.E)
+		}
+	}
+	var code func(l []*Stmt)
+	code = func(l []*Stmt) {
+		for _, s := range l {
+			in(s.E)
+			for _, t := range s.L {
+				if t.Op == "." && len(t.A) > 0 { // written, and read up to there
+					t = t.A[0]
+				}
+				in(t)
+			}
+			clauses(s.Inv)
+			code(s.Body)
+			code(s.Else)
+		}
+	}
+	for _, m := range []map[string]*Func{o.Funcs, o.Preds, o.Methods, o.Domain} {
+		for _, f := range m {
+			in(f.Body)
+			clauses(f.Pre)
+			clauses(f.Pos)
+			code(f.Code)
+		}
+	}
+	for _, c := range o.Axioms {
+		in(c.E)
+	}
 }
