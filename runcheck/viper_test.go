@@ -43,3 +43,14 @@ func TestCelledFields(t *testing.T) {
 		t.Errorf("celled fields = %v, want B_V alone", p.Celled)
 	}
 }
+
+// A statement may open with a bracket: it is no call of the line before.
+func TestBracketOnTheNextLine(t *testing.T) {
+	p, err := Parse("field f: Int\nmethod m(a: Ref, b: Ref)\n{\n  assert a != null\n  (a == b ? a : b).f := 5\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(p.Methods["m"].Code); n != 2 {
+		t.Errorf("read %d statements, want 2", n)
+	}
+}

@@ -50,8 +50,9 @@ func undeclaredCalls(vpr string) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, m := range reCall.FindAllStringSubmatchIndex(src, -1) {
-		// Not a selector: `x.f(` is a field, not a global name.
-		if m[2] > 0 && (src[m[2]-1] == '.' || isWordByte(src[m[2]-1])) {
+		// Not a selector: `x.f(` is a field, not a global name. Nor a bracket on
+		// the next line: it opens a statement, `(c ? m[1] : null).f := 5`.
+		if m[2] > 0 && (src[m[2]-1] == '.' || isWordByte(src[m[2]-1])) || strings.Contains(src[m[3]:m[1]], "\n") {
 			continue
 		}
 		name := src[m[2]:m[3]]
