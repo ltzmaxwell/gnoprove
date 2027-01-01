@@ -293,7 +293,7 @@ type translator struct {
 	escapes      map[string]bool
 	dynCallers   map[string]bool
 	invReq       map[string]bool            // unexported methods assuming the invariant (invRequirers)
-	takesRule    map[string]bool            // functions whose translated contract takes a rule as given
+	takesRule    map[string]bool            // functions whose translated contract takes a rule as given: true if they promise something too
 	escInto      map[string]string          // imported package path -> the escape into it
 	litDyn       []int                      // per literal lifted: -1 contracted, 1 a re-entering call inside
 	litCon       []string                   // per literal lifted: the contract it is checked against
@@ -368,7 +368,7 @@ type translator struct {
 	// point (and escaping callback), inspired by Certora CVL parametric rules.
 	entryRules []entryRule
 	rulesRead  []ruleReads // see halfDoneRule
-	callOf     map[string]placedCall // see callMayWrite
+	exprAt     map[string]placedExpr // see gnoExpr
 	// assumedFn: functions with an assumed contract; typedModel: see noteAssumedFn
 	assumedFn, typedModel map[string]bool
 	// Type invariants and what placing them needs; see globals.go.

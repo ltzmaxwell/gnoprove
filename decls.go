@@ -2684,7 +2684,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		entryInvReqs = append(entryInvReqs, grants...)
 		entryInvReqs = append(entryInvReqs, clauses...)
 		if len(invs) > 0 || len(clauses) > 0 {
-			t.takesRule[gnoDisplayName(fd)] = true
+			t.takesRule[gnoDisplayName(fd)] = len(author) > 0 || t.nopanicOn()
 		}
 		aliasClauses := append(append([]string(nil), author...), t.globalClauses(t.declName(fd))...)
 		aliasClauses = append(aliasClauses, entryInvReqs...)
@@ -3538,6 +3538,27 @@ type inferFn struct {
 
 var inferTreeWrites = map[string]bool{"Set": true, "Remove": true}
 
+// markSourceNopanic puts the nopanic lines of the source on each function, for
+// attachSidecarSpecs to count those of a -spec file with them.
+func (t *translator) markSourceNopanic(files []*gnolang.FileNode, srcs [][]string) {
+	lines := t.lines
+	for i, fn := range files {
+		t.lines, t.nopanicAt, t.nopanicIf = srcs[i], map[int]bool{}, map[int]nopanicIfInfo{}
+		for _, d := range fn.Decls {
+			fd, ok := d.(*gnolang.FuncDecl)
+			if !ok {
+				continue
+			}
+			line := fd.GetSpan().Pos.Line
+			if t.annotationsAbove(line); t.nopanicAt[line] {
+				fd.SetAttribute(nopanicAttr, true)
+				fd.SetAttribute(nopanicIfAttr, t.nopanicIf[line])
+			}
+		}
+	}
+	t.lines, t.nopanicBad = lines, nil
+}
+
 // inferSources decides, once per translation and before any pass, the
 // permissions each function is given without the author writing them
 // (gnoprove-readable.md section 3). They ride on the FuncDecl.
@@ -3547,6 +3568,7 @@ func inferSources(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) 
 	}
 	h := newTranslator(strings.Join(srcs[0], "\n"), tis[0])
 	h.pkg = tis[0].pkg.Name()
+	h.markSourceNopanic(files, srcs)
 	h.attachSidecarSpecs(files, srcs)
 	h.findObjectTrees(files, srcs, tis)
 	treePred, invTypes, fns := false, map[string]bool{}, map[string]*inferFn{}
@@ -3668,6 +3690,11 @@ func inferSources(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) 
 		f.fd.SetAttribute(calleeClausesAttr, append(append([]string{}, f.author...), f.clauses...))
 		if f.nopanic {
 			f.fd.SetAttribute(nopanicAttr, true)
+			if own, beside := f.fd.GetAttribute(sidecarNopanicAttr).(nopanicLines); beside { // counted with a -spec file's
+				f.npIf, _ = f.fd.GetAttribute(nopanicIfAttr).(nopanicIfInfo)
+				own.info.pure = f.pure
+				f.fd.SetAttribute(sidecarNopanicAttr, own)
+			}
 			f.npIf.pure = f.pure
 			f.fd.SetAttribute(nopanicIfAttr, f.npIf)
 		}

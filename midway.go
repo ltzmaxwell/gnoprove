@@ -22,7 +22,7 @@ func (t *translator) mayPanicMidway(fd *gnolang.FuncDecl, s invSlot) bool {
 	for i := range fd.Body {
 		head.Body = fd.Body[:i+1]
 		if w, calls := t.slotWrites(&head, s.name, t.structNamed(s.typ)); len(w)+len(calls) > 0 {
-			m := midway{t: t, slot: s.name}
+			m := midway{t: t, slot: s.name, gives: resultTypes(t.funcObject(fd))}
 			m.run(fd.Body[i:])
 			return m.bad
 		}
@@ -39,6 +39,9 @@ func (t *translator) litPanicsMidway(fd *gnolang.FuncDecl, s invSlot) bool {
 			lit := gnolang.FuncDecl{Body: x.Body}
 			if w, calls := t.slotWrites(&lit, s.name, t.structNamed(s.typ)); len(w)+len(calls) > 0 {
 				m := midway{t: t, slot: s.name}
+				if sig, ok := t.ti.at(x.GetSpan()).(*types.Signature); ok {
+					m.gives = sig.Results()
+				}
 				m.run(x.Body)
 				bad = bad || m.bad
 			}
@@ -53,7 +56,15 @@ func (t *translator) litPanicsMidway(fd *gnolang.FuncDecl, s invSlot) bool {
 type midway struct {
 	t          *translator
 	slot       string
+	gives      *types.Tuple // what the function returns
 	wrote, bad bool
+}
+
+func resultTypes(f *types.Func) *types.Tuple {
+	if f == nil {
+		return nil
+	}
+	return f.Signature().Results()
 }
 
 func (m *midway) run(body gnolang.Body) {
@@ -75,15 +86,21 @@ func (m *midway) stmt(st gnolang.Stmt) {
 			calm = m.calm(e) && calm
 			calls = calls || m.calls(e)
 		}
-		for _, e := range x.Lhs {
+		for i, e := range x.Lhs {
 			calm = m.calm(e) && calm
+			if len(x.Lhs) == len(x.Rhs) {
+				to := m.t.ti.at(e.GetSpan())
+				n, name := e.(*gnolang.NameExpr)
+				calm = calm && (to == nil && x.Op == gnolang.DEFINE || name && n.Name == "_" || m.keepsType(x.Rhs[i], to))
+			}
 		}
 		m.wrote = m.wrote || len(x.Lhs) > 1 && !calm
 		m.bad = m.bad || calls
 		m.assign(calm, x.Lhs...)
 	case *gnolang.ReturnStmt:
-		for _, e := range x.Results {
+		for i, e := range x.Results {
 			m.eval(e)
+			m.bad = m.bad || m.wrote && !(i < m.gives.Len() && m.keepsType(e, m.gives.At(i).Type()))
 		}
 	case *gnolang.BlockStmt:
 		m.run(x.Body)
@@ -99,6 +116,17 @@ func (m *midway) stmt(st gnolang.Stmt) {
 	default:
 		m.wrote, m.bad = true, true
 	}
+}
+
+// keepsType: e goes into a to without a conversion that the VM stops when e is
+// another realm's: of a value that is not basic, into another type of its kind.
+func (m *midway) keepsType(e gnolang.Expr, to types.Type) bool {
+	from := m.t.ti.at(e.GetSpan())
+	if m.t.ti.isNil(e) || from != nil && to != nil && (types.Identical(from, to) || types.IsInterface(to)) {
+		return true
+	}
+	_, basic := underlying(from).(*types.Basic)
+	return basic
 }
 
 // assign: a store whose sides were worked out, calm or not, before it.

@@ -249,6 +249,7 @@ func TestRulesFilesAgree(t *testing.T) {
 		{"// @ nopanic\n" + f, []string{"// @ nopanic if x > 0\n" + sig}, "a second nopanic line"},
 		{f, []string{"// @ nopanic if x > 0\n" + sig, "// @ nopanic if x < 0\n" + sig}, "a second nopanic line"},
 		{f, []string{"// @ nopanic\n" + sig}, ""},
+		{"// @ pure\nfunc F(x int) int { return x }\n", []string{"// @ nopanic if x > 0\n" + sig}, "a pure function"},
 		{f, []string{"import \"strings\"\n\n// @ ensures strings.Contains(\"a\", \"a\")\n" + sig}, "imports strings, which the source does not"},
 	} {
 		dir := t.TempDir()

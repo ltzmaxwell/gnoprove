@@ -60,9 +60,15 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 		eachReuse(f, info, nameless, func(at ast.Node, name string) {
 			note(at, "assigning %s is unsupported: it began as a part x[a:b] of a named type, so the VM gives it no name; declare it with its type", name)
 		})
-		bare := func(e ast.Expr) {
-			if bareInterface(e, info) {
-				note(e, "comparing %s is unsupported: the VM drops the conversion, so put it in a variable first", types.ExprString(e))
+		bare := func(x, y ast.Expr, consts bool) {
+			for _, e := range [][2]ast.Expr{{x, y}, {y, x}} {
+				in := bareInterface(e[0], info)
+				if in == nil || !info.Types[in].IsNil() && !(consts && looseResult(e[1], info)) ||
+					info.Types[in].IsNil() && (types.IsInterface(info.TypeOf(e[1])) || info.Types[e[1]].IsNil()) {
+					continue
+				}
+				note(e[0], "comparing %s with %s is unsupported: the VM drops the conversion, so put it in a variable first", types.ExprString(e[0]), types.ExprString(e[1]))
+				return
 			}
 		}
 		turned := map[ast.Expr]bool{} // comparisons whose place does give them the named type
@@ -162,10 +168,9 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 				stays(x, v, placeType(info, x.Value))
 			case *ast.SwitchStmt:
 				if x.Tag != nil {
-					bare(x.Tag)
 					for _, c := range x.Body.List {
 						for _, v := range c.(*ast.CaseClause).List {
-							bare(v)
+							bare(x.Tag, v, false)
 						}
 					}
 				}
@@ -183,8 +188,7 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 				if !comparison(x.Op) || info.Types[x].Value != nil {
 					return true
 				}
-				bare(x.X)
-				bare(x.Y)
+				bare(x.X, x.Y, true)
 				if (x.Op == token.EQL || x.Op == token.NEQ) && nameless(x.X) != nameless(x.Y) {
 					note(x, "%s is unsupported: the VM finds a part x[a:b] of a named string equal to no constant, so convert it to its type first", types.ExprString(x))
 				}
@@ -204,14 +208,35 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 	return out
 }
 
-// bareInterface: e converts nil or a constant straight to an interface.
-func bareInterface(e ast.Expr, info *types.Info) bool {
+// bareInterface is the nil or the constant that e converts straight to an
+// interface, or nil.
+func bareInterface(e ast.Expr, info *types.Info) ast.Expr {
 	c, ok := ast.Unparen(e).(*ast.CallExpr)
 	if !ok || !info.Types[c.Fun].IsType() || len(c.Args) != 1 || !types.IsInterface(info.TypeOf(c.Fun)) {
-		return false
+		return nil
 	}
-	arg := info.Types[ast.Unparen(c.Args[0])]
-	return arg.IsNil() || arg.Value != nil || bareInterface(c.Args[0], info)
+	arg := ast.Unparen(c.Args[0])
+	if tv := info.Types[arg]; tv.IsNil() || tv.Value != nil {
+		return arg
+	}
+	return bareInterface(arg, info)
+}
+
+// looseResult: e is a constant with no type of its own, as a comparison of
+// two constants is whatever their types.
+func looseResult(e ast.Expr, info *types.Info) bool {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.UnaryExpr:
+		return looseResult(x.X, info)
+	case *ast.BinaryExpr:
+		if comparison(x.Op) {
+			return info.Types[x].Value != nil
+		}
+		if x.Op == token.LAND || x.Op == token.LOR {
+			return info.Types[x].Value != nil && (looseResult(x.X, info) || looseResult(x.Y, info))
+		}
+	}
+	return looseConst(e, info)
 }
 
 // namelessIn says which expressions of f have a named type that the VM's

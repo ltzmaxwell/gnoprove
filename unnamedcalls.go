@@ -145,7 +145,12 @@ func (t *translator) refuseRuledStarts(paths []string) {
 	}
 	info, ix := t.ti.goInfo, t.ti.codeIndexOf()
 	ruled := func(fn *types.Func) bool {
-		return fn.Pkg() == t.ti.pkg && ix.decls[fn.Origin()] != nil && t.takesRule[astDisplayName(ix.decls[fn.Origin()].node.(*ast.FuncDecl))]
+		at := ix.decls[fn.Origin()]
+		if fn.Pkg() != t.ti.pkg || at == nil {
+			return false
+		}
+		promises, takes := t.takesRule[astDisplayName(at.node.(*ast.FuncDecl))]
+		return promises || takes && !t.sealedOff(at.node.(*ast.FuncDecl).Body)
 	}
 	// h is a type of ours with a method that takes a rule, or may hide one.
 	hands := func(h types.Type) bool {
@@ -197,6 +202,26 @@ func (t *translator) refuseRuledStarts(paths []string) {
 			})
 		}
 	}
+}
+
+// sealedOff: body names no package variable and runs no code but builtins, so
+// no rule matters to what it does.
+func (t *translator) sealedOff(body *ast.BlockStmt) bool {
+	if body == nil {
+		return false
+	}
+	info, ok := t.ti.goInfo, true
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.Ident:
+			v, _ := info.Uses[x].(*types.Var)
+			ok = ok && (v == nil || !packageVar(v))
+		case *ast.CallExpr:
+			ok = ok && (info.Types[x.Fun].IsType() || info.Types[x.Fun].IsBuiltin())
+		}
+		return ok
+	})
+	return ok
 }
 
 // owedAnyway: a call that breaks clause gets nowhere, for fd panics on it first.

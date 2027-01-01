@@ -1077,6 +1077,13 @@ func (t *translator) genesisClauses(fd *gnolang.FuncDecl, scope *specScope, cont
 			if zeros, _ := fd.GetAttribute(genesisZerosAttr).([]string); slices.ContainsFunc(zeros, func(z string) bool {
 				return reWord(globalLoc(z)).MatchString(v) || strings.Contains(v, "("+globalLoc(z)+")")
 			}) {
+				if slices.ContainsFunc(zeros, func(z string) bool {
+					used := reWord(globalLoc(z))
+					return used.MatchString(v) && slices.ContainsFunc(head, func(h string) bool { return !strings.HasPrefix(h, "(forall ") && used.MatchString(h) })
+				}) {
+					t.errorf(fd.GetSpan(), "unsupported in init: a second ticket for the same starting value, in the invariant conjunct `%s`: the two together may be more than there is", c)
+					continue
+				}
 				head = append(head, v)
 				p := fmt.Sprintf("%s: invariant conjunct %s assumed at genesis, on the zero value init starts from", t.pkg, resugar(c))
 				// Tested when the shipped module's oracle runs its zero value (`// zero value: P`).
