@@ -500,7 +500,9 @@ sets after the struct is built (`setonce.go`) stays, since nothing can change it
 
 **Exported variables.** Outside code can take the address of a realm's exported variable, and a library value or
 closure that holds it writes with the authority of the realm that runs it, so every exported variable of a realm is
-forgotten at each re-entry point. A `/p/` package's variables are frozen once it is deployed. A file with no
+forgotten at each re-entry point. A `/p/` package's variables are frozen once it is deployed: a function of its own
+that may write one after the start is refused (`afterstart.go`), and with no path given it is outside the tested
+range. A file with no
 `// PKGPATH:` line and no gnomod.toml is read as a library, and the output names the exported variables taken as fixed
 (`READ AS A LIBRARY`), unless it can only be a realm: it declares a crossing function, imports a realm, or lies in a
 `gno.land/r/` folder.
@@ -3198,6 +3200,7 @@ reason about.
 | `unsupported: %s may run a method of %s that writes through %s as the owner of its receiver, which may be another realm: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write %s, which may be another realm's object and has no form a check can take: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s may write a variable of this package, or what one refers to%s: a /p/ package cannot change after it has started, and the VM stops such a run` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write what %s returns to it, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write what %s stores in an object it is lent, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write what it is handed in a method it calls on %s, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |

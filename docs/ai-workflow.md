@@ -96,7 +96,7 @@ gnoprove -strict-ai -check-overflow -verify -vacuity -counterexample \
 examples/ai-workflow/grant_vesting/draft_v1/vesting.gno:57: in Revoke: [0] Postcondition of Revoke might not hold. Assertion claimed <= totalGrant might not hold.
     generated: ensures globals().glob_claimed >= 0 && globals().glob_claimed <= globals().glob_totalGrant
   where: height = 0, vested = 0, refund = 6754, result = 6754, totalGrant = 0, old(totalGrant) = 6754, claimed = 6754, startHeight = 6754, endHeight = 6754, ratePerBlock = 6754, revoked = true, old(revoked) = false
-no vacuity: all 7 bodies can be run to the end
+no vacuity found: 7 bodies, each can be run to the end as far as the prover sees
 ```
 
 The solver found an exact exploit trace: the beneficiary has already claimed `6754`, `Revoke(height=0)` computes `vested = 0`, refunds the full `6754` back to the DAO, and leaves `claimed = 6754 > totalGrant = 0` — breaking realm solvency and double-spending the grant.
@@ -132,8 +132,8 @@ gnoprove -strict-ai -check-overflow -verify -vacuity -counterexample \
 **Observed output:**
 
 ```text
-no vacuity: all 7 contracts are satisfiable
-no vacuity: all 7 bodies can be run to the end
+no vacuity found: 7 contracts, none contradicts itself as far as the prover sees
+no vacuity found: 7 bodies, each can be run to the end as far as the prover sees
 verified 5 functions
 ```
 

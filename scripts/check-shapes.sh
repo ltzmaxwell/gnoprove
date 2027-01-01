@@ -68,7 +68,7 @@ $t")
 		case "$got" in t\ bug\ *) ;; *) echo "check-shapes: self-test failed ($t): $got" >&2; return 1 ;; esac
 	done
 	got=$(classify f 7 1 "Postcondition of shape_f might not hold
-no vacuity: all 3 nopanic conditions can hold")
+no vacuity found: 3 nopanic conditions, each can hold as far as the prover sees")
 	case "$got" in f\ frame\ *) ;; *) echo "check-shapes: self-test failed (frame): $got" >&2; return 1 ;; esac
 	# T330: a refusal is only exit 1 with an input position on every line;
 	# anything else nonzero is a bug, and a verified run is never a refusal.

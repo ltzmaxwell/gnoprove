@@ -40,6 +40,7 @@ const (
 	outCallback  = "promises about callbacks"
 	outModel     = "library models in a rule"
 	outRuleForm  = "a rule of a form that is not tested"
+	outNoPath    = "a package variable that changes, in a package with no realm path"
 )
 
 // ranger collects what lies outside, each with the first place it is seen.
@@ -69,6 +70,9 @@ func (r *ranger) outAt(what, file string, line int) {
 // range, each with the first place it is seen: "floats (a.gno:3)".
 func (t *translator) outsideRange(vpr string) []string {
 	notes := t.outsideSource()
+	if at := t.changesUnderNoPath(); at != "" {
+		notes = append(notes, at)
+	}
 	if len(notes) > 0 {
 		return notes
 	}
