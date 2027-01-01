@@ -1074,12 +1074,12 @@ func (t *translator) genesisClauses(fd *gnolang.FuncDecl, scope *specScope, cont
 			}
 			// On a zero foreign value: a premise about how it starts, so it is
 			// granted before init's body, which may already use it.
+			names := func(z, text string) bool { return reWord(globalLoc(z)).MatchString(text) }
 			if zeros, _ := fd.GetAttribute(genesisZerosAttr).([]string); slices.ContainsFunc(zeros, func(z string) bool {
-				return reWord(globalLoc(z)).MatchString(v) || strings.Contains(v, "("+globalLoc(z)+")")
+				return names(z, v) || strings.Contains(v, "("+globalLoc(z)+")")
 			}) {
 				if slices.ContainsFunc(zeros, func(z string) bool {
-					used := reWord(globalLoc(z))
-					return used.MatchString(v) && slices.ContainsFunc(head, func(h string) bool { return !strings.HasPrefix(h, "(forall ") && used.MatchString(h) })
+					return names(z, v) && slices.ContainsFunc(head, func(h string) bool { return !strings.HasPrefix(h, "(forall ") && names(z, h) })
 				}) {
 					t.errorf(fd.GetSpan(), "unsupported in init: a second ticket for the same starting value, in the invariant conjunct `%s`: the two together may be more than there is", c)
 					continue

@@ -3011,6 +3011,22 @@ func (t *translator) typeInvScope(typ, binder, clause string) *specScope {
 	return &specScope{names: map[string]types.Type{binder: types.NewPointer(tn.Type())}, pkg: t.ti.pkg}
 }
 
+// clauses writes out the sugar of a contract's clauses; one it cannot read stays.
+func (e *sugarEnv) clauses(contract []string) []string {
+	norm := make([]string, len(contract))
+	for i, c := range contract {
+		if kw, expr, ok := strings.Cut(strings.TrimSpace(c), " "); ok &&
+			(kw == "requires" || kw == "ensures" || kw == "preserves") &&
+			maySugarRe.MatchString(expr) {
+			if out, err := e.desugar(expr); err == "" {
+				c = kw + " " + out
+			}
+		}
+		norm[i] = c
+	}
+	return norm
+}
+
 // desugarContract rewrites the sugar in the contract above fd. A clause
 // wrapped over lines lands whole on its first line; the rest stay `// @`.
 func (t *translator) desugarContract(fd *gnolang.FuncDecl, lines []string, objects bool) {

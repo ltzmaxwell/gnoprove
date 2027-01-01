@@ -150,7 +150,7 @@ func (t *translator) refuseRuledStarts(paths []string) {
 			return false
 		}
 		promises, takes := t.takesRule[astDisplayName(at.node.(*ast.FuncDecl))]
-		return promises || takes && !t.sealedOff(at.node.(*ast.FuncDecl).Body)
+		return promises || takes && !t.sealedOff(at.node.(*ast.FuncDecl), map[*ast.FuncDecl]bool{})
 	}
 	// h is a type of ours with a method that takes a rule, or may hide one.
 	hands := func(h types.Type) bool {
@@ -204,20 +204,31 @@ func (t *translator) refuseRuledStarts(paths []string) {
 	}
 }
 
-// sealedOff: body names no package variable and runs no code but builtins, so
-// no rule matters to what it does.
-func (t *translator) sealedOff(body *ast.BlockStmt) bool {
-	if body == nil {
+// sealedOff: fd names no package variable and runs no code but builtins and
+// functions like itself, so no rule matters to what it does.
+func (t *translator) sealedOff(fd *ast.FuncDecl, seen map[*ast.FuncDecl]bool) bool {
+	if seen[fd] {
+		return true
+	}
+	seen[fd] = true
+	if promises := t.takesRule[astDisplayName(fd)]; promises || fd.Body == nil {
 		return false
 	}
 	info, ok := t.ti.goInfo, true
-	ast.Inspect(body, func(n ast.Node) bool {
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.Ident:
 			v, _ := info.Uses[x].(*types.Var)
 			ok = ok && (v == nil || !packageVar(v))
 		case *ast.CallExpr:
-			ok = ok && (info.Types[x.Fun].IsType() || info.Types[x.Fun].IsBuiltin())
+			if info.Types[x.Fun].IsType() || info.Types[x.Fun].IsBuiltin() {
+				return ok
+			}
+			fn := staticCallee(info, x)
+			if ok = ok && fn != nil; ok {
+				at := t.ti.codeIndexOf().decls[fn.Origin()]
+				ok = at != nil && t.sealedOff(at.node.(*ast.FuncDecl), seen)
+			}
 		}
 		return ok
 	})

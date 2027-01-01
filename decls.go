@@ -2757,7 +2757,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		for _, inv := range t.invariants {
 			if out := t.packageClause("requires "+t.renameBoundK(inv, fd), scope, fd); strings.TrimSpace(out) != "" {
 				contract = append(contract, out)
-				t.takesRule[gnoDisplayName(fd)] = true
+				t.takesRule[gnoDisplayName(fd)] = len(author) > 0 || t.nopanicOn()
 				if keeps {
 					contract = append(contract, t.packageClause("ensures "+t.renameBoundK(inv, fd), scope, fd))
 				}
@@ -3760,6 +3760,9 @@ func (t *translator) inferScan(fd *gnolang.FuncDecl) *inferFn {
 	}
 	f.key = inferKey(recvBase, string(fd.Name))
 	f.author, f.pure = splitPure(t.annotationsAbove(fd.GetSpan().Pos.Line))
+	if slices.ContainsFunc(f.author, maySugarRe.MatchString) { // a -spec file's are as written
+		f.author = (&sugarEnv{t: t, sc: t.scopeFor(fd), fd: fd, objects: len(t.tinv.objTrees) > 0}).clauses(f.author)
+	}
 	f.nopanic = t.nopanicAt[fd.GetSpan().Pos.Line]
 	f.npIf = t.nopanicIf[fd.GetSpan().Pos.Line]
 	sig := t.signatureOf(fd)
@@ -4217,18 +4220,7 @@ func (t *translator) permissionPremises(fd *gnolang.FuncDecl, contract []string,
 	}
 	// Sidecar clauses arrive after desugarSources; desugar them here so
 	// owns/reads/preserves get the exact same separation premises as inline acc.
-	norm := make([]string, len(contract))
-	env := &sugarEnv{t: t, sc: sc, fd: fd, objects: len(t.tinv.objModels) > 0}
-	for i, c := range contract {
-		if kw, expr, ok := strings.Cut(strings.TrimSpace(c), " "); ok &&
-			(kw == "requires" || kw == "ensures" || kw == "preserves") &&
-			maySugarRe.MatchString(expr) {
-			if out, err := env.desugar(expr); err == "" {
-				c = kw + " " + out
-			}
-		}
-		norm[i] = c
-	}
+	norm := (&sugarEnv{t: t, sc: sc, fd: fd, objects: len(t.tinv.objModels) > 0}).clauses(contract)
 	elem := map[string]types.Type{}
 	var held []string
 	note := func(v *types.Var) {
