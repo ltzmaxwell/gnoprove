@@ -9,7 +9,8 @@ const afterStartMsg = "a /p/ package cannot change after it has started"
 
 func stopsAfterStart(t *testing.T, path, src string) bool {
 	_, tr := translateSrcWithTranslator(t, "// PKGPATH: "+path+"\npackage as\n\n"+src)
-	return strings.Contains(strings.Join(tr.refusals(), "\n"), afterStartMsg)
+	said := strings.Join(tr.refusals(), "\n")
+	return strings.Contains(said, afterStartMsg) || strings.Contains(said, "the VM runs such code as its package")
 }
 
 // VM: each F stops with "cannot mutate ...: package is immutable post-init".

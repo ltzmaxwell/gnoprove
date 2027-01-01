@@ -175,7 +175,7 @@ func BypassPkgVarClosure(cur realm) {
 			t.Fatal(err)
 		}
 		refs := strings.Join(tr.refusals(), "\n")
-		if !strings.Contains(refs, "Mutate writes the frozen state") || !strings.Contains(refs, "frozlib.Bump writes the frozen state") {
+		if !strings.Contains(refs, "Mutate writes the frozen state") || !strings.Contains(refs, "frozlib.Bump may run a method on a start value of gno.land/p/demo/r14frozlib, or a function one holds") {
 			t.Fatalf("expected both composite-lit and pkg-var closure frozen /p/ refusals, got %q", refs)
 		}
 	})

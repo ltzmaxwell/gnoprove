@@ -1530,35 +1530,16 @@ func orEmpty(s []string) []string {
 	return s
 }
 
-// declaredPkgPath extracts an explicit `// PKGPATH: ...` header from paths or
-// a `module = "..."` line from a sibling gnomod.toml, returning "" if none.
+// declaredPkgPath is the path of the package the files at paths are, "" when
+// nothing says it.
 func declaredPkgPath(paths []string) string {
-	for _, p := range paths {
-		if b, err := os.ReadFile(p); err == nil {
-			for _, line := range strings.Split(string(b), "\n") {
-				if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "// PKGPATH:"); ok {
-					if v := strings.TrimSpace(rest); v != "" {
-						return v
-					}
-				}
-			}
-		}
+	srcs := make([]string, len(paths))
+	for i, p := range paths {
+		b, _ := os.ReadFile(p)
+		srcs[i] = string(b)
 	}
-	if len(paths) > 0 {
-		gm := filepath.Join(filepath.Dir(paths[0]), "gnomod.toml")
-		if b, err := os.ReadFile(gm); err == nil {
-			for _, line := range strings.Split(string(b), "\n") {
-				k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
-				if ok && strings.TrimSpace(k) == "module" {
-					v = strings.Trim(strings.TrimSpace(v), `"'`)
-					if v != "" {
-						return v
-					}
-				}
-			}
-		}
-	}
-	return ""
+	home, _ := packagePath(paths, srcs)
+	return home
 }
 
 // hashFiles is the canonical hash of a package's source: every file in
@@ -1840,12 +1821,9 @@ func excerptCoverage(paths, proved []string) (string, bool) {
 		return "", false
 	}
 	root := gnoRoot(filepath.Dir(paths[0]))
-	files, _ := filepath.Glob(filepath.Join(root, "examples", "gno.land", filepath.FromSlash(dir), "*.gno"))
+	files, _ := filesOf(filepath.Join(root, "examples", "gno.land", filepath.FromSlash(dir)), packageFile)
 	upstream := map[string]bool{}
 	for _, f := range files {
-		if strings.HasSuffix(f, "_test.gno") {
-			continue
-		}
 		af, err := parser.ParseFile(token.NewFileSet(), f, nil, parser.SkipObjectResolution)
 		if err != nil {
 			continue

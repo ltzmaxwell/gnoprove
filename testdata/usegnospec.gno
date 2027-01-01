@@ -42,8 +42,8 @@ func idBody(tok *grc721.Token) string {
 	return tok.ID()
 }
 
-// The same call where the body holds the field it can write: the forget has
-// to take tok.id, so the claim after the call fails on the VM's new value.
+// A rule about the hidden field the call may write is refused: the library's
+// own package may change it at any call.
 // @ requires acc(tok.id) && tok.id == ""
 // @ ensures  acc(tok.id) && tok.id == ""
 func idHeld(tok *grc721.Token) string {
@@ -58,7 +58,7 @@ func empty(t *avl.Tree) int {
 	return 0
 }
 
-// The unexported field of a foreign readonly view, named by a clause.
+// So is one that names the unexported field of a foreign readonly view.
 // @ requires reads(s.tree)
 // @ ensures  result.set == s
 func view(s *addrset.Set) *addrset.ReadonlySet {

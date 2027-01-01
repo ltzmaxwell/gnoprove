@@ -66,13 +66,9 @@ func (t *translator) refuseGhostCollision(name string, span gnolang.Span) bool {
 // and declaration-time: a translated global read must not suppress it, and
 // no call site is needed for it to fire (T179 fix7).
 func (t *translator) checkGhostCollisions() {
-	coll := t.pkgCollisionNames
-	if coll == nil {
-		coll = t.pkgGhostNames
-	}
-	names := make([]string, 0, len(coll)+len(t.ghostNames))
+	names := make([]string, 0, len(t.pkgGhostNames)+len(t.ghostNames))
 	seen := map[string]bool{}
-	for _, set := range []map[string]bool{coll, t.ghostNames} {
+	for _, set := range []map[string]bool{t.pkgGhostNames, t.ghostNames} {
 		for n := range set {
 			if !seen[n] {
 				seen[n] = true

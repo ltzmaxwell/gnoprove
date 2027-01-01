@@ -283,11 +283,6 @@ adt Pair_v {
   Pair_v_mk(Pair_v_A: Int, Pair_v_B: Seq[Int])
 }
 
-// avl_Tree, declared in another package
-adt avl_Tree_v {
-  avl_Tree_v_mk(avl_Tree_v_node: Ref)
-}
-
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -303,16 +298,6 @@ method slot_reentry()
 // grc721_Token_ID, declared in package grc721: no contract, so it promises nothing
 method grc721_Token_ID(a0: Ref)
   returns (r0: Seq[Int])
-// *grc721_Token, declared outside this file: its heap fields
-field grc721_Token_id: Seq[Int]
-field grc721_Token_name: Seq[Int]
-field grc721_Token_symbol: Seq[Int]
-field grc721_Token_ledger: Ref
-field grc721_Token_origRealm: Seq[Int]
-// *addrset_Set, declared outside this file: its heap fields
-field addrset_Set_tree: avl_Tree_v
-// *addrset_ReadonlySet, declared outside this file: its heap fields
-field addrset_ReadonlySet_set: Ref
 // addrset_Set_Readonly, declared in package addrset: no contract, so it promises nothing
 method addrset_Set_Readonly(a0: Ref)
   returns (r0: Ref)
@@ -346,48 +331,6 @@ method idBody(tok: Ref) returns (res0: Seq[Int])
   res0 := tmp1
 }
 
-method idHeld(tok: Ref) returns (res0: Seq[Int])
-  requires acc(tok.grc721_Token_id) && tok.grc721_Token_id == Seq[Int]()
-  ensures acc(tok.grc721_Token_id) && tok.grc721_Token_id == Seq[Int]()
-{
-  var tmp2: Seq[Int]
-  var held3: Perm
-  var held4: Perm
-  tmp2 := grc721_Token_ID(tok)
-  slot_reentry()
-  held3 := perm(tok.grc721_Token_id)
-  exhale acc(tok.grc721_Token_id, held3) // a call through an interface can re-enter and change this
-  inhale acc(tok.grc721_Token_id, held3)
-  held4 := perm(tok.grc721_Token_id)
-  exhale acc(tok.grc721_Token_id, held4) // opaque call: only private locals keep their facts
-  inhale acc(tok.grc721_Token_id, held4)
-  label opq_w3
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  res0 := tmp2
-}
-
-method view(s: Ref) returns (res0: Ref)
-  requires acc(s.addrset_Set_tree, 1/2)
-  ensures res0.addrset_ReadonlySet_set == s
-{
-  var tmp5: Ref
-  var held6: Perm
-  var held7: Perm
-  tmp5 := addrset_Set_Readonly(s)
-  slot_reentry()
-  held6 := perm(s.addrset_Set_tree)
-  exhale acc(s.addrset_Set_tree, held6) // a call through an interface can re-enter and change this
-  inhale acc(s.addrset_Set_tree, held6)
-  held7 := perm(s.addrset_Set_tree)
-  exhale acc(s.addrset_Set_tree, held7) // opaque call: only private locals keep their facts
-  inhale acc(s.addrset_Set_tree, held7)
-  label opq_w4
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  res0 := tmp5
-}
-
 method zeroPair() returns (res0: Pair_v)
   ensures res0 == Pair_v_mk(0, Seq[Int]())
 {
@@ -404,6 +347,14 @@ method onePair() returns (res0: Pair_v)
 method tokenID(tok: Ref)
   returns (res0: Seq[Int])
 
+// idHeld: not translated, so it promises nothing
+method idHeld(tok: Ref)
+  returns (res0: Seq[Int])
+
 // empty: not translated, so it promises nothing
 method empty(t: Ref)
   returns (res0: Int)
+
+// view: not translated, so it promises nothing
+method view(s: Ref)
+  returns (res0: Ref)

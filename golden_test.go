@@ -63,7 +63,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"testdata/fault-avlmapptr.gno":                                          1,    // S.a is a *avl.Tree under avl/map, which may alias S.b
 		"testdata/fault-arrayassign.gno":                                        25,   // whole-array and whole-struct assignment: the VM detaches
 		"testdata/boxresidue.gno":                                               2,    // T242: a whole array into an array field or element a slice may share
-		"testdata/usegnospec.gno":                                               2,    // T190 fix: two heap-reading clause calls refused
+		"testdata/usegnospec.gno":                                               6,    // two heap-reading clause calls, four clauses about hidden fields
 		"testdata/boxpkgname.gno":                                               2,    // A173: Item{Value any} in any compares recursively through any
 		"testdata/fault-funcvalue.gno":                                          1,    // unicode.IsSpace passed as a value
 		"testdata/fault-iterwrite.gno":                                          1,    // a callback that writes the tree it walks
@@ -121,19 +121,19 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/jeronimoalbi/message/v0/broker.gno":                  5,    // opaque args + func-value->interface refusal (R11 C-01)
 		"corpus/gno.land/p/leon/ctg/v0/converter.gno":                           3,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/moul/addrset/v0/readonly.gno":                        4,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/moul/authz/v0/authz.gno":                             21,   // opaque + non-frame IsCurrent in specs (R9-5)
+		"corpus/gno.land/p/moul/authz/v0/authz.gno":                             33,   // opaque + non-frame IsCurrent in specs (R9-5); rules naming a hidden field
 		"corpus/gno.land/p/moul/md/v0/md.gno":                                   8,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/moul/typeutil/v0/typeutil.gno":                       143,  // opaque + non-pure IsZero in spec (R9-3 F-11B)
 		"corpus/gno.land/p/moul/ulist/v0/ulist.gno":                             7,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/avl/rotree/v0/rotree.gno":                         6,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/nt/bptree/list/v0/list.gno":                          17,   // T247: one nested reach is forgotten type-wide now
+		"corpus/gno.land/p/nt/bptree/list/v0/list.gno":                          19,   // T247: one nested reach is forgotten type-wide now; rules naming a hidden field
 		"corpus/gno.land/p/nt/bptree/rotree/v0/rotree.gno":                      5,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/bptree/v0/tree.gno":                               632,  // opaque args + loop/eval-order soundness guards + R12 C-06 loop slice havoc
 		"corpus/gno.land/p/mason/md/v0/md.gno":                                  1,    // R13-1: permission on LHS of ==> refused
 		"corpus/gno.land/p/nt/commondao/v0/commondao.gno":                       41,   // opaque args + R11/R13 closure/local-struct loop checks
 		"corpus/gno.land/p/nt/commondao/v0/commondao_options.gno":               2,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/commondao/v0/proposal_storage.gno":                4,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/nt/commondao/v0/readonly.gno":                        3,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/commondao/v0/readonly.gno":                        6,    // a contract-less call may write through an interface/any argument; rules naming a hidden field
 		"corpus/gno.land/p/nt/commondao/v0/record.gno":                          16,   // a contract-less call may write through an interface/any argument; ReadonlyVotingRecord value receivers (FP-21)
 		"corpus/gno.land/p/nt/eip712/v0/eip191.gno":                             1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/groups/v0/groups.gno":                             0,    // a contract-less call may write through an interface/any argument
@@ -227,7 +227,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_defer_method_outer_recover.gno":                    1,    // recover() and println opaque arg (P0-2)
 		"corpus/tests/zrealm_example.gno":                                       2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_j_otherniltypes.gno":                       2,    // a function value has no type tag and no known target
-		"corpus/tests/zrealm_launder_m_pstamp_recv.gno":                         1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_m_pstamp_recv.gno":                         2,    // a contract-less call may write through an interface/any argument; a library start value's method
 		"corpus/tests/zrealm_launder_pdata_ptr_deref.gno":                       1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_bare_embed.gno":                      1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_composites.gno":                      5,    // a contract-less call may write through an interface/any argument
@@ -371,7 +371,8 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/nt/bptree/pager/v0/pager.gno":                        17,   // T228: opaque-call forget refusals
 		"corpus/gno.land/p/nt/bylaws/v0/bylaws.gno":                             3,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/nt/cford32/v0/cford32.gno":                           10,   // T228 + R11 recursive local havoc (R12 removes dup opaque walkLocalHeap)
-		"corpus/gno.land/p/nt/commondao/v0/proposal.gno":                        1,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/sys/names/verifier.gno":                              2,    // a rule naming a hidden field, in a ghost declaration
+		"corpus/gno.land/p/nt/commondao/v0/proposal.gno":                        4,    // T228: opaque-call forget refusals; rules naming a hidden field
 		"corpus/gno.land/p/nt/eip712/v0/domain.gno":                             0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/nt/eip712/v0/encode.gno":                             8,    // T228 + R13-1: permission inside || refused
 		"corpus/gno.land/p/nt/fixed/v0/convert.gno":                             0,    // T228: opaque-call forget refusals

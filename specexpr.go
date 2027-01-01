@@ -757,6 +757,11 @@ func (s *specTrans) selector(x *ast.SelectorExpr) string {
 	if !s.hasField(base, x.Sel.Name) {
 		return s.fail("`%s` has no field %s", owner, x.Sel.Name)
 	}
+	if _, seen := lookupField(base, s.sc.pkg, x.Sel.Name); !seen {
+		if why := s.t.hiddenField(base, x.Sel.Name); why != "" {
+			return s.fail("%s", why)
+		}
+	}
 	cell := s.cellOf(x)
 	// An addressed struct local keeps its fields on the heap under its cell
 	// (or closure capture box), matching translate.go's heapStructLoc.

@@ -2,7 +2,7 @@ module github.com/ltzmaxwell/gnoprove
 
 go 1.25.9
 
-require github.com/gnolang/gno v0.0.0-20260914161313-1fc4c140ec40
+require github.com/gnolang/gno v1.10.0
 
 require (
 	github.com/bits-and-blooms/bitset v1.24.4 // indirect

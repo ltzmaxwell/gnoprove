@@ -352,7 +352,46 @@ func (t *translator) sealedType(typ types.Type) bool {
 			return false
 		}
 	}
+	if t.sealedSaid == nil {
+		t.sealedSaid = map[string]bool{}
+	}
+	t.sealedSaid[identityTypeString(named)] = true
 	return true
+}
+
+// hiddenField says why a rule may not read the hidden field name of the library
+// type typ, or "": the promises of the library's functions say nothing of what
+// they do to it, unless a shipped model of that type is about its fields.
+func (t *translator) hiddenField(typ types.Type, name string) string {
+	named, ok := types.Unalias(deref(typ)).(*types.Named)
+	if ok && t.ti != nil && t.ti.shares != nil {
+		key, all := identityTypeString(named), t.ti.shares
+		if t.inModel {
+			if all.modelled == nil {
+				all.modelled = map[string]bool{}
+			}
+			all.modelled[key] = true
+		}
+		if all.modelled[key] {
+			if t.ti.fieldReceiver == nil {
+				t.ti.fieldReceiver = map[string]bool{}
+			}
+			t.ti.fieldReceiver[key] = true // an unpromised call may change it
+			return ""
+		}
+	}
+	return fmt.Sprintf("unsupported: %s is a hidden field of %s, which its own package may change at any call", name, types.TypeString(deref(typ), nil))
+}
+
+// refuseSealedNamed refuses a package where a call left a library object as it
+// was although a rule reads its hidden fields: no earlier pass saw that rule.
+func (t *translator) refuseSealedNamed(tis []*typeIndex) {
+	named := fieldSelectedTypes(tis)
+	for typ := range t.sealedSaid {
+		if named[typ] {
+			t.errorf(noSpan, "unsupported: a rule reads a hidden field of %s, which a call here may change", typ)
+		}
+	}
 }
 
 // ifaceRefuses reports whether a write through an interface value reaches

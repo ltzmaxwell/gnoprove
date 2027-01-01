@@ -290,9 +290,9 @@ func TestSiblingModuleGhostShadowsGlobalField(t *testing.T) {
 	}
 }
 
-// A `*_filetest.gno` sibling is part of the package a directory translation
-// sees, so its block ghost shadows the sugar in a one-file translation too.
-func TestSiblingFiletestGhostShadowsGlobalField(t *testing.T) {
+// The VM loads a `*_filetest.gno` alone, so its block ghost is no part of the
+// package beside it, and the two are never read as one package.
+func TestFiletestGhostStaysInItsFile(t *testing.T) {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{
 		"a.gno": "package a\n\nvar result int\n\nfunc init() { result = 5 }\n\n" +
@@ -300,17 +300,16 @@ func TestSiblingFiletestGhostShadowsGlobalField(t *testing.T) {
 		"b_filetest.gno": "package main\n\n/*@\npure func glob_result_g() int { 42 }\n@*/\n\nfunc main() {}\n",
 	})
 	a := filepath.Join(dir, "a.gno")
-	for _, paths := range [][]string{{a}, {a, filepath.Join(dir, "b_filetest.gno")}} {
-		vpr, _, err := translatePackage(paths, false)
-		if err != nil {
-			t.Fatalf("%d files: %v", len(paths), err)
-		}
-		if ensuresLine(vpr, "res0 == globals().glob_result_g") {
-			t.Errorf("%d files: the filetest ghost lost to the sugar:\n%s", len(paths), vpr)
-		}
-		if !ensuresLine(vpr, "res0 == glob_result_g_g()") {
-			t.Errorf("%d files: the clause does not call the filetest ghost:\n%s", len(paths), vpr)
-		}
+	vpr, _, err := translatePackage([]string{a}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ensuresLine(vpr, "res0 == glob_result_g_g()") {
+		t.Errorf("the clause calls the filetest's ghost:\n%s", vpr)
+	}
+	_, tr, err := translatePackage([]string{a, filepath.Join(dir, "b_filetest.gno")}, false)
+	if err == nil && len(tr.refusals()) == 0 || err != nil && !strings.Contains(err.Error(), "loads a folder as one package") {
+		t.Errorf("both files read as one package: %v", err)
 	}
 }
 
@@ -552,22 +551,19 @@ func TestRawGhostNonCollidingStillTranslates(t *testing.T) {
 }
 
 // A `_filetest.gno` is its own package: its ghost must not over-refuse the
-// package under test, in either form (T179 fix8 finding C).
+// package under test (T179 fix8 finding C).
 func TestFiletestGhostDoesNotRefusePackage(t *testing.T) {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{
 		"a.gno":          "package a\n\nvar X int\n\n// @ ensures res0 == 42\nfunc F() (res0 int) { return 42 }\n",
 		"z_filetest.gno": "package main\n\n/*@\npure func glob_X() int { 42 }\n@*/\n\nfunc main() {}\n",
 	})
-	a, z := filepath.Join(dir, "a.gno"), filepath.Join(dir, "z_filetest.gno")
-	for _, paths := range [][]string{{a}, {a, z}} {
-		_, tr, err := translatePackage(paths, false)
-		if err != nil {
-			t.Fatalf("%d files: %v", len(paths), err)
-		}
-		if errs := strings.Join(tr.refusals(), "\n"); strings.Contains(errs, "collides") {
-			t.Errorf("%d files: filetest ghost over-refuses: %q", len(paths), errs)
-		}
+	_, tr, err := translatePackage([]string{filepath.Join(dir, "a.gno")}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := strings.Join(tr.refusals(), "\n"); errs != "" {
+		t.Errorf("filetest ghost over-refuses: %q", errs)
 	}
 }
 
