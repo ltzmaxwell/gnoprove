@@ -138,9 +138,12 @@ commit is that commit or an ancestor of it. `sh scripts/check-gnoroot.sh` resolv
 tree the tool would use (`GNOROOT`, else the walk up, else the `go.work`
 replace) and fails unless both hold; `check-readme.sh` and `check-premises.sh`
 run it first. Moving either pin is a deliberate change, followed by re-running
-both scripts and the corpus rows' `-report`. A `GNO_COMMIT` not fetchable from
-github (today it is on the local `nt-libs` branch) is a release blocker:
-push or rebase `nt-libs` before release.
+both scripts and the corpus rows' `-report`. It names the version gno.land
+runs (`v1.10.0`), and must be fetchable from github.
+
+`sh scripts/gno-tree.sh DIR` puts a clone of gno there and adds seven `p/nt`
+packages that the corpus proves and `v1.10.0` does not have yet. The tests need
+that tree; checking your own code does not.
 
 `check-verbatim.sh` diffs the excerpts under `testdata/real/` against the
 packages they came from, so it needs that checkout too: `GNO=<dir> sh

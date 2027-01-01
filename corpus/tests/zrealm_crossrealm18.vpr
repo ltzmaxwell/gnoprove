@@ -326,6 +326,9 @@ domain RealmClass {
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
 }
 
+// frameRealmAddr(r): the address the realm value r presents to the caller.
+function frameRealmAddr(r: Ref): Seq[Int]
+
 // rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/crossrealm.
 function rlm(o: Ref): Int
 
@@ -398,153 +401,162 @@ method init(cur: Ref)
   var tmp2: Ref
   var tmp3: Ref
   var tmp4: Ref
-  var held5: Perm
+  var tmp5: Ref
   var held6: Perm
   var held7: Perm
   var held8: Perm
-  var tmp9: Int
-  var tmp10: Ref
+  var held9: Perm
+  var tmp10: Int
   var tmp11: Ref
-  var held12: Perm
-  var held13: Perm
+  var tmp12: Ref
+  var tmp13: Ref
   var held14: Perm
   var held15: Perm
   var held16: Perm
   var held17: Perm
-  var tmp18: Ref
+  var held18: Perm
   var held19: Perm
-  var held20: Perm
+  var tmp20: Ref
   var held21: Perm
   var held22: Perm
   var held23: Perm
   var held24: Perm
-  var tmp25: Int
-  var tmp26: Ref
-  var tmp27: Ref
-  var held28: Perm
-  var held29: Perm
-  var held30: Perm
+  var held25: Perm
+  var held26: Perm
+  var tmp27: Int
+  var tmp28: Ref
+  var tmp29: Ref
+  var tmp30: Ref
   var held31: Perm
   var held32: Perm
   var held33: Perm
+  var held34: Perm
+  var held35: Perm
+  var held36: Perm
   inhale frameOf(cur) == top2
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 99, 114, 111, 115, 115, 114, 101, 97, 108, 109) // the crossing entry runs in its own realm
   assert frameOf(cur) == top2 // cross: r must be the topmost crossing frame's cur
   inhale frameOf(tmp1) == tmp0
-  inhale framePrev(tmp0) == cur // cross: tmp1's previous realm is r
-  tmp2 := new()
-  inhale typeOf(tmp2) == 1
-  inhale rlm(tmp2) == 1
-  tmp3 := crossrealm_SetFooer(tmp1, (tmp2 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : tmp2))
+  inhale framePrev(tmp0) == tmp2 // cross: tmp1's previous realm, a copy of r's fields and not r
+  inhale frameRealmPath(tmp2) == frameRealmPath(cur) && frameRealmAddr(tmp2) == frameRealmAddr(cur)
+  inhale frameIsUserRun(tmp2) == frameIsUserRun(cur) && framePrev(frameOf(tmp2)) == framePrev(frameOf(cur))
+  tmp3 := new()
+  inhale typeOf(tmp3) == 1
+  inhale rlm(tmp3) == 1
+  tmp4 := crossrealm_SetFooer(tmp1, (tmp3 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Efooer() : tmp3))
   if (perm(globals().glob_f) > none) {
-    tmp4 := globals().glob_f
+    tmp5 := globals().glob_f
   } else {
-    tmp4 := null
+    tmp5 := null
   }
   slot_reentry()
-  held5 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held5) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_f, held5)
   held6 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held6) // opaque call: only private locals keep their facts
+  exhale acc(globals().glob_f, held6) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_f, held6)
-  held7 := perm(tmp4.anonf758c218db94b81f_fooer)
-  exhale acc(tmp4.anonf758c218db94b81f_fooer, held7) // opaque call: only private locals keep their facts
-  inhale acc(tmp4.anonf758c218db94b81f_fooer, held7)
-  held8 := perm(tmp4.anonf758c218db94b81f_fooer)
-  exhale acc(tmp4.anonf758c218db94b81f_fooer, held8) // opaque call: only private locals keep their facts
-  inhale acc(tmp4.anonf758c218db94b81f_fooer, held8)
+  held7 := perm(globals().glob_f)
+  exhale acc(globals().glob_f, held7) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_f, held7)
+  held8 := perm(tmp5.anonf758c218db94b81f_fooer)
+  exhale acc(tmp5.anonf758c218db94b81f_fooer, held8) // opaque call: only private locals keep their facts
+  inhale acc(tmp5.anonf758c218db94b81f_fooer, held8)
+  held9 := perm(tmp5.anonf758c218db94b81f_fooer)
+  exhale acc(tmp5.anonf758c218db94b81f_fooer, held9) // opaque call: only private locals keep their facts
+  inhale acc(tmp5.anonf758c218db94b81f_fooer, held9)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  globals().glob_f := tmp3
+  globals().glob_f := tmp4
   assert frameOf(cur) == top2 // cross: r must be the topmost crossing frame's cur
-  inhale frameOf(tmp10) == tmp9
-  inhale framePrev(tmp9) == cur // cross: tmp10's previous realm is r
-  crossrealm_CallFooerFooCross(tmp10)
+  inhale frameOf(tmp11) == tmp10
+  inhale framePrev(tmp10) == tmp12 // cross: tmp11's previous realm, a copy of r's fields and not r
+  inhale frameRealmPath(tmp12) == frameRealmPath(cur) && frameRealmAddr(tmp12) == frameRealmAddr(cur)
+  inhale frameIsUserRun(tmp12) == frameIsUserRun(cur) && framePrev(frameOf(tmp12)) == framePrev(frameOf(cur))
+  crossrealm_CallFooerFooCross(tmp11)
   if (perm(globals().glob_f) > none) {
-    tmp11 := globals().glob_f
+    tmp13 := globals().glob_f
   } else {
-    tmp11 := null
+    tmp13 := null
   }
   slot_reentry()
-  held12 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held12) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_f, held12)
-  held13 := perm(tmp3.anonf758c218db94b81f_fooer)
-  exhale acc(tmp3.anonf758c218db94b81f_fooer, held13) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.anonf758c218db94b81f_fooer, held13)
-  held14 := perm(tmp3.anonf758c218db94b81f_fooer)
-  exhale acc(tmp3.anonf758c218db94b81f_fooer, held14) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.anonf758c218db94b81f_fooer, held14)
-  held15 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held15) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_f, held15)
-  held16 := perm(tmp11.anonf758c218db94b81f_fooer)
-  exhale acc(tmp11.anonf758c218db94b81f_fooer, held16) // opaque call: only private locals keep their facts
-  inhale acc(tmp11.anonf758c218db94b81f_fooer, held16)
-  held17 := perm(tmp11.anonf758c218db94b81f_fooer)
-  exhale acc(tmp11.anonf758c218db94b81f_fooer, held17) // opaque call: only private locals keep their facts
-  inhale acc(tmp11.anonf758c218db94b81f_fooer, held17)
+  held14 := perm(globals().glob_f)
+  exhale acc(globals().glob_f, held14) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_f, held14)
+  held15 := perm(tmp4.anonf758c218db94b81f_fooer)
+  exhale acc(tmp4.anonf758c218db94b81f_fooer, held15) // opaque call: only private locals keep their facts
+  inhale acc(tmp4.anonf758c218db94b81f_fooer, held15)
+  held16 := perm(tmp4.anonf758c218db94b81f_fooer)
+  exhale acc(tmp4.anonf758c218db94b81f_fooer, held16) // opaque call: only private locals keep their facts
+  inhale acc(tmp4.anonf758c218db94b81f_fooer, held16)
+  held17 := perm(globals().glob_f)
+  exhale acc(globals().glob_f, held17) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_f, held17)
+  held18 := perm(tmp13.anonf758c218db94b81f_fooer)
+  exhale acc(tmp13.anonf758c218db94b81f_fooer, held18) // opaque call: only private locals keep their facts
+  inhale acc(tmp13.anonf758c218db94b81f_fooer, held18)
+  held19 := perm(tmp13.anonf758c218db94b81f_fooer)
+  exhale acc(tmp13.anonf758c218db94b81f_fooer, held19) // opaque call: only private locals keep their facts
+  inhale acc(tmp13.anonf758c218db94b81f_fooer, held19)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   crossrealm_CallFooerBar()
   if (perm(globals().glob_f) > none) {
-    tmp18 := globals().glob_f
+    tmp20 := globals().glob_f
   } else {
-    tmp18 := null
+    tmp20 := null
   }
   slot_reentry()
-  held19 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held19) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_f, held19)
-  held20 := perm(tmp3.anonf758c218db94b81f_fooer)
-  exhale acc(tmp3.anonf758c218db94b81f_fooer, held20) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.anonf758c218db94b81f_fooer, held20)
-  held21 := perm(tmp3.anonf758c218db94b81f_fooer)
-  exhale acc(tmp3.anonf758c218db94b81f_fooer, held21) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.anonf758c218db94b81f_fooer, held21)
-  held22 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held22) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_f, held22)
-  held23 := perm(tmp18.anonf758c218db94b81f_fooer)
-  exhale acc(tmp18.anonf758c218db94b81f_fooer, held23) // opaque call: only private locals keep their facts
-  inhale acc(tmp18.anonf758c218db94b81f_fooer, held23)
-  held24 := perm(tmp18.anonf758c218db94b81f_fooer)
-  exhale acc(tmp18.anonf758c218db94b81f_fooer, held24) // opaque call: only private locals keep their facts
-  inhale acc(tmp18.anonf758c218db94b81f_fooer, held24)
+  held21 := perm(globals().glob_f)
+  exhale acc(globals().glob_f, held21) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_f, held21)
+  held22 := perm(tmp4.anonf758c218db94b81f_fooer)
+  exhale acc(tmp4.anonf758c218db94b81f_fooer, held22) // opaque call: only private locals keep their facts
+  inhale acc(tmp4.anonf758c218db94b81f_fooer, held22)
+  held23 := perm(tmp4.anonf758c218db94b81f_fooer)
+  exhale acc(tmp4.anonf758c218db94b81f_fooer, held23) // opaque call: only private locals keep their facts
+  inhale acc(tmp4.anonf758c218db94b81f_fooer, held23)
+  held24 := perm(globals().glob_f)
+  exhale acc(globals().glob_f, held24) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_f, held24)
+  held25 := perm(tmp20.anonf758c218db94b81f_fooer)
+  exhale acc(tmp20.anonf758c218db94b81f_fooer, held25) // opaque call: only private locals keep their facts
+  inhale acc(tmp20.anonf758c218db94b81f_fooer, held25)
+  held26 := perm(tmp20.anonf758c218db94b81f_fooer)
+  exhale acc(tmp20.anonf758c218db94b81f_fooer, held26) // opaque call: only private locals keep their facts
+  inhale acc(tmp20.anonf758c218db94b81f_fooer, held26)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   assert frameOf(cur) == top2 // cross: r must be the topmost crossing frame's cur
-  inhale frameOf(tmp26) == tmp25
-  inhale framePrev(tmp25) == cur // cross: tmp26's previous realm is r
-  crossrealm_CallFooerBarCrossing(tmp26)
+  inhale frameOf(tmp28) == tmp27
+  inhale framePrev(tmp27) == tmp29 // cross: tmp28's previous realm, a copy of r's fields and not r
+  inhale frameRealmPath(tmp29) == frameRealmPath(cur) && frameRealmAddr(tmp29) == frameRealmAddr(cur)
+  inhale frameIsUserRun(tmp29) == frameIsUserRun(cur) && framePrev(frameOf(tmp29)) == framePrev(frameOf(cur))
+  crossrealm_CallFooerBarCrossing(tmp28)
   if (perm(globals().glob_f) > none) {
-    tmp27 := globals().glob_f
+    tmp30 := globals().glob_f
   } else {
-    tmp27 := null
+    tmp30 := null
   }
   slot_reentry()
-  held28 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held28) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_f, held28)
-  held29 := perm(tmp3.anonf758c218db94b81f_fooer)
-  exhale acc(tmp3.anonf758c218db94b81f_fooer, held29) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.anonf758c218db94b81f_fooer, held29)
-  held30 := perm(tmp3.anonf758c218db94b81f_fooer)
-  exhale acc(tmp3.anonf758c218db94b81f_fooer, held30) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.anonf758c218db94b81f_fooer, held30)
   held31 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held31) // opaque call: only private locals keep their facts
+  exhale acc(globals().glob_f, held31) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_f, held31)
-  held32 := perm(tmp27.anonf758c218db94b81f_fooer)
-  exhale acc(tmp27.anonf758c218db94b81f_fooer, held32) // opaque call: only private locals keep their facts
-  inhale acc(tmp27.anonf758c218db94b81f_fooer, held32)
-  held33 := perm(tmp27.anonf758c218db94b81f_fooer)
-  exhale acc(tmp27.anonf758c218db94b81f_fooer, held33) // opaque call: only private locals keep their facts
-  inhale acc(tmp27.anonf758c218db94b81f_fooer, held33)
+  held32 := perm(tmp4.anonf758c218db94b81f_fooer)
+  exhale acc(tmp4.anonf758c218db94b81f_fooer, held32) // opaque call: only private locals keep their facts
+  inhale acc(tmp4.anonf758c218db94b81f_fooer, held32)
+  held33 := perm(tmp4.anonf758c218db94b81f_fooer)
+  exhale acc(tmp4.anonf758c218db94b81f_fooer, held33) // opaque call: only private locals keep their facts
+  inhale acc(tmp4.anonf758c218db94b81f_fooer, held33)
+  held34 := perm(globals().glob_f)
+  exhale acc(globals().glob_f, held34) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_f, held34)
+  held35 := perm(tmp30.anonf758c218db94b81f_fooer)
+  exhale acc(tmp30.anonf758c218db94b81f_fooer, held35) // opaque call: only private locals keep their facts
+  inhale acc(tmp30.anonf758c218db94b81f_fooer, held35)
+  held36 := perm(tmp30.anonf758c218db94b81f_fooer)
+  exhale acc(tmp30.anonf758c218db94b81f_fooer, held36) // opaque call: only private locals keep their facts
+  inhale acc(tmp30.anonf758c218db94b81f_fooer, held36)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
@@ -557,96 +569,102 @@ method main(cur: Ref)
   ensures acc(globals().glob_f, 1/2)
 {
   var top3: Int
-  var tmp34: Int
-  var tmp35: Ref
-  var tmp36: Ref
-  var held37: Perm
-  var held38: Perm
-  var held39: Perm
-  var held40: Perm
-  var tmp41: Ref
+  var tmp37: Int
+  var tmp38: Ref
+  var tmp39: Ref
+  var tmp40: Ref
+  var held41: Perm
   var held42: Perm
   var held43: Perm
   var held44: Perm
-  var held45: Perm
-  var tmp46: Int
-  var tmp47: Ref
-  var tmp48: Ref
+  var tmp45: Ref
+  var held46: Perm
+  var held47: Perm
+  var held48: Perm
   var held49: Perm
-  var held50: Perm
-  var held51: Perm
-  var held52: Perm
+  var tmp50: Int
+  var tmp51: Ref
+  var tmp52: Ref
+  var tmp53: Ref
+  var held54: Perm
+  var held55: Perm
+  var held56: Perm
+  var held57: Perm
   inhale frameOf(cur) == top3
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 99, 114, 111, 115, 115, 114, 101, 97, 108, 109) // the crossing entry runs in its own realm
   assert frameOf(cur) == top3 // cross: r must be the topmost crossing frame's cur
-  inhale frameOf(tmp35) == tmp34
-  inhale framePrev(tmp34) == cur // cross: tmp35's previous realm is r
-  crossrealm_CallFooerFooCross(tmp35)
+  inhale frameOf(tmp38) == tmp37
+  inhale framePrev(tmp37) == tmp39 // cross: tmp38's previous realm, a copy of r's fields and not r
+  inhale frameRealmPath(tmp39) == frameRealmPath(cur) && frameRealmAddr(tmp39) == frameRealmAddr(cur)
+  inhale frameIsUserRun(tmp39) == frameIsUserRun(cur) && framePrev(frameOf(tmp39)) == framePrev(frameOf(cur))
+  crossrealm_CallFooerFooCross(tmp38)
   if (perm(globals().glob_f) > none) {
-    tmp36 := globals().glob_f
+    tmp40 := globals().glob_f
   } else {
-    tmp36 := null
+    tmp40 := null
   }
   slot_reentry()
-  held37 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held37) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_f, held37)
-  held38 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held38) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_f, held38)
-  held39 := perm(tmp36.anonf758c218db94b81f_fooer)
-  exhale acc(tmp36.anonf758c218db94b81f_fooer, held39) // opaque call: only private locals keep their facts
-  inhale acc(tmp36.anonf758c218db94b81f_fooer, held39)
-  held40 := perm(tmp36.anonf758c218db94b81f_fooer)
-  exhale acc(tmp36.anonf758c218db94b81f_fooer, held40) // opaque call: only private locals keep their facts
-  inhale acc(tmp36.anonf758c218db94b81f_fooer, held40)
+  held41 := perm(globals().glob_f)
+  exhale acc(globals().glob_f, held41) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_f, held41)
+  held42 := perm(globals().glob_f)
+  exhale acc(globals().glob_f, held42) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_f, held42)
+  held43 := perm(tmp40.anonf758c218db94b81f_fooer)
+  exhale acc(tmp40.anonf758c218db94b81f_fooer, held43) // opaque call: only private locals keep their facts
+  inhale acc(tmp40.anonf758c218db94b81f_fooer, held43)
+  held44 := perm(tmp40.anonf758c218db94b81f_fooer)
+  exhale acc(tmp40.anonf758c218db94b81f_fooer, held44) // opaque call: only private locals keep their facts
+  inhale acc(tmp40.anonf758c218db94b81f_fooer, held44)
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
   crossrealm_CallFooerBar()
   if (perm(globals().glob_f) > none) {
-    tmp41 := globals().glob_f
+    tmp45 := globals().glob_f
   } else {
-    tmp41 := null
+    tmp45 := null
   }
   slot_reentry()
-  held42 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held42) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_f, held42)
-  held43 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held43) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_f, held43)
-  held44 := perm(tmp41.anonf758c218db94b81f_fooer)
-  exhale acc(tmp41.anonf758c218db94b81f_fooer, held44) // opaque call: only private locals keep their facts
-  inhale acc(tmp41.anonf758c218db94b81f_fooer, held44)
-  held45 := perm(tmp41.anonf758c218db94b81f_fooer)
-  exhale acc(tmp41.anonf758c218db94b81f_fooer, held45) // opaque call: only private locals keep their facts
-  inhale acc(tmp41.anonf758c218db94b81f_fooer, held45)
+  held46 := perm(globals().glob_f)
+  exhale acc(globals().glob_f, held46) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_f, held46)
+  held47 := perm(globals().glob_f)
+  exhale acc(globals().glob_f, held47) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_f, held47)
+  held48 := perm(tmp45.anonf758c218db94b81f_fooer)
+  exhale acc(tmp45.anonf758c218db94b81f_fooer, held48) // opaque call: only private locals keep their facts
+  inhale acc(tmp45.anonf758c218db94b81f_fooer, held48)
+  held49 := perm(tmp45.anonf758c218db94b81f_fooer)
+  exhale acc(tmp45.anonf758c218db94b81f_fooer, held49) // opaque call: only private locals keep their facts
+  inhale acc(tmp45.anonf758c218db94b81f_fooer, held49)
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
   assert frameOf(cur) == top3 // cross: r must be the topmost crossing frame's cur
-  inhale frameOf(tmp47) == tmp46
-  inhale framePrev(tmp46) == cur // cross: tmp47's previous realm is r
-  crossrealm_CallFooerBarCrossing(tmp47)
+  inhale frameOf(tmp51) == tmp50
+  inhale framePrev(tmp50) == tmp52 // cross: tmp51's previous realm, a copy of r's fields and not r
+  inhale frameRealmPath(tmp52) == frameRealmPath(cur) && frameRealmAddr(tmp52) == frameRealmAddr(cur)
+  inhale frameIsUserRun(tmp52) == frameIsUserRun(cur) && framePrev(frameOf(tmp52)) == framePrev(frameOf(cur))
+  crossrealm_CallFooerBarCrossing(tmp51)
   if (perm(globals().glob_f) > none) {
-    tmp48 := globals().glob_f
+    tmp53 := globals().glob_f
   } else {
-    tmp48 := null
+    tmp53 := null
   }
   slot_reentry()
-  held49 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held49) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_f, held49)
-  held50 := perm(globals().glob_f)
-  exhale acc(globals().glob_f, held50) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_f, held50)
-  held51 := perm(tmp48.anonf758c218db94b81f_fooer)
-  exhale acc(tmp48.anonf758c218db94b81f_fooer, held51) // opaque call: only private locals keep their facts
-  inhale acc(tmp48.anonf758c218db94b81f_fooer, held51)
-  held52 := perm(tmp48.anonf758c218db94b81f_fooer)
-  exhale acc(tmp48.anonf758c218db94b81f_fooer, held52) // opaque call: only private locals keep their facts
-  inhale acc(tmp48.anonf758c218db94b81f_fooer, held52)
+  held54 := perm(globals().glob_f)
+  exhale acc(globals().glob_f, held54) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_f, held54)
+  held55 := perm(globals().glob_f)
+  exhale acc(globals().glob_f, held55) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_f, held55)
+  held56 := perm(tmp53.anonf758c218db94b81f_fooer)
+  exhale acc(tmp53.anonf758c218db94b81f_fooer, held56) // opaque call: only private locals keep their facts
+  inhale acc(tmp53.anonf758c218db94b81f_fooer, held56)
+  held57 := perm(tmp53.anonf758c218db94b81f_fooer)
+  exhale acc(tmp53.anonf758c218db94b81f_fooer, held57) // opaque call: only private locals keep their facts
+  inhale acc(tmp53.anonf758c218db94b81f_fooer, held57)
   label opq_w7
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))

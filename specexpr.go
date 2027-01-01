@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/constant"
@@ -249,6 +250,9 @@ func specTypesCompatible(t *translator, got, want types.Type) bool {
 	}
 	gotV := t.viperOf(got)
 	wantV := t.viperOf(want)
+	if gotV == "Ref" && wantV == "Ref" && refKind(got) != nil && refKind(want) != nil {
+		return typeKey(got) == typeKey(want) || typeKey(refKind(got)) == typeKey(refKind(want))
+	}
 	if gotV == "" || wantV == "" || gotV == wantV {
 		return true
 	}
@@ -286,6 +290,15 @@ func specTypesCompatible(t *translator, got, want types.Type) bool {
 		}
 	}
 	return false
+}
+
+// refKind is what typ is made of when it is a pointer, a slice or a map.
+func refKind(typ types.Type) types.Type {
+	switch u := typ.Underlying().(type) {
+	case *types.Pointer, *types.Slice, *types.Map:
+		return u
+	}
+	return nil
 }
 
 // typeOfSpec gives the Go type of a spec expression, which is what decides
@@ -559,9 +572,69 @@ func (s *specTrans) into(e ast.Expr, text string, want types.Type) string {
 			!isStructValue(deref(got)) && !isStructValue(deref(want)) {
 			return s.fail("unsupported: `%s` is a %s and a %s is wanted here", types.ExprString(e), got, want)
 		}
+		if isString(want) {
+			if wide := s.wideList(e); wide != nil {
+				return s.fail("unsupported: `%s` is a list of %s and a %s is wanted here", types.ExprString(e), wide, want)
+			}
+			s.place(e)
+		}
 		return text
 	}
+	s.place(e)
 	return s.boxed(e, s.value(e, text), want)
+}
+
+// place notes the names whose value makes up e, which goes where only a string
+// or an interface can be: whatever the prover puts there for them is a string.
+func (s *specTrans) place(e ast.Expr) {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.Ident:
+		if s.t.placed != nil {
+			s.t.placed[x.Name] = true
+		}
+	case *ast.BinaryExpr:
+		if x.Op == token.ADD {
+			s.place(x.X)
+			s.place(x.Y)
+		}
+	case *ast.CallExpr: // a conversion
+		if id, ok := x.Fun.(*ast.Ident); ok && len(x.Args) == 1 && s.builtinName(id.Name) && (id.Name == "string" || id.Name == "address" || id.Name == "any") {
+			s.place(x.Args[0])
+		}
+	}
+}
+
+// wideList is the type of the numbers in e when they may not be bytes: the
+// model writes such a list and a string alike, so nothing else tells them apart.
+func (s *specTrans) wideList(e ast.Expr) types.Type {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.BinaryExpr:
+		return cmp.Or(s.wideList(x.X), s.wideList(x.Y))
+	case *ast.SliceExpr:
+		return s.wideList(x.X)
+	case *ast.CallExpr:
+		switch exprText(x.Fun) {
+		case "ite":
+			if len(x.Args) == 3 {
+				return cmp.Or(s.wideList(x.Args[1]), s.wideList(x.Args[2]))
+			}
+		case "old":
+			if len(x.Args) == 1 {
+				return s.wideList(x.Args[0])
+			}
+		}
+	}
+	var elem types.Type
+	switch u := typeUnder(s.goType(e)).(type) {
+	case *types.Slice:
+		elem = u.Elem()
+	case *types.Array:
+		elem = u.Elem()
+	}
+	if elem == nil || intWidth(elem) == "U8" {
+		return nil
+	}
+	return elem
 }
 
 // boxed is into for a text that is e's content already (values).
@@ -1839,8 +1912,11 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 	if ptypes := s.t.ghostParams[fn.Name]; len(ptypes) == len(x.Args) {
 		for i, arg := range x.Args {
 			if argT := s.typeOfSpec(arg); argT != nil && ptypes[i] != nil && !specTypesCompatible(s.t, argT, ptypes[i]) {
-				return s.fail("argument %d of %s has type %s, expected %s",
-					i+1, fn.Name, s.t.viperOf(argT), s.t.viperOf(ptypes[i]))
+				got, want := s.t.viperOf(argT), s.t.viperOf(ptypes[i])
+				if got == want {
+					got, want = argT.String(), ptypes[i].String()
+				}
+				return s.fail("argument %d of %s has type %s, expected %s", i+1, fn.Name, got, want)
 			}
 			if ptypes[i] != nil {
 				args[i] = s.into(arg, s.coerceValueStruct(arg, args[i], ptypes[i], fn.Name), ptypes[i])

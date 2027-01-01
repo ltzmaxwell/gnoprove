@@ -313,6 +313,9 @@ domain RealmClass {
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
 }
 
+// frameRealmAddr(r): the address the realm value r presents to the caller.
+function frameRealmAddr(r: Ref): Seq[Int]
+
 // rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/gnoprove/realms/chalowna.
 function rlm(o: Ref): Int
 // realm tags: 2 = gno.land/r/gnoprove/realms/chalownv
@@ -338,32 +341,35 @@ method Run(cur: Ref)
   var tmp0: Int
   var tmp1: Ref
   var tmp2: Ref
-  var held3: Perm
+  var tmp3: Ref
   var held4: Perm
   var held5: Perm
+  var held6: Perm
   inhale frameOf(cur) == top
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 103, 110, 111, 112, 114, 111, 118, 101, 47, 114, 101, 97, 108, 109, 115, 47, 99, 104, 97, 108, 111, 119, 110, 97) // the crossing entry runs in its own realm
   assert frameOf(cur) == top // cross: r must be the topmost crossing frame's cur
   inhale frameOf(tmp1) == tmp0
-  inhale framePrev(tmp0) == cur // cross: tmp1's previous realm is r
+  inhale framePrev(tmp0) == tmp2 // cross: tmp1's previous realm, a copy of r's fields and not r
+  inhale frameRealmPath(tmp2) == frameRealmPath(cur) && frameRealmAddr(tmp2) == frameRealmAddr(cur)
+  inhale frameIsUserRun(tmp2) == frameIsUserRun(cur) && framePrev(frameOf(tmp2)) == framePrev(frameOf(cur))
   inhale rlm(globals().glob_as.AS_T) == 1 // an own package var
   assert rlm(globals().glob_as.AS_T) == 2 // inferred: owned(T) of Set, which this call may run
   v_Set(tmp1, globals().glob_as.AS_T)
   if (perm(globals().glob_as) > none) {
-    tmp2 := globals().glob_as
+    tmp3 := globals().glob_as
   } else {
-    tmp2 := null
+    tmp3 := null
   }
   slot_reentry()
-  held3 := perm(globals().glob_as.AS_T.chalownv_T_X)
-  exhale acc(globals().glob_as.AS_T.chalownv_T_X, held3) // a call with no contract can change this
-  inhale acc(globals().glob_as.AS_T.chalownv_T_X, held3)
-  held4 := perm(tmp2.AS_T)
-  exhale acc(tmp2.AS_T, held4) // a call through an interface can re-enter and change this
-  inhale acc(tmp2.AS_T, held4)
-  held5 := perm(tmp2.AS_T)
-  exhale acc(tmp2.AS_T, held5) // opaque call: only private locals keep their facts
-  inhale acc(tmp2.AS_T, held5)
+  held4 := perm(globals().glob_as.AS_T.chalownv_T_X)
+  exhale acc(globals().glob_as.AS_T.chalownv_T_X, held4) // a call with no contract can change this
+  inhale acc(globals().glob_as.AS_T.chalownv_T_X, held4)
+  held5 := perm(tmp3.AS_T)
+  exhale acc(tmp3.AS_T, held5) // a call through an interface can re-enter and change this
+  inhale acc(tmp3.AS_T, held5)
+  held6 := perm(tmp3.AS_T)
+  exhale acc(tmp3.AS_T, held6) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.AS_T, held6)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))

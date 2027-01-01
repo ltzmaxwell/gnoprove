@@ -348,10 +348,11 @@ func (t *translator) valueRange(v string, typ types.Type, depth int) ([]string, 
 	}
 	switch u := nonNil(typ).(type) {
 	case *types.Basic:
-		if u.Info()&types.IsString != 0 {
-			i := t.escapeDerived(fmt.Sprintf("byte%d", len(v)))
-			return []string{fmt.Sprintf("(forall %s: Int :: {%s[%s]} 0 <= %s && %s < |%s| ==> inU8(%s[%s]))", i, v, i, i, i, v, v, i)}, true
+		if u.Info()&types.IsString == 0 {
+			return nil, true
 		}
+		i := t.escapeDerived(fmt.Sprintf("byte%d", len(v)))
+		return []string{fmt.Sprintf("(forall %s: Int :: {%s[%s]} 0 <= %s && %s < |%s| ==> inU8(%s[%s]))", i, v, i, i, i, v, v, i)}, true
 	case *types.Struct:
 		owner := t.ownerOfType(typ, adtName(""))
 		if owner == "" || depth > 6 {
@@ -373,10 +374,8 @@ func (t *translator) valueRange(v string, typ types.Type, depth int) ([]string, 
 			out = append(out, in...)
 		}
 		return out, true
-	case *types.Array, *types.Interface:
-		return nil, false
 	}
-	return nil, true
+	return nil, t.shipped && !types.IsInterface(typ) // a reference does not say its type
 }
 
 // narrowRange lists the ranges of the integers in typ that are narrower than

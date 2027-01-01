@@ -302,6 +302,9 @@ domain RealmClass {
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
 }
 
+// frameRealmAddr(r): the address the realm value r presents to the caller.
+function frameRealmAddr(r: Ref): Seq[Int]
+
 // ---- declared outside this package ----
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
@@ -329,9 +332,12 @@ method Use(cur: Ref, sub: Ref)
   var top1: Int
   var tmp1: Int
   var tmp2: Ref
+  var tmp3: Ref
   inhale frameOf(cur) == top1
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 103, 110, 111, 112, 114, 111, 118, 101, 47, 114, 101, 97, 108, 109, 115, 47, 99, 49, 50, 48, 115, 117, 98) // the crossing entry runs in its own realm
   assert frameOf(sub) == top1 // cross: r must be the topmost crossing frame's cur
   inhale frameOf(tmp2) == tmp1
-  inhale framePrev(tmp1) == sub // cross: tmp2's previous realm is r
+  inhale framePrev(tmp1) == tmp3 // cross: tmp2's previous realm, a copy of r's fields and not r
+  inhale frameRealmPath(tmp3) == frameRealmPath(sub) && frameRealmAddr(tmp3) == frameRealmAddr(sub)
+  inhale frameIsUserRun(tmp3) == frameIsUserRun(sub) && framePrev(frameOf(tmp3)) == framePrev(frameOf(sub))
 }

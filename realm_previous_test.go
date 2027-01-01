@@ -219,7 +219,7 @@ func TestReexamCrossShapesFresh(t *testing.T) {
 		sites int
 	}{{"Deferred", 1}, {"Method", 1}, {"Multi", 1}, {"Seq2", 2}, {"PrevIsCur", 1}, {"Loop", 1}} {
 		body := reexamBody(t, vpr, m.name)
-		if n := strings.Count(body, "'s previous realm is r"); n != m.sites {
+		if n := strings.Count(body, "'s previous realm, a copy of r"); n != m.sites {
 			t.Errorf("%s: %d fresh mints, want %d:\n%s", m.name, n, m.sites, body)
 		}
 		for _, c := range callee.FindAllStringSubmatch(body, -1) {
@@ -233,7 +233,8 @@ func TestReexamCrossShapesFresh(t *testing.T) {
 	}
 	// Two cross sites mint two distinct values: r1 == r2 must stay open.
 	seq := reexamBody(t, vpr, "Seq2")
-	if !strings.Contains(seq, "tmp13 := Get2(tmp12)") || !strings.Contains(seq, "tmp16 := Get2(tmp15)") {
+	gets := regexp.MustCompile(`:= Get2\((\w+)\)`).FindAllStringSubmatch(seq, -1)
+	if len(gets) != 2 || gets[0][1] == gets[1][1] {
 		t.Errorf("Seq2: the two cross sites do not mint distinct values:\n%s", seq)
 	}
 }
@@ -286,7 +287,7 @@ func Sub(cur realm) bool {
 			continue
 		}
 		body := reexamBody(t, vpr, name)
-		if !strings.Contains(body, "'s previous realm is r") {
+		if !strings.Contains(body, "'s previous realm, a copy of r") {
 			t.Errorf("%s: no fresh realm minted:\n%s", name, body)
 		}
 		if regexp.MustCompile(`:= [A-Za-z_0-9]+\(cur[,)]`).MatchString(body) {
@@ -329,7 +330,7 @@ func Caller3(cur realm) bool {
 		if strings.Contains(body, "Get2(cur)") {
 			t.Errorf("%s: cross(cur) passes cur through:\n%s", name, body)
 		}
-		if !strings.Contains(body, "'s previous realm is r") {
+		if !strings.Contains(body, "'s previous realm, a copy of r") {
 			t.Errorf("%s: no fresh realm minted:\n%s", name, body)
 		}
 	}

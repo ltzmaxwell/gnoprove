@@ -185,8 +185,8 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm5.gno":                                              3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm6.gno":                                              4,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm7.gno":                                              5,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_avl0.gno":                                          16,   // non-pure node.Size in spec + F4 pkgRefused forget (R9-3 F-11B)
-		"corpus/tests/zrealm_avl1.gno":                                          21,   // non-pure node.Size in spec + F4 pkgRefused forget (R9-3 F-11B)
+		"corpus/tests/zrealm_avl0.gno":                                          28,   // non-pure node.Size in spec + F4 pkgRefused forget (R9-3 F-11B); one line more per package variable of the files beside it
+		"corpus/tests/zrealm_avl1.gno":                                          37,   // non-pure node.Size in spec + F4 pkgRefused forget (R9-3 F-11B); one line more per package variable of the files beside it
 		"corpus/tests/zrealm_b64_encode_dst.gno":                                1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_borrow0.gno":                                       2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_borrow0a.gno":                                      3,    // a contract-less call may write through an interface/any argument
@@ -274,19 +274,19 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_map4a.gno":                                         0,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_map5.gno":                                          0,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_mapnil.gno":                                        0,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_method_iface.gno":                                  7,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_natbind0.gno":                                      18,   // opaque args + R11 recursive local havoc (C-04)
+		"corpus/tests/zrealm_method_iface.gno":                                  11,    // a contract-less call may write through an interface/any argument; one line more per package variable of the files beside it
+		"corpus/tests/zrealm_natbind0.gno":                                      26,   // opaque args + R11 recursive local havoc (C-04); one line more per package variable of the files beside it
 		"corpus/tests/zrealm_p_attacker_via_iface_filetest.gno":                 4,    // unnamed-type calls; println, unresolved in a _filetest.gno
 		"corpus/tests/zrealm_p_convert_readonly_ok_filetest.gno":                2,    // unsupported call target and selector needs type info
 		"corpus/tests/zrealm_r_stored_in_caller_filetest.gno":                   3,    // an unnamed-type call; println, unresolved in a _filetest.gno
 		"corpus/tests/zrealm_readonly_recv_method.gno":                          1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_ref2.gno":                                          2,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_ref3.gno":                                          9,    // &x and println dynamic opaque args (P0-2)
+		"corpus/tests/zrealm_ref3.gno":                                          13,    // &x and println dynamic opaque args (P0-2); one line more per package variable of the files beside it
 		"corpus/tests/zrealm_ref4.gno":                                          2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_ref5.gno":                                          2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_ref6.gno":                                          4,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_ref7.gno":                                          3,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_runtimeerror.gno":                                  8,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_runtimeerror.gno":                                  12,    // a contract-less call may write through an interface/any argument; one line more per package variable of the files beside it
 		"corpus/tests/zrealm_slice0.gno":                                        6,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_slice1.gno":                                        3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_slice2.gno":                                        5,    // a contract-less call may write through an interface/any argument
@@ -548,7 +548,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_launder_rdata_l_anyparam.gno":          2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_launder_rdata_mv_returned_closure.gno": 2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_map0.gno":                              2, // T234a: IsCurrent in a crossing function's contract is refused
-		"corpus/tests/zrealm_natbind1.gno":                          7, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_natbind1.gno":                          11, // T234a: IsCurrent in a crossing function's contract is refused; one line more per package variable of the files beside it
 		"corpus/tests/zrealm_panic.gno":                             2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_readonly_recv_method_val.gno":          2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_ref0.gno":                              2, // T234a: IsCurrent in a crossing function's contract is refused
@@ -567,7 +567,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_sub_nested.gno":                        3, // T234a IsCurrent + recover() + println opaque arg (P0-2)
 		"corpus/tests/zrealm_sub_stale.gno":                         7, // T234a IsCurrent + recover() + println opaque arg (P0-2)
 		"corpus/tests/var_initorder_crossfn.gno":                    1, // unresolved filetests/extern import
-		"corpus/tests/zrealm0.gno":                                  14, // println dynamic opaque args (P0-2)
+		"corpus/tests/zrealm0.gno":                                  22, // println dynamic opaque args (P0-2); one line more per package variable of the files beside it
 		"corpus/tests/zrealm_crossrealm25a.gno":                     6, // println dynamic opaque args (P0-2)
 		"corpus/tests/zrealm_tests0.gno":                            2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_testutils0.gno":                        2, // T234a: IsCurrent in a crossing function's contract is refused
@@ -591,6 +591,54 @@ func TestRefusalsAreStable(t *testing.T) {
 		"testdata/opq/iface5.gno":                            1,
 		"testdata/opq/iface6.gno":                            1,
 		"testdata/opq/r06.gno":                               1,
+		"corpus/tests/zrealm_cross_copydefer.gno":                              1, // returning G from a function with a defer is unsupported: the Gno VM copies a struct or
+		"corpus/tests/zrealm_cur_addr.gno":                                     1, // storing the realm value cur.Previous(...) in *p: realm values are ephemeral ("cannot
+		"corpus/tests/zrealm_cur_addr_arg.gno":                                 2, // storing the realm value v in *p: realm values are ephemeral ("cannot persist realm
+		"corpus/tests/zrealm_cur_decl_import_implicit.gno":                     2, // import filetests/extern/cur not found: there is no declaration of Previous to call
+		"corpus/tests/zrealm_cur_decl_local.gno":                               1, // unsupported statement *gnolang.BlockStmt
+		"corpus/tests/zrealm_cur_decl_type_local.gno":                          1, // unsupported declaration *gnolang.TypeDecl
+		"corpus/tests/zrealm_cur_defer.gno":                                    1, // a deferred call's argument fval.lit1_env_cur is unsupported: its type is not known
+		"corpus/tests/zrealm_cur_defer_legal.gno":                              3, // defer f is unsupported: it is a function value, which may call recover, and then this
+		"corpus/tests/zrealm_cur_legal.gno":                                    2, // cannot cur-call c.Do: a crossing function of an unknown realm called with the caller's
+		"corpus/tests/zrealm_cur_method_expr.gno":                              1, // cannot cur-call g: a crossing function of an unknown realm called with the caller's cur
+		"corpus/tests/zrealm_cur_method_legal.gno":                             1, // cannot cur-call i.inner: a crossing function of an unknown realm called with the
+		"corpus/tests/zrealm_cur_other_legal.gno":                              1, // storing the realm value r in pkgRealm: realm values are ephemeral ("cannot persist
+		"corpus/tests/zrealm_cur_shadow.gno":                                   1, // unsupported statement *gnolang.BlockStmt
+		"corpus/tests/zrealm_cur_shadow_call.gno":                              1, // unsupported statement *gnolang.BlockStmt
+		"corpus/tests/zrealm_curcall_indirect_external.gno":                    2, // using tests.IncCounter as a value is unsupported: it is a function, and a function is
+		"corpus/tests/zrealm_curcall_indirect_local.gno":                       1, // cannot cur-call p: a crossing function of an unknown realm called with the caller's cur
+		"corpus/tests/zrealm_curcall_static_eval_call_external.gno":            1, // unsupported call target *gnolang.CallExpr
+		"corpus/tests/zrealm_curcall_static_eval_defer_external.gno":           2, // defer staticeval.GetTouch() is unsupported: it is a function value, which may call
+		"corpus/tests/zrealm_curcall_static_eval_defer_iface_external.gno":     2, // defer pg1.Hit is unsupported: another package may implement it and call recover, and
+		"corpus/tests/zrealm_curcall_static_eval_defer_method_external.gno":    1, // cannot cur-call staticeval.GetObj().Hit: a crossing function of
+		"corpus/tests/zrealm_curcall_static_eval_iface_external.gno":           1, // cannot cur-call staticeval.GetHitter().Hit: a crossing function of an unknown realm
+		"corpus/tests/zrealm_curcall_static_eval_index_external.gno":           1, // unsupported call target *gnolang.IndexExpr
+		"corpus/tests/zrealm_curcall_static_eval_local.gno":                    5, // defer GetTarget() is unsupported: it is a function value, which may call recover, and
+		"corpus/tests/zrealm_curcall_static_eval_method_external.gno":          1, // cannot cur-call staticeval.GetObj().Hit: a crossing function of
+		"corpus/tests/zrealm_curcall_static_eval_ownvar_method_external.gno":   1, // cannot cur-call o.Hit: a crossing function of gno.land/r/tests/vm/staticeval called
+		"corpus/tests/zrealm_curcall_static_eval_pkgvar_method_external.gno":   1, // cannot cur-call staticeval.O.Hit: a crossing function of gno.land/r/tests/vm/staticeval
+		"corpus/tests/zrealm_curcall_static_eval_side_effect.gno":              1, // unsupported call target *gnolang.IndexExpr
+		"corpus/tests/zrealm_launder_o_multidecl_blank.gno":                    1, // a typed var declaration of a call's several results
+		"corpus/tests/zrealm_launder_o_multidecl_typepun.gno":                  1, // a typed var declaration of a call's several results
+		"corpus/tests/zrealm_launder_p_ptrconv_fill.gno":                       3, // converting a *[]byte to *launderattack.Bytes is unsupported: a write through it also
+		"corpus/tests/zrealm_launder_p_ptrwrite_range.gno":                     8, // converting a *launderattack.Bytes to *[]byte is unsupported: a write through it also
+		"corpus/tests/zrealm_launder_p_ptrwrite_typepun.gno":                   15, // the conversion to (*launderattack.Bytes) at zrealm_launder_p_ptrconv_fill.gno:19 may
+		"corpus/tests/zrealm_launder_p_range_closure.gno":                      2, // a []byte taken from several values at once and put where a
+		"corpus/tests/zrealm_launder_rdata_arrdefault.gno":                     4, // recover() is unsupported in try: a recovered panic returns through a path the model cuts
+		"corpus/tests/zrealm_launder_rdata_arrdefault_nested.gno":              2, // recover() is unsupported in try: a recovered panic returns through a path the model cuts
+		"corpus/tests/zrealm_launder_rdata_arrdefault_nested_owner.gno":        1, // taking the address of a field (&x.f) is unsupported: it has no location of its own in
+		"corpus/tests/zrealm_launder_rdata_conv_external_alias_ptr.gno":        2, // constructing a value of gno.land/p/translated/launderrh_conv_external_alias_ptr.P, a
+		"corpus/tests/zrealm_launder_rdata_conv_external_multiassign.gno":      1, // constructing a value of gno.land/r/tests/vm/launderrvictim.Immutable, a type of another
+		"corpus/tests/zrealm_launder_rdata_conv_external_multidecl.gno":        3, // constructing a value of gno.land/r/tests/vm/launderrvictim.Immutable, a type of another
+		"corpus/tests/zrealm_launder_rdata_conv_external_named_ptr_valid.gno":  4, // constructing a value of *gno.land/r/tests/vm/launderrvictim.Immutable, a type of
+		"corpus/tests/zrealm_launder_rdata_conv_external_named_struct_ptr.gno": 2, // constructing a value of *gno.land/r/tests/vm/launderrvictim.Immutable, a type of
+		"corpus/tests/zrealm_launder_rdata_conv_external_ptr.gno":              2, // constructing a value of *gno.land/r/tests/vm/launderrvictim.Immutable, a type of
+		"corpus/tests/zrealm_launder_rdata_conv_external_return.gno":           2, // a struct{Field string} taken from several values at once and put where a
+		"corpus/tests/zrealm_launder_rdata_conv_nested.gno":                    14, // a []string taken from several values at once and put where a L goes is unsupported: the
+		"corpus/tests/zrealm_launder_rdata_conv_recover.gno":                   19, // Convert may run the conversion to (*Tamper) at
+		"corpus/tests/zrealm_previous_kept_shapes.gno":                         15, // storing the realm value kept in the closure capture: realm values are ephemeral
+		"corpus/tests/zrealm_previous_user_override.gno":                       3, // storing the realm value kept in the closure capture: realm values are ephemeral
+		"corpus/tests/zrealm_seal_constconv_iface.gno":                         3, // an opaque call may write through r: 26: unsupported: a contract-less call may write
 		"corpus/tests/zrealm_crossrealm22.gno":               12, // a contract-less call may write through its runtime_Realm argument; two function values with no static target
 		"testdata/opq/tp_loop.gno":                           2,
 		"testdata/opq/tp_range.gno":                          1,

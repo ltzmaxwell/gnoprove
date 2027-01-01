@@ -32,7 +32,7 @@ func checkGnoCommitPin(root, want string) error {
 	if got == want || strings.HasPrefix(got, want) {
 		return nil
 	}
-	return fmt.Errorf("gnoprove test gate: gno checkout at %s is at %s, expected GNO_COMMIT %s (set GNOROOT to a checkout of %s, or GNOPROVE_IGNORE_GNO_COMMIT=1 to bypass)",
+	return fmt.Errorf("gnoprove test gate: gno checkout at %s is at %s, expected GNO_COMMIT %s (sh scripts/gno-tree.sh DIR makes a checkout of %s for GNOROOT; or GNOPROVE_IGNORE_GNO_COMMIT=1 to bypass)",
 		root, got, want, want[:min(12, len(want))])
 }
 

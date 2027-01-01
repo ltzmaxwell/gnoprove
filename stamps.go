@@ -2120,7 +2120,7 @@ func (t *translator) checkConstruct(span gnolang.Span, typ types.Type, made bool
 // checked, a value whose realm the type fixes, or nothing to check.
 type writeTarget struct {
 	obj    gnolang.Expr // the Gno expression of the object, when a Ref
-	realm  string       // fixed by the type axiom ("" = by stamp)
+	realm  string       // fixed by the type axiom ("" = by stamp, or unknown with no obj)
 	global bool         // obj is an own package var: V-stamped
 }
 
@@ -2144,6 +2144,9 @@ func (t *translator) targetOf(l gnolang.Expr) (writeTarget, bool) {
 		}
 		if r := t.typeRealm(tx); r != "" && r != t.ownPath() {
 			return writeTarget{realm: r}, true
+		}
+		if t.ti.madeElsewhere(tx) {
+			return writeTarget{}, true
 		}
 		return t.targetOf(x.X) // a value field: the object holding it
 	case *gnolang.StarExpr:
@@ -2182,6 +2185,9 @@ func (t *translator) refTarget(e gnolang.Expr, elem types.Type) writeTarget {
 		if r := t.typeRealm(elem); r != "" && r != t.ownPath() {
 			w.realm = r
 			return w
+		}
+		if t.ti.madeElsewhere(elem) {
+			return writeTarget{}
 		}
 	}
 	if n, ok := e.(*gnolang.NameExpr); ok && !t.locals[string(n.Name)] && t.ti.isGlobal(e.GetSpan()) {
@@ -2222,7 +2228,7 @@ func (t *translator) writeChecks(lhs []gnolang.Expr, indent string) string {
 		// not write through a pointer to a foreign object at all (row 11).
 		if t.nopanicOn() {
 			for _, l := range lhs {
-				if w, ok := t.targetOf(l); ok && w.obj != nil && !w.global && t.nopanicForeignTarget(w.obj) {
+				if w, ok := t.targetOf(l); ok && (w == (writeTarget{}) || w.obj != nil && !w.global && t.nopanicForeignTarget(w.obj)) {
 					t.nopanicRefuse(l.GetSpan(), "write through a pointer with no realm check")
 					return ""
 				}

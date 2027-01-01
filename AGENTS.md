@@ -337,6 +337,7 @@ Measure before and after; revert anything that only moves the cause.
 | `sh scripts/run-check.sh` | a wrong translation, without the prover: runs the emitted Viper beside the VM from the same state, call by call, and reports a belief the VM shows to be false (`runcheck/`) |
 | `go run ./prog-gen -pairs -bare -out DIR` | programs for the line above: every type, from every place a value comes from, in every use; run them with `RUNCHECK_PROGS=DIR sh scripts/run-check.sh -run TestPrograms -v`. `-n 6000 -seed K` writes the K-th share of 6000 of all 68,000, shuffled; `run-check.yml` takes six shares a week |
 | `scripts/random.sh`, `random-programs` in GitHub Actions | the same on 10 machines, new seeds every night or by hand for longer; the `total` job adds them up, and a log's first line repeats its seed |
+| `scripts/vm-claims.sh`, `vm-claims` in GitHub Actions | a proof that a value printed by one of gno's own tests is another one (`vmclaims/`): every `println` of about 1,700 test files becomes a false claim; weekly, or by hand with `ARGS='-only zrealm'` |
 | `check-waves.sh` | an upstream package whose verdict changed; `wave_status.py` writes the counts the READMEs quote |
 | `TestNoNewNameTextComparisons` | code that decides by a name's spelling; `oracle/NAMETEXT` lists the sites left |
 | `TestNoNewTextPatterns` | one more text pattern where a promise should be read with `promise.go`; `oracle/PATTERNS` holds the counts |

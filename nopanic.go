@@ -1246,8 +1246,9 @@ func (t *translator) nopanicCompound(op gnolang.Word, rhs string, pre *[]string,
 }
 
 // nopanicMapKey names why a map key can panic in a nopanic body: hashing an
-// interface whose dynamic type is uncomparable (row 19). A float key is
-// refused in every mode, because a lookup compares with Viper equality.
+// interface whose dynamic type is uncomparable (row 19), or a [0]byte read back
+// from storage. A float key is refused in every mode, because a lookup compares
+// with Viper equality.
 func (t *translator) nopanicMapKey(typ types.Type) string {
 	m, ok := nonNil(typ).(*types.Map)
 	if !ok {
@@ -1256,7 +1257,15 @@ func (t *translator) nopanicMapKey(typ types.Type) string {
 	if hasIface(m.Key()) {
 		return "interface-keyed map"
 	}
+	if valueHas(m.Key(), noBytes) {
+		return "map keyed on an array of no bytes"
+	}
 	return ""
+}
+
+func noBytes(typ types.Type) bool {
+	a, ok := typeUnder(typ).(*types.Array)
+	return ok && a.Len() == 0 && intWidth(a.Elem()) == "U8"
 }
 
 // floatMapKey refuses a map whose key holds a float, or an interface that may

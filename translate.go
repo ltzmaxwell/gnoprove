@@ -30,6 +30,8 @@ type translator struct {
 	userSpecModules map[string]bool      // module names loaded from user -speclib (not shipped embedded speclib/)
 	shippedPremises map[string]bool      // premises originating from shipped embedded speclib/ modules
 	shippedPreds    map[string]bool      // predicates declared by shipped embedded speclib/ modules
+	shipped         bool                 // the declaration being read is a shipped module's, word for word
+	placed          map[string]bool      // while a trigger is read: see place
 	predSays        map[string]string    // hidden predicate -> what it says of its object: see modelSays
 	apart           map[string]string    // function -> what its tickets take for apart, for the reader
 	userRawViper    []string             // non-shipped raw Viper blocks/clauses/statements emitted

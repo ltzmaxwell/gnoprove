@@ -330,6 +330,9 @@ domain RealmClass {
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
 }
 
+// frameRealmAddr(r): the address the realm value r presents to the caller.
+function frameRealmAddr(r: Ref): Seq[Int]
+
 // ---- declared outside this package ----
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
@@ -507,23 +510,24 @@ method main(cur: Ref)
   var tmp24: Ref
   var tmp25: Ref
   var tmp26: Ref
-  var held27: Perm
+  var tmp27: Ref
   var held28: Perm
   var held29: Perm
   var held30: Perm
   var held31: Perm
   var held32: Perm
   var held33: Perm
-  var tmp34: Int
-  var tmp42: Perm
-  var held43: Perm
-  var tmp35: Ref
+  var held34: Perm
+  var tmp35: Int
+  var tmp43: Perm
+  var held44: Perm
   var tmp36: Ref
-  var held37: Perm
+  var tmp37: Ref
   var held38: Perm
   var held39: Perm
   var held40: Perm
   var held41: Perm
+  var held42: Perm
   inhale frameOf(cur) == top9
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 98, 111, 114, 114, 111, 119) // the crossing entry runs in its own realm
   tmp21 := new(Passthrough_S)
@@ -533,83 +537,85 @@ method main(cur: Ref)
   p := tmp21
   assert frameOf(cur) == top9 // cross: r must be the topmost crossing frame's cur
   inhale frameOf(tmp23) == tmp22
-  inhale framePrev(tmp22) == cur // cross: tmp23's previous realm is r
-  if (perm(p.Passthrough_S) > none) {
-    tmp24 := p.Passthrough_S
-  } else {
-    tmp24 := null
-  }
-  crossrealm_SetObject(tmp23, (p == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fborrow_X2EPassthrough() : p))
+  inhale framePrev(tmp22) == tmp24 // cross: tmp23's previous realm, a copy of r's fields and not r
+  inhale frameRealmPath(tmp24) == frameRealmPath(cur) && frameRealmAddr(tmp24) == frameRealmAddr(cur)
+  inhale frameIsUserRun(tmp24) == frameIsUserRun(cur) && framePrev(frameOf(tmp24)) == framePrev(frameOf(cur))
   if (perm(p.Passthrough_S) > none) {
     tmp25 := p.Passthrough_S
   } else {
     tmp25 := null
   }
-  if (perm(globals().glob_s) > none) {
-    tmp26 := globals().glob_s
+  crossrealm_SetObject(tmp23, (p == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fborrow_X2EPassthrough() : p))
+  if (perm(p.Passthrough_S) > none) {
+    tmp26 := p.Passthrough_S
   } else {
     tmp26 := null
   }
+  if (perm(globals().glob_s) > none) {
+    tmp27 := globals().glob_s
+  } else {
+    tmp27 := null
+  }
   slot_reentry()
-  held27 := perm(p.Passthrough_S)
-  exhale acc(p.Passthrough_S, held27) // a call with no contract can change this
-  inhale acc(p.Passthrough_S, held27)
-  held28 := perm(tmp24.Struct_A)
-  exhale acc(tmp24.Struct_A, held28) // a call with no contract can change this
-  inhale acc(tmp24.Struct_A, held28)
-  held29 := perm(globals().glob_s)
-  exhale acc(globals().glob_s, held29) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_s, held29)
-  held30 := perm(p.Passthrough_S)
-  exhale acc(p.Passthrough_S, held30) // opaque call: only private locals keep their facts
-  inhale acc(p.Passthrough_S, held30)
-  held31 := perm(tmp25.Struct_A)
-  exhale acc(tmp25.Struct_A, held31) // opaque call: only private locals keep their facts
-  inhale acc(tmp25.Struct_A, held31)
-  held32 := perm(globals().glob_s)
-  exhale acc(globals().glob_s, held32) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_s, held32)
-  held33 := perm(tmp26.Struct_A)
-  exhale acc(tmp26.Struct_A, held33) // opaque call: only private locals keep their facts
-  inhale acc(tmp26.Struct_A, held33)
+  held28 := perm(p.Passthrough_S)
+  exhale acc(p.Passthrough_S, held28) // a call with no contract can change this
+  inhale acc(p.Passthrough_S, held28)
+  held29 := perm(tmp25.Struct_A)
+  exhale acc(tmp25.Struct_A, held29) // a call with no contract can change this
+  inhale acc(tmp25.Struct_A, held29)
+  held30 := perm(globals().glob_s)
+  exhale acc(globals().glob_s, held30) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_s, held30)
+  held31 := perm(p.Passthrough_S)
+  exhale acc(p.Passthrough_S, held31) // opaque call: only private locals keep their facts
+  inhale acc(p.Passthrough_S, held31)
+  held32 := perm(tmp26.Struct_A)
+  exhale acc(tmp26.Struct_A, held32) // opaque call: only private locals keep their facts
+  inhale acc(tmp26.Struct_A, held32)
+  held33 := perm(globals().glob_s)
+  exhale acc(globals().glob_s, held33) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_s, held33)
+  held34 := perm(tmp27.Struct_A)
+  exhale acc(tmp27.Struct_A, held34) // opaque call: only private locals keep their facts
+  inhale acc(tmp27.Struct_A, held34)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
   Passthrough_Mutate(p, top9)
-  tmp34 := Passthrough_Get(p, top9)
-  tmp42 := perm(p.Passthrough_S)
-  exhale acc(p.Passthrough_S, tmp42) // p's address left the frame: a re-entry may write it
+  tmp35 := Passthrough_Get(p, top9)
+  tmp43 := perm(p.Passthrough_S)
+  exhale acc(p.Passthrough_S, tmp43) // p's address left the frame: a re-entry may write it
   Passthrough_PrintRealms(p, top9)
-  inhale acc(p.Passthrough_S, tmp42)
-  held43 := perm(p.Passthrough_S.Struct_A)
-  exhale acc(p.Passthrough_S.Struct_A, held43) // an escaped receiver or address left the frame: a re-entry may write it
-  inhale acc(p.Passthrough_S.Struct_A, held43)
+  inhale acc(p.Passthrough_S, tmp43)
+  held44 := perm(p.Passthrough_S.Struct_A)
+  exhale acc(p.Passthrough_S.Struct_A, held44) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(p.Passthrough_S.Struct_A, held44)
   if (perm(p.Passthrough_S) > none) {
-    tmp35 := p.Passthrough_S
-  } else {
-    tmp35 := null
-  }
-  if (perm(globals().glob_s) > none) {
-    tmp36 := globals().glob_s
+    tmp36 := p.Passthrough_S
   } else {
     tmp36 := null
   }
+  if (perm(globals().glob_s) > none) {
+    tmp37 := globals().glob_s
+  } else {
+    tmp37 := null
+  }
   slot_reentry()
-  held37 := perm(globals().glob_s)
-  exhale acc(globals().glob_s, held37) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_s, held37)
-  held38 := perm(p.Passthrough_S)
-  exhale acc(p.Passthrough_S, held38) // opaque call: only private locals keep their facts
-  inhale acc(p.Passthrough_S, held38)
-  held39 := perm(tmp35.Struct_A)
-  exhale acc(tmp35.Struct_A, held39) // opaque call: only private locals keep their facts
-  inhale acc(tmp35.Struct_A, held39)
-  held40 := perm(globals().glob_s)
-  exhale acc(globals().glob_s, held40) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_s, held40)
-  held41 := perm(tmp36.Struct_A)
-  exhale acc(tmp36.Struct_A, held41) // opaque call: only private locals keep their facts
-  inhale acc(tmp36.Struct_A, held41)
+  held38 := perm(globals().glob_s)
+  exhale acc(globals().glob_s, held38) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_s, held38)
+  held39 := perm(p.Passthrough_S)
+  exhale acc(p.Passthrough_S, held39) // opaque call: only private locals keep their facts
+  inhale acc(p.Passthrough_S, held39)
+  held40 := perm(tmp36.Struct_A)
+  exhale acc(tmp36.Struct_A, held40) // opaque call: only private locals keep their facts
+  inhale acc(tmp36.Struct_A, held40)
+  held41 := perm(globals().glob_s)
+  exhale acc(globals().glob_s, held41) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_s, held41)
+  held42 := perm(tmp37.Struct_A)
+  exhale acc(tmp37.Struct_A, held42) // opaque call: only private locals keep their facts
+  inhale acc(tmp37.Struct_A, held42)
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))

@@ -405,15 +405,15 @@ method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0:
 
 // Contains: substr occurs in s at some split s == a + (substr + b).
 function strings_Contains(s: Seq[Int], substr: Seq[Int]): Bool
-  ensures (exists a: Seq[Int], b: Seq[Int] :: {(a ++ ((substr ++ b)))} (forall byte1: Int :: {a[byte1]} 0 <= byte1 && byte1 < |a| ==> inU8(a[byte1])) && (forall byte1: Int :: {b[byte1]} 0 <= byte1 && byte1 < |b| ==> inU8(b[byte1])) && ((result ==> s == (a ++ ((substr ++ b))))))
+  ensures (exists a: Seq[Int], b: Seq[Int] :: {(a ++ ((substr ++ b)))} (result ==> s == (a ++ ((substr ++ b)))))
   ensures (forall a: Seq[Int], b: Seq[Int] :: {(a ++ ((substr ++ b)))} (s == (a ++ ((substr ++ b))) ==> result))
 
 function strings_HasPrefix(s: Seq[Int], prefix: Seq[Int]): Bool
-  ensures (exists b: Seq[Int] :: {(prefix ++ b)} (forall byte1: Int :: {b[byte1]} 0 <= byte1 && byte1 < |b| ==> inU8(b[byte1])) && ((result ==> s == (prefix ++ b))))
+  ensures (exists b: Seq[Int] :: {(prefix ++ b)} (result ==> s == (prefix ++ b)))
   ensures (forall b: Seq[Int] :: {(prefix ++ b)} (s == (prefix ++ b) ==> result))
 
 function strings_HasSuffix(s: Seq[Int], suffix: Seq[Int]): Bool
-  ensures (exists a: Seq[Int] :: {(a ++ suffix)} (forall byte1: Int :: {a[byte1]} 0 <= byte1 && byte1 < |a| ==> inU8(a[byte1])) && ((result ==> s == (a ++ suffix))))
+  ensures (exists a: Seq[Int] :: {(a ++ suffix)} (result ==> s == (a ++ suffix)))
   ensures (forall a: Seq[Int] :: {(a ++ suffix)} (s == (a ++ suffix) ==> result))
 
 // Index: -1 exactly when there is no match, else a match starts there.
@@ -434,7 +434,7 @@ function strings_Repeat(s: Seq[Int], count: Int): Seq[Int]
 // 32), and s comes back whole when its first and last bytes are ASCII and
 // not spaces. Which non-ASCII spaces were cut is not stated.
 function strings_TrimSpace(s: Seq[Int]): Seq[Int]
-  ensures (exists a: Seq[Int], b: Seq[Int] :: {(a ++ ((result ++ b)))} (forall byte1: Int :: {a[byte1]} 0 <= byte1 && byte1 < |a| ==> inU8(a[byte1])) && (forall byte1: Int :: {b[byte1]} 0 <= byte1 && byte1 < |b| ==> inU8(b[byte1])) && (s == (a ++ ((result ++ b)))))
+  ensures (exists a: Seq[Int], b: Seq[Int] :: {(a ++ ((result ++ b)))} s == (a ++ ((result ++ b))))
   ensures (|result| > 0 ==> result[0] != 32 && (result[0] < 9 || result[0] > 13))
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
@@ -892,7 +892,7 @@ method Bylaws_Diff(b: Ref, path: Seq[Int], proposed: Seq[Int]) returns (res0: Pa
   ensures acc(b.Bylaws_docs, 1/2) && acc(BTree(b.Bylaws_docs), 1/2)
   ensures res1 != null || res0.Patch_v_Path == path
 {
-  var cur: Seq[Int]
+  var current: Seq[Int]
   var exists_g: Bool
   var tmp17: Ref
   var tmp18: Ref
@@ -938,7 +938,7 @@ method Bylaws_Diff(b: Ref, path: Seq[Int], proposed: Seq[Int]) returns (res0: Pa
   } else {
     tmp18 := null
   }
-  cur, exists_g := Bylaws_Get(b, path)
+  current, exists_g := Bylaws_Get(b, path)
   if (perm(b.Bylaws_docs) > none) {
     tmp19 := b.Bylaws_docs
   } else {
@@ -1013,7 +1013,7 @@ method Bylaws_Diff(b: Ref, path: Seq[Int], proposed: Seq[Int]) returns (res0: Pa
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0, res1 := DiffTexts(path, cur, proposed, exists_g)
+  res0, res1 := DiffTexts(path, current, proposed, exists_g)
   if (perm(b.Bylaws_docs) > none) {
     tmp37 := b.Bylaws_docs
   } else {
@@ -1970,7 +1970,7 @@ method Bylaws_Apply(b: Ref, p: Patch_v) returns (res0: Ref)
   var held309: Perm
   var held310: Perm
   var held311: Perm
-  var cur: Seq[Int]
+  var current: Seq[Int]
   var exists_g: Bool
   var tmp312: Ref
   var tmp313: Ref
@@ -2100,7 +2100,7 @@ method Bylaws_Apply(b: Ref, p: Patch_v) returns (res0: Ref)
   }
   tmp350 := perm(b.Bylaws_docs)
   exhale acc(b.Bylaws_docs, tmp350) // b's address left the frame: a re-entry may write it
-  cur, exists_g := Bylaws_Get(b, p.Patch_v_Path)
+  current, exists_g := Bylaws_Get(b, p.Patch_v_Path)
   inhale acc(b.Bylaws_docs, tmp350)
   held351 := perm(b.Bylaws_docs.bptree_BPTree_root)
   exhale acc(b.Bylaws_docs.bptree_BPTree_root, held351) // an escaped receiver or address left the frame: a re-entry may write it
@@ -2189,7 +2189,7 @@ method Bylaws_Apply(b: Ref, p: Patch_v) returns (res0: Ref)
   if (exists_g) {
     tmp354 := perm(b.Bylaws_docs)
     exhale acc(b.Bylaws_docs, tmp354) // b's address left the frame: a re-entry may write it
-    tmp332 := HashText(cur)
+    tmp332 := HashText(current)
     inhale acc(b.Bylaws_docs, tmp354)
     held355 := perm(b.Bylaws_docs.bptree_BPTree_root)
     exhale acc(b.Bylaws_docs.bptree_BPTree_root, held355) // an escaped receiver or address left the frame: a re-entry may write it
@@ -2268,7 +2268,7 @@ method Bylaws_Apply(b: Ref, p: Patch_v) returns (res0: Ref)
     res0 := glob_ErrStalePatch()
     goto ret_end
   }
-  out, err := replay(cur, p.Patch_v_Ops)
+  out, err := replay(current, p.Patch_v_Ops)
   if ((err != null)) {
     res0 := err
     goto ret_end

@@ -57,11 +57,11 @@ type Edit struct {
 //   - A slice of Edit operations representing the minimum difference between the two strings.
 // The script itself is not expressible: it comes from range loops over runes
 // and index/append arithmetic over v and trace (translator gaps T188/T189).
-// @ requires len(old) >= 0 && len(new) >= 0
+// @ requires len(oldStr) >= 0 && len(newStr) >= 0
 // @ ensures result != nil
-// @ ensures len(old) == 0 && len(new) == 0 ==> len(result) == 0
-func MyersDiff(old, new string) []Edit {
-	oldRunes, newRunes := []rune(old), []rune(new)
+// @ ensures len(oldStr) == 0 && len(newStr) == 0 ==> len(result) == 0
+func MyersDiff(oldStr, newStr string) []Edit {
+	oldRunes, newRunes := []rune(oldStr), []rune(newStr)
 	n, m := len(oldRunes), len(newRunes)
 
 	if n == 0 && m == 0 {

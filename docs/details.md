@@ -49,19 +49,19 @@ Read this before trusting an answer.
 
 Three corpora: `examples/gno.land/p` (libraries), `examples/gno.land/r` (realms), and `gnovm/stdlibs`. Annotated excerpts live under [`corpus/`](../corpus/), and zero-edit Wave 1–7 proofs live under [`examples/`](../examples/) (summarized in [docs/wave-tiers.md](wave-tiers.md)).
 
-Front-end rows (marked `checked`) are at gno corpus `7c0d7e340`; `sh scripts/check-readme.sh` re-derives them with `-report` and fails on any difference.
+Front-end rows (marked `checked`) are at gno corpus `0b32dcfaf`; `sh scripts/check-readme.sh` re-derives them with `-report` and fails on any difference.
 Backend rows are stamped `e8177a4`, before the v0.7.0 soundness fixes, so today's counts may be lower: only a `-check` measure reproduces them.
 
 ```
                           p/ (libraries)  r/ (realms)     stdlibs
-packages                      94              58              50             checked
-  no refusals at all          36              24              21             checked
-  once callbacks bound        36              24              21             checked
-files                        230             159             160             checked
-  parsed                     230             159             160             checked
-  translated                 136  (59.1%)     73  (45.9%)     95  (59.4%)    checked
-functions                   1861            1113            1601             checked
-  translated                1505  (80.9%)    700  (62.9%)   1233  (77.0%)    checked
+packages                      94              62              51             checked
+  no refusals at all          36              26              22             checked
+  once callbacks bound        36              26              22             checked
+files                        230             163             161             checked
+  parsed                     230             163             161             checked
+  translated                 136  (59.1%)     75  (46.0%)     96  (59.6%)    checked
+functions                   1862            1137            1605             checked
+  translated                1506  (80.9%)    715  (62.9%)   1235  (76.9%)    checked
 the backend, at the stamp (percentages are of that measure's own counts)
   files checked              137              77              96             `e8177a4`
   functions well-formed     1499 (100.0%)    834  (99.9%)   1136  (93.7%)    `e8177a4`

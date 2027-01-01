@@ -457,8 +457,8 @@ func (t *translator) frameInferredLit(x *gnolang.FuncLitExpr, name, topName stri
 }
 
 // crossCall translates the `cross(r)` builtin: the callee gets a FRESH realm
-// value in its own frame, whose previous is r; the caller's top must be r's
-// own frame (T262, gnoprove-realms.md §2).
+// value in its own frame, whose previous is a copy of r's fields (never r, so
+// never current); the caller's top must be r's own frame (gnoprove-realms.md §2).
 func (t *translator) crossCall(call *gnolang.CallExpr, pre *[]string, indent string) string {
 	if len(call.Args) == 0 {
 		return "0"
@@ -469,18 +469,21 @@ func (t *translator) crossCall(call *gnolang.CallExpr, pre *[]string, indent str
 	}
 	t.declareFrameOf()
 	t.declareFrameHelp("framePrev")
+	t.declareFrameHelp("frameRealmAddr")
 	*pre = append(*pre, fmt.Sprintf("%sassert frameOf(%s) == %s // cross: %s", indent, arg, t.top, crossCheckMsg))
-	f := t.fresh("Int")
-	newcur := t.fresh("Ref")
-	t.locals[f], t.locals[newcur] = true, true
-	t.noteLocal(newcur, t.ti.at(call.Args[0].GetSpan()), nil) // the realm the callee runs in
-	*pre = append(*pre,
-		fmt.Sprintf("%svar %s: Int", indent, f),
-		fmt.Sprintf("%svar %s: Ref", indent, newcur))
-	*pre = append(append(*pre, t.another(f, "Int", indent)...), t.another(newcur, "Ref", indent)...)
+	f, newcur, prev := t.fresh("Int"), t.fresh("Ref"), t.fresh("Ref")
+	for _, v := range []struct{ name, typ string }{{f, "Int"}, {newcur, "Ref"}, {prev, "Ref"}} {
+		t.locals[v.name] = true
+		if v.typ == "Ref" {
+			t.noteLocal(v.name, t.ti.at(call.Args[0].GetSpan()), nil)
+		}
+		*pre = append(append(*pre, fmt.Sprintf("%svar %s: %s", indent, v.name, v.typ)), t.another(v.name, v.typ, indent)...)
+	}
 	*pre = append(*pre,
 		fmt.Sprintf("%sinhale frameOf(%s) == %s", indent, newcur, f),
-		fmt.Sprintf("%sinhale framePrev(%s) == %s // cross: %s's previous realm is r", indent, f, arg, newcur),
+		fmt.Sprintf("%sinhale framePrev(%s) == %s // cross: %s's previous realm, a copy of r's fields and not r", indent, f, prev, newcur),
+		fmt.Sprintf("%sinhale frameRealmPath(%s) == frameRealmPath(%s) && frameRealmAddr(%s) == frameRealmAddr(%s)", indent, prev, arg, prev, arg),
+		fmt.Sprintf("%sinhale frameIsUserRun(%s) == frameIsUserRun(%s) && framePrev(frameOf(%s)) == framePrev(frameOf(%s))", indent, prev, arg, prev, arg),
 	)
 	return newcur
 }
@@ -1806,12 +1809,15 @@ func (t *translator) foreignValue(e gnolang.Expr, to types.Type) bool {
 
 // foreignPart is foreignValue for a value of type typ that is one of objs.
 func (t *translator) foreignPart(typ, to types.Type, objs []string) bool {
-	if t.ownPath() == "" { // a library runs for any realm: only what it makes is its caller's
+	if t.ownPath() == "" && !t.ti.madeElsewhere(typ) { // a library runs for any realm: only what it makes is its caller's
 		if _, basic := typeUnder(nonNil(typ)).(*types.Basic); basic || types.Identical(nonNilRaw(typ), nonNilRaw(to)) || len(objs) > 0 && !slices.ContainsFunc(objs, isExt) {
 			return false
 		}
 		b, ok := typeUnder(to).(*types.Basic)
 		return !ok || b.Info()&types.IsString == 0
+	}
+	if r := t.typeRealm(typ); r != "" && r != t.ownPath() || t.ti.madeElsewhere(typ) {
+		return true // whatever holds it: its type says whose it is
 	}
 	unseen := len(objs) == 0 && t.stampMode() != "p" && t.pt != nil && t.pt.foreign.may(typ)
 	if _, basic := typeUnder(typ).(*types.Basic); typ == nil || basic || t.typeRealm(typ) == t.ownPath() || !unseen && !mayBeForeign(objs) && !slices.ContainsFunc(objs, isFreshObj) {

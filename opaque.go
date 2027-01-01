@@ -479,13 +479,17 @@ func wholePathUse(gp gnolang.Node, f gnolang.TransField) bool {
 // tokenPos converts a computed offset position.
 func tokenPos(p int) token.Pos { return token.Pos(p) }
 
-// sortedObjects lists a set of objects by position, for stable output.
+// sortedObjects lists a set of objects by position, then by text, for stable
+// output: two packages may be read with file sets of their own.
 func sortedObjects(m map[types.Object]bool) []types.Object {
 	out := make([]types.Object, 0, len(m))
 	for o := range m {
 		out = append(out, o)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Pos() < out[j].Pos() })
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		return a.Pos() < b.Pos() || a.Pos() == b.Pos() && a.String() < b.String()
+	})
 	return out
 }
 
