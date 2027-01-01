@@ -142,6 +142,7 @@ type answer struct {
 	end                     string
 	claims, answered, known int
 	wrong                   []string
+	fails                   string // a function of the test itself that the prover rejects
 }
 
 var plainName = regexp.MustCompile(`[^a-z0-9]`)
@@ -195,7 +196,12 @@ func ask(file, ws string) answer {
 		text, _ := t.claims(vals, ending)
 		dir := filepath.Join(*outDir, "findings", n+ending)
 		put(dir, "w.gno", text)
-		return len(prove(dir, text, "-vacuity").wrong) == 0
+		alone := prove(dir, text, "-vacuity")
+		if len(alone.wrong) > 0 && alone.fails != "" { // it may be called without what it requires
+			fmt.Printf("%s: set aside %s, for %s is not proved either\n", n, fn, alone.fails)
+			return true
+		}
+		return len(alone.wrong) == 0
 	})
 	return a
 }

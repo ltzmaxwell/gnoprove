@@ -34,7 +34,8 @@ func viper(dir string) string {
 // verdicts counts the claims that the prover was given and answered. A claim
 // is accepted when no error stands on a line of its function: an error in a
 // function literal names the literal only. Any other message there, such as a
-// line that gnoprove leaves out, means that the claim was not asked.
+// line that gnoprove leaves out, means that the claim was not asked. fails
+// names a function with an error that is neither a claim nor main.
 func verdicts(text, out, vpr string) (a answer) {
 	given := map[string]bool{}
 	for _, m := range method.FindAllStringSubmatch(vpr, -1) {
@@ -71,13 +72,16 @@ func verdicts(text, out, vpr string) (a answer) {
 		if !ok {
 			continue
 		}
-		c := claimName.FindStringSubmatch(fd.Name.Name)
-		if c == nil || !given[c[1]+c[2]] {
-			continue
-		}
 		bad, asked := false, true
 		for l := fset.Position(fd.Pos()).Line; l <= fset.Position(fd.End()).Line; l++ {
 			bad, asked = bad || lines[l], asked && !leftOut[l]
+		}
+		c := claimName.FindStringSubmatch(fd.Name.Name)
+		if c == nil && bad && fd.Name.Name != "main" {
+			a.fails = fd.Name.Name
+		}
+		if c == nil || !given[c[1]+c[2]] {
+			continue
 		}
 		switch {
 		case !asked:

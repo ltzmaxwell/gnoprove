@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -74,5 +75,11 @@ func TestVerdicts(t *testing.T) {
 	}
 	if a := verdicts(text, "w.gno:5: in lit1: [0] Assert might fail.", vpr); a.answered != 2 || a.known != 1 {
 		t.Errorf("answered %d known %d, want 2 and 1", a.answered, a.known)
+	}
+	const more = text + "\nfunc K() {\n}\n\nfunc main() {\n}\n"
+	for line, want := range map[int]string{5: "", 19: "K", 22: ""} {
+		if got := verdicts(more, fmt.Sprintf("w.gno:%d: in x: [0] Assert might fail.", line), vpr).fails; got != want {
+			t.Errorf("line %d: %q fails, want %q", line, got, want)
+		}
 	}
 }
