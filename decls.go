@@ -407,12 +407,6 @@ func analysePasses(mk func() *translator, files []*gnolang.FileNode, names []str
 	return havoc, need, writes, guardErrs, escapes, invReq, reContract, invKeep, contractNeed, invFree, reach, paths, calleePaths, litTagCon, litShape, litEmitted, opaque, ownBodies, refused
 }
 
-// isTestFile reports a file that is its own package, not this one's: a
-// `_test.gno` or a `_filetest.gno` (T179 fix8 finding C).
-func isTestFile(name string) bool {
-	return strings.HasSuffix(name, "_test.gno") || strings.HasSuffix(name, "_filetest.gno")
-}
-
 // newTranslatorLike is a fresh translator over the same source, for a
 // pass whose output is read and thrown away.
 func newTranslatorLike(t *translator) *translator {
@@ -420,7 +414,6 @@ func newTranslatorLike(t *translator) *translator {
 	n.pkg, n.safety, n.pkgImplied = t.pkg, t.safety, t.pkgImplied
 	n.pkgHasValueMap = t.pkgHasValueMap
 	n.pkgGhostNames = t.pkgGhostNames
-	n.pkgCollisionNames = t.pkgCollisionNames
 	return n
 }
 

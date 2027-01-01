@@ -40,6 +40,8 @@ const (
 	outCallback  = "promises about callbacks"
 	outModel     = "library models in a rule"
 	outRuleForm  = "a rule of a form that is not tested"
+	outSibling   = "a rule about package variables in a file this run does not read"
+	outNotLoaded = "a package the VM does not load"
 	outNoPath    = "a package variable that changes, in a package with no realm path"
 )
 
@@ -94,14 +96,16 @@ func rangeNames(notes []string) []string {
 
 func (t *translator) outsideSource() []string {
 	r := &ranger{seen: map[string]bool{}}
+	var read []*packageCheck
 	if len(t.written) == 0 {
 		return []string{outUntyped}
 	}
 	for _, c := range t.written {
-		if c.errs > c.inits {
+		loose := !c.isPackage() // a folder of programs, where a file may stand alone
+		if c.errs > c.inits && loose {
 			c = withoutClashes(c)
 		}
-		if c.errs > c.inits { // a folder of files that are no package: this one alone
+		if c.errs > c.inits && loose {
 			c = checkWith(c.dir, c.given, slices.Clone(c.given), c.directive)
 		}
 		r.c = c
@@ -114,9 +118,13 @@ func (t *translator) outsideSource() []string {
 				r.file(f)
 			}
 		}
+		read = append(read, c)
 		for _, f := range c.files {
 			if f.Name != ".gnobuiltins.gno" && packageName([]byte(f.Body)) == c.pkg.Name() {
 				r.rules(f.Name, f.Body)
+				if at := invariantLine(f.Body); at > 0 && !slices.Contains(c.given, f) {
+					r.outAt(outSibling, f.Name, at)
+				}
 			}
 		}
 	}
@@ -125,7 +133,15 @@ func (t *translator) outsideSource() []string {
 			r.rules(filepath.Base(path), string(normalizeSpecCommentPrefix(b)))
 		}
 	}
-	return r.notes
+	if len(r.notes) > 0 {
+		return r.notes
+	}
+	for _, c := range read {
+		if why := c.refusedByVM(); why != "" {
+			return []string{outNotLoaded + " (" + why + ")"}
+		}
+	}
+	return nil
 }
 
 // withoutClashes is c without the sibling files of another package name or that
@@ -1227,6 +1243,16 @@ func (r *ranger) rules(file, text string) {
 		}
 	}
 	flush()
+}
+
+// invariantLine is the line of the first `// @ invariant` in text, or 0.
+func invariantLine(text string) int {
+	for i, l := range strings.Split(text, "\n") {
+		if _, c, ok := strings.Cut(l, "// @"); ok && strings.HasPrefix(strings.TrimSpace(c), "invariant ") {
+			return i + 1
+		}
+	}
+	return 0
 }
 
 // outRule notes what puts one contract line outside.

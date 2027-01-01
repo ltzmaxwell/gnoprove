@@ -254,11 +254,8 @@ func backendReasons(text string) []string {
 func dirImplied(dir string) []string {
 	var out []string
 	pkg := ""
-	paths, _ := filepath.Glob(filepath.Join(dir, "*.gno"))
+	paths, _ := filesOf(dir, packageFile)
 	for _, p := range paths {
-		if strings.HasSuffix(p, "_test.gno") {
-			continue
-		}
 		f, err := parser.ParseFile(token.NewFileSet(), p, nil, parser.ImportsOnly)
 		if err != nil {
 			continue

@@ -50,21 +50,10 @@ func scanTarget(target string) (*ScanReport, error) {
 	}
 	var paths []string
 	if info.IsDir() {
-		entries, err := os.ReadDir(target)
+		paths, err = filesOf(target, codeFile)
 		if err != nil {
 			return nil, fmt.Errorf("scan readdir %s: %w", target, err)
 		}
-		for _, ent := range entries {
-			name := ent.Name()
-			if ent.IsDir() || !strings.HasSuffix(name, ".gno") ||
-				strings.HasSuffix(name, "_test.gno") ||
-				strings.HasSuffix(name, "_filetest.gno") ||
-				strings.HasSuffix(name, ".spec.gno") {
-				continue
-			}
-			paths = append(paths, filepath.Join(target, name))
-		}
-		sort.Strings(paths)
 	} else {
 		paths = []string{target}
 	}

@@ -284,7 +284,6 @@ type translator struct {
 	ghostNames        map[string]bool            // every ghost callable the package declares, registered before any ghost text
 	ownGhosts         map[string]bool            // of ghostNames, what a ghost block of the package itself declares
 	pkgGhostNames     map[string]bool            // what a sibling file declares, found before Package runs (T179)
-	pkgCollisionNames map[string]bool            // the same over the files type-checking loads (T179 fix8)
 	pkgFieldGlobal    map[string]string          // Viper field name -> owning global, package-wide (T179 fix5)
 	ghostRefused      map[string]bool            // ghost names already refused as collisions (T179 fix7)
 	litPathMethod     string                     // a lifted literal's Viper name, while its body is translated

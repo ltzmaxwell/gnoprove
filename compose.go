@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -45,21 +44,10 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 	}
 	var gnoPaths []string
 	if info.IsDir() {
-		entries, err := os.ReadDir(targetPath)
+		gnoPaths, err = filesOf(targetPath, codeFile)
 		if err != nil {
 			return "", fmt.Errorf("emit-spec readdir %s: %w", targetPath, err)
 		}
-		for _, ent := range entries {
-			name := ent.Name()
-			if ent.IsDir() || !strings.HasSuffix(name, ".gno") ||
-				strings.HasSuffix(name, "_test.gno") ||
-				strings.HasSuffix(name, "_filetest.gno") ||
-				strings.HasSuffix(name, ".spec.gno") {
-				continue
-			}
-			gnoPaths = append(gnoPaths, filepath.Join(targetPath, name))
-		}
-		sort.Strings(gnoPaths)
 	} else {
 		gnoPaths = []string{targetPath}
 	}

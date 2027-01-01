@@ -252,11 +252,11 @@ var realmFileSet = map[string]bool{}
 // come from a run-time check. Kept for a future closed-world PREMISE mode.
 var realmPrevFacts = map[string]map[string][]string{}
 
-// loadRealms reads dir's realms, each with its package path.
+// loadRealms reads dir's realms, each file alone with its package path.
 func loadRealms(dir string) ([]string, error) {
 	realmFiles, realmFileSet = map[string]string{}, map[string]bool{} // one directory at a time
 	realmPrevFacts = map[string]map[string][]string{}
-	paths, err := inputFiles(dir)
+	paths, err := filesOf(dir, func(name string) bool { return packageFile(name) || isFileTest(name) })
 	if err != nil {
 		return nil, err
 	}
@@ -268,8 +268,8 @@ func loadRealms(dir string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		pkg := realmPathOf(p, src)
-		if pkg == "" || !strings.Contains(string(src), "// PKGPATH:") {
+		pkg := pathLine(filepath.Base(p), string(src))
+		if pkg == "" {
 			return nil, fmt.Errorf("%s: no `// PKGPATH:` line: -realms names each realm by it", p)
 		}
 		if prev, dup := realmFiles[pkg]; dup && prev != p {

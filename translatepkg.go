@@ -89,6 +89,9 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 		}
 		raws = append(raws, normalizeSpecCommentPrefix(src))
 	}
+	if err := onePackage(paths, raws); err != nil {
+		return "", nil, err
+	}
 	raws, tis := inPlainGno(paths, raws)
 	for i, path := range paths {
 		src := raws[i]
@@ -130,13 +133,9 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 	// Ghost names are package-wide: a sibling file's declaration counts even
 	// when its text is not translated here (T179). Read before any pass.
 	pkgGhosts := map[string]bool{}
-	pkgCollisions := map[string]bool{}
 	for i, path := range paths {
 		for _, n := range packageGhostNames(path, raws[i]) {
 			pkgGhosts[n] = true
-		}
-		for _, n := range packageCollisionNames(path, raws[i]) {
-			pkgCollisions[n] = true
 		}
 	}
 	home := declaredPkgPath(paths)
@@ -147,7 +146,7 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 	mk := func() *translator {
 		n := newTranslator(string(first), tis[0])
 		n.pkg, n.safety, n.pkgImplied = packageName(first), safety, implied
-		n.pkgGhostNames, n.pkgCollisionNames = pkgGhosts, pkgCollisions
+		n.pkgGhostNames = pkgGhosts
 		n.library, n.dropInvs = library, drop
 		return n
 	}

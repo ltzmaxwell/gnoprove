@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/importer"
+	"go/parser"
 	"go/token"
 	"go/types"
 	"hash/fnv"
@@ -603,6 +604,7 @@ type packageCheck struct {
 	files     []*std.MemFile // and their siblings
 	directive string         // see packageFilesInfo
 	path      string
+	home      string // its real path, "" when unknown
 	dir       string // where it is read from
 	gofset    *token.FileSet
 	gofs      []*ast.File
@@ -660,6 +662,11 @@ func checkPackage(path string, given []*std.MemFile) *packageCheck {
 func checkWith(path string, given, files []*std.MemFile, directive string) *packageCheck {
 	name := packageName([]byte(given[0].Body))
 	c := &packageCheck{path: "gno.land/p/translated/" + name, dir: path, given: given, files: files, directive: directive}
+	paths, srcs := make([]string, len(given)), make([]string, len(given))
+	for i, f := range given {
+		paths[i], srcs[i] = filepath.Join(filepath.Dir(path), f.Name), f.Body
+	}
+	c.home, _ = packagePath(paths, srcs)
 	mpkg := &std.MemPackage{Name: name, Path: c.path, Files: c.files, Type: gnolang.MPUserProd}
 	gofset, _, gofs, _, _, err := gnolang.GoParseMemPackage(mpkg, nil)
 	if err != nil || len(gofs) == 0 {
@@ -744,7 +751,7 @@ func (c *packageCheck) index(path string, src []byte) *typeIndex {
 		goInfo:        info,
 		goErrs:        errs,
 		ok:            true,
-		realm:         realmPathOf(path, src),
+		realm:         c.home,
 		dir:           filepath.Dir(path),
 		lineDirective: directive,
 	}
@@ -1339,35 +1346,16 @@ func packageFiles(path string, src []byte) []*std.MemFile {
 // packageGhostNames is every ghost callable the package declares, including
 // siblings the translator is not handed and the modules any file pulls in.
 // checkTypes already loads those files for go/types, but ghost text is not a
-// go/types object, so it has to be read from the source (T179). The file set
-// is inputFiles, so a `*_filetest.gno` sibling counts exactly when a directory
-// translation would include it.
+// go/types object, so it has to be read from the source (T179).
 func packageGhostNames(path string, src []byte) []string {
-	return packageNameSet(path, src, false)
-}
-
-// packageCollisionNames is packageGhostNames over the files type-checking
-// loads. A `_test.gno` or `_filetest.gno` is its own package, so its ghost
-// must not over-refuse this one (T179 fix8 finding C).
-func packageCollisionNames(path string, src []byte) []string {
-	return packageNameSet(path, src, true)
-}
-
-func packageNameSet(path string, src []byte, collision bool) []string {
-	paths, err := inputFiles(filepath.Dir(path))
-	if err != nil || len(paths) == 0 {
-		paths = []string{path}
-	}
-	if collision {
-		paths = collisionFiles(path, paths)
-	}
-	bodies := make([][]byte, len(paths))
-	for i, p := range paths {
-		body, err := os.ReadFile(p)
-		if err == nil {
-			bodies[i] = body
-		} else if p == path {
-			bodies[i] = src
+	bodies := [][]byte{src}
+	if abs, _ := filepath.Abs(path); !realmFileSet[abs] {
+		self := filepath.Base(path)
+		paths, _ := filesOf(filepath.Dir(path), func(name string) bool { return name != self && loadedWith(self, name) })
+		for _, p := range paths {
+			if body, err := os.ReadFile(p); err == nil {
+				bodies = append(bodies, body)
+			}
 		}
 	}
 	// avl/pkgmap picks the tree model for the whole package, not one file.
@@ -1383,29 +1371,6 @@ func packageNameSet(path string, src []byte, collision bool) []string {
 	for _, body := range bodies {
 		out = append(out, ghostBlockNames(body)...)
 		out = append(out, specModuleGhostNames(body, valueMap)...)
-	}
-	return out
-}
-
-// collisionFiles drops the test and filetest siblings, as packageFilesInfo
-// does: a `_filetest.gno` is a separate main package, not this one. The file
-// being translated counts unless it is itself one of them.
-func collisionFiles(path string, paths []string) []string {
-	self := filepath.Base(path)
-	isTest := strings.HasSuffix(self, "_test.gno") || strings.HasSuffix(self, "_filetest.gno")
-	var out []string
-	for _, p := range paths {
-		b := filepath.Base(p)
-		if b == self {
-			if !isTest {
-				out = append(out, p)
-			}
-			continue
-		}
-		if strings.HasSuffix(b, "_test.gno") || strings.HasSuffix(b, "_filetest.gno") {
-			continue
-		}
-		out = append(out, p)
 	}
 	return out
 }
@@ -1463,8 +1428,7 @@ func packageFilesInfo(path string, given []*std.MemFile) ([]*std.MemFile, string
 	}
 	for _, e := range entries {
 		file := e.Name()
-		if e.IsDir() || slices.ContainsFunc(given, func(f *std.MemFile) bool { return f.Name == file }) || !strings.HasSuffix(file, ".gno") ||
-			strings.HasSuffix(file, "_test.gno") || strings.HasSuffix(file, "_filetest.gno") {
+		if e.IsDir() || slices.ContainsFunc(given, func(f *std.MemFile) bool { return f.Name == file }) || !loadedWith(given[0].Name, file) {
 			continue
 		}
 		body, err := os.ReadFile(filepath.Join(filepath.Dir(path), file))
@@ -1493,16 +1457,13 @@ func hasLineDirectiveText(src string) bool {
 	return false
 }
 
+// packageName is the name in src's package clause, "main" when it has none.
 func packageName(src []byte) string {
-	for _, line := range strings.Split(string(src), "\n") {
-		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "package "); ok {
-			// `package chacha // import "..."`: the name, not the comment.
-			if f := strings.Fields(rest); len(f) > 0 {
-				return f[0]
-			}
-		}
+	f, err := parser.ParseFile(token.NewFileSet(), "", src, parser.PackageClauseOnly|parser.SkipObjectResolution)
+	if err != nil || f.Name == nil {
+		return "main"
 	}
-	return "main"
+	return f.Name.Name
 }
 
 type domainRoot struct {
@@ -1570,8 +1531,8 @@ func detectDomainRoots(from string) []domainRoot {
 	if err != nil {
 		return nil
 	}
-	mod := realmPathOf(filepath.Join(absDir, "dummy.gno"), nil)
-	if mod == "" {
+	mod, err := modulePath(absDir)
+	if mod == "" || err != nil {
 		return nil
 	}
 	slashDir := filepath.ToSlash(absDir)
@@ -1667,7 +1628,7 @@ func (imp *gnoImporter) Import(path string) (*types.Package, error) {
 	}
 	for _, e := range entries {
 		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".gno") || strings.HasSuffix(name, "_test.gno") || strings.HasSuffix(name, "_filetest.gno") {
+		if e.IsDir() || !packageFile(name) {
 			continue
 		}
 		body, err := os.ReadFile(filepath.Join(dir, name))
