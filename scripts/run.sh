@@ -266,7 +266,7 @@ recheck docs/golden/crossrealm/certificate.json $Z3FLAG docs/golden/crossrealm/c
 release
 realms docs/golden/crossrealm
 realms docs/golden/crossrealm/a_alone
-realms docs/golden/crossrealm/broken_write Pay 'Assertion rlm(tmp3) == 1 might not hold.'
+realms docs/golden/crossrealm/broken_write Pay 'Assertion rlm(tmp4) == 1 might not hold.'
 realms docs/golden/crossrealm/broken_invariant Deposit 'Assertion total >= 0 might not hold.'
 realms docs/golden/crossrealm/broken_no_check Deposit 'Assertion total >= 0 might not hold.'
 realms docs/golden/crossrealm/broken_other_caller Deposit 'Assertion total >= 0 might not hold.'
