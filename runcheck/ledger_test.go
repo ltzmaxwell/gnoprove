@@ -270,7 +270,7 @@ func TestPrograms(t *testing.T) {
 		if i%parts != part || !only.MatchString(id) {
 			continue
 		}
-		path, file := "gno.land/p/gnoprove/pg", filepath.Join(root, "tr", id, "p.vpr")
+		path, file, from := "gno.land/p/gnoprove/pg", filepath.Join(root, "tr", id, "p.vpr"), filepath.Join(root, "tr", id, "p.gno")
 		var pkgs map[string]string
 		if _, err := os.Stat(file); err != nil {
 			m, _ := filepath.Glob(filepath.Join(root, "tr", id, "p.out.d", "pg.vpr"))
@@ -279,7 +279,7 @@ func TestPrograms(t *testing.T) {
 				n["none"]++
 				continue
 			}
-			path, file = "gno.land/r/gnoprove/pg", m[0]
+			path, file, from = "gno.land/r/gnoprove/pg", m[0], filepath.Join(root, "tr", id, "p", "pg.gno")
 			pkgs = map[string]string{"gno.land/r/gnoprove/pgo": filepath.Join(dir, "pgo"), "gno.land/p/gnoprove/pgl": filepath.Join(dir, "pgl")}
 		}
 		p := read(t, file)
@@ -297,7 +297,10 @@ func TestPrograms(t *testing.T) {
 		n["programs"]++
 		var found []string
 		refused := "" // a function whose own proof fails: what its callers believe is no finding
-		src, _ := os.ReadFile(filepath.Join(root, "tr", id, "p.gno"))
+		src, err := os.ReadFile(from)
+		if err != nil {
+			t.Fatal(err)
+		}
 		nopanic := strings.Contains(string(src), "// @ nopanic\nfunc P")
 		for _, a := range rec.acts {
 			r := Check(p, a, func(string, bool, *Clause) bool { return false })

@@ -136,7 +136,7 @@ func main() {
 	}
 	if *bare {
 		for _, p := range ps {
-			writeFiles(filepath.Join(*outDir, "one", fmt.Sprint(p.id)), testFiles([]*prog{p}))
+			writeFiles(filepath.Join(*outDir, "one", fmt.Sprint(p.id)), testFiles([]*prog{p}, false))
 		}
 	}
 	if *vmOnly || *bare {
@@ -445,63 +445,78 @@ func runVM(ps []*prog, why map[string]int) []*prog {
 	return ok
 }
 
+// vm asks the VM from another package, so that what the programs read comes
+// from storage, as on chain: a value there is loaded part by part.
 func vm(ps []*prog) (string, error) {
 	dir := filepath.Join(*outDir, "vm", fmt.Sprintf("%d_%d", ps[0].id, len(ps)))
-	writeFiles(dir, testFiles(ps))
-	return run(time.Minute, dir, *gnoBin, "test", "-v", ".")
+	writeFiles(dir, testFiles(ps, true))
+	return run(time.Minute, dir, *gnoBin, "test", "-v", "./tst")
 }
 
-// testFiles is a package of these programs with a test that calls each.
-func testFiles(ps []*prog) map[string]string {
+// testFiles is a package of these programs with a test that calls each, from
+// the package tst if outside.
+func testFiles(ps []*prog, outside bool) map[string]string {
+	path, at := "gno.land/p/gnoprove/pg", ""
 	if *realm {
-		return realmFiles(ps, realmTest(ps))
+		path = realmPath
 	}
+	src, name, head := source(ps, func(*prog) string { return "" }), "pg", "package pg\n\nimport (\n\t\"testing\"\n"
+	if outside {
+		at, name = "pg.", "tst/tst"
+		head = "package tst\n\nimport (\n\t\"testing\"\n\n\t\"" + path + "\"\n"
+		for _, p := range ps {
+			if ofState(p.id) {
+				src += fmt.Sprintf("\nfunc G%d() int { return g%d_0 }\n", p.id, p.id)
+			}
+		}
+	}
+	files := map[string]string{"pg.gno": src, "gnomod.toml": gnomod(path)}
+	if *realm {
+		files[name+"_test.gno"] = head + realmTest(ps, at)
+		addRealms(files)
+	} else {
+		files[name+"_test.gno"] = head + plainTest(ps, at)
+	}
+	if outside {
+		files["gnowork.toml"] = ""
+		files["tst/tst.gno"] = "package tst\n"
+		files["tst/gnomod.toml"] = gnomod(filepath.Dir(path) + "/tst")
+	}
+	return files
+}
+
+func plainTest(ps []*prog, at string) string {
 	var t strings.Builder
-	t.WriteString("package pg\n\nimport \"testing\"\n\nfunc TestAll(t *testing.T) {\n")
+	t.WriteString(")\n\nfunc TestAll(t *testing.T) {\n")
 	for _, p := range ps {
-		fmt.Fprintf(&t, "\tfunc() {\n\t\tdefer func() {\n\t\t\tif recover() != nil {\n\t\t\t\tprintln(\"@P%d panic 0\")\n\t\t\t}\n\t\t}()\n\t\tr := P%d()\n\t\tprintln(\"@P%d ok\", r)\n\t}()\n", p.id, p.id, p.id)
+		fmt.Fprintf(&t, "\tfunc() {\n\t\tdefer func() {\n\t\t\tif recover() != nil {\n\t\t\t\tprintln(\"@P%d panic 0\")\n\t\t\t}\n\t\t}()\n\t\tr := %sP%d()\n\t\tprintln(\"@P%d ok\", r)\n\t}()\n", p.id, at, p.id, p.id)
 	}
-	t.WriteString("}\n")
-	return map[string]string{
-		"p.gno":       source(ps, func(*prog) string { return "" }),
-		"p_test.gno":  t.String(),
-		"gnomod.toml": gnomod("gno.land/p/gnoprove/pg"),
-	}
+	return t.String() + "}\n"
 }
 
 // realmTest calls each P from another realm, with pgo as if just deployed. An
 // abort crosses realms, so revive catches it, not recover.
-func realmTest(ps []*prog) string {
+func realmTest(ps []*prog, at string) string {
 	var t strings.Builder
-	t.WriteString("package pg\n\nimport (\n\t\"testing\"\n\n\t\"" + pgoPath + "\"\n)\n\nfunc TestAll(cur realm, t *testing.T) {\n")
+	t.WriteString("\t\"" + pgoPath + "\"\n)\n\nfunc TestAll(cur realm, t *testing.T) {\n")
 	for _, p := range ps {
-		fmt.Fprintf(&t, "\tpgo.Reset(cross(cur))\n\tif e := revive(func() { println(\"@P%d ok\", P%d(cross(cur))) }); e != nil {\n\t\tprintln(\"@P%d panic\", e)\n\t}\n", p.id, p.id, p.id)
+		fmt.Fprintf(&t, "\tpgo.Reset(cross(cur))\n\tif e := revive(func() { println(\"@P%d ok\", %sP%d(cross(cur))) }); e != nil {\n\t\tprintln(\"@P%d panic\", e)\n\t}\n", p.id, at, p.id, p.id)
 		if ofState(p.id) { // an abort undoes a call on chain, so then there is no line
-			fmt.Fprintf(&t, "\tif e := revive(func() {\n\t\tC%d(cross(cur), 3)\n\t\tpgo.RunCross(cross(cur))\n\t\tpgo.WriteKept(cross(cur), 5)\n\t\tC%d(cross(cur), -2)\n\t\tprintln(\"@S%d\", g%d_0)\n\t}); e != nil {\n\t\tprintln(\"no state\")\n\t}\n", p.id, p.id, p.id, p.id)
+			state := fmt.Sprintf("g%d_0", p.id)
+			if at != "" {
+				state = fmt.Sprintf("%sG%d()", at, p.id)
+			}
+			fmt.Fprintf(&t, "\tif e := revive(func() {\n\t\t%sC%d(cross(cur), 3)\n\t\tpgo.RunCross(cross(cur))\n\t\tpgo.WriteKept(cross(cur), 5)\n\t\t%sC%d(cross(cur), -2)\n\t\tprintln(\"@S%d\", %s)\n\t}); e != nil {\n\t\tprintln(\"no state\")\n\t}\n", at, p.id, at, p.id, p.id, state)
 		}
 	}
-	t.WriteString("}\n")
-	return t.String()
+	return t.String() + "}\n"
 }
 
-// realmFiles puts a test of these programs beside the library and the other realm.
-func realmFiles(ps []*prog, test string) map[string]string {
-	return map[string]string{
-		"gnowork.toml":    "",
-		"pg.gno":          source(ps, func(*prog) string { return "" }),
-		"pg_test.gno":     test,
-		"gnomod.toml":     gnomod(realmPath),
-		"pgo/pgo.gno":     pgoSource,
-		"pgo/gnomod.toml": gnomod(pgoPath),
-		"pgl/pgl.gno":     pglSource,
-		"pgl/gnomod.toml": gnomod(pglPath),
-	}
-}
-
-// runRealm runs a test of these programs on the VM.
-func runRealm(dir string, ps []*prog, test string) (string, error) {
-	writeFiles(dir, realmFiles(ps, test))
-	return run(time.Minute, dir, *gnoBin, "test", "-v", ".")
+// addRealms puts the library and the other realm beside the programs.
+func addRealms(files map[string]string) {
+	files["gnowork.toml"] = ""
+	files["pgo/pgo.gno"], files["pgo/gnomod.toml"] = pgoSource, gnomod(pgoPath)
+	files["pgl/pgl.gno"], files["pgl/gnomod.toml"] = pglSource, gnomod(pglPath)
 }
 
 const (
@@ -619,8 +634,10 @@ func leansOn(p *prog, who, why string) bool {
 // no wrong proof of its caller.
 func stopsIn(p *prog, dir string) string {
 	dir = filepath.Join(dir, "stop")
-	call := fmt.Sprintf("P%d(cross(cur))", p.id)
-	out, _ := runRealm(dir, []*prog{p}, "package pg\n\nimport \"testing\"\n\nfunc TestStop(cur realm, t *testing.T) { "+call+" }\n")
+	files := testFiles([]*prog{p}, true)
+	files["tst/tst_test.gno"] = fmt.Sprintf("package tst\n\nimport (\n\t\"testing\"\n\n\t%q\n)\n\nfunc TestStop(cur realm, t *testing.T) { pg.P%d(cross(cur)) }\n", realmPath, p.id)
+	writeFiles(dir, files)
+	out, _ := run(time.Minute, dir, *gnoBin, "test", "-v", "./tst")
 	return stopFile(out)
 }
 
