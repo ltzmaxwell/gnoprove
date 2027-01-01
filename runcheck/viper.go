@@ -436,7 +436,8 @@ func (p *parser) prim() *Node {
 			}
 			return m
 		}
-		if p.eat("(") {
+		// On the next line it opens a statement: (c ? m[1] : null).f := 5
+		if p.peek().line == t.line && p.eat("(") {
 			return &Node{Op: "call", S: t.s, A: p.args(")")}
 		}
 		return &Node{Op: "id", S: t.s}
