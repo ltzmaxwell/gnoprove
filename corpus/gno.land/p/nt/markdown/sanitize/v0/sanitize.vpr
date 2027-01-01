@@ -489,7 +489,7 @@ function markdown_MatchCharsetN(s: Seq[Int], firstLo: Int, firstHi: Int, restLo:
   ensures (result ==> minLen <= |s| && |s| <= maxLen)
 
 function markdown_CodeFence(content: Seq[Int], minCount: Int): Seq[Int]
-  ensures |result| >= 1 && ((minCount >= 1 ==> |result| >= minCount))
+  ensures |result| >= 1 && ((1 <= minCount && minCount <= 1024 ==> |result| >= minCount)) && ((minCount > 1024 ==> |result| >= 1024))
 
 function markdown_EscapeBlockHazards(s: Seq[Int]): Seq[Int]
   ensures |result| >= 0

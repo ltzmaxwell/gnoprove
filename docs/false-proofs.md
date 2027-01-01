@@ -259,7 +259,7 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`rules_file_other_literal`](../fp/rules_file_other_literal) | Closed | `REFUSED` | The elements of a literal were left out of the comparison; result<=2 is asserted, VM 5 |
 | [`rules_file_hides_a_parameter`](../fp/rules_file_hides_a_parameter) | Closed | `REFUSED` | The rules file leaves out a parameter named like a constant; result==5 is asserted, VM 9 |
 | [`rules_file_other_body`](../fp/rules_file_other_body) | Closed | `REFUSED` | The rules file gives Limit another body; result<=10 is asserted, VM 40 |
-| [`start_rewrites_a_body`](../fp/start_rewrites_a_body) | Closed | `FAILS` | The start of the package wrote its argument into the body of Mk; result.X==4 is asserted, VM 11 |
+| [`start_rewrites_a_body`](../fp/start_rewrites_a_body) | Closed | `REFUSED` | The start of the package wrote its argument into the body of Mk; result.X==4 is asserted, VM 11 |
 | [`rune_with_an_int`](../fp/rune_with_an_int) | Closed | `REFUSED` | The VM makes 'a' + 1 an int and not a rune; 1210065408 is asserted, VM 9800000000 |
 | [`library_encode_gets_shorter`](../fp/library_encode_gets_shorter) | Closed | `FAILS` | bech32.Encode writes the name in lower case, which can be shorter; 15 or more is asserted, VM 12 |
 | [`library_token_is_nil`](../fp/library_token_is_nil) | Closed | `FAILS` | ReadToken of a ledger made without NewToken; a token is asserted, VM nil |

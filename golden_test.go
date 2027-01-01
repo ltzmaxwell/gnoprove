@@ -89,7 +89,8 @@ func TestRefusalsAreStable(t *testing.T) {
 		"testdata/fault-infermethodvalue.gno":                                   1,    // f := p.bump: a method value
 		"testdata/floatrefuse.gno":                                              2,    // min and max of floats
 		"testdata/ifinitaddr.gno":                                               1,    // = into an addressed struct from a call
-		"testdata/initsidecb.gno":                                               1,    // zf, a global func value, handed to an initializer's call
+		"testdata/initsidecb.gno":                                               2,    // zf, a global func value, handed to an initializer's call, which may also run a method that takes the rule
+		"testdata/initsortiface.gno":                                            1,    // sort may run a method of ours before init
 		"testdata/resultpair.gno":                                               1,    // `result3` with two results
 		"corpus/gno.land/p/aeddi/panictoerr/v0/panictoerr.gno":                  3,    // recover(), revive() (P0-2), and opaque/function-value args
 		"corpus/gno.land/p/archive/dom/dom.gno":                                 1,    // a contract-less call may write through an interface/any argument

@@ -143,13 +143,21 @@ func TestBareInterfaceCompared(t *testing.T) {
 func TestStartValueUnderARule(t *testing.T) {
 	const head = "// @ invariant late == 5\nvar late int\n\nfunc init() { late = 5 }\n\ntype T struct{}\n\n// @ ensures result == 5\nfunc (T) Get() int { return late }\n\n" +
 		"type I interface{ Get() int }\n\nfunc fi(i I) int { return i.Get() }\n\nfunc seven() int { return 7 }\n\nfunc Make() *plain { return &plain{n: 1} }\n\nfunc Late() int { return late }\n\n// @ ensures result == late + 2\nfunc Told() int { return 7 }\n\ntype plain struct{ n int }\n\n"
+	// A library that gets nothing of ours runs nothing of ours.
+	sorts := map[string]string{
+		"InOrder()": "func InOrder() bool { return sort.IntsAreSorted([]int{1, 2}) }",
+		"Handed()":  "func Handed() bool { return sort.IsSorted(S{}) }",
+	}
 	for start, bad := range map[string]bool{
 		"T{}.Get()": true, "fi(T{})": true, "T.Get(T{})": true, "any(T{}).(I).Get()": true, "errors.New(\"x\")": false, "seven()": false, "plain{1}.n": false,
-		"Make()": false, "Late()": true, "Told()": true,
+		"Make()": false, "Late()": true, "Told()": true, "InOrder()": false, "Handed()": true,
 	} {
 		src := head + "var v = " + start
 		if strings.Contains(start, "errors") {
 			src = "import \"errors\"\n\n" + src
+		}
+		if fn := sorts[start]; fn != "" {
+			src = "import \"sort\"\n\n" + src + "\n\ntype S struct{}\n\nfunc (S) Len() int { return late }\nfunc (S) Less(i, j int) bool { return i < j }\nfunc (S) Swap(i, j int) {}\n\n" + fn
 		}
 		want := ""
 		if bad {
