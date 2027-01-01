@@ -121,7 +121,7 @@ const (
 // realmImports is the import block src needs: Gno refuses an unused one.
 func realmImports(src string) string {
 	var b strings.Builder
-	for _, path := range []string{"errors", "math", "strconv", "strings", pglPath, pgoPath} {
+	for _, path := range []string{"chain/runtime", "chain/runtime/unsafe", "errors", "math", "strconv", "strings", pglPath, pgoPath} {
 		if strings.Contains(src, path[strings.LastIndex(path, "/")+1:]+".") {
 			fmt.Fprintf(&b, "import %q\n", path)
 		}

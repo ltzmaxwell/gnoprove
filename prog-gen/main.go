@@ -79,7 +79,7 @@ func main() {
 		*inside = true
 	} else if *alone {
 		write = twistProgram
-		*count = min(*count, len(twists)*twistPlaces)
+		*count = min(*count, len(allTwists)*twistPlaces)
 	} else if *inside {
 		write = insideProgram
 	} else if *realm {
@@ -127,8 +127,12 @@ func main() {
 		ps = append(ps, p)
 	}
 	if *writeOut {
+		promise := falsePromise
+		if *alone { // no run has said what a twist gives
+			promise = func(*prog) string { return "" }
+		}
 		for _, p := range ps {
-			writeFiles(filepath.Join(*outDir, fmt.Sprint(p.id)), map[string]string{"pg.gno": source([]*prog{p}, falsePromise)})
+			writeFiles(filepath.Join(*outDir, fmt.Sprint(p.id)), map[string]string{"pg.gno": source([]*prog{p}, promise)})
 		}
 		fmt.Printf("seed %d: %d of %d well typed\n", *seed, len(ps), len(ids))
 		report(why)
@@ -168,7 +172,7 @@ func main() {
 	}
 	if *bare {
 		for _, p := range ps {
-			writeFiles(filepath.Join(*outDir, "one", fmt.Sprint(p.id)), testFiles([]*prog{p}, false))
+			writeFiles(filepath.Join(*outDir, "one", fmt.Sprint(p.id)), testFiles([]*prog{p}, *inside))
 		}
 	}
 	if *vmOnly || *bare {

@@ -9,10 +9,10 @@ import (
 )
 
 // Starts are packages whose start takes some thought: first values that need
-// one another or a call, and init functions. Each part stands in a file of its
-// own in some layouts. A line `~ kind name` asks for a rule about a variable,
-// one that is always true: without a rule gnoprove keeps nothing of it. `=`
-// says what P reads. # is a small number, ## one of 10 to 99.
+// one another or a call, init functions, and what a library's start value does
+// for a caller. Each part stands in a file of its own in some layouts. A line
+// `~ kind name` asks for a rule about a variable, always a true one: without it
+// gnoprove keeps nothing of it. `=` says what P reads; # is 1 to 8, ## two digits.
 var starts = []string{
 	"~ int g h\nvar g = #\n\nvar h = g + 1\n= g*10 + h",
 	"~ int g h\nvar h = g + 1\n\nvar g = #\n= g*10 + h",
@@ -98,6 +98,14 @@ var starts = []string{
 	"~ int g h\nvar g = one()\n\nfunc one() int { return two() + 1 }\n\nfunc two() int { return h }\n\nvar h = #\n= g*10 + h",
 	"~ int g h\nvar g = pick(true)\n\nfunc pick(b bool) int {\n\tif b {\n\t\treturn #\n\t}\n\treturn h\n}\n\nvar h = ##\n= g*100 + h",
 	"~ int g h\nvar g, h = #, #\n\nfunc init() { swap() }\n\nfunc swap() { g, h = h, g }\n\nfunc init() { swap() }\n\nfunc init() { swap() }\n= g*10 + h",
+	"~ ptr t\nvar t = &T{#, #}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\nfunc via() int {\n\to := &T{}\n\tt.fill(o)\n\treturn o.x\n}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\n// @ preserves o != nil && owns(o.x) && owns(o.y)\nfunc (t *T) fill(o *T) { o.x = t.y }\n= via()",
+	"~ val t\nvar t = T{#, #}\n\nfunc via() int {\n\to := &T{}\n\tt.fill(o)\n\treturn o.x\n}\n\n// @ preserves o != nil && owns(o.x) && owns(o.y)\nfunc (t T) fill(o *T) { o.x = t.y }\n= via()",
+	"~ ptr t\nvar t = &T{#, #}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\nfunc via() int {\n\to, q := &T{}, *t\n\tq.fill(o)\n\treturn o.x\n}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\n// @ preserves o != nil && owns(o.x) && owns(o.y)\nfunc (t *T) fill(o *T) { o.x = t.y }\n= via()",
+	"~ ptr t\nvar t = &T{#, #}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\nfunc via() int {\n\to := t.twin()\n\to.x += 2\n\treturn o.x\n}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\n// @ ensures result != nil && owns(result.x) && owns(result.y)\nfunc (t *T) twin() *T { return &T{t.y, t.x} }\n= via()",
+	"~ ptr t\nvar t = &T{#, #}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\nfunc via() int {\n\tl := t.list()\n\tl[0] = ##\n\treturn l[0] + l[1]\n}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\n// @ ensures ownsAll(result) && len(result) == 2\nfunc (t *T) list() []int { return []int{t.y, t.x} }\n= via()",
+	"~ ptr t\nvar t = &T{#, #}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\nfunc via() int {\n\tl := append(t.list(), ##)\n\treturn l[0] + l[2]\n}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\n// @ ensures ownsAll(result) && len(result) == 2 && cap(result) == 2\nfunc (t *T) list() []int { return []int{t.y, t.x} }\n= via()",
+	"~ ptr t\nvar t = &T{#, #}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\nfunc via() int {\n\to, u := &T{}, t\n\tu.fill(o)\n\treturn o.x\n}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\n// @ preserves o != nil && owns(o.x) && owns(o.y)\nfunc (t *T) fill(o *T) { o.x = t.y }\n= via()",
+	"~ ptr t\nvar t = &T{#, #}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\nfunc via() int {\n\to := &T{x: #}\n\to.fill(t.twin())\n\treturn o.x\n}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\n// @ ensures result != nil && owns(result.x) && owns(result.y)\nfunc (t *T) twin() *T { return &T{t.y, t.x} }\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\n// @ preserves o != nil && owns(o.x) && owns(o.y)\nfunc (t *T) fill(o *T) { t.x = o.y }\n= via()",
 	"~ int old result\nvar old = #\n\nvar result = old + 1\n\nfunc init() { old, result = result, old }\n= old*10 + result",
 }
 
@@ -149,6 +157,7 @@ func startProgram(seed int64, id int) string {
 	}
 	if *realm {
 		text = strings.ReplaceAll(text, "owns(t.y)\nfunc", "owns(t.y) && owned(t)\nfunc")
+		text = strings.ReplaceAll(text, "owns(o.y)\nfunc", "owns(o.y) && owned(o)\nfunc")
 	}
 	parts := strings.Split(text, "\n\n")
 	if regexp.MustCompile(`\bT\b`).MatchString(text) {

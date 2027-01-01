@@ -18,7 +18,11 @@ func TestRandomProgramsInside(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			args := append([]string{"-write", "-n", "300", "-seed", "1", "-out", dir}, args...)
+			n := "300"
+			if name == "twists" {
+				n = "9999" // every shape in every place
+			}
+			args := append([]string{"-write", "-n", n, "-seed", "1", "-out", dir}, args...)
 			if out, err := exec.Command(gen, args...).CombinedOutput(); err != nil {
 				t.Fatalf("%v\n%s", err, out)
 			}
@@ -26,14 +30,19 @@ func TestRandomProgramsInside(t *testing.T) {
 			if len(files) < 270 {
 				t.Fatalf("%d of 300 programs written", len(files))
 			}
+			shared := 0
 			for _, f := range files {
 				out := rangeOf(t, f)
-				if name == "starts" && len(out) == 1 && strings.HasPrefix(out[0], outHolders) {
-					continue // `var u = t` is a start worth a look, and has two holders
+				if (name == "starts" || name == "twists") && len(out) == 1 && strings.HasPrefix(out[0], outHolders) {
+					shared++ // `var u = t` is worth a look, and has two holders
+					continue
 				}
 				if len(out) != 0 {
 					t.Errorf("%s: %q", f, out)
 				}
+			}
+			if name == "twists" && shared > 50 {
+				t.Errorf("%d of %d twists share an object", shared, len(files))
 			}
 		})
 	}

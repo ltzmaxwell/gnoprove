@@ -54,3 +54,14 @@ func TestBracketOnTheNextLine(t *testing.T) {
 		t.Errorf("read %d statements, want 2", n)
 	}
 }
+
+// Writing a field, or holding it, is not reading it.
+func TestFieldsRead(t *testing.T) {
+	p, err := Parse("field w: Ref\nfield r: Int\nfield s: Ref\nfield h: Int\nmethod m(b: Ref)\n  requires acc(b.w) && acc(b.s) && acc(b.s.h) && b.r == 1\n{\n  b.w := null\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Read["w"] || p.Read["h"] || !p.Read["r"] || !p.Read["s"] {
+		t.Errorf("fields read = %v, want r and s", p.Read)
+	}
+}

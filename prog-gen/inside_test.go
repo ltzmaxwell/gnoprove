@@ -27,10 +27,13 @@ func insideOnly(t *testing.T, inRealm bool, n int) []*prog {
 
 // Every twist compiles in every place, and its declarations come with it.
 func TestTwistsCompile(t *testing.T) {
-	for id := range len(twists) * twistPlaces {
+	for id := range len(allTwists) * twistPlaces {
 		src := twistProgram(1, id)
 		if err := wellTyped(src); err != nil {
-			t.Errorf("twist %d, place %d: %v\n%s", id%len(twists), id/len(twists), err, src)
+			t.Errorf("twist %d, place %d: %v\n%s", id%len(allTwists), id/len(allTwists), err, src)
+		}
+		if out := source([]*prog{{id: id, src: src, val: "4"}}, falsePromise); !strings.Contains(out, "\n// @ ensures result != 4\nfunc P") {
+			t.Fatalf("twist %d, place %d: no promise\n%s", id%len(allTwists), id/len(allTwists), out)
 		}
 	}
 }

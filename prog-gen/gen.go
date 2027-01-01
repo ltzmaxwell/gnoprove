@@ -990,6 +990,8 @@ func checked(name, src string, imports importMap) (*types.Package, error) {
 		for _, dep := range []struct{ path, name, src string }{
 			{"errors", "errors", "\npackage errors\nfunc New(s string) error { return nil }\n"},
 			{"strconv", "strconv", "\npackage strconv\nfunc Itoa(n int) string { return \"\" }\nfunc Atoi(s string) (int, error) { return 0, nil }\nfunc FormatInt(n int64, b int) string { return \"\" }\nfunc FormatUint(n uint64, b int) string { return \"\" }\nfunc FormatBool(b bool) string { return \"\" }\nfunc ParseUint(s string, b, n int) (uint64, error) { return 0, nil }\n"},
+			{"chain/runtime", "runtime", "\npackage runtime\ntype Realm struct{}\nfunc (Realm) Address() address { return \"\" }\nfunc (Realm) PkgPath() string { return \"\" }\nfunc ChainDomain() string { return \"\" }\n"},
+			{"chain/runtime/unsafe", "unsafe", "\npackage unsafe\nimport \"chain/runtime\"\nfunc CurrentRealm() runtime.Realm { return runtime.Realm{} }\nfunc PreviousRealm() runtime.Realm { return runtime.Realm{} }\n"},
 			{"math", "math", "\npackage math\nconst (\n\tMaxInt64 = 1<<63 - 1\n\tMinInt64 = -1 << 63\n\tMaxInt32 = 1<<31 - 1\n\tMaxInt8 = 1<<7 - 1\n)\n"},
 			{"strings", "strings", "\npackage strings\ntype Builder struct{}\nfunc (*Builder) WriteString(s string) (int, error) { return 0, nil }\nfunc (*Builder) String() string { return \"\" }\nfunc (*Builder) WriteByte(c byte) error { return nil }\nfunc (*Builder) WriteRune(r rune) (int, error) { return 0, nil }\nfunc (*Builder) Len() int { return 0 }\nfunc HasPrefix(a, b string) bool { return false }\nfunc Contains(a, b string) bool { return false }\nfunc Index(a, b string) int { return 0 }\nfunc Repeat(s string, n int) string { return s }\nfunc TrimSpace(s string) string { return s }\nfunc ToUpper(s string) string { return s }\nfunc ToLower(s string) string { return s }\nfunc Split(s, b string) []string { return nil }\nfunc Join(l []string, b string) string { return b }\nfunc TrimPrefix(s, b string) string { return s }\nfunc ReplaceAll(s, a, b string) string { return s }\nfunc IndexByte(s string, c byte) int { return 0 }\n"},
 			{pglPath, "pgl", pglSource}, {pgoPath, "pgo", pgoSource},
@@ -1004,13 +1006,31 @@ func checked(name, src string, imports importMap) (*types.Package, error) {
 	}
 	fset := token.NewFileSet()
 	var files []*ast.File
-	for _, text := range []string{src, "type realm = any\ntype address string\nfunc (a address) String() string { return string(a) }\nfunc (a address) IsValid() bool { return false }\nfunc cross(r realm) realm { return r }\n"} {
+	for _, text := range []string{src, "import \"gno\"\ntype realm = gno.Realm\ntype address = gno.Address\nfunc cross(r realm) realm { return r }\n"} {
 		f, err := parser.ParseFile(fset, fmt.Sprintf("f%d.go", len(files)), "package "+name+"\n"+text, 0)
 		if err != nil {
 			return nil, err
 		}
 		files = append(files, f)
 	}
-	conf := types.Config{Importer: imports}
+	with := importMap{"gno": builtins}
+	for path, p := range imports {
+		with[path] = p
+	}
+	conf := types.Config{Importer: with}
 	return conf.Check(name, fset, files, nil)
 }
+
+// builtins declares the types that Gno has and Go has not, as a package.
+var builtins = func() *types.Package {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "gno.go", "package gno\ntype Address string\nfunc (a Address) String() string { return string(a) }\nfunc (a Address) IsValid() bool { return false }\ntype Realm interface {\n\tPrevious() Realm\n\tAddress() Address\n\tPkgPath() string\n}\n", 0)
+	if err != nil {
+		panic(err)
+	}
+	p, err := (&types.Config{}).Check("gno", fset, []*ast.File{f}, nil)
+	if err != nil {
+		panic(err)
+	}
+	return p
+}()

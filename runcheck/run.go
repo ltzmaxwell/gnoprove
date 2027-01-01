@@ -981,6 +981,9 @@ func (r *run) method(m *Func, args []RV) []RV {
 			}
 			r.agree("call", "local "+n, w, r.conv(k.After, v, vt, k.After.Static[n], k.After.Canon(k.After.At[n])))
 		}
+		if !m.HasBody && !k.Native && len(args) > 0 {
+			r.unseen(args[0])
+		}
 		r.settle(k.After)
 	}
 	for i, p := range m.Results {
@@ -1009,6 +1012,28 @@ func (r *run) method(m *Func, args []RV) []RV {
 	}
 	r.depth--
 	return res
+}
+
+// unseen forgets the fields of a library's object that nothing in the file
+// reads, and what they alone lead to: the library's model is silent on them.
+func (r *run) unseen(v RV) {
+	o, ok := v.(*ref)
+	if !ok || o.find() == nil {
+		return
+	}
+	for k, v := range r.st.vals {
+		if k.o.find() != o.find() || r.p.Read[k.f] {
+			continue
+		}
+		if in, ok := v.(*ref); ok && in.find() != nil {
+			for j := range r.st.vals {
+				if j.o.find() == in.find() {
+					r.st.vals[j] = unk{"hidden in a library's object"}
+				}
+			}
+		}
+		r.st.vals[k] = unk{"hidden in a library's object"}
+	}
 }
 
 func (r *run) typeOfVar(n string) *Type {

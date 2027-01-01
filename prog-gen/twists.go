@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -198,6 +199,11 @@ var twists = []string{
 	"$r := 'a' + #\nzz += int($r)\nzz += int('b' - 'a')",
 	"$r := 'é'\n$b := byte($r)\nzz += int($b)*10 + int($r)",
 	"const $k = 'a' * 1000\nzz += int($k) / 100",
+	"$n := uint(#)\nvar $b int8 = 1 << $n\nif int8(1)<<$n == $b {\n\tzz += 100\n}\nzz += int($b)",
+	"$l := []int{5, 6, 7, 8}\n$n := # % 2\nzz += $l[1<<$n]",
+	"$n := #\nvar $a int64 = 3\n$a += 1 << $n\nzz += int($a | 1<<$n)",
+	"$n := #\n$a := uint8(200)\n$b := $a + 1<<$n\nzz += int($b)",
+	"$n := #\n$m := map[int]int{1 << $n: 4}\nzz += $m[1<<$n]",
 	"const $k = 1 << 40\nzz += $k >> 36",
 	"const $k uint8 = 250\nzz += int($k+5) + int($k/#1)",
 	"$a := NI(##)\n$b := $a + 1\nzz += int($b)*10 + int(NI(3)*$a)",
@@ -250,8 +256,6 @@ var twists = []string{
 	"$a := [3]int{#, #, #}\n$p := &$a[1]\n$b := $a\n*$p = ##\nzz += $a[1]*100 + $b[1]",
 	"$l := []R{{#, #}, {#, #}}\n$p := &$l[1].Y\n$l[1] = R{#, ##}\nzz += *$p*100 + $l[0].Y",
 	"$a := #\n$t := &J{p: &$a}\n*$t.p = ##\n$a++\nzz += *$t.p*10 + $a",
-	"$l := []int{#, #}\n$t := &J{q: &$l}\n(*$t.q)[1] = ##\nzz += $l[1]\n*$t.q = []int{#}\nzz += len($l)*100 + $l[0]",
-	"$a, $b := #, #\n$l := []*int{&$a, &$b}\n*$l[0] += ##\n$l[0], $l[1] = $l[1], $l[0]\n*$l[0]++\nzz += $a*100 + $b",
 	"$m := map[int]*int{1: new(int)}\n*$m[1] = ##\n$p := $m[1]\ndelete($m, 1)\nzz += *$p*10 + len($m)",
 	"$a, $b := #, ##\nswapP(&$a, &$b)\nzz += $a*100 + $b",
 	"$l := []int{#, ##, #}\nswapP(&$l[0], &$l[1])\nzz += $l[0]*100 + $l[1]",
@@ -284,10 +288,8 @@ var twists = []string{
 	"$l := wordsOf()\nif $l == nil {\n\tzz += 100\n}\n$l = wordsOf([]string{\"a\", \"b\"}...)\nzz += len($l)",
 	"var $l []string\nfor _, $x := range wordsOf(\"ab\", \"\", \"c\") {\n\tif $x == \"\" {\n\t\tcontinue\n\t}\n\t$l = append($l, $x+\"z\")\n}\nif $l[0] == \"abz\" {\n\tzz += 100\n}\nzz += len($l)",
 	"$l := make([]string, 2)\nif $l[0] == \"\" {\n\tzz += 100\n}\n$l[1] = \"ab\"\n$k := make([]string, 0, 3)\n$k = append($k, $l[1:]...)\nzz += len($k)*10 + cap($k)",
-	"$w := &WL{tags: []string{\"a\", \"b\"}}\n$w.tags = append($w.tags, \"c\")\n$w.tags = wordsOf($w.tags...)\n$w.tags[0] = \"zz\"\nfor $i, $x := range $w.tags {\n\tzz += len($x)*10 + $i\n}",
 	"$w := &WL{tags: []string{\"a\", \"b\"}}\n$l := $w.all()\n$l[0] = \"abc\"\nzz += len($w.tags[0])*100 + len($l)",
 	"$l := [][]string{{\"a\", \"b\"}, {}}\n$l = append($l, []string{\"c\"})\n$l[1] = append($l[1], \"d\", \"e\")\nfor _, $x := range $l {\n\tzz = zz*10 + len($x)\n}\nzz += len($l[2][0])",
-	"$l := [][]byte{[]byte(\"ab\"), {1, #}}\n$k := $l[1]\n$k[0] = ##\n$l[0] = $k\nfor $i, $x := range $l {\n\tzz += int($x[0]) * ($i + 1)\n}",
 	"$b := rawOf(\"abc\", 5)\n$b[1] = $b[0]\n$c := $b[1:3]\n$c[1]++\nzz += int($b[2])*10 + len($c) + cap($b)*1000",
 	"$b := make([]byte, 0, 4)\n$b = append($b, 'a', #)\n$b = append($b, \"xy\"...)\n$c := append($b, 1)\n$b[0] = ##\nzz += int($c[0])*10 + len($c)*1000 + int($b[3])",
 	"$a := arr4(##)\n$b := $a[:]\n$b[0] = 3\n$c := $a[1:3]\n$c[1] = #\nzz += int($a[0]) + int($a[1])*10 + int($a[2])*1000",
@@ -308,7 +310,6 @@ var twists = []string{
 	"$a, $b := passOn(#)\nzz += $a*100 + $b\n$b, _ = passOn($a)\nzz += $b",
 	"$v, $b := look(map[string]int{\"a\": ##}, \"a\")\nif $b {\n\tzz += $v\n}\n$v, $b = look(nil, \"a\")\nif !$b {\n\tzz += 100 + $v\n}",
 	"$s, $b := firstWord(\"ab cd\")\nif $b {\n\tzz += len($s) * 100\n}\n$t, $c := firstWord(\"\")\nif !$c && $t == \"none\" {\n\tzz += 1000\n}",
-	"$a, $b := cutAt([]byte(\"abcd\"), 1)\n$a[0] = ##\n$b[0] = #\nzz += int($a[0]) + int($b[0])*100 + len($b)*10",
 	"$v, $w := flip(R{#, ##}), R{#, #}\n$w = flip($w)\nzz += $v.X*100 + $w.Y + flip(flip($v)).X*10000",
 	"$v := R{#, ##}\n$w, $b := flipIf($v, $v.Y > 50)\nif $b {\n\tzz += 10000\n}\nzz += $w.X*100 + $v.X",
 	"$a := [2]int{#, #}\n$s := 0\n$a[1], $s = two($a[0])\nzz += $a[1]*100 + $s*10 + $a[0]",
@@ -345,14 +346,9 @@ var twists = []string{
 	"zz += int(ticks) + len(LBL) + int(LBL[0])\n$a := ticks * 3\nif $a > 60 {\n\tzz += 1000\n}",
 
 	// Objects in lists, out of loops, out of each other and two at once.
-	"$l := []*R{{#, #}, {##, #}, {#, #}}\nvar $p *R\nfor _, $x := range $l {\n\tif $x.X > 9 {\n\t\t$p = $x\n\t}\n}\n$p.Y = ##\nzz += $l[1].Y*100 + $l[0].X",
-	"$l, $k := []*R{{#, #}}, []*R{{#, #}, {#, ##}}\n$l = append($l, $k...)\n$k[1].X = ##\nzz += $l[2].X*100 + len($l)",
 	"$l, $k := []R{{#, #}}, []R{{#, #}, {#, ##}}\n$l = append($l, $k...)\n$k[1].X = ##\nzz += $l[2].X*100 + len($l)*10 + $k[1].X*10000",
 	"$l := []R{{#, #}, {#, #}}\nfor $i, $x := range $l {\n\t$x.X = ##\n\t$l[$i].Y += $x.X\n}\nzz += $l[0].X*100 + $l[1].Y",
-	"$l := []*R{{#, #}, {#, #}}\n$p, $e := findR($l, $l[1].X)\nif $e == nil {\n\t$p.X = ##\n}\nif _, $f := findR($l, 999); $f != nil {\n\tzz += 10000\n}\nzz += $l[0].X*100 + $l[1].X",
 	"$p, $q := pairOf(#)\n$p.X = ##\nif $p != $q {\n\tzz += 10000\n}\nzz += $p.X*100 + $q.X",
-	"$h := &KQ{q: &Q{x: #}}\n$h.q.cnt = 5\n$a := $h.q.Add(#)\n$h.part().x = ##\nzz += $a*100 + $h.q.x",
-	"$h := &KQ{q: &Q{x: #}}\n$q := $h.part()\n$h.q = &Q{x: ##}\n$q.x++\nzz += $h.q.x*100 + $q.x",
 	"zz += R{#, #}.M()*100 + flip(R{#, #}).M()\n(&R{1, 2}).Set(3)",
 	"$r, $c := rest([]int{#, ##, #})\n$r[0] = $c\nzz += $r[0]*100 + $r[1]\n$k, _ := rest($r)\n$k[0] = ##\nzz += $r[1] * 10000",
 	"$l := []*Q{{x: #}, {x: #}}\nfor _, $x := range $l {\n\t$x.Add(3)\n\t$x.Bump()\n}\nzz += $l[0].cnt*100 + $l[1].x",
@@ -444,6 +440,10 @@ var twistDecls = []struct{ name, text string }{
 	{"pairOf", "// @ ensures result != nil && result2 != nil && owns(result.X) && owns(result2.X) && owns(result.Y) && owns(result2.Y)\n// @ ensures result.X == a && result2.X == a\nfunc pairOf(a int) (*R, *R) { return &R{X: a}, &R{X: a} }"},
 	{"KQ", "type KQ struct{ q *Q }\n\n// @ preserves k != nil && owns(k.q)\n// @ ensures result == k.q && k.q == old(k.q)\nfunc (k *KQ) part() *Q { return k.q }"},
 	{"rest", "// @ requires len(l) > 0 && ownsAll(l)\n// @ ensures len(result) == old(len(l)) - 1 && ownsAll(result) && result2 == old(l[0])\nfunc rest(l []int) (tail []int, head int) {\n\thead = l[0]\n\ttail = l[1:]\n\treturn\n}"},
+	{"whoIs", "func whoIs(_ int, rlm realm) address { return rlm.Previous().Address() }"},
+	{"byWhom", "var byWhom address"},
+	{"errNot", "var errNot = errors.New(\"not\")"},
+	{"setBy", "// @ ensures result != nil ==> byWhom == old(byWhom)\nfunc setBy(n int, rlm realm) error {\n\tif n > 4 || byWhom != rlm.Previous().Address() {\n\t\treturn errNot\n\t}\n\tbyWhom = rlm.Address()\n\treturn nil\n}"},
 	{"atLeast", "// @ preserves p != nil && owns(*p)\n// @ ensures result == p && *p == old(*p) && result2 == (*p >= n)\nfunc atLeast(p *int, n int) (*int, bool) { return p, *p >= n }"},
 }
 
@@ -452,9 +452,42 @@ var (
 	twistWord = regexp.MustCompile(`##|#`)
 )
 
+// sharedTwists hold one object in two places, which is outside the tested
+// range: only the run beside the VM reads them.
+var sharedTwists = []string{
+	"$l := []int{#, #}\n$t := &J{q: &$l}\n(*$t.q)[1] = ##\nzz += $l[1]\n*$t.q = []int{#}\nzz += len($l)*100 + $l[0]",
+	"$a, $b := #, #\n$l := []*int{&$a, &$b}\n*$l[0] += ##\n$l[0], $l[1] = $l[1], $l[0]\n*$l[0]++\nzz += $a*100 + $b",
+	"$w := &WL{tags: []string{\"a\", \"b\"}}\n$w.tags = append($w.tags, \"c\")\n$w.tags = wordsOf($w.tags...)\n$w.tags[0] = \"zz\"\nfor $i, $x := range $w.tags {\n\tzz += len($x)*10 + $i\n}",
+	"$l := [][]byte{[]byte(\"ab\"), {1, #}}\n$k := $l[1]\n$k[0] = ##\n$l[0] = $k\nfor $i, $x := range $l {\n\tzz += int($x[0]) * ($i + 1)\n}",
+	"$a, $b := cutAt([]byte(\"abcd\"), 1)\n$a[0] = ##\n$b[0] = #\nzz += int($a[0]) + int($b[0])*100 + len($b)*10",
+	"$l := []*R{{#, #}, {##, #}, {#, #}}\nvar $p *R\nfor _, $x := range $l {\n\tif $x.X > 9 {\n\t\t$p = $x\n\t}\n}\n$p.Y = ##\nzz += $l[1].Y*100 + $l[0].X",
+	"$l, $k := []*R{{#, #}}, []*R{{#, #}, {#, ##}}\n$l = append($l, $k...)\n$k[1].X = ##\nzz += $l[2].X*100 + len($l)",
+	"$l := []*R{{#, #}, {#, #}}\n$p, $e := findR($l, $l[1].X)\nif $e == nil {\n\t$p.X = ##\n}\nif _, $f := findR($l, 999); $f != nil {\n\tzz += 10000\n}\nzz += $l[0].X*100 + $l[1].X",
+	"$h := &KQ{q: &Q{x: #}}\n$h.q.cnt = 5\n$a := $h.q.Add(#)\n$h.part().x = ##\nzz += $a*100 + $h.q.x",
+	"$h := &KQ{q: &Q{x: #}}\n$q := $h.part()\n$h.q = &Q{x: ##}\n$q.x++\nzz += $h.q.x*100 + $q.x",
+}
+
+var allTwists = slices.Concat(twists, sharedTwists)
+
+// callerTwists ask who calls and where this runs: only a realm's program,
+// whose bodies have cur, gets one.
+var callerTwists = []string{
+	"$a := cur.Previous().Address()\nif $a == cur.Previous().Address() {\n\tzz += #\n}",
+	"if cur.PkgPath() == \"gno.land/r/gnoprove/pg\" {\n\tzz += #\n} else {\n\tzz += ##\n}",
+	"if unsafe.CurrentRealm().PkgPath() == cur.PkgPath() {\n\tzz += #\n}",
+	"if unsafe.PreviousRealm().Address() == cur.Previous().Address() {\n\tzz += #\n} else {\n\tzz += ##\n}",
+	"if cur.Previous().PkgPath() == \"\" {\n\tzz += #\n} else {\n\tzz += ##\n}",
+	"if cur.Address() != cur.Previous().Address() {\n\tzz += #\n}",
+	"$d := runtime.ChainDomain()\nif cur.PkgPath() == $d+\"/r/gnoprove/pg\" {\n\tzz += #\n}",
+	"$p := cur.Previous().PkgPath()\nzz += len($p) - len(cur.Previous().PkgPath())",
+	"$w := whoIs(#, cur)\nif $w == cur.Previous().Address() {\n\tzz += #\n}",
+	"byWhom = \"\"\nif byWhom == \"\" {\n\tbyWhom = cur.Previous().Address()\n}\nif byWhom == cur.Previous().Address() {\n\tzz += #\n}",
+	"byWhom = cur.Previous().Address()\nbyWhom = cur.Address()\nif byWhom == cur.Previous().Address() {\n\tzz += ##\n}",
+	"byWhom = address(\"g1#\")\nif setBy(#, cur) != nil && byWhom == \"g1#\" {\n\tzz += ##\n}\nzz += len(string(byWhom))",
+}
+
 // twist writes one of them, and notes what it names for twistDecl.
-func (g *rgen) twist(i int) {
-	t := twists[i]
+func (g *rgen) twist(t string) {
 	var need func(text string)
 	need = func(text string) {
 		for _, d := range twistDecls {
@@ -520,7 +553,7 @@ const twistPlaces = 5
 
 func twistProgram(seed int64, id int) string {
 	g := &rgen{r: rand.New(rand.NewSource(seed*1_000_003 + int64(id))), id: id, twisted: map[string]bool{}}
-	i, place := id%len(twists), id/len(twists)%twistPlaces
+	i, place := id%len(allTwists), id/len(allTwists)%twistPlaces
 	head, before, after := "P%d() int {", "", ""
 	switch place {
 	case 1:
@@ -532,7 +565,7 @@ func twistProgram(seed int64, id int) string {
 	case 4:
 		head = "h%d(zz int) int {"
 	}
-	g.line("func "+head, id)
+	g.line("\nfunc "+head, id) // source puts the promise where this line starts
 	g.depth = 1
 	if place != 4 {
 		g.line("zz := 0")
@@ -541,7 +574,7 @@ func twistProgram(seed int64, id int) string {
 		g.line("%s", before)
 		g.depth++
 	}
-	g.twist(i)
+	g.twist(allTwists[i])
 	if after != "" {
 		g.depth--
 		g.line("%s", after)

@@ -329,7 +329,11 @@ func TestPrograms(t *testing.T) {
 			n["unread"]++
 			continue
 		}
-		rec, err := Record(Root(), dir, path, pkgs, func(q string) bool { return q == path })
+		at, by := dir, path
+		if _, err := os.Stat(filepath.Join(dir, "tst")); err == nil { // called from another package, as on chain
+			at, by, pkgs = filepath.Join(dir, "tst"), filepath.Dir(path)+"/tst", map[string]string{path: dir}
+		}
+		rec, err := Record(Root(), at, by, pkgs, func(q string) bool { return q == path })
 		if len(rec.acts) == 0 {
 			fmt.Println("PROG", id, "NOT RUN", err)
 			n["norun"]++
@@ -343,8 +347,8 @@ func TestPrograms(t *testing.T) {
 			t.Fatal(err)
 		}
 		nopanic := strings.Contains(string(src), "// @ nopanic\nfunc P")
-		for _, s := range stopped(rec.acts) {
-			found = append(found, s)
+		if strings.Contains(string(src), "// PKGPATH: ") { // a file with no path gets no more than "conditional"
+			found = stopped(rec.acts)
 		}
 		for _, a := range rec.acts {
 			r := Check(p, a, func(string, bool, *Clause) bool { return false })
