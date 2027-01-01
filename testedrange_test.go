@@ -159,6 +159,9 @@ func TestRangeOutside(t *testing.T) {
 		{"label", outJump, "func F() {\nout:\n\tfor { break out }\n}"},
 		{"fallthrough", outJump, "func F(n int) { switch n { case 1: fallthrough; default: } }"},
 		{"kept realm", outRealmKept, "func F(cur realm) { c := cur; _ = c }"},
+		{"list of realms", outRealmKept, "func f(rs ...realm) int { return len(rs) }\nfunc F(cur realm) int { return f(nil, cur) }"},
+		{"kept library realm", outRealmKept, "var last runtime.Realm\nfunc F() string { return last.PkgPath() }"},
+		{"library realm in a struct", outRealmKept, "type T struct{ by runtime.Realm }\nfunc F(t *T) string { return t.by.PkgPath() }"},
 		{"pointer to a pointer", outUnknown, "func F(p **int) {}"},
 		{"struct as a key", outUnknown, "type K struct{ n int }\nvar m map[K]int"},
 		{"dot import", outUnknown, "import . \"strings\"\nfunc F() string { return ToUpper(\"a\") }"},
@@ -188,7 +191,7 @@ func TestRangeOutside(t *testing.T) {
 }
 
 func TestRangeHolders(t *testing.T) {
-	const decls = "type N struct{ next *N; n int }\ntype B struct{ n *N; l []*N; m []int }\nvar g *N\nvar gb = &B{}\n"
+	const decls = "type P struct{ k int }\nvar gp, gq *P\ntype N struct{ next *N; n int }\ntype B struct{ n *N; l []*N; m []int }\nvar g *N\nvar gb = &B{}\n"
 	for name, src := range map[string]string{
 		"keeps a parameter":         "func F(n *N) { g = n }",
 		"keeps a lent list":         "func F(b *B, l []int) { b.m = l }",
@@ -210,6 +213,32 @@ func TestRangeHolders(t *testing.T) {
 		"a local of it":             "func F() *N { n := g; return n }",
 		"a shared start":            "var h = g",
 		"an exported object":        "var G = &N{}",
+		"an address, twice":         "func F() { var p P; gp = &p; gq = &p }",
+		"an address, and given":     "func F() *P { var p P; gp = &p; return &p }",
+		"a call's result":           "func id(n *N) *N { return n }\nfunc F() { n := &N{}; g = id(n); gb.n = n }",
+		"given twice":               "func F() (*N, *N) { n := &N{}; return n, n }",
+		"a lent one given twice":    "func F(n *N) (*N, *N) { return n, n }",
+		"both named results":        "func F() (a, b *N) { n := &N{}; a, b = n, n; return }",
+		"two parts of a list":       "func F() { l := []int{1, 2, 3}; gb.m = l[:2]; gb = &B{m: l[1:]} }",
+		"two parts of an array":     "func F() { var a [3]int; gb.m = a[:2]; gb = &B{m: a[1:]} }",
+		"two local literals":        "func F() int { m := []int{1}; a := &B{m: m}; b := &B{m: m}; return len(a.m) + len(b.m) }",
+		"two elements":              "func F() int { n := &N{}; l := []*N{n}; l = append(l, n); return len(l) }",
+		"two map keys":              "func F() int { n := &N{}; m := map[int]*N{1: n}; m[2] = n; return len(m) }",
+		"a field in a literal":      "func F() int { b := &B{m: gb.m}; return len(b.m) }",
+		"a lent one in a literal":   "func F(n *N) int { b := &B{n: n}; return b.n.n }",
+		"a copied struct":           "func F() *N { b := *gb; return b.n }",
+		"a local's copy":            "func F() { b := *gb; b.n.n = 1 }",
+		"a literal in a loop":       "func F() int { n := &N{}; k := 0; for i := 0; i < 2; i++ { b := &B{n: n}; k += b.n.n }; return k }",
+		"a literal and given":       "func F() (*B, *N) { n := &N{}; return &B{n: n}, n }",
+		"copied pointers":           "func F() int { l := make([]*N, 1); copy(l, gb.l); return len(l) }",
+		"appended pointers":         "func F() int { l := append([]*N{}, gb.l...); return len(l) }",
+		"through a method":          "func (n *N) self() *N { return n }\nfunc F() { n := &N{}; g = n; gb.n = n.self() }",
+		"a method's own variable":   "var gv P\nfunc (p *P) self() *P { return p }\nfunc F() *P { return gv.self() }",
+		"a variable's address":      "var gv P\nfunc F() *P { return &gv }",
+		"a list's conversion":       "type L []int\nvar gl L\nfunc F() { l := []int{1}; gb.m = l; gl = L(l) }",
+		"a list, added to":          "func F() { l := make([]int, 1, 4); gb.m = l; gb = &B{m: append(l, 3)} }",
+		"a dropped append":          "func F(n *N) { x := []*N{nil}; _ = append(x[:0], n); gb.l = x }",
+		"a place that moves":        "var gl [][]int\nfunc next() int { gb.m = nil; return 0 }\nfunc F() { gl[next()] = append(gl[next()], 5) }",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if out := rangeNames(outsideOf(t, rangeSource(decls+src))); !slices.Contains(out, outHolders) {
@@ -226,6 +255,14 @@ func TestRangeHolders(t *testing.T) {
 		"a new one each round": "func F(b *B) { for i := 0; i < 3; i++ { b.l = append(b.l, &N{n: i}) } }",
 		"cuts its own list":    "func F(b *B) { b.m = b.m[:0] }",
 		"nil":                  "func F() { g = nil }",
+		"an address":           "func F() { var p P; gp = &p }",
+		"gives an address":     "func F() *P { p := P{}; p.k = 2; return &p }",
+		"one of two":           "func F(c bool, a, b *N) *N { if c { return a }; return b }",
+		"two new ones":         "func F() (*N, *N) { return &N{}, &N{} }",
+		"a part of a new list": "func F() { l := []int{1, 2}; gb.m = l[:1] }",
+		"a name beside":        "func F() int { l := []int{1}; b := &B{m: l}; b.m[0] = 2; return l[0] }",
+		"a walk":               "func F() int { k := 0; for n := g; n != nil; n = n.next { k += n.n }; return k }",
+		"its own method":       "var gv P\nfunc (p *P) n() int { return p.k }\nfunc F() int { var p P; return gv.n() + p.n() }",
 		"own helper":           "func mk() *N { return &N{} }\nfunc F() { g = mk() }",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -334,5 +371,25 @@ func TestRangeInOldRecord(t *testing.T) {
 	recorded := certResult{OutsideRange: []string{}}
 	if d := compareResults(recorded, now, nil); len(d) != 1 || !strings.HasPrefix(d[0], "outsideRange: ") {
 		t.Errorf("a changed range is not seen: %q", d)
+	}
+}
+
+// A library of the project's own, under a shipped name, is no tested model.
+func TestRangeReplacedLibrary(t *testing.T) {
+	src := "// @ use \"std/strings\"\npackage a\n\nimport \"strings\"\n\n// @ ensures result == strings.Contains(s, \"a\")\nfunc F(s string) bool { return strings.Contains(s, \"a\") }\n"
+	if out := outsideOf(t, src); len(out) != 0 {
+		t.Fatalf("outside: %q", out)
+	}
+	was := userSpeclib
+	t.Cleanup(func() { userSpeclib = was })
+	userSpeclib = t.TempDir()
+	if err := os.MkdirAll(filepath.Join(userSpeclib, "std"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(userSpeclib, "std", "strings.spec"), []byte("assume pure func strings.Contains(s string, substr string) bool\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out := outsideOf(t, src); len(out) != 1 || !strings.HasPrefix(out[0], outModel) {
+		t.Errorf("%q, want %q", out, outModel)
 	}
 }
