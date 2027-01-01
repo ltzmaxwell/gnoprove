@@ -170,6 +170,7 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 	if autoFold {
 		vpr = applyAutoFold(vpr)
 	}
+	t.refuseSealedNamed(tis)
 	t.refuseOwedUnnamed(t.entryRequires(paths, vpr))
 	t.refuseOwedStarts(paths)
 	t.refuseRuledStarts(paths)

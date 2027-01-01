@@ -749,7 +749,9 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 			}
 			t.noteWandText(decl)
 			t.specOwner = ghostCallName(decl)
+			t.inModel = t.specModule != "" && shippedModule(t.specModule)
 			out := t.ghostDecl(decl)
+			t.inModel = false
 			t.noteGhostExempt(out)
 			t.tinv.treePred = t.tinv.treePred || strings.Contains("\n"+out, "\npredicate Tree(")
 			t.notePreds(out)

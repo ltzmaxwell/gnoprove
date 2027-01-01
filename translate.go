@@ -523,6 +523,8 @@ type translator struct {
 	// a Viper name two foreign functions share is refused; a ghost contract
 	// binds to the Go object it was written for.
 	fieldSel       map[string]bool
+	inModel        bool            // a declaration of a shipped model is being read
+	sealedSaid     map[string]bool // the types sealedType took for sealed
 	collide        map[string]string
 	assumeObj      map[string][]*types.Func
 	assumePkgPath  map[string][]string     // Viper name -> canonical import path(s) required by module binding
