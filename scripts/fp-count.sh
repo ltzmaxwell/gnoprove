@@ -172,7 +172,9 @@ if [ "$MODE" = vm ]; then
 			for f in "$vd"/*.gno; do sed "s/^package $pkg\$/package zz/" "$f" >"$f.new" && mv "$f.new" "$f"; done
 			pkg=zz
 		fi
-		printf 'module = "gno.land/r/%s"\n' "$pkg" >"$vd/gnomod.toml"
+		# A witness that says it is a library runs as one: the VM freezes those.
+		path=$(sed -n 's|^// PKGPATH: \(gno\.land/p/.*\)|\1|p' "$vd/witness.gno" 2>/dev/null | head -1)
+		printf 'module = "%s"\n' "${path:-gno.land/r/$pkg}" >"$vd/gnomod.toml"
 		( cd "$vd" && "$GNOBIN" test . ) >"$out" 2>&1 || true
 		# "// PANICS: text": the VM stops the test with that panic.
 		want=$(sed -n 's|^// PANICS: ||p' "$vm")

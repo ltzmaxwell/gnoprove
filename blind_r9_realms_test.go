@@ -13,14 +13,11 @@ func TestBlindR9_Part2_RealmsAndStamps(t *testing.T) {
 		src := `// PKGPATH: gno.land/p/audit/r9c06
 package r9c06
 
-var frozen = []int{1, 2}
-var frozenMap = map[string]int{"a": 1}
-
 // @ nopanic
-// @ requires ownsAll(frozen)
-func CopyFrozen() int {
+// @ requires ownsAll(to)
+func CopyParam(to []int) int {
 	src := []int{99}
-	return copy(frozen, src)
+	return copy(to, src)
 }
 
 // @ nopanic
@@ -30,9 +27,9 @@ func AppendParam(dst []int) []int {
 }
 
 // @ nopanic
-// @ requires ownsMap(frozenMap)
-func DeleteFrozen() {
-	delete(frozenMap, "a")
+// @ requires ownsMap(m)
+func DeleteParam(m map[string]int) {
+	delete(m, "a")
 }
 
 // @ requires ownsAll(dst)
@@ -49,8 +46,8 @@ func NonNopanicCopy(dst []int) int {
 		if err != nil || len(tr.errs) > 0 {
 			t.Fatalf("unexpected translate error: err=%v errs=%v", err, tr.errs)
 		}
-		// CopyFrozen, AppendParam, DeleteFrozen must emit assert under nopanic.
-		for _, fn := range []string{"method CopyFrozen(", "method AppendParam(", "method DeleteFrozen("} {
+		// CopyParam, AppendParam, DeleteParam must emit assert under nopanic.
+		for _, fn := range []string{"method CopyParam(", "method AppendParam(", "method DeleteParam("} {
 			idx := strings.Index(vpr, fn)
 			if idx < 0 {
 				t.Fatalf("missing %s in vpr", fn)

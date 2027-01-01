@@ -3115,7 +3115,7 @@ func reportBodyVacuity(t *translator, r bodyProbeResult) int {
 		code = 1
 	}
 	if code == 0 {
-		fmt.Fprintf(vacuityOut, "no vacuity: all %d %s\n", r.probes, bodyKind.ok())
+		fmt.Fprintf(vacuityOut, "no vacuity found: %d %s\n", r.probes, bodyKind.ok())
 	}
 	return code
 }
@@ -3177,7 +3177,7 @@ func reportVacuity(output string, probes []probe, kind probeKind, skip map[strin
 		code = 1
 	}
 	if code == 0 {
-		fmt.Fprintf(vacuityOut, "no vacuity: all %d %s\n", len(probes)-len(skip), kind.ok())
+		fmt.Fprintf(vacuityOut, "no vacuity found: %d %s\n", len(probes)-len(skip), kind.ok())
 	}
 	return code
 }
@@ -3266,9 +3266,9 @@ func vacuityVerdict(output string, probes []probe, skip map[string]bool) (vacuou
 // ok says what a clean run of this kind of probe established.
 func (k probeKind) ok() string {
 	if k.label == "VACUOUS" {
-		return "contracts are satisfiable"
+		return "contracts, none contradicts itself as far as the prover sees"
 	}
-	return "bodies can be run to the end"
+	return "bodies, each can be run to the end as far as the prover sees"
 }
 
 // probe is one method's question, and where to read the answer.
@@ -3895,7 +3895,7 @@ func reportNopanicIf(t *translator, vac []string, n int, why string) int {
 	}
 	if n == 0 || len(vac) == 0 {
 		if n > 0 {
-			fmt.Fprintf(vacuityOut, "no vacuity: all %d nopanic conditions can hold\n", n)
+			fmt.Fprintf(vacuityOut, "no vacuity found: %d nopanic conditions, each can hold as far as the prover sees\n", n)
 		}
 	}
 	return 0

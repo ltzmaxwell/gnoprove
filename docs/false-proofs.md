@@ -96,7 +96,7 @@ also shared the inner structs and arrays of a value read from storage with its c
 copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tests at 18 places.
 
 <!-- fp-list:begin -->
-**587 of 597 closed, 10 open.**
+**590 of 600 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -697,6 +697,9 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`saved_method_of_an_array_element`](../fp/saved_method_of_an_array_element) | Closed | `REFUSED` | f := xs[1].Set; xs[1] = 3; f() writes xs[1]; result == 3 is asserted, the VM gives 9 |
 | [`method_of_a_field_handed_on`](../fp/method_of_a_field_handed_on) | Closed | `REFUSED` | call(b.V.Set) writes b.V; result == 6 is asserted, the VM gives 9 |
 | [`saved_method_of_a_nested_struct`](../fp/saved_method_of_a_nested_struct) | Closed | `REFUSED` | f := d.in.Put; d.in.X = 6; f() writes d.in.X; result == 6 is asserted, the VM gives 9 |
+| [`library_writes_its_own_variable`](../fp/library_writes_its_own_variable) | Closed | `REFUSED` | n = 5 in an exported function of a /p/ package; result == 5 is asserted, the VM stops every run at the write |
+| [`library_writes_its_own_field`](../fp/library_writes_its_own_field) | Closed | `REFUSED` | s.n = 5 on a struct variable of a /p/ package; result == 5 is asserted, the VM stops every run at the write |
+| [`library_writes_its_own_map`](../fp/library_writes_its_own_map) | Closed | `REFUSED` | m["a"] = 5 on a map variable of a /p/ package; result == 5 is asserted, the VM stops every run at the write |
 <!-- fp-list:end -->
 
 ---

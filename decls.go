@@ -2238,6 +2238,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// A dynamic call inside this body havocs what an exported function
 	// could reach, and which permissions those are is decided per
 	// method, so the body has to know whose it is.
+	t.refuseWritesAfterStart(fd)
 	t.inMethod = t.declName(fd)
 	t.curFD = fd
 	t.widePending = nil // a refused body's pending fields never leak (T246)

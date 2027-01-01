@@ -482,8 +482,8 @@ balance is the same afterwards, on every path including the three error
 returns.
 
 ```
-no vacuity: all 11 contracts are satisfiable
-no vacuity: all 6 bodies can be run to the end
+no vacuity found: 11 contracts, none contradicts itself as far as the prover sees
+no vacuity found: 6 bodies, each can be run to the end as far as the prover sees
 conditional 4 functions (outside the tested range: code whose types are not all known)
 ```
 

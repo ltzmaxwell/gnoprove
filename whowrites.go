@@ -49,6 +49,7 @@ type codeIndex struct {
 	valued   map[string]bool             // functions whose value left (leaves), shared by the passes
 	handed   map[string]bool             // of those, the ones no fitted contract covers
 	kept     *writeScan                  // what this package's own code may keep of the fixed state
+	users    map[string][]*types.Func    // startOnly: by name, the functions that name a function
 
 	libKeeps  map[ast.Node]bool          // keptLits' answer
 	spotIn    map[ast.Node]*ast.FuncDecl // the function around a realm's literal that nothing keeps
@@ -68,6 +69,7 @@ type writeScan struct {
 	ti      *typeIndex
 	ix      *codeIndex
 	frozen  bool                      // every /p/ package variable is watched too
+	mine    bool                      // and so is every one of this package
 	open    bool                      // a function value may be one no checked package holds
 	held    map[types.Object]bool     // variables that may hold a watched reference
 	results map[ast.Node]map[int]bool // the same for each result of a body
@@ -78,6 +80,7 @@ type writeScan struct {
 	thrown  bool // a panic may carry a watched reference to recover
 	changed bool
 	wrote   bool
+	wroteAt token.Pos // the first write, in this package's code
 
 	callers map[ast.Node]bool // the bodies that may run as the caller, not as a watched object's owner
 	asOwner bool              // the body being walked runs only as a watched object's owner
@@ -130,6 +133,9 @@ func (s *writeScan) mayBeLent(e ast.Expr) bool {
 // what is assigned to, or nil with the type of the slice or map written.
 func (s *writeScan) write(place ast.Expr, typ types.Type) {
 	if s.kinds == nil {
+		if place != nil {
+			s.first(place)
+		}
 		s.wrote = s.wrote || !s.asOwner
 		return
 	}
@@ -140,6 +146,13 @@ func (s *writeScan) write(place ast.Expr, typ types.Type) {
 		typ = s.written(place)
 	}
 	s.note(typ)
+}
+
+// first keeps where the first write stands, if that is this package's code.
+func (s *writeScan) first(n ast.Node) {
+	if s.mine && !s.wrote && slices.Contains(s.ix.own, s.at) {
+		s.wroteAt = n.Pos()
+	}
 }
 
 // note collects a write to memory of type typ, nil when it is not known.
@@ -177,7 +190,7 @@ func (s *writeScan) mix() {
 // owner. recv must be the watched pointer, not one to an object that holds it,
 // and with a watched argument beside it, no object of the caller's.
 func (s *writeScan) ownerRuns(c callee) bool {
-	if s.kinds != nil || s.frozen || s.mixed || c.expr || c.fn == nil || c.recv == nil || c.fn.Pkg() == nil || !isLibPath(c.fn.Pkg().Path()) ||
+	if s.kinds != nil || s.frozen || s.mine || s.mixed || c.expr || c.fn == nil || c.recv == nil || c.fn.Pkg() == nil || !isLibPath(c.fn.Pkg().Path()) ||
 		!isPointer(c.fn.Type().(*types.Signature).Recv().Type()) || !c.pass && !s.holds(c.recv) || s.anyHolds(c.args) && (!s.asOwner || s.mayBeLent(c.recv)) {
 		return false
 	}
@@ -555,10 +568,14 @@ func holdsRef(typ types.Type) bool {
 	return true
 }
 
-// watchedVar: obj is a /p/ package variable, fixed once its package is loaded.
+// watchedVar: obj is a /p/ package variable, fixed once its package is loaded,
+// or with mine one of this package.
 func (s *writeScan) watchedVar(obj types.Object) bool {
 	v, ok := obj.(*types.Var)
-	return s.frozen && ok && isPkgLevel(v) && v.Pkg() != s.ti.pkg && isLibPath(v.Pkg().Path())
+	if !ok || !isPkgLevel(v) {
+		return false
+	}
+	return s.mine && v.Pkg() == s.ti.pkg || s.frozen && v.Pkg() != s.ti.pkg && isLibPath(v.Pkg().Path())
 }
 
 // plainError: v only ever holds an errors.New result, whose one hidden field no
@@ -1314,6 +1331,7 @@ func (s *writeScan) call(x *ast.CallExpr) {
 				if ptr, ok := typ.(*types.Pointer); ok {
 					typ = ptr.Elem()
 				}
+				s.first(x)
 				s.write(nil, typ)
 			}
 			if sl, ok := typeUnder(s.ti.typeOfAST(x.Args[0])).(*types.Slice); ok && len(x.Args) > 1 && holdsRef(sl.Elem()) && s.anyHolds(x.Args[1:]) {
