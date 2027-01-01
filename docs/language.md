@@ -758,7 +758,12 @@ sugar       = "owns" "(" loc {"," loc} ")" | "reads" "(" loc {"," loc} ["," perm
   without one the clause is refused, because an untriggered quantifier is a
   gamble on the prover's inference. The variable takes only the values its type
   has, so `forall k uint8` is about 0 to 255; `forall k int` is about every whole
-  number, which asks for more.
+  number, which asks for more. The prover does not tell a string from a list
+  of numbers, nor what an address is of. So where a `forall` is taken as given
+  (a `requires`, an `assume`, a callback's promise), one over strings needs a
+  trigger that has the variable as the argument of a function or the key of a
+  map (`{has(m, k)}`, not `{len(k)}`), and one over pointers, slices, maps or
+  functions is refused.
 - **`old(e)`** is the value at entry, in postconditions. It is about memory, not
   variables: in a body, `old` of a local, or of a parameter the body assigns, is
   refused, and in a function literal, which runs later, wherever the set stands.
@@ -3205,6 +3210,7 @@ reason about.
 | ``unsupported: `%s` in a float32: the VM rounds a whole number this big twice, so write float32(float64(...)) around it`` | keep floats out of the proved code, or state the fact only in `// @raw` |
 | ``unsupported: `%s` is a %s and a %s is wanted here`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` is a choice between constants, and a %s rounds each: compare inside each branch`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: `%s` is a list of %s and a %s is wanted here`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` may hold another realm's object, and the VM looks when it is written: give the new value a name on a line before, and assign it alone`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` names `%s`, which is %s in one file and %s in another, and every file reads this rule: rename an import`` | give it a name nothing else in the package has |
 | ``unsupported: `%s` on the same line is read as a note: put it on a line of its own`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3220,6 +3226,8 @@ reason about.
 | `unsupported: a callback supplied where %s is required must be a function literal, a package function, or a parameter bound to %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a contract-less call may write through its %s argument, whose reach the model cannot bound` | supply a function literal, package function or method value that fits the contract |
 | `unsupported: a contract-less call may write through its %s argument, whose reach the model cannot bound: %s` | supply a function literal, package function or method value that fits the contract |
+| `unsupported: a list of numbers may stand for %s in {%s}, and this forall is taken as given: trigger it by %s as the argument of a function or the key of a map` | give the forall a trigger that has the string as an argument or as a map key |
+| `unsupported: a list of numbers may stand for %s, and this forall is taken as given: write a trigger with %s as the argument of a function or the key of a map` | give the forall a trigger that has the string as an argument or as a map key |
 | `unsupported: a package variable's first value calls %s, which requires %s, and no call checks that there: give the variable its value in init()` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a package variable's start value shares %s, by its address or a slice of it, because %s is a value here that has no address` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a quantifier put in an interface` | keep the dynamic type known where the clause reads it |

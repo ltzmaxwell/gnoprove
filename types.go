@@ -202,6 +202,8 @@ type typeIndex struct {
 	impImplicits map[ast.Node]types.Object
 	putAs        map[ast.Node][]retype // the imports' (noteRetypes)
 	ownPutAs     map[ast.Node][]retype // see retypesOf
+	fromOutside    []types.Type          // see madeElsewhere
+	fromOutsideSet bool
 	shares       *packageCheck // with its sibling files
 	// Uses of locals holding a /p/ package variable's pointer, and names of
 	// /p/ packages: a method call that writes through one writes frozen
@@ -670,6 +672,10 @@ func checkPackage(path string, given []*std.MemFile) *packageCheck {
 		DisableUnusedImportCheck: true,
 	}
 	c.pkg, _ = conf.Check(c.path, gofset, gofs, c.info)
+	spreadArgs(slices.DeleteFunc(slices.Clone(gofs), func(f *ast.File) bool { // inPlainGno splits those given
+		name := filepath.Base(gofset.Position(f.Pos()).Filename)
+		return slices.ContainsFunc(given, func(g *std.MemFile) bool { return g.Name == name })
+	}), c.info, c.pkg)
 	return c
 }
 
@@ -1681,6 +1687,7 @@ func (imp *gnoImporter) checkSource(path, name string, files []*std.MemFile) (*t
 		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Implicits: map[ast.Node]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{}}
 	pkg, _ := conf.Check(path, gofset, gofs, info)
+	spreadArgs(gofs, info, pkg)
 	writePrints(gofs, info, pkg)
 	maps.Copy(imp.types, info.Types)
 	maps.Copy(imp.implicits, info.Implicits)

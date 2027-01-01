@@ -1806,12 +1806,15 @@ func (t *translator) foreignValue(e gnolang.Expr, to types.Type) bool {
 
 // foreignPart is foreignValue for a value of type typ that is one of objs.
 func (t *translator) foreignPart(typ, to types.Type, objs []string) bool {
-	if t.ownPath() == "" { // a library runs for any realm: only what it makes is its caller's
+	if t.ownPath() == "" && !t.ti.madeElsewhere(typ) { // a library runs for any realm: only what it makes is its caller's
 		if _, basic := typeUnder(nonNil(typ)).(*types.Basic); basic || types.Identical(nonNilRaw(typ), nonNilRaw(to)) || len(objs) > 0 && !slices.ContainsFunc(objs, isExt) {
 			return false
 		}
 		b, ok := typeUnder(to).(*types.Basic)
 		return !ok || b.Info()&types.IsString == 0
+	}
+	if r := t.typeRealm(typ); r != "" && r != t.ownPath() || t.ti.madeElsewhere(typ) {
+		return true // whatever holds it: its type says whose it is
 	}
 	unseen := len(objs) == 0 && t.stampMode() != "p" && t.pt != nil && t.pt.foreign.may(typ)
 	if _, basic := typeUnder(typ).(*types.Basic); typ == nil || basic || t.typeRealm(typ) == t.ownPath() || !unseen && !mayBeForeign(objs) && !slices.ContainsFunc(objs, isFreshObj) {

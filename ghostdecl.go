@@ -5,6 +5,7 @@ package main
 // to many functions, so they are declared ahead of every body.
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -288,6 +289,8 @@ func (t *translator) noteRawDecls(text string) {
 // ghostDecl translates one declaration out of a /*@ ... @*/ block. Anything
 // it does not recognise is passed through, so Viper stays available.
 func (t *translator) ghostDecl(src string) string {
+	t.shipped = shippedDecl(templateOf(src))
+	defer func() { t.shipped = false }()
 	if rest, ok := strings.CutPrefix(src, rawBlockMark); ok {
 		if w := declares(rest); w != "" && !slices.Contains(rawDeclWords, w) {
 			return t.ghostError(src, "unsupported: raw text that starts with `"+w+"` would go on with the declaration above it: start with one of "+strings.Join(rawDeclWords, ", "))
@@ -1500,10 +1503,7 @@ func oracleReadRuns(src string) bool {
 // shipped module's and every one of its ensures lines is quoted by an oracle
 // above a test (`// pure func F(...)` then indented clauses, then `func Test`).
 func pureOracleRuns(src string) bool {
-	n := normClause(src)
-	if tmpl, ok := instances[n]; ok {
-		n = tmpl
-	}
+	n := templateOf(src)
 	if !shippedDecl(n) {
 		return false
 	}
@@ -1572,6 +1572,12 @@ func (t *translator) listPureAssumed() {
 			t.oracleChecked = append(t.oracleChecked, name)
 		}
 	}
+}
+
+// templateOf is src normalised, or the declaration it is an instance of.
+func templateOf(src string) string {
+	n := normClause(src)
+	return cmp.Or(instances[n], n)
 }
 
 // shippedDecl says whether some shipped module declares n (normalised).

@@ -87,6 +87,7 @@ func inPlainGno(paths []string, srcs [][]byte) (_ [][]byte, tis []*typeIndex) {
 	was := checkFiles(paths, srcs)
 	defer func() {
 		for i, ti := range tis {
+			ti.noteSpread()
 			ti.misplaced = append(crowded(string(srcs[i])), detachedSpecs(string(srcs[i]))...)
 		}
 	}()
@@ -129,6 +130,24 @@ func inPlainGno(paths []string, srcs [][]byte) (_ [][]byte, tis []*typeIndex) {
 		ti.vmTypes, ti.runeInts = was[i].vmTypes, was[i].runeInts // the VM runs the source, whose places the split may hide
 	}
 	return outs, now
+}
+
+// noteSpread notes each f(g()) that is left: checks read a call's arguments
+// one by one, and that one has several.
+func (ti *typeIndex) noteSpread() {
+	for _, f := range ti.goFiles {
+		if filepath.Base(ti.goFset.PositionFor(f.Pos(), false).Filename) != ti.self {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if x, ok := n.(*ast.CallExpr); ok && spreads(x, ti.goInfo) != nil {
+				if line := ti.goFset.PositionFor(x.Pos(), false).Line; ti.notPlain[line] == "" {
+					ti.notPlain[line] = "one call gives all the arguments of another"
+				}
+			}
+			return true
+		})
+	}
 }
 
 // refuseNotPlain refuses what the layer left as written: the translation
@@ -724,13 +743,15 @@ func (p *plain) inner(e ast.Expr) {
 			ran := p.ran
 			p.ran = false
 			id, _ := fun.(*ast.Ident)
-			if p.arrange(x.Args); p.ran && !p.stable(fun) && (id == nil || !p.fixed[p.info.Uses[id]]) {
+			p.arrange(x.Args)
+			if p.spread(x); p.ran && !p.stable(fun) && (id == nil || !p.fixed[p.info.Uses[id]]) {
 				p.why = cmp.Or(p.why, "a function value")
 			}
 			p.ran = p.ran || ran
 			return
 		}
 		p.arrange(append(p.callee(x), x.Args...))
+		p.spread(x)
 	case *ast.BinaryExpr:
 		if x.Op == token.LAND || x.Op == token.LOR {
 			p.lazy(x)
@@ -782,6 +803,33 @@ func (p *plain) elements(x *ast.CompositeLit) []ast.Expr {
 		add(el)
 	}
 	return ops
+}
+
+// spread names what g gives in f(g()), so that a call has the arguments it
+// shows (spreadArgs does it for code that is only read).
+func (p *plain) spread(x *ast.CallExpr) {
+	tup := spreads(x, p.info)
+	if tup == nil {
+		return
+	}
+	p.must, p.ran = true, true
+	e, names := x.Args[0], make([]string, tup.Len())
+	text := p.text(p.at(e.Pos()), p.at(e.End()))
+	if strings.Contains(text, "\n") && !oneLine(text) {
+		p.why = cmp.Or(p.why, "several lines")
+	}
+	if p.why != "" {
+		return
+	}
+	for i := range names {
+		p.n++
+		names[i] = fmt.Sprintf("%s%d", p.name, p.n)
+		p.stands[names[i]] = oneBlank(string(p.src[p.at(e.Pos()):p.at(e.End())]))
+	}
+	all := strings.Join(names, ", ")
+	p.defs = append(p.defs, all+" := "+strings.ReplaceAll(text, "\n", " "))
+	all = strings.Replace(all, " ", strings.Repeat("\n", strings.Count(text, "\n"))+" ", 1) // it keeps its lines
+	p.edits = append(p.edits, edit{p.at(e.Pos()), p.at(e.End()), all})
 }
 
 // lazy is && or ||: the right side runs only if the left one lets it, so what
@@ -949,6 +997,9 @@ func (p *plain) calls(e ast.Expr) bool {
 func (p *plain) quiet(c *ast.CallExpr) bool {
 	if p.info.Types[c.Fun].IsType() {
 		return true
+	}
+	if spreads(c, p.info) != nil {
+		return false // to be split
 	}
 	switch p.ti.builtinAST(c.Fun) {
 	case "":

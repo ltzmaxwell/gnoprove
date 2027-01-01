@@ -496,11 +496,7 @@ func printsOthers(info *types.Info, x *ast.CallExpr) bool {
 		if tv.Type == nil || tv.IsNil() || !typeMayDispatchPrint(tv.Type) {
 			return false
 		}
-		to := tv.Type
-		if p, ok := to.Underlying().(*types.Pointer); ok {
-			to = p.Elem()
-		}
-		return holdsAny(to) || holdsCode(to, map[types.Type]bool{})
+		return typeReaches(tv.Type, nil, types.IsInterface) || holdsCode(tv.Type, map[types.Type]bool{})
 	})
 }
 
@@ -1345,15 +1341,19 @@ func (h *halves) mayNotCompare(a, b ast.Expr) bool {
 }
 
 // holdsAny: a value of type t is an interface, or has one inside it.
-func holdsAny(t types.Type) bool {
-	switch u := t.Underlying().(type) {
-	case *types.Interface:
+func holdsAny(t types.Type) bool { return valueHas(t, types.IsInterface) }
+
+// valueHas: a value of type t is what want looks for, or has one inside it.
+func valueHas(t types.Type, want func(types.Type) bool) bool {
+	if want(t) {
 		return true
+	}
+	switch u := t.Underlying().(type) {
 	case *types.Array:
-		return holdsAny(u.Elem())
+		return valueHas(u.Elem(), want)
 	case *types.Struct:
 		for i := range u.NumFields() {
-			if holdsAny(u.Field(i).Type()) {
+			if valueHas(u.Field(i).Type(), want) {
 				return true
 			}
 		}
