@@ -20,6 +20,8 @@ type lineMsg struct {
 // VM than in go/types, which decides an ==, a switch, a map key or the end of
 // a big shift:
 //   - 1<<n beside a constant is compared as a number of any size;
+//   - 1<<n + 1<<n is added as an int whatever its place is, and 1<<n + 1 where
+//     no place gives it a type stops the VM;
 //   - a comparison put where a named bool goes stays a bool;
 //   - p, ok = m[k], a range with =, f(g()) and return g() do not turn an
 //     unnamed type, or the bool ok, into a named one, though p = m[k] does;
@@ -47,8 +49,21 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 			note(n, "a %s taken from several values at once and put where a %s goes is unsupported: the VM leaves its type as it is, so name the value first and assign it alone", types.TypeString(types.Default(from), short), types.TypeString(to, short))
 		}
 		nameless := namelessIn(f, info)
+		untyped := func(e ast.Expr) { // e goes where nothing gives it a type
+			if looseShift(e, info) && mixedShift(e, info) {
+				note(e, "%s where no type is given is unsupported: the VM may stop on it, so write int(...) around the shift", types.ExprString(e))
+			}
+		}
+		amount := func(e ast.Expr) {
+			if looseShift(e, info) {
+				note(e, "shifting by %s is unsupported: the VM may give the amount another type, so name it first", types.ExprString(e))
+			}
+		}
 		eachPut(f, info, func(to, from types.Type, at ast.Node) {
 			e, _ := at.(ast.Expr)
+			if e != nil && types.IsInterface(to) {
+				untyped(e)
+			}
 			if e == nil || types.IsInterface(to) {
 				return
 			}
@@ -115,6 +130,11 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 					note(x, "%s is unsupported: %s began as a part x[a:b] of a named type, so the VM gives it no name; declare it with its type", types.ExprString(x), types.ExprString(x.X))
 				}
 			case *ast.ValueSpec:
+				if x.Type == nil {
+					for _, v := range x.Values {
+						untyped(v)
+					}
+				}
 				if x.Type != nil && !types.IsInterface(info.TypeOf(x.Type)) {
 					for _, v := range x.Values {
 						markTurned(v, turned)
@@ -150,6 +170,14 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 					}
 				}
 			case *ast.AssignStmt:
+				if x.Tok == token.SHL_ASSIGN || x.Tok == token.SHR_ASSIGN {
+					amount(x.Rhs[0])
+				}
+				for i, v := range x.Rhs {
+					if len(x.Lhs) == len(x.Rhs) && placeType(info, x.Lhs[i]) == nil {
+						untyped(v)
+					}
+				}
 				if len(x.Lhs) != 2 || len(x.Rhs) != 1 {
 					return true
 				}
@@ -181,6 +209,11 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 					note(x.Tag, "a switch on %s is unsupported: the VM shifts the constant as a number of any size, so write int(...) around it", types.ExprString(x.Tag))
 				}
 			case *ast.BinaryExpr:
+				if shift := x.Op == token.SHL || x.Op == token.SHR; shift {
+					amount(x.Y)
+				} else if t := info.TypeOf(x); !comparison(x.Op) && looseShift(x.X, info) && looseShift(x.Y, info) && t != types.Typ[types.Int] {
+					note(x, "%s is unsupported: the VM takes two shifted constants together as an int, so write %s(...) around each", types.ExprString(x), types.TypeString(t, types.RelativeTo(pkg)))
+				}
 				if x.Op == token.ADD && !turned[x] && nameless(x.Y) && looseConst(x.X, info) {
 					name := types.TypeString(info.TypeOf(x), types.RelativeTo(pkg))
 					note(x, "%s is unsupported: the VM gives it the type of its left part, a constant with none, so write %s(...) around the right one", types.ExprString(x), name)
@@ -429,6 +462,22 @@ func looseShift(e ast.Expr, info *types.Info) bool {
 		}
 		l, r := looseShift(x.X, info), looseShift(x.Y, info)
 		return l && (r || looseConst(x.Y, info)) || r && looseConst(x.X, info)
+	}
+	return false
+}
+
+// mixedShift: e joins a shifted constant with a constant that is not.
+func mixedShift(e ast.Expr, info *types.Info) bool {
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return mixedShift(x.X, info)
+	case *ast.UnaryExpr:
+		return mixedShift(x.X, info)
+	case *ast.BinaryExpr:
+		if x.Op == token.SHL || x.Op == token.SHR {
+			return mixedShift(x.X, info)
+		}
+		return looseShift(x.X, info) != looseShift(x.Y, info) || mixedShift(x.X, info) || mixedShift(x.Y, info)
 	}
 	return false
 }

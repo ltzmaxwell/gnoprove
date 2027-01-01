@@ -172,10 +172,20 @@ if [ "$MODE" = vm ]; then
 			for f in "$vd"/*.gno; do sed "s/^package $pkg\$/package zz/" "$f" >"$f.new" && mv "$f.new" "$f"; done
 			pkg=zz
 		fi
-		# A witness that says it is a library runs as one: the VM freezes those.
-		path=$(sed -n 's|^// PKGPATH: \(gno\.land/p/.*\)|\1|p' "$vd/witness.gno" 2>/dev/null | head -1)
+		# A library runs as one, for the VM freezes those; the module file says so first.
+		path=$(sed -n 's|^module = "\(gno\.land/p/.*\)"|\1|p' "fp/$name/gnomod.toml" 2>/dev/null || true)
+		[ -n "$path" ] || path=$(sed -n 's|^// PKGPATH: \(gno\.land/p/.*\)|\1|p' "$vd/witness.gno" 2>/dev/null | head -1)
 		printf 'module = "%s"\n' "${path:-gno.land/r/$pkg}" >"$vd/gnomod.toml"
-		( cd "$vd" && "$GNOBIN" test . ) >"$out" 2>&1 || true
+		# A test with a path of its own is another package, which calls the witness.
+		run=.
+		by=$(sed -n 's|^// PKGPATH: ||p' "$vd/vm_test.gno" 2>/dev/null | head -1)
+		if [ -n "$by" ]; then
+			run=./caller
+			mkdir "$vd/caller"; mv "$vd/vm_test.gno" "$vd/caller"/
+			printf 'module = "%s"\n' "$by" >"$vd/caller/gnomod.toml"
+			: >"$vd/gnowork.toml"
+		fi
+		( cd "$vd" && "$GNOBIN" test $run ) >"$out" 2>&1 || true
 		# "// PANICS: text": the VM stops the test with that panic.
 		want=$(sed -n 's|^// PANICS: ||p' "$vm")
 		if { [ -n "$want" ] && ! grep -qF "$want" "$out"; } || { [ -z "$want" ] && ! grep -q '^ok' "$out"; }; then

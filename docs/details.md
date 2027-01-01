@@ -55,13 +55,13 @@ Backend rows are stamped `e8177a4`, before the v0.7.0 soundness fixes, so today'
 ```
                           p/ (libraries)  r/ (realms)     stdlibs
 packages                      94              62              51             checked
-  no refusals at all          36              26              22             checked
-  once callbacks bound        36              26              22             checked
+  no refusals at all          35              26              22             checked
+  once callbacks bound        35              26              22             checked
 files                        230             163             161             checked
   parsed                     230             163             161             checked
-  translated                 136  (59.1%)     75  (46.0%)     96  (59.6%)    checked
+  translated                 135  (58.7%)     75  (46.0%)     96  (59.6%)    checked
 functions                   1862            1137            1605             checked
-  translated                1506  (80.9%)    715  (62.9%)   1235  (76.9%)    checked
+  translated                1503  (80.7%)    715  (62.9%)   1235  (76.9%)    checked
 the backend, at the stamp (percentages are of that measure's own counts)
   files checked              137              77              96             `e8177a4`
   functions well-formed     1499 (100.0%)    834  (99.9%)   1136  (93.7%)    `e8177a4`

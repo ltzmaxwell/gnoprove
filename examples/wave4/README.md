@@ -5,7 +5,9 @@ in [`specs/`](./specs/), and [`gnoprove.toml`](./gnoprove.toml) runs them all wi
 `-vacuity` and `-auto-fold`. [`REPORT.md`](./REPORT.md) is the last measured run.
 
 <!-- wave-status:begin -->
-**10 of 10 prove today.**
+**9 of 10 prove today.** Not proved: `p/demo/tests/v0` (`strict_ai_rejected`).
+
+Why: `failed`: the prover cannot prove a rule; `refused`: gnoprove does not translate part of the code; `strict_ai_rejected`: a rule rests on code nobody proved; `vacuous`: a rule can never apply, so it proves nothing.
 <!-- wave-status:end -->
 
 ## Scoreboard
@@ -23,7 +25,7 @@ The last column says what each rules file promises. The promise is proved only o
 | 7 | `r/tests/vm/crossrealm_d` | ✅ `experimental_pass` | Crossing/non-crossing state setters, overflow-guarded `DoubleCounter`, and realm-owned slice write (`owned(bz)`) in `MutateBytes` |
 | 8 | `r/tests/vm/subhost` | ✅ `experimental_pass` | `realm.Sub` sub-identity crossing (`ActAsSub` → `Observe`) and `chain.SplitPkgSubPath` host extraction (`chain/subpath`) |
 | 9 | `r/tests/vm/subtests` | ✅ `experimental_pass` | Inter-realm `CurrentRealm`, `PreviousRealm`, `AssertOriginCall`, `IsUser`, and `OriginSend().String()` (`std/chain`) |
-| 10 | `p/demo/tests/v0` | ✅ `experimental_pass` | Cross-realm value/pointer mutation (`Modify`, `ModifyVal`, `clearField`, `init`, `ModifyTestRealmObject2a/b/c`) and realm/callback helpers |
+| 10 | `p/demo/tests/v0` | ❌ `strict_ai_rejected` | Cross-realm value/pointer mutation (`Modify`, `ModifyVal`, `clearField`, `init`, `ModifyTestRealmObject2a/b/c`) and realm/callback helpers. The last three are refused: they change the library's own variables, and the VM stops every such run after the start |
 
 ## Wave 4 Product & Speclib Upgrades
 

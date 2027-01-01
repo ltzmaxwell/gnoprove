@@ -45,6 +45,7 @@ type codeIndex struct {
 	leaves   map[types.Object]bool       // variables whose reference something else may get (keepsToItself)
 	own      []*codeUnit                 // this package's bodies, and its variables' first values
 	answers  map[string]bool             // mayWrite's answers
+	onLent   map[string]bool             // of those, the calls that write what they are handed, as a library
 	kinds    map[string]*writeKinds      // writeKindsOf's answers
 	valued   map[string]bool             // functions whose value left (leaves), shared by the passes
 	handed   map[string]bool             // of those, the ones no fitted contract covers
@@ -70,6 +71,10 @@ type writeScan struct {
 	ix      *codeIndex
 	frozen  bool                      // every /p/ package variable is watched too
 	mine    bool                      // and so is every one of this package
+	libs    bool                      // code run on a library's start value is followed too (asLibrary)
+	onLent  bool                      // the write is one such code makes to what it was handed
+	made    *writeScan                // when set, only what the code it knows to run as a library makes is watched
+	gives   bool                      // such code gives out something it may have made
 	open    bool                      // a function value may be one no checked package holds
 	held    map[types.Object]bool     // variables that may hold a watched reference
 	results map[ast.Node]map[int]bool // the same for each result of a body
@@ -103,7 +108,7 @@ type writeScan struct {
 	writes   map[ast.Node]bool              // the bodies that write
 }
 
-// lend watches what the caller hands to c, which runs as the owner.
+// lend watches what the caller hands to c, which runs as the owner of its receiver.
 func (s *writeScan) lend(c callee) {
 	if s.lent == nil {
 		s.lent = newWriteScan(s.ti, s.ix, true, true)
@@ -150,7 +155,7 @@ func (s *writeScan) write(place ast.Expr, typ types.Type) {
 
 // first keeps where the first write stands, if that is this package's code.
 func (s *writeScan) first(n ast.Node) {
-	if s.mine && !s.wrote && slices.Contains(s.ix.own, s.at) {
+	if (s.mine || s.lending) && !s.wrote && slices.Contains(s.ix.own, s.at) {
 		s.wroteAt = n.Pos()
 	}
 }
@@ -215,6 +220,93 @@ func (s *writeScan) ownerRuns(c callee) bool {
 	return len(path) > 0 && isPointer(typ)
 }
 
+// asLibrary: the VM runs c as a library, for its receiver, or the function value
+// fun, is a library's start value or made by code that ran on one. Such code
+// may write only what is the library's, and what it makes is the library's.
+func (s *writeScan) asLibrary(c callee, fun ast.Expr) bool {
+	if !s.libs || s.lending || c.unit == nil {
+		return false
+	}
+	if c.fn == nil {
+		return fun != nil && s.holds(fun)
+	}
+	r := c.fn.Signature().Recv()
+	if c.expr || !runsAsOwner(r) {
+		return false
+	}
+	if c.recv == nil {
+		return fun != nil && s.holds(fun)
+	}
+	if c.pass || isPointer(r.Type()) && s.place(c.recv) {
+		return true
+	}
+	typ := s.ti.typeOfAST(c.recv)
+	if _, path, _ := types.LookupFieldOrMethod(typ, true, c.fn.Pkg(), c.fn.Name()); isPointer(r.Type()) && len(path) == 1 && !isPointer(typ) && !types.IsInterface(typ) {
+		return false // the address of the caller's own variable
+	}
+	return s.holds(c.recv)
+}
+
+// runsAsOwner: a method with receiver r runs as the owner of what r refers to.
+// Another kind of receiver is a copy, and its caller's.
+func runsAsOwner(r *types.Var) bool {
+	if r == nil {
+		return false
+	}
+	switch typeUnder(r.Type()).(type) {
+	case *types.Pointer, *types.Slice, *types.Map, *types.Signature:
+		return true
+	}
+	return false
+}
+
+// runAsLibrary follows what c, which runs as a library, does to what it is handed.
+func (s *writeScan) runAsLibrary(c callee) {
+	units, held := 0, 0
+	if s.lent != nil {
+		units, held = len(s.lent.order), len(s.lent.held)
+	}
+	s.lend(c)
+	if len(s.lent.order) > units || len(s.lent.held) > held {
+		s.lent.run(true)
+	}
+	if s.lent.wrote && !s.wrote {
+		s.wrote, s.onLent, s.wroteAt = true, true, s.lent.wroteAt
+	}
+}
+
+// toLent: x, in code that runs as a library, hands a to the caller's own code.
+func (s *writeScan) toLent(x *ast.CallExpr, a ast.Expr) bool {
+	by := s
+	if s.made != nil {
+		by = s.made
+	}
+	if !by.libs || by.lent == nil || s.at == nil || by.lent.units[s.at.node] == nil || !holdsRef(s.ti.typeOfAST(a)) || !by.lent.lentCode(x) {
+		return false
+	}
+	by.gives = true
+	return true
+}
+
+// keepsLibraryMade: running u may put in a variable, or in memory, what code
+// that runs as a library made. The VM stops the run that leaves it in a realm.
+func (ix *codeIndex) keepsLibraryMade(ti *typeIndex, u *codeUnit) bool {
+	kept := ix.keptByOwn(ti)
+	if !kept.gives {
+		return false
+	}
+	s := newWriteScan(ti, ix, false, true)
+	s.made = kept
+	s.reach(u, false)
+	s.run(false)
+	for o := range s.held {
+		if v, ok := o.(*types.Var); ok && isPkgLevel(v) {
+			return true
+		}
+	}
+	return len(s.stored) > 0
+}
+
 func (ti *typeIndex) codeIndexOf() *codeIndex {
 	if ti.shares == nil {
 		ti.shares = &packageCheck{}
@@ -222,7 +314,7 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 	if ti.shares.code != nil {
 		return ti.shares.code
 	}
-	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, pointed: map[types.Object]bool{}, answers: map[string]bool{}, kinds: map[string]*writeKinds{}, valued: map[string]bool{}, handed: map[string]bool{}, unitKinds: map[string]*writeKinds{}, unitKept: map[string]bool{}}
+	ix := &codeIndex{decls: map[*types.Func]*codeUnit{}, lits: map[*ast.FuncLit]*codeUnit{}, values: map[*types.Func][]valueUse{}, given: map[types.Object][]ast.Expr{}, addr: map[types.Object]bool{}, pointed: map[types.Object]bool{}, answers: map[string]bool{}, onLent: map[string]bool{}, kinds: map[string]*writeKinds{}, valued: map[string]bool{}, handed: map[string]bool{}, unitKinds: map[string]*writeKinds{}, unitKept: map[string]bool{}}
 	ti.shares.code = ix
 	seen := map[*types.Named]bool{}
 	index := func(files []*ast.File, own bool) {
@@ -575,7 +667,7 @@ func (s *writeScan) watchedVar(obj types.Object) bool {
 	if !ok || !isPkgLevel(v) {
 		return false
 	}
-	return s.mine && v.Pkg() == s.ti.pkg || s.frozen && v.Pkg() != s.ti.pkg && isLibPath(v.Pkg().Path())
+	return s.mine && v.Pkg() == s.ti.pkg || (s.frozen || s.libs) && v.Pkg() != s.ti.pkg && isLibPath(v.Pkg().Path())
 }
 
 // plainError: v only ever holds an errors.New result, whose one hidden field no
@@ -942,6 +1034,7 @@ type callee struct {
 	expr bool       // a method expression, which runs as its caller
 	pass bool       // it is reached through an embedded field that may hold a watched reference
 	args []ast.Expr
+	call *ast.CallExpr
 }
 
 // callees are the bodies x may run, and whether that is all of them.
@@ -1093,6 +1186,13 @@ func (s *writeScan) callHolds(x *ast.CallExpr, slot int) bool {
 	for _, c := range cs {
 		if c.unit == nil {
 			continue
+		}
+		if s.made != nil && s.made.asLibrary(c, x.Fun) {
+			return true
+		}
+		if s.asLibrary(c, x.Fun) {
+			s.gives = true
+			return true
 		}
 		for i := range s.results[c.unit.node] {
 			if slot < 0 || i == slot {
@@ -1282,6 +1382,13 @@ func (s *writeScan) bind(c callee) {
 		s.lend(c)
 	}
 	s.reach(c.unit, s.asOwner && plain || owner)
+	fun := ast.Expr(nil)
+	if c.call != nil {
+		fun = c.call.Fun
+	}
+	if s.asLibrary(c, fun) {
+		s.runAsLibrary(c)
+	}
 	if ro := paramObjs(s.ti, c.unit.recv); len(ro) == 1 && ro[0] != nil {
 		if c.recv == nil && s.keptRecv(c.fn) || c.recv != nil && (c.pass || s.holds(c.recv) || s.place(c.recv) && isPointer(ro[0].Type())) {
 			s.hold(ro[0])
@@ -1311,7 +1418,7 @@ func (s *writeScan) bind(c callee) {
 		}
 	}
 	for i, a := range c.args {
-		at(i, s.holds(a))
+		at(i, s.holds(a) || c.call != nil && s.toLent(c.call, a))
 	}
 }
 
@@ -1356,6 +1463,7 @@ func (s *writeScan) call(x *ast.CallExpr) {
 	}
 	cs, all := s.callees(x)
 	for _, c := range cs {
+		c.call = x
 		s.bind(c)
 		// Code with no body here runs outside Gno: only a modelled one is known.
 		if c.unit == nil && c.typ == nil && c.fn != nil && c.fn.Pkg() != nil && stdPkgModeled(c.fn.Pkg().Path()) && len(cs) == 1 {
@@ -1579,13 +1687,17 @@ func (t *translator) mayWrite(fn *types.Func, held []int, frozen, open bool) boo
 		return true
 	}
 	ix := t.ti.codeIndexOf()
-	key := fmt.Sprintf("%p %v %v %v", fn, held, frozen, open)
+	key := writeKey(fn, held, frozen, open)
 	w, ok := ix.answers[key]
 	if !ok {
 		w = t.scanWrites(ix, fn, held, frozen, open)
 		ix.answers[key] = w
 	}
 	return w
+}
+
+func writeKey(fn *types.Func, held []int, frozen, open bool) string {
+	return fmt.Sprintf("%p %v %v %v", fn, held, frozen, open)
 }
 
 func (t *translator) scanWrites(ix *codeIndex, fn *types.Func, held []int, frozen, open bool) bool {
@@ -1600,6 +1712,7 @@ func (t *translator) scanWrites(ix *codeIndex, fn *types.Func, held []int, froze
 		return true // no body to read
 	}
 	s := newWriteScan(t.ti, ix, frozen, open)
+	s.libs = frozen
 	for _, u := range roots {
 		if u == nil {
 			continue // no body: native code, which writes no Gno variable
@@ -1614,6 +1727,9 @@ func (t *translator) scanWrites(ix *codeIndex, fn *types.Func, held []int, froze
 			}
 		}
 		for _, i := range held {
+			if i < 0 && frozen && u.sig != nil && runsAsOwner(u.sig.Recv()) {
+				s.runAsLibrary(callee{unit: u})
+			}
 			if i < 0 {
 				for _, o := range paramObjs(t.ti, u.recv) {
 					s.hold(o)
@@ -1627,6 +1743,7 @@ func (t *translator) scanWrites(ix *codeIndex, fn *types.Func, held []int, froze
 		s.keep(ix.keptByOwn(t.ti))
 	}
 	s.run(true)
+	ix.onLent[writeKey(fn, held, frozen, open)] = s.onLent
 	return s.wrote
 }
 
@@ -1645,6 +1762,7 @@ func (s *writeScan) run(stop bool) {
 func (ix *codeIndex) keptByOwn(ti *typeIndex) *writeScan {
 	if ix.kept == nil {
 		ix.kept = newWriteScan(ti, ix, true, true)
+		ix.kept.libs = true
 		for _, u := range ix.own {
 			ix.kept.reach(u, false)
 		}

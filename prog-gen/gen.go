@@ -503,6 +503,9 @@ func (g *gen) decl(k kind) {
 	if k == kAny || g.p(25) {
 		g.line("var %s %s = %s", n, g.typ(k), e)
 	} else {
+		if k == kBool {
+			e = loads(e)
+		}
 		g.line("%s := %s", n, e)
 	}
 	g.declare(n, k, false)
@@ -510,6 +513,15 @@ func (g *gen) decl(k kind) {
 }
 
 var nameOrElem = regexp.MustCompile(`^(\w+)(\[[01]\])?$`)
+
+// loads gives the first value e of a bool a type where it may have none: the
+// VM does not load `x := !(a == b)` or `x := a == b || true`.
+func loads(e string) string {
+	if strings.Contains(e, "!(") || strings.Contains(e, "&&") || strings.Contains(e, "||") {
+		return "bool(" + e + ")"
+	}
+	return e
+}
 
 // swappable: gnoprove refuses a swap of map entries, fields and *p.
 func (g *gen) swappable(p string) bool {

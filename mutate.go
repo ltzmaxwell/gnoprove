@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 )
 
@@ -338,21 +337,13 @@ func collectMutateSources(target string, onlyFiles map[string]bool) (srcDir stri
 	} else {
 		srcDir = filepath.Dir(target)
 	}
-	entries, err := os.ReadDir(srcDir)
+	paths, err := filesOf(srcDir, codeFile)
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("readdir %s: %w", srcDir, err)
 	}
-	for _, ent := range entries {
-		name := ent.Name()
-		if ent.IsDir() || !strings.HasSuffix(name, ".gno") ||
-			strings.HasSuffix(name, "_test.gno") ||
-			strings.HasSuffix(name, "_filetest.gno") ||
-			strings.HasSuffix(name, ".spec.gno") {
-			continue
-		}
-		pkgFiles = append(pkgFiles, name)
+	for _, p := range paths {
+		pkgFiles = append(pkgFiles, filepath.Base(p))
 	}
-	sort.Strings(pkgFiles)
 	if len(pkgFiles) == 0 {
 		return "", nil, nil, fmt.Errorf("no non-test .gno files in %s", srcDir)
 	}

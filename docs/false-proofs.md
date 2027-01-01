@@ -96,7 +96,7 @@ also shared the inner structs and arrays of a value read from storage with its c
 copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tests at 18 places.
 
 <!-- fp-list:begin -->
-**590 of 600 closed, 10 open.**
+**599 of 609 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -700,6 +700,15 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`library_writes_its_own_variable`](../fp/library_writes_its_own_variable) | Closed | `REFUSED` | n = 5 in an exported function of a /p/ package; result == 5 is asserted, the VM stops every run at the write |
 | [`library_writes_its_own_field`](../fp/library_writes_its_own_field) | Closed | `REFUSED` | s.n = 5 on a struct variable of a /p/ package; result == 5 is asserted, the VM stops every run at the write |
 | [`library_writes_its_own_map`](../fp/library_writes_its_own_map) | Closed | `REFUSED` | m["a"] = 5 on a map variable of a /p/ package; result == 5 is asserted, the VM stops every run at the write |
+| [`hidden_field_of_a_library_type`](../fp/hidden_field_of_a_library_type) | Closed | `REFUSED` | len(result.buf) == 0 of a strings.Builder that holds "ab"; the promise about its hidden field is believed, the VM's builder holds 2 |
+| [`start_value_writes_the_callers`](../fp/start_value_writes_the_callers) | Closed | `REFUSED` | def.fill(p) in a /p/ package, def its own start value; result == 5 is asserted, the VM stops every run where fill writes p.n |
+| [`start_value_made_it`](../fp/start_value_made_it) | Closed | `REFUSED` | p := def.fresh(); p.n = 5 in a /p/ package; result == 5 is asserted, the VM stops every run at the write |
+| [`library_start_value_writes_ours`](../fp/library_start_value_writes_ours) | Closed | `REFUSED` | lc.Set(x) runs fac.set(x), fac the library's start value; result == 5 is asserted, the VM stops every run where set writes x.N |
+| [`realm_keeps_what_a_start_value_made`](../fp/realm_keeps_what_a_start_value_made) | Closed | `REFUSED` | g = lc.New(), which a start value's method made; result == 5 is asserted, the VM stops every run that leaves it in the realm |
+| [`two_shifts_are_one_int`](../fp/two_shifts_are_one_int) | Closed | `REFUSED` | uint8((1<<j + 1<<j) / 2); result <= 127 is asserted, the VM adds two ints and gives F(7) == 128 |
+| [`file_tests_start_counted`](../fp/file_tests_start_counted) | Closed | `FAILS` | page_filetest.gno, a program of its own, has an init that sets its n to 5; n == 5 is asserted, the VM gives Get() == 0 |
+| [`hidden_files_start_counted`](../fp/hidden_files_start_counted) | Closed | `FAILS` | .start.gno, which the VM leaves out, sets n to 5; n == 5 is asserted, the VM gives Get() == 0 |
+| [`module_file_names_the_path`](../fp/module_file_names_the_path) | Closed | `REFUSED` | gnomod.toml says gno.land/p/, the PKGPATH line gno.land/r/; result == 5 is asserted, the VM stops every run at n = 5 |
 <!-- fp-list:end -->
 
 ---

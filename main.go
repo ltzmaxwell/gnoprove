@@ -1456,8 +1456,8 @@ func bankerCheckMsg(src string) string {
 	return ""
 }
 
-// inputFiles is the one file named, or every .gno in the directory named.
-// A package is the unit a developer works in, so a directory verifies as a
+// inputFiles is the one file named, or the package in the directory named. A
+// package is the unit a developer works in, so a directory verifies as a
 // whole rather than a file at a time.
 func inputFiles(input string) ([]string, error) {
 	info, err := os.Stat(input)
@@ -1467,20 +1467,7 @@ func inputFiles(input string) ([]string, error) {
 	if !info.IsDir() {
 		return []string{input}, nil
 	}
-	entries, err := os.ReadDir(input)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".gno") || strings.HasSuffix(name, "_test.gno") {
-			continue
-		}
-		out = append(out, filepath.Join(input, name))
-	}
-	sort.Strings(out)
-	return out, nil
+	return filesOf(input, packageFile)
 }
 
 // certArgs is the flags this run was actually given. A certificate that

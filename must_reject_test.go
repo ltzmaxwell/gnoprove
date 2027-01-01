@@ -1422,7 +1422,7 @@ func TestP07SidecarUnattachedError(t *testing.T) {
 func TestP08FilteredRunScope(t *testing.T) {
 	dir := t.TempDir()
 	gnoPath := filepath.Join(dir, "b.gno")
-	src := "package b\n\n// @ ensures res0 == x\nfunc Good(x int) int { return x }\n\n// @ ensures res0 == x+1\nfunc Bad(x int) int { return x }\n"
+	src := "package bb\n\n// @ ensures res0 == x\nfunc Good(x int) int { return x }\n\n// @ ensures res0 == x+1\nfunc Bad(x int) int { return x }\n"
 	if err := os.WriteFile(gnoPath, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -2519,7 +2519,7 @@ func TestR3RealmsAndSingleFileVerdictAgree(t *testing.T) {
 	dir := t.TempDir()
 	bPath := filepath.Join(dir, "b.gno")
 	src := `// PKGPATH: gno.land/r/chalb/b
-package b
+package bb
 
 // @ ensures res0 == x
 func Good(x int) int {

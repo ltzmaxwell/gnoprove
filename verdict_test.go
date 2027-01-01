@@ -496,7 +496,7 @@ func TestP23TwoWaysInAgree(t *testing.T) {
 	cases := []verdictCase{
 		{
 			name: "clean_verified",
-			src:  "package p\n\n// @ ensures res0 == x\nfunc Id(x int) int { return x }\n",
+			src:  "package pp\n\n// @ ensures res0 == x\nfunc Id(x int) int { return x }\n",
 			mockVerify: func(args []string) siliconResult {
 				if res, ok := mockProbeByContent(args, readVprFromArgs(args), ""); ok {
 					return res
@@ -507,7 +507,7 @@ func TestP23TwoWaysInAgree(t *testing.T) {
 		},
 		{
 			name: "sugar_and_nospace_comment",
-			src:  "package p\n\ntype C struct{ n int }\n\n//@ requires owns(c.n)\n//@ ensures owns(c.n) && c.n == old(c.n)\nfunc Keep(c *C) {}\n",
+			src:  "package pp\n\ntype C struct{ n int }\n\n//@ requires owns(c.n)\n//@ ensures owns(c.n) && c.n == old(c.n)\nfunc Keep(c *C) {}\n",
 			mockVerify: func(args []string) siliconResult {
 				vpr := readVprFromArgs(args)
 				// Reject if owns() was not desugared into acc() (proves -report uses translatePackageDo).
@@ -523,12 +523,12 @@ func TestP23TwoWaysInAgree(t *testing.T) {
 		},
 		{
 			name:        "refused_recover",
-			src:         "package p\n\nfunc Bad() { _ = recover() }\n",
+			src:         "package pp\n\nfunc Bad() { _ = recover() }\n",
 			wantRefused: true,
 		},
 		{
 			name: "backend_failed",
-			src:  "package p\n\n// @ ensures res0 == x+1\nfunc Bad(x int) int { return x }\n",
+			src:  "package pp\n\n// @ ensures res0 == x+1\nfunc Bad(x int) int { return x }\n",
 			mockVerify: func(args []string) siliconResult {
 				if res, ok := mockProbeByContent(args, readVprFromArgs(args), ""); ok {
 					return res
@@ -539,7 +539,7 @@ func TestP23TwoWaysInAgree(t *testing.T) {
 		},
 		{
 			name: "vacuous_contract",
-			src:  "package p\n\n// @ requires false\n// @ ensures res0 == 42\nfunc Vac(x int) int { return x }\n",
+			src:  "package pp\n\n// @ requires false\n// @ ensures res0 == 42\nfunc Vac(x int) int { return x }\n",
 			mockVerify: func(args []string) siliconResult {
 				if res, ok := mockProbeByContent(args, readVprFromArgs(args), "Vac"); ok {
 					return res
@@ -673,7 +673,7 @@ func TestP31FuncFilterVacuityAndStructSliceGuard(t *testing.T) {
 
 		dir := t.TempDir()
 		gnoPath := filepath.Join(dir, "f.gno")
-		src := `package f
+		src := `package ff
 
 // @ ensures res0 == 1
 func Good() int { return 1 }

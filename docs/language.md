@@ -497,12 +497,16 @@ In init the rule applies once a function value of ours has gone into a realm (or
 A predicate that says what a field holds (`acc(t.n) && t.n == 0`) is forgotten too. A method value whose contract
 says so keeps the ticket for the field, but not what the field held. A claim about a hidden field no checked code
 sets after the struct is built (`setonce.go`) stays, since nothing can change it.
+A rule that names a hidden field of a library's type is refused, unless a shipped model of that type is about its
+fields: the library may change it at any call, and its promises do not say so.
 
 **Exported variables.** Outside code can take the address of a realm's exported variable, and a library value or
 closure that holds it writes with the authority of the realm that runs it, so every exported variable of a realm is
 forgotten at each re-entry point. A `/p/` package's variables are frozen once it is deployed: a function of its own
 that may write one after the start is refused (`afterstart.go`), and with no path given it is outside the tested
-range. A file with no
+range. The VM runs a method on a library's start value, or a function such a value holds, as that library, which may
+write only what it makes itself: handing it more to write is refused, and so is a realm that keeps what it made. The
+path is the one in gnomod.toml, whatever a `// PKGPATH:` line says. A file with no
 `// PKGPATH:` line and no gnomod.toml is read as a library, and the output names the exported variables taken as fixed
 (`READ AS A LIBRARY`), unless it can only be a realm: it declares a crossing function, imports a realm, or lies in a
 `gno.land/r/` folder.
@@ -2792,6 +2796,14 @@ package clauses
 func Fits(n int) bool { return 1<<n > 0 }
 ```
 
+<!-- gnoprove: refuses "the VM takes two shifted constants together as an int" -->
+```go
+package clauses
+
+// int8 in Go; an int in the VM, which keeps the bits above
+func Two(j int) int8 { return 1<<j + 1<<j }
+```
+
 <!-- gnoprove: refuses "operator << is not in the ghost language" -->
 ```go
 package clauses
@@ -3192,13 +3204,17 @@ reason about.
 | `unsupported: %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s gets a new value inside the loop that ranges over it, and the VM keeps walking the old map: range over a copy of the variable (old := %[1]s)` | range over a copy of the variable, as the message says |
 | ``unsupported: %s has the fields of %s, whose %s is bound to %s, and a value of the one can become the other, where nobody checks a call of %s against %s: write `// @ slot %s` above that field too, or let the types differ`` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `unsupported: %s is a hidden field of %s, which its own package may change at any call` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s is a type of this package, and also a word of the contract language or a ghost: rename the type` | give it a name nothing else in the package has |
 | `unsupported: %s is a variable of this package, and a specification cannot call what it holds: rename the variable if a word of the contract language or a ghost is meant` | give it a name nothing else in the package has |
 | `unsupported: %s is a word of the contract language and also a local of this function, so which one it means is not known: rename the local` | give it a name nothing else in the package has |
 | `unsupported: %s is bound to %s, and here it becomes a plain value, whose calls nobody checks against %s: call it, or hand it on where %s is asked for` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s is the receiver, and no call checks what a receiver is: pass the function as a parameter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s may hand something of its own to a start value's method, or a function one holds, that writes it%s: the VM runs such code as its package, which may write only what is the package's` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s may keep what a start value's method, or a function one holds, of a /p/ package made: it belongs to that package, and the VM stops the run that leaves it in a realm` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may run a method of %s that writes through %s as the owner of its receiver, which may be another realm: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may run a method of %s that writes through its receiver, which may hold another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s may run a method on a start value of %s, or a function one holds, that writes what it is handed or a package variable: the VM runs such code as that package, which may write only what it makes itself` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write %s, which may be another realm's object and has no form a check can take: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write a variable of this package, or what one refers to%s: a /p/ package cannot change after it has started, and the VM stops such a run` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s may write what %s returns to it, which may be another realm's object: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -3237,6 +3253,7 @@ reason about.
 | `unsupported: a package variable's start value shares %s, by its address or a slice of it, because %s is a value here that has no address` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a quantifier put in an interface` | keep the dynamic type known where the clause reads it |
 | `` unsupported: a result is `result` or `result2` onwards, not `%s` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: a rule reads a hidden field of %s, which a call here may change` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: a second `use "avl/map" %s`, because a package holds one map model (it already uses %s)`` | use a map key and value type the ghost language carries |
 | ``unsupported: a second `use "avl/objects" %s`, because a package holds one type of object per model (it already uses %s)`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a typed var declaration of a call's several results` | rewrite the Gno so the construct is expressible; the message names the model's limit |

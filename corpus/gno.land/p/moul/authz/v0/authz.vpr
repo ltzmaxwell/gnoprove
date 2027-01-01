@@ -814,7 +814,7 @@ field lit7_env_title: Seq[Int]
 field lit7_env_wrappedAction: Ref
 predicate ClosureEnv(fval: Ref) {
   (closureTag(fval) == 1 ==> acc(fval.lit1_env_newAuthority, 1/2) && acc(fval.lit1_env_a, 1/2)) &&
-  (closureTag(fval) == 2 ==> acc(fval.lit2_env_addrs, 1/2) && acc(fval.lit2_env_addrs.ptr_Ref) && fval.lit2_env_addrs.ptr_Ref != null && acc(fval.lit2_env_addrs.ptr_Ref.slice_arr) && acc(fval.lit2_env_addrs.ptr_Ref.slice_off) && acc(fval.lit2_env_addrs.ptr_Ref.slice_len) && acc(fval.lit2_env_addrs.ptr_Ref.slice_cap) && fval.lit2_env_addrs.ptr_Ref.slice_off >= 0 && 0 <= fval.lit2_env_addrs.ptr_Ref.slice_len && fval.lit2_env_addrs.ptr_Ref.slice_len <= fval.lit2_env_addrs.ptr_Ref.slice_cap && (forall q159: Int :: { aloc(fval.lit2_env_addrs.ptr_Ref.slice_arr, q159) } fval.lit2_env_addrs.ptr_Ref.slice_off <= q159 && q159 < fval.lit2_env_addrs.ptr_Ref.slice_off + fval.lit2_env_addrs.ptr_Ref.slice_cap ==> acc(aloc(fval.lit2_env_addrs.ptr_Ref.slice_arr, q159).elem_Str))) &&
+  (closureTag(fval) == 2 ==> acc(fval.lit2_env_addrs, 1/2) && acc(fval.lit2_env_addrs.ptr_Ref) && fval.lit2_env_addrs.ptr_Ref != null && acc(fval.lit2_env_addrs.ptr_Ref.slice_arr) && acc(fval.lit2_env_addrs.ptr_Ref.slice_off) && acc(fval.lit2_env_addrs.ptr_Ref.slice_len) && acc(fval.lit2_env_addrs.ptr_Ref.slice_cap) && fval.lit2_env_addrs.ptr_Ref.slice_off >= 0 && 0 <= fval.lit2_env_addrs.ptr_Ref.slice_len && fval.lit2_env_addrs.ptr_Ref.slice_len <= fval.lit2_env_addrs.ptr_Ref.slice_cap && (forall q157: Int :: { aloc(fval.lit2_env_addrs.ptr_Ref.slice_arr, q157) } fval.lit2_env_addrs.ptr_Ref.slice_off <= q157 && q157 < fval.lit2_env_addrs.ptr_Ref.slice_off + fval.lit2_env_addrs.ptr_Ref.slice_cap ==> acc(aloc(fval.lit2_env_addrs.ptr_Ref.slice_arr, q157).elem_Str))) &&
   (closureTag(fval) == 3 ==> acc(fval.lit3_env_a, 1/2) && acc(fval.lit3_env_addr, 1/2)) &&
   (closureTag(fval) == 4 ==> acc(fval.lit4_env_addrs, 1/2) && acc(fval.lit4_env_a, 1/2)) &&
   (closureTag(fval) == 5 ==> acc(fval.lit5_env_a, 1/2) && acc(fval.lit5_env_addr, 1/2)) &&
@@ -1259,14 +1259,14 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l16(sk, i) } opqP_opq_l16(sk, i) >= none }
   function opqP_opq_l90(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l90(sk, i) } opqP_opq_l90(sk, i) >= none }
-  function opqP_opq_l156(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l156(sk, i) } opqP_opq_l156(sk, i) >= none }
-  function opqP_opq_l171(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l171(sk, i) } opqP_opq_l171(sk, i) >= none }
-  function opqP_opq_l224(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l224(sk, i) } opqP_opq_l224(sk, i) >= none }
-  function opqP_opq_l237(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l237(sk, i) } opqP_opq_l237(sk, i) >= none }
+  function opqP_opq_l155(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l155(sk, i) } opqP_opq_l155(sk, i) >= none }
+  function opqP_opq_l168(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l168(sk, i) } opqP_opq_l168(sk, i) >= none }
+  function opqP_opq_l220(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l220(sk, i) } opqP_opq_l220(sk, i) >= none }
+  function opqP_opq_l233(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l233(sk, i) } opqP_opq_l233(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1558,279 +1558,57 @@ method Authorizer_String(a: Ref) returns (res0: Seq[Int])
   res0 := tmp56
 }
 
-method MemberAuthority_String(a: Ref) returns (res0: Seq[Int])
-  requires acc(a.MemberAuthority_members.addrset_Set_tree, 1/2)
-  ensures acc(a.MemberAuthority_members.addrset_Set_tree, 1/2)
-{
-  var addrs_c: Ref
-  var tmp145: Ref
-  var tmp147: Ref
-  var tmp176: Bool
-  var tmp177: Bool
-  var tmp148: Ref
-  var held149: Perm
-  var held150: Perm
-  var opqh151: Ref
-  var opqh152: Int
-  var opqh153: Int
-  var opqh154: Int
-  var opqg155: Bool
-  var opqs156: Ref
-  var held157: Perm
-  var held158: Perm
-  var pg2: Ref
-  var tmp161: Ref
-  var tmp162: Bool
-  var tmp178: Bool
-  var tmp179: Bool
-  var tmp163: Ref
-  var held164: Perm
-  var held165: Perm
-  var opqh166: Ref
-  var opqh167: Int
-  var opqh168: Int
-  var opqh169: Int
-  var opqg170: Bool
-  var opqs171: Ref
-  var held172: Perm
-  var held173: Perm
-  var tmp174: Seq[Int]
-  var addrsStr: Seq[Int]
-  var tmp175: Seq[Int]
-  addrs_c := new(ptr_Ref)
-  tmp145 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp145.slice_off := 0
-  tmp145.slice_len := 0
-  tmp145.slice_cap := 0
-  inhale 0 <= tmp145.slice_len && tmp145.slice_len <= tmp145.slice_cap
-  inhale forall q146: Int :: { aloc(tmp145.slice_arr, q146) } 0 <= q146 && q146 < 0 ==> acc(aloc(tmp145.slice_arr, q146).elem_Str)
-  inhale !isNilSlice(tmp145)
-  addrs_c.ptr_Ref := tmp145
-  tmp176 := perm(ClosureEnv(tmp161)) == none && perm(tmp161.lit2_env_addrs) >= 1/2
-  if (tmp176) {
-    fold ClosureEnv(tmp161)
-  }
-  tmp177 := perm(ClosureEnv(tmp161)) > none
-  if (tmp177) {
-    exhale ClosureEnv(tmp161)
-  }
-  tmp147 := addrset_Set_Tree(a.MemberAuthority_members)
-  if (tmp177) {
-    inhale ClosureEnv(tmp161)
-  }
-  if (tmp176) {
-    unfold ClosureEnv(tmp161)
-  }
-  if (perm(addrs_c.ptr_Ref) > none) {
-    tmp148 := addrs_c.ptr_Ref
-  } else {
-    tmp148 := null
-  }
-  slot_reentry()
-  held149 := perm(a.MemberAuthority_members.addrset_Set_tree)
-  exhale acc(a.MemberAuthority_members.addrset_Set_tree, held149) // a call through an interface can re-enter and change this
-  inhale acc(a.MemberAuthority_members.addrset_Set_tree, held149)
-  held150 := perm(a.MemberAuthority_members)
-  exhale acc(a.MemberAuthority_members, held150) // opaque call: only private locals keep their facts
-  inhale acc(a.MemberAuthority_members, held150)
-  if (tmp148 != null) {
-    if (perm(tmp148.slice_arr) > none && perm(tmp148.slice_off) > none && perm(tmp148.slice_len) > none && perm(tmp148.slice_cap) > none) {
-      opqg155 := true
-      opqh151 := tmp148.slice_arr
-      opqh152 := tmp148.slice_off
-      opqh153 := tmp148.slice_len
-      opqh154 := tmp148.slice_cap
-    } else {
-      opqg155 := false
-      opqh151 := null
-      opqh152 := 0
-      opqh153 := 0
-      opqh154 := 0
-    }
-  } else {
-    opqg155 := false
-    opqh151 := null
-    opqh152 := 0
-    opqh153 := 0
-    opqh154 := 0
-  }
-  opqs156 := new()
-  if (opqg155) {
-    inhale (tmp148 != null ==> (forall hq9: Int :: { aloc(opqh151, hq9) } opqh152 <= hq9 && hq9 < opqh152 + opqh154 ==> opqP_opq_l156(opqs156, hq9) == perm(aloc(opqh151, hq9).elem_Str)))
-    label opq_l156 // opaque call: only private locals keep their facts
-    exhale (tmp148 != null ==> (forall hq9: Int :: { aloc(opqh151, hq9) } opqh152 <= hq9 && hq9 < opqh152 + opqh154 ==> acc(aloc(opqh151, hq9).elem_Str, opqP_opq_l156(opqs156, hq9)))) // opaque call: only private locals keep their facts
-    inhale (tmp148 != null ==> (forall hq9: Int :: { aloc(opqh151, hq9) } opqh152 <= hq9 && hq9 < opqh152 + opqh154 ==> acc(aloc(opqh151, hq9).elem_Str, opqP_opq_l156(opqs156, hq9))))
-  } else {
-    exhale (tmp148 != null ==> (forall hq9: Int :: { aloc(tmp148.slice_arr, hq9) } tmp148.slice_off <= hq9 && hq9 < tmp148.slice_off + tmp148.slice_cap ==> acc(aloc(tmp148.slice_arr, hq9).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp148 != null ==> (forall hq9: Int :: { aloc(tmp148.slice_arr, hq9) } tmp148.slice_off <= hq9 && hq9 < tmp148.slice_off + tmp148.slice_cap ==> acc(aloc(tmp148.slice_arr, hq9).elem_Str)))
-  }
-  held157 := perm(addrs_c.ptr_Ref)
-  exhale acc(addrs_c.ptr_Ref, held157) // opaque call: only private locals keep their facts
-  inhale acc(addrs_c.ptr_Ref, held157)
-  held158 := perm(a.MemberAuthority_members.addrset_Set_tree)
-  exhale acc(a.MemberAuthority_members.addrset_Set_tree, held158) // opaque call: only private locals keep their facts
-  inhale acc(a.MemberAuthority_members.addrset_Set_tree, held158)
-  exhale (forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
-  label opq_w6
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  pg2 := tmp147
-  tmp161 := new(lit2_env_addrs)
-  inhale closureTag(tmp161) == 2
-  tmp161.lit2_env_addrs := addrs_c
-  fold ClosureEnv(tmp161)
-  tmp178 := perm(ClosureEnv(tmp161)) == none && perm(tmp161.lit2_env_addrs) >= 1/2
-  if (tmp178) {
-    fold ClosureEnv(tmp161)
-  }
-  tmp179 := perm(ClosureEnv(tmp161)) > none
-  if (tmp179) {
-    exhale ClosureEnv(tmp161)
-  }
-  tmp162 := avl_ITree_Iterate(pg2, Seq[Int](), Seq[Int](), tmp161)
-  if (tmp179) {
-    inhale ClosureEnv(tmp161)
-  }
-  if (tmp178) {
-    unfold ClosureEnv(tmp161)
-  }
-  if (perm(addrs_c.ptr_Ref) > none) {
-    tmp163 := addrs_c.ptr_Ref
-  } else {
-    tmp163 := null
-  }
-  slot_reentry()
-  held164 := perm(a.MemberAuthority_members.addrset_Set_tree)
-  exhale acc(a.MemberAuthority_members.addrset_Set_tree, held164) // a call through an interface can re-enter and change this
-  inhale acc(a.MemberAuthority_members.addrset_Set_tree, held164)
-  held165 := perm(a.MemberAuthority_members)
-  exhale acc(a.MemberAuthority_members, held165) // opaque call: only private locals keep their facts
-  inhale acc(a.MemberAuthority_members, held165)
-  if (tmp163 != null) {
-    if (perm(tmp163.slice_arr) > none && perm(tmp163.slice_off) > none && perm(tmp163.slice_len) > none && perm(tmp163.slice_cap) > none) {
-      opqg170 := true
-      opqh166 := tmp163.slice_arr
-      opqh167 := tmp163.slice_off
-      opqh168 := tmp163.slice_len
-      opqh169 := tmp163.slice_cap
-    } else {
-      opqg170 := false
-      opqh166 := null
-      opqh167 := 0
-      opqh168 := 0
-      opqh169 := 0
-    }
-  } else {
-    opqg170 := false
-    opqh166 := null
-    opqh167 := 0
-    opqh168 := 0
-    opqh169 := 0
-  }
-  opqs171 := new()
-  if (opqg170) {
-    inhale (tmp163 != null ==> (forall hq11: Int :: { aloc(opqh166, hq11) } opqh167 <= hq11 && hq11 < opqh167 + opqh169 ==> opqP_opq_l171(opqs171, hq11) == perm(aloc(opqh166, hq11).elem_Str)))
-    label opq_l171 // opaque call: only private locals keep their facts
-    exhale (tmp163 != null ==> (forall hq11: Int :: { aloc(opqh166, hq11) } opqh167 <= hq11 && hq11 < opqh167 + opqh169 ==> acc(aloc(opqh166, hq11).elem_Str, opqP_opq_l171(opqs171, hq11)))) // opaque call: only private locals keep their facts
-    inhale (tmp163 != null ==> (forall hq11: Int :: { aloc(opqh166, hq11) } opqh167 <= hq11 && hq11 < opqh167 + opqh169 ==> acc(aloc(opqh166, hq11).elem_Str, opqP_opq_l171(opqs171, hq11))))
-  } else {
-    exhale (tmp163 != null ==> (forall hq11: Int :: { aloc(tmp163.slice_arr, hq11) } tmp163.slice_off <= hq11 && hq11 < tmp163.slice_off + tmp163.slice_cap ==> acc(aloc(tmp163.slice_arr, hq11).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp163 != null ==> (forall hq11: Int :: { aloc(tmp163.slice_arr, hq11) } tmp163.slice_off <= hq11 && hq11 < tmp163.slice_off + tmp163.slice_cap ==> acc(aloc(tmp163.slice_arr, hq11).elem_Str)))
-  }
-  held172 := perm(addrs_c.ptr_Ref)
-  exhale acc(addrs_c.ptr_Ref, held172) // opaque call: only private locals keep their facts
-  inhale acc(addrs_c.ptr_Ref, held172)
-  held173 := perm(a.MemberAuthority_members.addrset_Set_tree)
-  exhale acc(a.MemberAuthority_members.addrset_Set_tree, held173) // opaque call: only private locals keep their facts
-  inhale acc(a.MemberAuthority_members.addrset_Set_tree, held173)
-  exhale (forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
-  label opq_w8
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp161)
-  tmp174 := strings_Join(addrs_c.ptr_Ref, Seq(44))
-  addrsStr := tmp174
-  tmp175 := ufmt_Sprintf_2(strLit_3e866ae69f2c4051(), boxStr(addrsStr))
-  res0 := tmp175
-}
-
-method MemberAuthority_Has(a: Ref, addr: Seq[Int]) returns (res0: Bool)
-  requires acc(a.MemberAuthority_members.addrset_Set_tree, 1/2)
-  ensures acc(a.MemberAuthority_members.addrset_Set_tree, 1/2) && a.MemberAuthority_members.addrset_Set_tree == old(a.MemberAuthority_members.addrset_Set_tree)
-{
-  var tmp257: Bool
-  var held258: Perm
-  var held259: Perm
-  var held260: Perm
-  tmp257 := addrset_Set_Has(a.MemberAuthority_members, addr)
-  slot_reentry()
-  held258 := perm(a.MemberAuthority_members.addrset_Set_tree)
-  exhale acc(a.MemberAuthority_members.addrset_Set_tree, held258) // a call through an interface can re-enter and change this
-  inhale acc(a.MemberAuthority_members.addrset_Set_tree, held258)
-  held259 := perm(a.MemberAuthority_members)
-  exhale acc(a.MemberAuthority_members, held259) // opaque call: only private locals keep their facts
-  inhale acc(a.MemberAuthority_members, held259)
-  held260 := perm(a.MemberAuthority_members.addrset_Set_tree)
-  exhale acc(a.MemberAuthority_members.addrset_Set_tree, held260) // opaque call: only private locals keep their facts
-  inhale acc(a.MemberAuthority_members.addrset_Set_tree, held260)
-  exhale (forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
-  label opq_w10
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  res0 := tmp257
-}
-
 method NewContractAuthority(path: Seq[Int], handler: Ref) returns (res0: Ref)
   ensures res0 != null
 {
-  var tmp261: Seq[Int]
+  var tmp255: Seq[Int]
   var addr: Seq[Int]
-  var tmp262: Ref
-  var tmp263: Ref
-  tmp261 := assertValidContractPath(path)
-  addr := chain_PackageAddress(tmp261)
-  tmp262 := new(anon642adcbd145c164a_addr)
-  inhale typeOf(tmp262) == 9
-  tmp262.anon642adcbd145c164a_addr := addr
-  tmp263 := newContractAuthority(path, addr, handler, (tmp262 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fauthz_X2EcontractIdentityAuthority() : tmp262))
-  res0 := tmp263
+  var tmp256: Ref
+  var tmp257: Ref
+  tmp255 := assertValidContractPath(path)
+  addr := chain_PackageAddress(tmp255)
+  tmp256 := new(anon642adcbd145c164a_addr)
+  inhale typeOf(tmp256) == 9
+  tmp256.anon642adcbd145c164a_addr := addr
+  tmp257 := newContractAuthority(path, addr, handler, (tmp256 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fauthz_X2EcontractIdentityAuthority() : tmp256))
+  res0 := tmp257
 }
 
 method NewRestrictedContractAuthority(path: Seq[Int], handler: Ref, proposer: Ref) returns (res0: Ref)
   ensures res0 != null
 {
-  var tmp264: Seq[Int]
+  var tmp258: Seq[Int]
   var addr: Seq[Int]
-  var tmp265: Ref
+  var tmp259: Ref
   if ((proposer == null)) {
     assume false // panic
   }
-  tmp264 := assertValidContractPath(path)
-  addr := chain_PackageAddress(tmp264)
-  tmp265 := newContractAuthority(path, addr, handler, proposer)
-  res0 := (tmp265 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fauthz_X2EContractAuthority() : tmp265)
+  tmp258 := assertValidContractPath(path)
+  addr := chain_PackageAddress(tmp258)
+  tmp259 := newContractAuthority(path, addr, handler, proposer)
+  res0 := (tmp259 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fauthz_X2EContractAuthority() : tmp259)
 }
 
 method newContractAuthority(path: Seq[Int], addr: Seq[Int], handler: Ref, proposer: Ref) returns (res0: Ref)
 {
-  var tmp266: Ref
+  var tmp260: Ref
   if ((handler == null)) {
     assume false // panic
   }
-  tmp266 := new(ContractAuthority_contractPath, ContractAuthority_contractAddr, ContractAuthority_contractHandler, ContractAuthority_proposer)
-  inhale typeOf(tmp266) == 12
-  tmp266.ContractAuthority_contractPath := path
-  tmp266.ContractAuthority_contractAddr := addr
-  tmp266.ContractAuthority_contractHandler := handler
-  tmp266.ContractAuthority_proposer := proposer
-  res0 := tmp266
+  tmp260 := new(ContractAuthority_contractPath, ContractAuthority_contractAddr, ContractAuthority_contractHandler, ContractAuthority_proposer)
+  inhale typeOf(tmp260) == 12
+  tmp260.ContractAuthority_contractPath := path
+  tmp260.ContractAuthority_contractAddr := addr
+  tmp260.ContractAuthority_contractHandler := handler
+  tmp260.ContractAuthority_proposer := proposer
+  res0 := tmp260
 }
 
 method assertValidContractPath(path: Seq[Int]) returns (res0: Seq[Int])
 {
   var start: Int
   var i: Int
-  var tmp267: Bool
+  var tmp261: Bool
   if ((path == Seq[Int]())) {
     assume false // panic
   }
@@ -1845,8 +1623,8 @@ method assertValidContractPath(path: Seq[Int]) returns (res0: Seq[Int])
     inhale |path| <= 9223372036854775807
     inhale |path| <= 9223372036854775807
     if (((i == |path|) || (path[i] == 47))) {
-      tmp267 := isValidContractPathSegment(path[start..i])
-      if ((!tmp267)) {
+      tmp261 := isValidContractPathSegment(path[start..i])
+      if ((!tmp261)) {
         assume false // panic
       }
       start := wrapI64((i + 1))
@@ -1861,7 +1639,7 @@ method isValidContractPathSegment(seg: Seq[Int]) returns (res0: Bool)
   var opq_via: Bool
   var i: Int
   var c: Int
-  var tmp268: Bool
+  var tmp262: Bool
   opq_via := false
   if ((seg == Seq[Int]())) {
     res0 := false
@@ -1876,9 +1654,9 @@ method isValidContractPathSegment(seg: Seq[Int]) returns (res0: Bool)
     if (true == ((c >= 97) && (c <= 122)) || true == ((c >= 48) && (c <= 57))) {
     } else {
     if (true == (((c == 95) || (c == 46)) || (c == 45))) {
-      tmp268 := (i == 0)
+      tmp262 := (i == 0)
       inhale |seg| <= 9223372036854775807
-      if ((tmp268 || (i == wrapI64((|seg| - 1))))) {
+      if ((tmp262 || (i == wrapI64((|seg| - 1))))) {
         opq_via := true
         res0 := false
         goto ret_end
@@ -1897,24 +1675,24 @@ method isValidContractPathSegment(seg: Seq[Int]) returns (res0: Bool)
 
 method contractIdentityAuthority_Authorize(a: Ref, caller: Seq[Int], a1: Seq[Int], action: Ref, a3: Ref) returns (res0: Ref)
 {
-  var tmp269: Ref
-  var tmp270: Ref
-  var held271: Perm
+  var tmp263: Ref
+  var tmp264: Ref
+  var held265: Perm
   if ((caller != a.anon642adcbd145c164a_addr)) {
-    tmp269 := errors_New(strLit_06ddc1837d63b9f3())
-    res0 := tmp269
+    tmp263 := errors_New(strLit_06ddc1837d63b9f3())
+    res0 := tmp263
     goto ret_end
   }
-  tmp270 := fnvalue_r_Ref(action)
+  tmp264 := fnvalue_r_Ref(action)
   slot_reentry()
-  held271 := perm(a.anon642adcbd145c164a_addr)
-  exhale acc(a.anon642adcbd145c164a_addr, held271) // opaque call: only private locals keep their facts
-  inhale acc(a.anon642adcbd145c164a_addr, held271)
+  held265 := perm(a.anon642adcbd145c164a_addr)
+  exhale acc(a.anon642adcbd145c164a_addr, held265) // opaque call: only private locals keep their facts
+  inhale acc(a.anon642adcbd145c164a_addr, held265)
   exhale (forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
-  label opq_w12
+  label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  res0 := tmp270
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+  res0 := tmp264
   label ret_end
 }
 
@@ -1928,186 +1706,186 @@ method ContractAuthority_String(a: Ref) returns (res0: Seq[Int])
   ensures acc(a.ContractAuthority_contractPath, 1/2) && acc(a.ContractAuthority_proposer, 1/2)
 {
   var pg1: Seq[Int]
-  var tmp275: Seq[Int]
-  var tmp276: Ref
-  var held277: Perm
-  var held278: Perm
-  var held285: Perm
-  var held286: Perm
-  var held287: Perm
-  var held288: Perm
-  var held289: Perm
-  var held290: Perm
-  var tmp291: Seq[Int]
+  var tmp269: Seq[Int]
+  var tmp270: Ref
+  var held271: Perm
+  var held272: Perm
+  var held279: Perm
+  var held280: Perm
+  var held281: Perm
+  var held282: Perm
+  var held283: Perm
+  var held284: Perm
+  var tmp285: Seq[Int]
   pg1 := a.ContractAuthority_contractPath
-  tmp275 := canonicalAuthorityString(a.ContractAuthority_proposer)
+  tmp269 := canonicalAuthorityString(a.ContractAuthority_proposer)
   if (perm(a.ContractAuthority_proposer) > none) {
-    tmp276 := a.ContractAuthority_proposer
+    tmp270 := a.ContractAuthority_proposer
   } else {
-    tmp276 := null
+    tmp270 := null
   }
   slot_reentry()
-  held277 := perm(a.ContractAuthority_contractPath)
-  exhale acc(a.ContractAuthority_contractPath, held277) // a call through an interface can re-enter and change this
-  inhale acc(a.ContractAuthority_contractPath, held277)
-  held278 := perm(a.ContractAuthority_proposer)
-  exhale acc(a.ContractAuthority_proposer, held278) // a call through an interface can re-enter and change this
-  inhale acc(a.ContractAuthority_proposer, held278)
-  label opq_f279
+  held271 := perm(a.ContractAuthority_contractPath)
+  exhale acc(a.ContractAuthority_contractPath, held271) // a call through an interface can re-enter and change this
+  inhale acc(a.ContractAuthority_contractPath, held271)
+  held272 := perm(a.ContractAuthority_proposer)
+  exhale acc(a.ContractAuthority_proposer, held272) // a call through an interface can re-enter and change this
+  inhale acc(a.ContractAuthority_proposer, held272)
+  label opq_f273
   exhale forall hr0: Ref :: { hr0.ContractAuthority_contractAddr } acc(hr0.ContractAuthority_contractAddr, perm(hr0.ContractAuthority_contractAddr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ContractAuthority_contractAddr } acc(hr0.ContractAuthority_contractAddr, old[opq_f279](perm(hr0.ContractAuthority_contractAddr)))
-  label opq_f280
+  inhale forall hr0: Ref :: { hr0.ContractAuthority_contractAddr } acc(hr0.ContractAuthority_contractAddr, old[opq_f273](perm(hr0.ContractAuthority_contractAddr)))
+  label opq_f274
   exhale forall hr0: Ref :: { hr0.ContractAuthority_contractHandler } acc(hr0.ContractAuthority_contractHandler, perm(hr0.ContractAuthority_contractHandler)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ContractAuthority_contractHandler } acc(hr0.ContractAuthority_contractHandler, old[opq_f280](perm(hr0.ContractAuthority_contractHandler)))
-  label opq_f281
+  inhale forall hr0: Ref :: { hr0.ContractAuthority_contractHandler } acc(hr0.ContractAuthority_contractHandler, old[opq_f274](perm(hr0.ContractAuthority_contractHandler)))
+  label opq_f275
   exhale forall hr0: Ref :: { hr0.ContractAuthority_contractPath } acc(hr0.ContractAuthority_contractPath, perm(hr0.ContractAuthority_contractPath)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ContractAuthority_contractPath } acc(hr0.ContractAuthority_contractPath, old[opq_f281](perm(hr0.ContractAuthority_contractPath)))
-  label opq_f282
+  inhale forall hr0: Ref :: { hr0.ContractAuthority_contractPath } acc(hr0.ContractAuthority_contractPath, old[opq_f275](perm(hr0.ContractAuthority_contractPath)))
+  label opq_f276
   exhale forall hr0: Ref :: { hr0.ContractAuthority_proposer } acc(hr0.ContractAuthority_proposer, perm(hr0.ContractAuthority_proposer)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ContractAuthority_proposer } acc(hr0.ContractAuthority_proposer, old[opq_f282](perm(hr0.ContractAuthority_proposer)))
-  label opq_f283
+  inhale forall hr0: Ref :: { hr0.ContractAuthority_proposer } acc(hr0.ContractAuthority_proposer, old[opq_f276](perm(hr0.ContractAuthority_proposer)))
+  label opq_f277
   exhale forall hr0: Ref :: { hr0.MemberAuthority_members } acc(hr0.MemberAuthority_members, perm(hr0.MemberAuthority_members)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.MemberAuthority_members } acc(hr0.MemberAuthority_members, old[opq_f283](perm(hr0.MemberAuthority_members)))
-  label opq_f284
+  inhale forall hr0: Ref :: { hr0.MemberAuthority_members } acc(hr0.MemberAuthority_members, old[opq_f277](perm(hr0.MemberAuthority_members)))
+  label opq_f278
   exhale forall hr0: Ref :: { hr0.anon642adcbd145c164a_addr } acc(hr0.anon642adcbd145c164a_addr, perm(hr0.anon642adcbd145c164a_addr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.anon642adcbd145c164a_addr } acc(hr0.anon642adcbd145c164a_addr, old[opq_f284](perm(hr0.anon642adcbd145c164a_addr)))
-  held285 := perm(a.ContractAuthority_contractPath)
-  exhale acc(a.ContractAuthority_contractPath, held285) // opaque call: only private locals keep their facts
-  inhale acc(a.ContractAuthority_contractPath, held285)
-  held286 := perm(a.ContractAuthority_contractAddr)
-  exhale acc(a.ContractAuthority_contractAddr, held286) // opaque call: only private locals keep their facts
-  inhale acc(a.ContractAuthority_contractAddr, held286)
-  held287 := perm(a.ContractAuthority_contractHandler)
-  exhale acc(a.ContractAuthority_contractHandler, held287) // opaque call: only private locals keep their facts
-  inhale acc(a.ContractAuthority_contractHandler, held287)
-  held288 := perm(a.ContractAuthority_proposer)
-  exhale acc(a.ContractAuthority_proposer, held288) // opaque call: only private locals keep their facts
-  inhale acc(a.ContractAuthority_proposer, held288)
-  held289 := perm(tmp276.MemberAuthority_members)
-  exhale acc(tmp276.MemberAuthority_members, held289) // opaque call: only private locals keep their facts
-  inhale acc(tmp276.MemberAuthority_members, held289)
-  held290 := perm(tmp276.anon642adcbd145c164a_addr)
-  exhale acc(tmp276.anon642adcbd145c164a_addr, held290) // opaque call: only private locals keep their facts
-  inhale acc(tmp276.anon642adcbd145c164a_addr, held290)
+  inhale forall hr0: Ref :: { hr0.anon642adcbd145c164a_addr } acc(hr0.anon642adcbd145c164a_addr, old[opq_f278](perm(hr0.anon642adcbd145c164a_addr)))
+  held279 := perm(a.ContractAuthority_contractPath)
+  exhale acc(a.ContractAuthority_contractPath, held279) // opaque call: only private locals keep their facts
+  inhale acc(a.ContractAuthority_contractPath, held279)
+  held280 := perm(a.ContractAuthority_contractAddr)
+  exhale acc(a.ContractAuthority_contractAddr, held280) // opaque call: only private locals keep their facts
+  inhale acc(a.ContractAuthority_contractAddr, held280)
+  held281 := perm(a.ContractAuthority_contractHandler)
+  exhale acc(a.ContractAuthority_contractHandler, held281) // opaque call: only private locals keep their facts
+  inhale acc(a.ContractAuthority_contractHandler, held281)
+  held282 := perm(a.ContractAuthority_proposer)
+  exhale acc(a.ContractAuthority_proposer, held282) // opaque call: only private locals keep their facts
+  inhale acc(a.ContractAuthority_proposer, held282)
+  held283 := perm(tmp270.MemberAuthority_members)
+  exhale acc(tmp270.MemberAuthority_members, held283) // opaque call: only private locals keep their facts
+  inhale acc(tmp270.MemberAuthority_members, held283)
+  held284 := perm(tmp270.anon642adcbd145c164a_addr)
+  exhale acc(tmp270.anon642adcbd145c164a_addr, held284) // opaque call: only private locals keep their facts
+  inhale acc(tmp270.anon642adcbd145c164a_addr, held284)
   exhale (forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
-  label opq_w14
+  label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
-  tmp291 := ufmt_Sprintf_3(strLit_7ad3f04ff63f35bb(), boxStr(pg1), boxStr(tmp275))
-  res0 := tmp291
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
+  tmp285 := ufmt_Sprintf_3(strLit_7ad3f04ff63f35bb(), boxStr(pg1), boxStr(tmp269))
+  res0 := tmp285
 }
 
 method canonicalAuthorityString(auth: Ref) returns (res0: Seq[Int])
 {
-  var tmp292: Seq[Int]
-  var held299: Perm
-  var held300: Perm
-  var held301: Perm
-  var held302: Perm
-  var held303: Perm
-  var held304: Perm
-  var tmp305: Seq[Int]
-  var held312: Perm
-  var held313: Perm
-  var held314: Perm
-  var held315: Perm
-  var held316: Perm
-  var held317: Perm
-  var tmp318: Seq[Int]
+  var tmp286: Seq[Int]
+  var held293: Perm
+  var held294: Perm
+  var held295: Perm
+  var held296: Perm
+  var held297: Perm
+  var held298: Perm
+  var tmp299: Seq[Int]
+  var held306: Perm
+  var held307: Perm
+  var held308: Perm
+  var held309: Perm
+  var held310: Perm
+  var held311: Perm
+  var tmp312: Seq[Int]
   if ((auth == null)) {
     res0 := strLit_dedf5a4234fe540e()
     goto ret_end
   }
   if ((typeOf(auth) == 5 || auth == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fauthz_X2EMemberAuthority()) || (typeOf(auth) == 12 || auth == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fauthz_X2EContractAuthority()) || (typeOf(auth) == 1 || auth == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fauthz_X2EAutoAcceptAuthority()) || (typeOf(auth) == 2 || auth == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fauthz_X2EdroppedAuthority()) || (typeOf(auth) == 9 || auth == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fauthz_X2EcontractIdentityAuthority())) {
-    tmp292 := Authority_String(auth)
+    tmp286 := Authority_String(auth)
     slot_reentry()
-    label opq_f293
+    label opq_f287
     exhale forall hr0: Ref :: { hr0.ContractAuthority_contractAddr } acc(hr0.ContractAuthority_contractAddr, perm(hr0.ContractAuthority_contractAddr)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.ContractAuthority_contractAddr } acc(hr0.ContractAuthority_contractAddr, old[opq_f293](perm(hr0.ContractAuthority_contractAddr)))
-    label opq_f294
+    inhale forall hr0: Ref :: { hr0.ContractAuthority_contractAddr } acc(hr0.ContractAuthority_contractAddr, old[opq_f287](perm(hr0.ContractAuthority_contractAddr)))
+    label opq_f288
     exhale forall hr0: Ref :: { hr0.ContractAuthority_contractHandler } acc(hr0.ContractAuthority_contractHandler, perm(hr0.ContractAuthority_contractHandler)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.ContractAuthority_contractHandler } acc(hr0.ContractAuthority_contractHandler, old[opq_f294](perm(hr0.ContractAuthority_contractHandler)))
-    label opq_f295
+    inhale forall hr0: Ref :: { hr0.ContractAuthority_contractHandler } acc(hr0.ContractAuthority_contractHandler, old[opq_f288](perm(hr0.ContractAuthority_contractHandler)))
+    label opq_f289
     exhale forall hr0: Ref :: { hr0.ContractAuthority_contractPath } acc(hr0.ContractAuthority_contractPath, perm(hr0.ContractAuthority_contractPath)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.ContractAuthority_contractPath } acc(hr0.ContractAuthority_contractPath, old[opq_f295](perm(hr0.ContractAuthority_contractPath)))
-    label opq_f296
+    inhale forall hr0: Ref :: { hr0.ContractAuthority_contractPath } acc(hr0.ContractAuthority_contractPath, old[opq_f289](perm(hr0.ContractAuthority_contractPath)))
+    label opq_f290
     exhale forall hr0: Ref :: { hr0.ContractAuthority_proposer } acc(hr0.ContractAuthority_proposer, perm(hr0.ContractAuthority_proposer)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.ContractAuthority_proposer } acc(hr0.ContractAuthority_proposer, old[opq_f296](perm(hr0.ContractAuthority_proposer)))
-    label opq_f297
+    inhale forall hr0: Ref :: { hr0.ContractAuthority_proposer } acc(hr0.ContractAuthority_proposer, old[opq_f290](perm(hr0.ContractAuthority_proposer)))
+    label opq_f291
     exhale forall hr0: Ref :: { hr0.MemberAuthority_members } acc(hr0.MemberAuthority_members, perm(hr0.MemberAuthority_members)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.MemberAuthority_members } acc(hr0.MemberAuthority_members, old[opq_f297](perm(hr0.MemberAuthority_members)))
-    label opq_f298
+    inhale forall hr0: Ref :: { hr0.MemberAuthority_members } acc(hr0.MemberAuthority_members, old[opq_f291](perm(hr0.MemberAuthority_members)))
+    label opq_f292
     exhale forall hr0: Ref :: { hr0.anon642adcbd145c164a_addr } acc(hr0.anon642adcbd145c164a_addr, perm(hr0.anon642adcbd145c164a_addr)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.anon642adcbd145c164a_addr } acc(hr0.anon642adcbd145c164a_addr, old[opq_f298](perm(hr0.anon642adcbd145c164a_addr)))
-    held299 := perm(auth.ContractAuthority_contractPath)
-    exhale acc(auth.ContractAuthority_contractPath, held299) // opaque call: only private locals keep their facts
-    inhale acc(auth.ContractAuthority_contractPath, held299)
-    held300 := perm(auth.ContractAuthority_contractAddr)
-    exhale acc(auth.ContractAuthority_contractAddr, held300) // opaque call: only private locals keep their facts
-    inhale acc(auth.ContractAuthority_contractAddr, held300)
-    held301 := perm(auth.ContractAuthority_contractHandler)
-    exhale acc(auth.ContractAuthority_contractHandler, held301) // opaque call: only private locals keep their facts
-    inhale acc(auth.ContractAuthority_contractHandler, held301)
-    held302 := perm(auth.ContractAuthority_proposer)
-    exhale acc(auth.ContractAuthority_proposer, held302) // opaque call: only private locals keep their facts
-    inhale acc(auth.ContractAuthority_proposer, held302)
-    held303 := perm(auth.MemberAuthority_members)
-    exhale acc(auth.MemberAuthority_members, held303) // opaque call: only private locals keep their facts
-    inhale acc(auth.MemberAuthority_members, held303)
-    held304 := perm(auth.anon642adcbd145c164a_addr)
-    exhale acc(auth.anon642adcbd145c164a_addr, held304) // opaque call: only private locals keep their facts
-    inhale acc(auth.anon642adcbd145c164a_addr, held304)
+    inhale forall hr0: Ref :: { hr0.anon642adcbd145c164a_addr } acc(hr0.anon642adcbd145c164a_addr, old[opq_f292](perm(hr0.anon642adcbd145c164a_addr)))
+    held293 := perm(auth.ContractAuthority_contractPath)
+    exhale acc(auth.ContractAuthority_contractPath, held293) // opaque call: only private locals keep their facts
+    inhale acc(auth.ContractAuthority_contractPath, held293)
+    held294 := perm(auth.ContractAuthority_contractAddr)
+    exhale acc(auth.ContractAuthority_contractAddr, held294) // opaque call: only private locals keep their facts
+    inhale acc(auth.ContractAuthority_contractAddr, held294)
+    held295 := perm(auth.ContractAuthority_contractHandler)
+    exhale acc(auth.ContractAuthority_contractHandler, held295) // opaque call: only private locals keep their facts
+    inhale acc(auth.ContractAuthority_contractHandler, held295)
+    held296 := perm(auth.ContractAuthority_proposer)
+    exhale acc(auth.ContractAuthority_proposer, held296) // opaque call: only private locals keep their facts
+    inhale acc(auth.ContractAuthority_proposer, held296)
+    held297 := perm(auth.MemberAuthority_members)
+    exhale acc(auth.MemberAuthority_members, held297) // opaque call: only private locals keep their facts
+    inhale acc(auth.MemberAuthority_members, held297)
+    held298 := perm(auth.anon642adcbd145c164a_addr)
+    exhale acc(auth.anon642adcbd145c164a_addr, held298) // opaque call: only private locals keep their facts
+    inhale acc(auth.anon642adcbd145c164a_addr, held298)
     exhale (forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
-    label opq_w16
+    label opq_w10
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
-    res0 := tmp292
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
+    res0 := tmp286
     goto ret_end
   } else {
-      tmp305 := Authority_String(auth)
+      tmp299 := Authority_String(auth)
       slot_reentry()
-      label opq_f306
+      label opq_f300
       exhale forall hr0: Ref :: { hr0.ContractAuthority_contractAddr } acc(hr0.ContractAuthority_contractAddr, perm(hr0.ContractAuthority_contractAddr)) // opaque call: only private locals keep their facts
-      inhale forall hr0: Ref :: { hr0.ContractAuthority_contractAddr } acc(hr0.ContractAuthority_contractAddr, old[opq_f306](perm(hr0.ContractAuthority_contractAddr)))
-      label opq_f307
+      inhale forall hr0: Ref :: { hr0.ContractAuthority_contractAddr } acc(hr0.ContractAuthority_contractAddr, old[opq_f300](perm(hr0.ContractAuthority_contractAddr)))
+      label opq_f301
       exhale forall hr0: Ref :: { hr0.ContractAuthority_contractHandler } acc(hr0.ContractAuthority_contractHandler, perm(hr0.ContractAuthority_contractHandler)) // opaque call: only private locals keep their facts
-      inhale forall hr0: Ref :: { hr0.ContractAuthority_contractHandler } acc(hr0.ContractAuthority_contractHandler, old[opq_f307](perm(hr0.ContractAuthority_contractHandler)))
-      label opq_f308
+      inhale forall hr0: Ref :: { hr0.ContractAuthority_contractHandler } acc(hr0.ContractAuthority_contractHandler, old[opq_f301](perm(hr0.ContractAuthority_contractHandler)))
+      label opq_f302
       exhale forall hr0: Ref :: { hr0.ContractAuthority_contractPath } acc(hr0.ContractAuthority_contractPath, perm(hr0.ContractAuthority_contractPath)) // opaque call: only private locals keep their facts
-      inhale forall hr0: Ref :: { hr0.ContractAuthority_contractPath } acc(hr0.ContractAuthority_contractPath, old[opq_f308](perm(hr0.ContractAuthority_contractPath)))
-      label opq_f309
+      inhale forall hr0: Ref :: { hr0.ContractAuthority_contractPath } acc(hr0.ContractAuthority_contractPath, old[opq_f302](perm(hr0.ContractAuthority_contractPath)))
+      label opq_f303
       exhale forall hr0: Ref :: { hr0.ContractAuthority_proposer } acc(hr0.ContractAuthority_proposer, perm(hr0.ContractAuthority_proposer)) // opaque call: only private locals keep their facts
-      inhale forall hr0: Ref :: { hr0.ContractAuthority_proposer } acc(hr0.ContractAuthority_proposer, old[opq_f309](perm(hr0.ContractAuthority_proposer)))
-      label opq_f310
+      inhale forall hr0: Ref :: { hr0.ContractAuthority_proposer } acc(hr0.ContractAuthority_proposer, old[opq_f303](perm(hr0.ContractAuthority_proposer)))
+      label opq_f304
       exhale forall hr0: Ref :: { hr0.MemberAuthority_members } acc(hr0.MemberAuthority_members, perm(hr0.MemberAuthority_members)) // opaque call: only private locals keep their facts
-      inhale forall hr0: Ref :: { hr0.MemberAuthority_members } acc(hr0.MemberAuthority_members, old[opq_f310](perm(hr0.MemberAuthority_members)))
-      label opq_f311
+      inhale forall hr0: Ref :: { hr0.MemberAuthority_members } acc(hr0.MemberAuthority_members, old[opq_f304](perm(hr0.MemberAuthority_members)))
+      label opq_f305
       exhale forall hr0: Ref :: { hr0.anon642adcbd145c164a_addr } acc(hr0.anon642adcbd145c164a_addr, perm(hr0.anon642adcbd145c164a_addr)) // opaque call: only private locals keep their facts
-      inhale forall hr0: Ref :: { hr0.anon642adcbd145c164a_addr } acc(hr0.anon642adcbd145c164a_addr, old[opq_f311](perm(hr0.anon642adcbd145c164a_addr)))
-      held312 := perm(auth.ContractAuthority_contractPath)
-      exhale acc(auth.ContractAuthority_contractPath, held312) // opaque call: only private locals keep their facts
-      inhale acc(auth.ContractAuthority_contractPath, held312)
-      held313 := perm(auth.ContractAuthority_contractAddr)
-      exhale acc(auth.ContractAuthority_contractAddr, held313) // opaque call: only private locals keep their facts
-      inhale acc(auth.ContractAuthority_contractAddr, held313)
-      held314 := perm(auth.ContractAuthority_contractHandler)
-      exhale acc(auth.ContractAuthority_contractHandler, held314) // opaque call: only private locals keep their facts
-      inhale acc(auth.ContractAuthority_contractHandler, held314)
-      held315 := perm(auth.ContractAuthority_proposer)
-      exhale acc(auth.ContractAuthority_proposer, held315) // opaque call: only private locals keep their facts
-      inhale acc(auth.ContractAuthority_proposer, held315)
-      held316 := perm(auth.MemberAuthority_members)
-      exhale acc(auth.MemberAuthority_members, held316) // opaque call: only private locals keep their facts
-      inhale acc(auth.MemberAuthority_members, held316)
-      held317 := perm(auth.anon642adcbd145c164a_addr)
-      exhale acc(auth.anon642adcbd145c164a_addr, held317) // opaque call: only private locals keep their facts
-      inhale acc(auth.anon642adcbd145c164a_addr, held317)
+      inhale forall hr0: Ref :: { hr0.anon642adcbd145c164a_addr } acc(hr0.anon642adcbd145c164a_addr, old[opq_f305](perm(hr0.anon642adcbd145c164a_addr)))
+      held306 := perm(auth.ContractAuthority_contractPath)
+      exhale acc(auth.ContractAuthority_contractPath, held306) // opaque call: only private locals keep their facts
+      inhale acc(auth.ContractAuthority_contractPath, held306)
+      held307 := perm(auth.ContractAuthority_contractAddr)
+      exhale acc(auth.ContractAuthority_contractAddr, held307) // opaque call: only private locals keep their facts
+      inhale acc(auth.ContractAuthority_contractAddr, held307)
+      held308 := perm(auth.ContractAuthority_contractHandler)
+      exhale acc(auth.ContractAuthority_contractHandler, held308) // opaque call: only private locals keep their facts
+      inhale acc(auth.ContractAuthority_contractHandler, held308)
+      held309 := perm(auth.ContractAuthority_proposer)
+      exhale acc(auth.ContractAuthority_proposer, held309) // opaque call: only private locals keep their facts
+      inhale acc(auth.ContractAuthority_proposer, held309)
+      held310 := perm(auth.MemberAuthority_members)
+      exhale acc(auth.MemberAuthority_members, held310) // opaque call: only private locals keep their facts
+      inhale acc(auth.MemberAuthority_members, held310)
+      held311 := perm(auth.anon642adcbd145c164a_addr)
+      exhale acc(auth.anon642adcbd145c164a_addr, held311) // opaque call: only private locals keep their facts
+      inhale acc(auth.anon642adcbd145c164a_addr, held311)
       exhale (forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0)))) // opaque call: may break what the predicate says, so it is not given back
-      label opq_w18
+      label opq_w12
       exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-      inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
-      tmp318 := ufmt_Sprintf_2(strLit_f744f21f32b6fae8(), boxStr(tmp305))
-      res0 := tmp318
+      inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
+      tmp312 := ufmt_Sprintf_2(strLit_f744f21f32b6fae8(), boxStr(tmp299))
+      res0 := tmp312
       goto ret_end
   }
   label ret_end
@@ -2116,10 +1894,10 @@ method canonicalAuthorityString(auth: Ref) returns (res0: Seq[Int])
 method NewAutoAcceptAuthority() returns (res0: Ref)
   ensures res0 != null
 {
-  var tmp319: Ref
-  tmp319 := new()
-  inhale typeOf(tmp319) == 1
-  res0 := tmp319
+  var tmp313: Ref
+  tmp313 := new()
+  inhale typeOf(tmp313) == 1
+  res0 := tmp313
 }
 
 method AutoAcceptAuthority_String(a: Ref) returns (res0: Seq[Int])
@@ -2131,17 +1909,17 @@ method AutoAcceptAuthority_String(a: Ref) returns (res0: Seq[Int])
 method NewDroppedAuthority() returns (res0: Ref)
   ensures res0 != null
 {
-  var tmp345: Ref
-  tmp345 := new()
-  inhale typeOf(tmp345) == 2
-  res0 := (tmp345 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fauthz_X2EdroppedAuthority() : gnoRetag(tmp345, 2))
+  var tmp339: Ref
+  tmp339 := new()
+  inhale typeOf(tmp339) == 2
+  res0 := (tmp339 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fauthz_X2EdroppedAuthority() : gnoRetag(tmp339, 2))
 }
 
 method droppedAuthority_Authorize(a: Ref, caller: Seq[Int], title: Seq[Int], action: Ref, args: Ref) returns (res0: Ref)
 {
-  var tmp346: Ref
-  tmp346 := errors_New(strLit_8d35f81cfc7f96e3())
-  res0 := tmp346
+  var tmp340: Ref
+  tmp340 := errors_New(strLit_8d35f81cfc7f96e3())
+  res0 := tmp340
 }
 
 method droppedAuthority_String(a: Ref) returns (res0: Seq[Int])
@@ -2166,11 +1944,13 @@ method NewMemberAuthority(members: Ref)
   returns (res0: Ref)
   ensures res0 != null
 
-// MemberAuthority_Authorize: not translated: its contract below is ASSUMED, not checked
+// MemberAuthority_Authorize: not translated, so it promises nothing
 method MemberAuthority_Authorize(a: Ref, caller: Seq[Int], title: Seq[Int], action: Ref, args: Ref)
   returns (res0: Ref)
-  requires acc(a.MemberAuthority_members.addrset_Set_tree, 1/2)
-  ensures acc(a.MemberAuthority_members.addrset_Set_tree, 1/2)
+
+// MemberAuthority_String: not translated, so it promises nothing
+method MemberAuthority_String(a: Ref)
+  returns (res0: Seq[Int])
 
 // MemberAuthority_AddMember: not translated, so it promises nothing
 method MemberAuthority_AddMember(a: Ref, a0: Int, rlm: Ref, addr: Seq[Int])
@@ -2184,11 +1964,13 @@ method MemberAuthority_AddMembers(a: Ref, a0: Int, rlm: Ref, addrs: Ref)
 method MemberAuthority_RemoveMember(a: Ref, a0: Int, rlm: Ref, addr: Seq[Int])
   returns (res0: Ref)
 
-// MemberAuthority_Tree: not translated: its contract below is ASSUMED, not checked
+// MemberAuthority_Tree: not translated, so it promises nothing
 method MemberAuthority_Tree(a: Ref)
   returns (res0: Ref)
-  requires acc(a.MemberAuthority_members.addrset_Set_tree, 1/2)
-  ensures acc(a.MemberAuthority_members.addrset_Set_tree, 1/2) && res0 != null
+
+// MemberAuthority_Has: not translated, so it promises nothing
+method MemberAuthority_Has(a: Ref, addr: Seq[Int])
+  returns (res0: Bool)
 
 // ContractAuthority_Authorize: not translated: its contract below is ASSUMED, not checked
 method ContractAuthority_Authorize(a: Ref, caller: Seq[Int], title: Seq[Int], action: Ref, args: Ref)
@@ -2201,18 +1983,3 @@ method ContractAuthority_Authorize(a: Ref, caller: Seq[Int], title: Seq[Int], ac
 // AutoAcceptAuthority_Authorize: not translated, so it promises nothing
 method AutoAcceptAuthority_Authorize(a: Ref, caller: Seq[Int], title: Seq[Int], action: Ref, args: Ref)
   returns (res0: Ref)
-
-// a function literal, lifted out of authz
-method lit2(fval: Ref, key: Seq[Int], lit2_unused2: Ref) returns (res0: Bool)
-  requires ClosureEnv(fval) && closureTag(fval) == 2
-  ensures  ClosureEnv(fval)
-{
-  var tmp160: Ref
-  unfold ClosureEnv(fval)
-  tmp160 := appendStr(fval.lit2_env_addrs.ptr_Ref, key)
-  inhale !isNilSlice(tmp160)
-  fval.lit2_env_addrs.ptr_Ref := tmp160
-  res0 := false
-  label ret_end
-  fold ClosureEnv(fval)
-}

@@ -5,12 +5,9 @@ package main
 // rlm(o) == ctx in /r/ code and cuts the path in /p/. No package path: no model.
 
 import (
-	"bufio"
 	"fmt"
 	"go/ast"
 	"go/types"
-	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -31,30 +28,11 @@ const writeCheckMsg = "cannot directly modify readonly tainted object"
 // it beside the backend's line.
 const crossCheckMsg = "r must be the topmost crossing frame's cur"
 
-// realmPathOf is the package path a file belongs to: its `// PKGPATH:` line,
-// else the module of a gnomod.toml beside it, else "" (unknown).
+// realmPathOf is the package path of the file at path, "" when unknown. What
+// packagePath cannot say is refused before anything is translated.
 func realmPathOf(path string, src []byte) string {
-	for _, line := range strings.Split(string(src), "\n") {
-		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "// PKGPATH:"); ok {
-			return strings.TrimSpace(rest)
-		}
-		if strings.HasPrefix(strings.TrimSpace(line), "package ") {
-			break
-		}
-	}
-	f, err := os.Open(filepath.Join(filepath.Dir(path), "gnomod.toml"))
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		k, v, ok := strings.Cut(sc.Text(), "=")
-		if ok && strings.TrimSpace(k) == "module" {
-			return strings.Trim(strings.TrimSpace(v), `"`)
-		}
-	}
-	return ""
+	home, _ := packagePath([]string{path}, []string{string(src)})
+	return home
 }
 
 // ownPath is the package path of the file being translated, or "".
@@ -2423,7 +2401,7 @@ func (t *translator) libStamps(call *gnolang.CallExpr, targets []string, indent 
 		default:
 			continue
 		}
-		if t.types[targets[i]] != "Ref" || sharesType(rt, params) || pkgGlobalsCanReach(t.ti, f.Pkg(), rt) {
+		if t.types[targets[i]] != "Ref" || sharesType(rt, params) || pkgGlobalsCanReach(t.ti, f.Pkg(), rt) || t.ti.libraryGives(f, i) {
 			continue
 		}
 		out = append(out, fmt.Sprintf("%sinhale %s != null ==> rlm(%s) == %s // a library allocation", indent, targets[i], targets[i], t.ctxExpr()))

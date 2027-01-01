@@ -40,6 +40,8 @@ const (
 	outCallback  = "promises about callbacks"
 	outModel     = "library models in a rule"
 	outRuleForm  = "a rule of a form that is not tested"
+	outSibling   = "a rule about package variables in a file this run does not read"
+	outNotLoaded = "a package the VM does not load"
 	outNoPath    = "a package variable that changes, in a package with no realm path"
 )
 
@@ -94,14 +96,16 @@ func rangeNames(notes []string) []string {
 
 func (t *translator) outsideSource() []string {
 	r := &ranger{seen: map[string]bool{}}
+	var read []*packageCheck
 	if len(t.written) == 0 {
 		return []string{outUntyped}
 	}
 	for _, c := range t.written {
-		if c.errs > c.inits {
+		loose := !c.isPackage() // a folder of programs, where a file may stand alone
+		if loose {              // the VM's parser drops the first of two functions of one name unsaid
 			c = withoutClashes(c)
 		}
-		if c.errs > c.inits { // a folder of files that are no package: this one alone
+		if c.errs > c.inits && loose {
 			c = checkWith(c.dir, c.given, slices.Clone(c.given), c.directive)
 		}
 		r.c = c
@@ -114,9 +118,13 @@ func (t *translator) outsideSource() []string {
 				r.file(f)
 			}
 		}
+		read = append(read, c)
 		for _, f := range c.files {
 			if f.Name != ".gnobuiltins.gno" && packageName([]byte(f.Body)) == c.pkg.Name() {
 				r.rules(f.Name, f.Body)
+				if at := invariantLine(f.Body); at > 0 && !slices.Contains(c.given, f) {
+					r.outAt(outSibling, f.Name, at)
+				}
 			}
 		}
 	}
@@ -125,7 +133,15 @@ func (t *translator) outsideSource() []string {
 			r.rules(filepath.Base(path), string(normalizeSpecCommentPrefix(b)))
 		}
 	}
-	return r.notes
+	if len(r.notes) > 0 {
+		return r.notes
+	}
+	for _, c := range read {
+		if why := c.refusedByVM(); why != "" {
+			return []string{outNotLoaded + " (" + why + ")"}
+		}
+	}
+	return nil
 }
 
 // withoutClashes is c without the sibling files of another package name or that
@@ -162,11 +178,21 @@ func withoutClashes(c *packageCheck) *packageCheck {
 		ours = append(ours, top(f.Body)...)
 	}
 	files := slices.Clone(c.given)
+	theirs := []string{}
+	in := func(l []string) func(string) bool { return func(n string) bool { return slices.Contains(l, n) } }
 	for _, f := range c.files[len(c.given):] {
-		if packageName([]byte(f.Body)) == packageName([]byte(c.given[0].Body)) &&
-			!slices.ContainsFunc(top(f.Body), func(n string) bool { return slices.Contains(ours, n) }) {
-			files = append(files, f)
+		names := top(f.Body)
+		if packageName([]byte(f.Body)) != packageName([]byte(c.given[0].Body)) || slices.ContainsFunc(names, in(ours)) {
+			continue
 		}
+		if slices.ContainsFunc(names, in(theirs)) { // they are programs of their own
+			files = slices.Clone(c.given)
+			break
+		}
+		files, theirs = append(files, f), append(theirs, names...)
+	}
+	if len(files) == len(c.files) {
+		return c
 	}
 	return checkWith(c.dir, c.given, files, c.directive)
 }
@@ -663,6 +689,7 @@ func (r *ranger) call(x *ast.CallExpr) {
 		return
 	}
 	r.out(r.callee(fn), x.Pos())
+	r.h.passed(x, fn.Signature())
 }
 
 // calleesInside are functions of other packages that are inside by name.
@@ -791,8 +818,8 @@ type holders struct {
 
 type keeping struct {
 	e     ast.Expr
-	into  ast.Expr // `x.f = append(x.f, ...)` keeps what x.f had
-	times int
+	into  ast.Expr         // `x.f = append(x.f, ...)` keeps what x.f had
+	loops []*ast.BlockStmt // around it
 }
 
 func newHolders(r *ranger, sig *types.Signature) *holders {
@@ -876,9 +903,10 @@ func (h *holders) put(l, x ast.Expr) {
 	if id, ok := ast.Unparen(l).(*ast.Ident); ok && id.Name == "_" || !h.shared(l) {
 		return
 	}
+	h.copied(x)
 	if o := h.local(l); o != nil {
 		h.from[o] = append(h.from[o], x)
-		if from := h.local(x); from != nil && from != o || h.copies(x) {
+		if from := h.local(x); from != nil && from != o {
 			h.keep(x, nil) // two names, one object
 		}
 		return
@@ -890,6 +918,37 @@ func (h *holders) put(l, x ast.Expr) {
 func (h *holders) copies(x ast.Expr) bool {
 	_, ok := h.r.c.info.TypeOf(x).Underlying().(*types.Struct)
 	return ok && h.shared(x)
+}
+
+// copied notes that a struct is copied from where x reads it, with its objects.
+func (h *holders) copied(x ast.Expr) {
+	switch e := ast.Unparen(x).(type) {
+	case *ast.CompositeLit:
+		return
+	case *ast.CallExpr:
+		if h.r.c.info.Types[e.Fun].IsType() {
+			h.copied(e.Args[0])
+		}
+		return
+	}
+	if h.copies(x) {
+		h.r.out(outHolders, x.Pos())
+	}
+}
+
+// passed notes what a call of a function of this package is given.
+func (h *holders) passed(x *ast.CallExpr, sig *types.Signature) {
+	if h == nil {
+		return
+	}
+	if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && sig.Recv() != nil && !isPointer(sig.Recv().Type()) {
+		h.copied(s.X)
+	}
+	for i, a := range x.Args {
+		if h.copied(a); sig.Variadic() && !x.Ellipsis.IsValid() && i >= sig.Params().Len()-1 {
+			h.element(a) // the call makes a list of these
+		}
+	}
 }
 
 // ranged notes that a range's variable names what the list holds.
@@ -906,6 +965,7 @@ func (h *holders) ranged(s *ast.RangeStmt) {
 // element notes that x is put in a new struct, list or map.
 func (h *holders) element(x ast.Expr) {
 	if h != nil && h.shared(x) {
+		h.copied(x)
 		h.keep(x, nil)
 	}
 }
@@ -932,15 +992,7 @@ func (h *holders) loop(b *ast.BlockStmt, in func()) {
 
 // keep notes that x gets a holder that outlives this statement.
 func (h *holders) keep(x, into ast.Expr) {
-	times := 1
-	for _, o := range h.roots(x) {
-		for _, b := range h.loops {
-			if o.Pos() < b.Pos() || o.Pos() > b.End() {
-				times = 2 // once a round
-			}
-		}
-	}
-	h.keeps = append(h.keeps, keeping{x, into, times})
+	h.keeps = append(h.keeps, keeping{x, into, slices.Clone(h.loops)})
 }
 
 // finish judges what the function kept and gave, all its assignments known.
@@ -954,7 +1006,10 @@ func (h *holders) finish() {
 			h.r.out(outHolders, k.e.Pos())
 		}
 		for _, o := range h.objects(h.roots(k.e)) {
-			kept[o] += k.times
+			kept[o]++
+			if slices.ContainsFunc(k.loops, func(b *ast.BlockStmt) bool { return o.Pos() < b.Pos() || o.Pos() > b.End() }) {
+				kept[o]++ // once a round
+			}
 		}
 	}
 	give := func(n map[types.Object]int) {
@@ -1227,6 +1282,31 @@ func (r *ranger) rules(file, text string) {
 		}
 	}
 	flush()
+}
+
+// invariantLine is the line of the first `// @ invariant` of text that is no
+// loop's, or 0.
+func invariantLine(text string) int {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "", text, parser.ParseComments|parser.SkipObjectResolution)
+	if err != nil {
+		return 0 // its types are not known then
+	}
+	for _, g := range f.Comments {
+		if slices.ContainsFunc(f.Decls, func(d ast.Decl) bool {
+			fd, ok := d.(*ast.FuncDecl)
+			return ok && fd.Body != nil && fd.Body.Pos() < g.Pos() && g.Pos() < fd.Body.End()
+		}) {
+			continue
+		}
+		for _, c := range g.List {
+			l, ok := strings.CutPrefix(strings.TrimSpace(strings.TrimPrefix(c.Text, "//")), "@")
+			if ok && strings.HasPrefix(strings.TrimSpace(l), "invariant ") {
+				return fset.Position(c.Pos()).Line
+			}
+		}
+	}
+	return 0
 }
 
 // outRule notes what puts one contract line outside.
