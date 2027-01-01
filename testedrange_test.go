@@ -324,3 +324,15 @@ func TestRangeVerdicts(t *testing.T) {
 		t.Errorf("a failed run says %q", s)
 	}
 }
+
+// A certificate from before there was a range is compared without it.
+func TestRangeInOldRecord(t *testing.T) {
+	old, now := certResult{}, certResult{OutsideRange: []string{"floats (a.gno:3)"}}
+	if d := compareResults(old, now, nil); len(d) > 0 {
+		t.Errorf("an old record differs: %q", d)
+	}
+	recorded := certResult{OutsideRange: []string{}}
+	if d := compareResults(recorded, now, nil); len(d) != 1 || !strings.HasPrefix(d[0], "outsideRange: ") {
+		t.Errorf("a changed range is not seen: %q", d)
+	}
+}
