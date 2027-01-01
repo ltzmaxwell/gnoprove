@@ -33,3 +33,14 @@ func TestReportFaultsClean(t *testing.T) {
 		t.Fatalf("reportFaults wrote output for clean text: %q", b.String())
 	}
 }
+
+// A bracket that opens the next statement is no call of the word before it.
+func TestBracketOnTheNextLineIsNoCall(t *testing.T) {
+	vpr, _ := translateSrc(t, "package a\n\ntype B struct{ V int }\n\nfunc F(y int) int {\n\tm := map[int]*B{1: &B{}}\n\tx := y\n\tm[1].V = 5\n\treturn x\n}\n")
+	if !strings.Contains(vpr, "x := y\n  (") {
+		t.Fatalf("the shape under test is gone:\n%s", vpr)
+	}
+	if faults := selfCheck(vpr); len(faults) > 0 {
+		t.Fatal(faults)
+	}
+}
