@@ -305,6 +305,9 @@ domain RealmClass {
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
 }
 
+// frameRealmAddr(r): the address the realm value r presents to the caller.
+function frameRealmAddr(r: Ref): Seq[Int]
+
 // ---- declared outside this package ----
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
@@ -325,32 +328,38 @@ method helper(a0: Int, rlm_g: Ref, top1: Int) returns (res0: Seq[Int])
 {
   var tmp0: Int
   var tmp1: Ref
-  var tmp2: Seq[Int]
+  var tmp2: Ref
+  var tmp3: Seq[Int]
   inhale inI64(a0)
   assert frameOf(rlm_g) == top1 // cross: r must be the topmost crossing frame's cur
   inhale frameOf(tmp1) == tmp0
-  inhale framePrev(tmp0) == rlm_g // cross: tmp1's previous realm is r
-  tmp2 := callee(tmp1)
-  res0 := tmp2
+  inhale framePrev(tmp0) == tmp2 // cross: tmp1's previous realm, a copy of r's fields and not r
+  inhale frameRealmPath(tmp2) == frameRealmPath(rlm_g) && frameRealmAddr(tmp2) == frameRealmAddr(rlm_g)
+  inhale frameIsUserRun(tmp2) == frameIsUserRun(rlm_g) && framePrev(frameOf(tmp2)) == framePrev(frameOf(rlm_g))
+  tmp3 := callee(tmp1)
+  res0 := tmp3
 }
 
 method main(cur: Ref)
   requires frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 100, 101, 109, 111, 47, 99, 114, 111, 115, 115, 114, 108, 109)
 {
   var top2: Int
-  var tmp3: Seq[Int]
-  var tmp4: Int
-  var tmp5: Ref
-  var tmp6: Seq[Int]
+  var tmp4: Seq[Int]
+  var tmp5: Int
+  var tmp6: Ref
+  var tmp7: Ref
+  var tmp8: Seq[Int]
   inhale frameOf(cur) == top2
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 100, 101, 109, 111, 47, 99, 114, 111, 115, 115, 114, 108, 109) // the crossing entry runs in its own realm
-  tmp3 := helper(0, cur, top2)
+  tmp4 := helper(0, cur, top2)
   slot_reentry()
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
   assert frameOf(cur) == top2 // cross: r must be the topmost crossing frame's cur
-  inhale frameOf(tmp5) == tmp4
-  inhale framePrev(tmp4) == cur // cross: tmp5's previous realm is r
-  tmp6 := callee(tmp5)
+  inhale frameOf(tmp6) == tmp5
+  inhale framePrev(tmp5) == tmp7 // cross: tmp6's previous realm, a copy of r's fields and not r
+  inhale frameRealmPath(tmp7) == frameRealmPath(cur) && frameRealmAddr(tmp7) == frameRealmAddr(cur)
+  inhale frameIsUserRun(tmp7) == frameIsUserRun(cur) && framePrev(frameOf(tmp7)) == framePrev(frameOf(cur))
+  tmp8 := callee(tmp6)
 }

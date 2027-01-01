@@ -95,7 +95,7 @@ also shared the inner structs and arrays of a value read from storage with its c
 copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tests at 18 places.
 
 <!-- fp-list:begin -->
-**546 of 556 closed, 10 open.**
+**547 of 557 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -655,6 +655,7 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`nopanic_method_value_of_a_type_test`](../fp/nopanic_method_value_of_a_type_test) | Closed | `FAILS` | f := a.(T).V: the translation left the test out; nopanic is asserted, the VM panics |
 | [`nopanic_length_of_a_nil_field`](../fp/nopanic_length_of_a_nil_field) | Closed | `REFUSED` | -len(p.a) of an array is a constant to Go and the translation left p out; nopanic is asserted, the VM panics at p == nil |
 | [`nopanic_length_of_a_division`](../fp/nopanic_length_of_a_division) | Closed | `REFUSED` | The same for int(uint8(len([1]int{1 / n}))); nopanic is asserted, the VM panics at n == 0 |
+| [`previous_realm_is_the_callers_own_value`](../fp/previous_realm_is_the_callers_own_value) | Closed | `FAILS` | A crossed call's cur.Previous() was the caller's cur; Prev(cross(cur)) == cur is asserted, the VM hands out a copy that is never current: false |
 <!-- fp-list:end -->
 
 ---
