@@ -208,7 +208,7 @@ func (r *ranger) typIn(t types.Type, seen map[types.Type]bool) string {
 	if n, ok := t.(*types.Named); ok {
 		switch o := n.Obj(); {
 		case ofBuiltins(o):
-			if o.Name() == "error" || o.Name() == "realm" || o.Name() == "address" {
+			if isBuiltinType(t, "error") || isBuiltinType(t, "realm") || isBuiltinType(t, "address") {
 				return ""
 			}
 			return outIface // any, comparable
@@ -603,13 +603,14 @@ func (r *ranger) call(x *ast.CallExpr) {
 		return
 	}
 	if tv.IsBuiltin() {
-		id, ok := fun.(*ast.Ident)
-		if !ok || !slices.Contains(builtinsInside, id.Name) {
+		id, _ := fun.(*ast.Ident)
+		name := builtinObject(r.c.info.Uses[id])
+		if !slices.Contains(builtinsInside, name) {
 			r.out(outJump, x.Pos()) // recover
 			return
 		}
 		args()
-		if id.Name == "panic" || id.Name == "print" || id.Name == "println" {
+		if name == "panic" || name == "print" || name == "println" {
 			for _, a := range x.Args {
 				if t := r.c.info.TypeOf(a); t == nil || !isBuiltinType(t, "error") && !isBuiltinType(t, "address") && (!plainBasic(t) || types.NewMethodSet(t).Len() > 0) {
 					r.out(outIface, a.Pos())
@@ -664,10 +665,10 @@ var libsInside = []string{"gno.land/p/nt/markdown/sanitize/v0"}
 
 func (r *ranger) callee(fn *types.Func) string {
 	if fn.Pkg() == r.c.pkg {
-		switch {
-		case !shimFuncs[fn.Name()]:
+		switch builtinObject(fn) {
+		case "":
 			return ""
-		case fn.Name() == "cross":
+		case "cross":
 			return outRealm
 		}
 		return outUnknown
@@ -1014,7 +1015,7 @@ func (h *holders) originIn(x, into ast.Expr, seen map[types.Object]bool) origin 
 		if tv.IsType() {
 			return h.originIn(x.Args[0], into, seen)
 		}
-		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && tv.IsBuiltin() && id.Name == "append" {
+		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && builtinObject(h.r.c.info.Uses[id]) == "append" {
 			base := originNew
 			if into == nil || types.ExprString(ast.Unparen(x.Args[0])) != types.ExprString(into) {
 				base = h.originIn(x.Args[0], nil, seen)
