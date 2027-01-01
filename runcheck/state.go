@@ -97,7 +97,8 @@ type Act struct {
 	ResT     []any
 	Done     bool // it returned
 	Panicked bool
-	Cut      bool // past a limit: not to be judged
+	Why      string // what it panicked with, if seen
+	Cut      bool   // past a limit: not to be judged
 	Parent   *Act
 	Start    bool // a package's start: its first values, then its init functions
 }

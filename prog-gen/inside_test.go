@@ -37,13 +37,18 @@ func TestTwistsCompile(t *testing.T) {
 
 // Every start compiles in every layout, its files put together again.
 func TestStartsCompile(t *testing.T) {
-	was := *realm
-	t.Cleanup(func() { *realm = was })
-	for _, *realm = range []bool{false, true} {
-		for id := range len(starts) * startLayouts * startInits {
-			src := startProgram(1, id)
-			if err := wellTyped(regexp.MustCompile("(?m)^"+fileMark+".*$").ReplaceAllString(src, "")); err != nil {
-				t.Errorf("start %d, realm %v: %v\n%s", id, *realm, err, src)
+	was, late := *realm, *after
+	t.Cleanup(func() { *realm, *after = was, late })
+	for _, *after = range []bool{false, true} {
+		for _, *realm = range []bool{false, true} {
+			for id := range len(starts) * startLayouts * startInits {
+				src := startProgram(1, id)
+				if err := wellTyped(regexp.MustCompile("(?m)^"+fileMark+".*$").ReplaceAllString(src, "")); err != nil {
+					t.Errorf("start %d, realm %v, after %v: %v\n%s", id, *realm, *after, err, src)
+				}
+				if *after && strings.Contains(src, "func init()") {
+					t.Errorf("start %d still has an init function:\n%s", id, src)
+				}
 			}
 		}
 	}

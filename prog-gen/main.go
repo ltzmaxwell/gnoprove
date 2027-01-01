@@ -61,6 +61,7 @@ var (
 	inside   = flag.Bool("range", false, "write programs of the tested range only (docs/vm-core.md)")
 	alone    = flag.Bool("twists", false, "write each twist of twists.go by itself, in every place; all inside the tested range")
 	starting = flag.Bool("starts", false, "write each package start of starts.go by itself, in every layout of files")
+	after    = flag.Bool("after", false, "with -starts: P runs the init functions, so a library changes after its start")
 	writeOut = flag.Bool("write", false, "write each program to OUT/ID/pg.gno and stop")
 	bare     = flag.Bool("bare", false, "translate without the false promise, for the run check; stops before the prover")
 )
@@ -294,6 +295,8 @@ func source(ps []*prog, promise func(*prog) string) string {
 	var b strings.Builder
 	if *realm {
 		b.WriteString("// PKGPATH: " + realmPath + "\n\n")
+	} else if *after || *inside && ps[0].id%2 == 1 { // some are told that they are a library, as the VM is
+		b.WriteString("// PKGPATH: " + libraryPath + "\n\n")
 	}
 	for _, p := range ps {
 		if c := promise(p); strings.HasPrefix(c, stateClaim) {
@@ -509,7 +512,7 @@ func vm(ps []*prog) (string, error) {
 // testFiles is a package of these programs with a test that calls each, from
 // the package tst if outside.
 func testFiles(ps []*prog, outside bool) map[string]string {
-	path, at := "gno.land/p/gnoprove/pg", ""
+	path, at := libraryPath, ""
 	if *realm {
 		path = realmPath
 	}

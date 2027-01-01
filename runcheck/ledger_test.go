@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -93,6 +94,10 @@ func lay(t *testing.T, name string) (dir, path string, pkgs map[string]string) {
 		pkg = "zz"
 	}
 	path = "gno.land/r/" + pkg
+	w, _ := os.ReadFile(filepath.Join(dir, "witness.gno"))
+	if m := regexp.MustCompile(`(?m)^// PKGPATH: (gno\.land/p/\S+)`).FindSubmatch(w); m != nil { // the VM freezes a library
+		path = string(m[1])
+	}
 	os.WriteFile(filepath.Join(dir, "gnomod.toml"), []byte("module = \""+path+"\"\n"), 0o644)
 	filepath.Walk(filepath.Join(dir, "p"), func(p string, i os.FileInfo, err error) error {
 		if err == nil && filepath.Base(p) == "gnomod.toml" {
@@ -138,7 +143,10 @@ func TestOldBuilds(t *testing.T) {
 			fmt.Println(w[2], w[1], w[0], "NOT RUN", strings.ReplaceAll(err.Error(), "\n", " "))
 			continue
 		}
-		best, note := "missed", []string{}
+		best, note := "missed", stopped(rec.acts)
+		if len(note) > 0 {
+			best = "FOUND"
+		}
 		n := 0
 		for _, a := range rec.acts {
 			if a.Fn == "func" {
@@ -253,6 +261,33 @@ func TestPackages(t *testing.T) {
 	}
 }
 
+// forbidden: the VM stops a run because of who runs or who owns, not because
+// of a value.
+var forbidden = regexp.MustCompile(`readonly tainted|immutable post-init|external-realm|cannot allocate|private realm|cannot persist`)
+
+// stopped names the functions the VM lets no run of through: a proof "if it
+// returns" says nothing of them, so the translation has to refuse them.
+func stopped(acts []*Act) (out []string) {
+	runs, stops, last := map[string]int{}, map[string]int{}, map[string]string{}
+	for _, a := range acts {
+		if a.Fn == "func" || a.Start {
+			continue
+		}
+		runs[a.Fn]++
+		if m := forbidden.FindString(a.Why); a.Panicked && m != "" {
+			stops[a.Fn]++
+			last[a.Fn] = m
+		}
+	}
+	for fn, n := range stops {
+		if n == runs[fn] {
+			out = append(out, fn+": the VM stops every run ("+last[fn]+"), and nothing refuses it")
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // TestPrograms runs the random programs of `prog-gen -bare -out $RUNCHECK_PROGS`.
 // Nobody wrote a promise in them, so every finding is the translation's own.
 func TestPrograms(t *testing.T) {
@@ -308,6 +343,9 @@ func TestPrograms(t *testing.T) {
 			t.Fatal(err)
 		}
 		nopanic := strings.Contains(string(src), "// @ nopanic\nfunc P")
+		for _, s := range stopped(rec.acts) {
+			found = append(found, s)
+		}
 		for _, a := range rec.acts {
 			r := Check(p, a, func(string, bool, *Clause) bool { return false })
 			good, blind = good+r.Checked, blind+r.Blind

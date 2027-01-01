@@ -160,6 +160,16 @@ func startProgram(seed int64, id int) string {
 	if strings.Contains(sum, "same(") {
 		parts = append(parts, "func same(b bool) int {\n\tif b {\n\t\treturn 1\n\t}\n\treturn 2\n}")
 	}
+	calls := ""
+	if *after {
+		for i, p := range parts {
+			if strings.HasPrefix(p, "func init()") {
+				name := fmt.Sprintf("later%d()", i)
+				parts[i] = strings.Replace(p, "init()", name, 1)
+				calls += "\t" + name + "\n"
+			}
+		}
+	}
 	if layout == 1 || layout == 4 {
 		slices.Reverse(parts)
 	}
@@ -167,7 +177,11 @@ func startProgram(seed int64, id int) string {
 	if *realm {
 		arg = "cur realm"
 	}
-	here, there := []string{fmt.Sprintf("func P%d(%s) (int, string, bool) { return %s, \"\", false }", id, arg, sum)}, []string(nil)
+	body := fmt.Sprintf(" return %s, \"\", false ", sum)
+	if calls != "" {
+		body = "\n" + calls + "\t" + strings.TrimSpace(body) + "\n"
+	}
+	here, there := []string{fmt.Sprintf("func P%d(%s) (int, string, bool) {%s}", id, arg, body)}, []string(nil)
 	for i, p := range parts {
 		if layout >= 2 && i%2 == 1 {
 			there = append(there, p)

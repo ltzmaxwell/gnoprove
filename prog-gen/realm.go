@@ -112,9 +112,10 @@ func Reset(cur realm) {
 `
 
 const (
-	pglPath   = "gno.land/p/gnoprove/pgl"
-	pgoPath   = "gno.land/r/gnoprove/pgo"
-	realmPath = "gno.land/r/gnoprove/pg"
+	pglPath     = "gno.land/p/gnoprove/pgl"
+	pgoPath     = "gno.land/r/gnoprove/pgo"
+	realmPath   = "gno.land/r/gnoprove/pg"
+	libraryPath = "gno.land/p/gnoprove/pg"
 )
 
 // realmImports is the import block src needs: Gno refuses an unused one.
