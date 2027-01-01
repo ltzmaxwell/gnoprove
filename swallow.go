@@ -415,7 +415,10 @@ type halfDone struct {
 }
 
 // libFunc is a library function: its package's path and its FullName.
-type libFunc struct{ pkg, name string }
+type libFunc struct {
+	pkg, name string
+	fn        *types.Func
+}
 
 func (h halfDone) size() int {
 	n := len(h.wrote)
@@ -433,7 +436,8 @@ type spot struct {
 	v     *types.Var
 	typ   string
 	param bool
-	in    bool // something in v or behind it, not v as a whole
+	in    bool     // something in v or behind it, not v as a whole
+	at    ast.Expr // what leads to it, with v unset
 	call  *ast.CallExpr
 }
 
@@ -477,7 +481,10 @@ func findSwallowed(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg 
 			})
 		}
 	}
-	h := &halves{info: info, fset: fset, pkg: pkg, s: s, wrote: map[*types.Func]map[spot]bool{}, half: map[*types.Func]halfDone{}, lits: map[*types.Var]bool{}, fresh: freshLocals(gofs, info, pkg), grown: grownLocals(gofs, info), bound: bound, realm: isRealmPath(realm)}
+	h := &halves{retypes: map[ast.Node][]retype{}, info: info, fset: fset, pkg: pkg, s: s, wrote: map[*types.Func]map[spot]bool{}, half: map[*types.Func]halfDone{}, lits: map[*types.Var]bool{}, fresh: freshLocals(gofs, info, pkg), grown: grownLocals(gofs, info), bound: bound, realm: isRealmPath(realm)}
+	for _, f := range gofs {
+		noteRetypes(f, info, h.retypes)
+	}
 	h.made, h.setElsewhere = madeLocals(gofs, info)
 	out.half = h.find(gofs)
 	for _, f := range gofs {
@@ -590,7 +597,7 @@ func mayRecover(x *ast.CallExpr, info *types.Info, lits map[*types.Var]bool, s *
 // holds none of ours, nor does plain data of the standard library.
 func carriesCode(info *types.Info, a ast.Expr, std map[string]bool) bool {
 	tv := info.Types[a]
-	return !plainStd(tv.Type, std) && tv.Type != nil && !tv.IsNil() && tv.Value == nil && !isRealmType(tv.Type) && (runnable(tv.Type) || holdsCode(tv.Type, map[types.Type]bool{}))
+	return !plainStd(tv.Type, std) && tv.Type != nil && !tv.IsNil() && !isRealmType(tv.Type) && (runnable(tv.Type) || holdsCode(tv.Type, map[types.Type]bool{}))
 }
 
 // plainStd: t is declared by the VM or its standard library and leads to
@@ -655,13 +662,14 @@ type halves struct {
 	s            *swallows
 	wrote        map[*types.Func]map[spot]bool
 	half         map[*types.Func]halfDone
-	fresh        map[*types.Var]bool // see freshLocals
-	lits         map[*types.Var]bool // locals that only hold literals: their calls are ours
-	bound        map[string]bool     // see boundNames
-	grown        map[*types.Var]bool // see grownLocals
-	made         map[*types.Var]bool // see madeLocals
-	realm        bool                // the package is a realm, whose writes the proof checks
-	setElsewhere map[*types.Var]bool // locals that other code than their function's own lines may set
+	fresh        map[*types.Var]bool   // see freshLocals
+	lits         map[*types.Var]bool   // locals that only hold literals: their calls are ours
+	bound        map[string]bool       // see boundNames
+	grown        map[*types.Var]bool   // see grownLocals
+	made         map[*types.Var]bool   // see madeLocals
+	realm        bool                  // the package is a realm, whose writes the proof checks
+	retypes      map[ast.Node][]retype // values that become ones of another type where no conversion is written
+	setElsewhere map[*types.Var]bool   // locals that other code than their function's own lines may set
 	units        []*unit
 	uses         map[*types.Func][]types.Type // the types a function has where it is used as a value
 }
@@ -1102,7 +1110,22 @@ func (h *halves) scan(body *ast.BlockStmt) (map[spot]bool, halfDone) {
 		}
 	}
 	maybe := func(n ast.Node) { inside(func() { each(n) }) }
+	var turning ast.Node
 	walk = func(n ast.Node) bool {
+		if rs := h.retypes[n]; n != nil && n != turning && len(rs) > 0 { // what it is made of runs first
+			outer := turning
+			turning = n
+			each(n)
+			turning = outer
+			e, _ := n.(ast.Expr)
+			if r, ok := n.(*ast.RangeStmt); ok {
+				e = r.X
+			}
+			if e == nil || slices.ContainsFunc(rs, func(r retype) bool { return h.mayNotConvert(e, r.to) }) {
+				stop(n)
+			}
+			return false
+		}
 		switch x := n.(type) {
 		case *ast.ForStmt:
 			if x.Init != nil {
@@ -1318,7 +1341,103 @@ func (h *halves) owner(l ast.Expr) types.Object {
 // for what lies in a variable by value and for an object made here.
 func (h *halves) ours(l ast.Expr) bool {
 	v, far := writeRoot(h.info, l)
+	if h.othersPart(l, v) {
+		return false
+	}
 	return !far || h.made[v] || h.realm
+}
+
+// othersPart: l is in a variable of another package, or in a value that the VM
+// keeps read only though it lies in a variable here: one of a type another
+// realm declares, or of a struct type without a name that came from one.
+func (h *halves) othersPart(l ast.Expr, v *types.Var) bool {
+	if v != nil && packageVar(v) && v.Pkg() != h.pkg {
+		return true
+	}
+	for e := ast.Unparen(l); ; {
+		switch x := e.(type) {
+		case *ast.SelectorExpr:
+			e = ast.Unparen(x.X)
+		case *ast.IndexExpr:
+			e = ast.Unparen(x.X)
+		case *ast.StarExpr:
+			e = ast.Unparen(x.X)
+			continue
+		default:
+			return false
+		}
+		if t := derefType(h.info.TypeOf(e)); h.othersValue(t) && !(namedType(t) == nil && (h.made[v] || h.fresh[v])) {
+			return true
+		}
+	}
+}
+
+// othersValue: a struct or an array of type t may be another realm's wherever
+// it lies. One with a type of a library is a copy that belongs to this realm.
+func (h *halves) othersValue(t types.Type) bool {
+	if n := namedType(t); n != nil {
+		return n.Obj().Pkg() != nil && n.Obj().Pkg() != h.pkg && isRealmPath(n.Obj().Pkg().Path())
+	}
+	switch u := types.Unalias(t).(type) {
+	case *types.Struct:
+		return true
+	case *types.Array:
+		return h.othersValue(u.Elem())
+	}
+	return false
+}
+
+// declares: t is a named type of this package.
+func (h *halves) declares(t types.Type) bool {
+	n, ok := types.Unalias(t).(*types.Named)
+	return ok && n.Obj().Pkg() == h.pkg
+}
+
+// mayNotConvert: the VM stops a conversion of e to a to when e is another
+// realm's object, or was read from one.
+func (h *halves) mayNotConvert(e ast.Expr, to types.Type) bool {
+	e = ast.Unparen(e)
+	from := h.info.TypeOf(e)
+	if from == nil || to == nil || h.info.Types[e].IsNil() || types.Identical(from, to) {
+		return false
+	}
+	switch u := from.Underlying().(type) {
+	case *types.Basic, *types.Signature:
+		return false
+	case *types.Struct, *types.Array:
+		if !h.othersValue(from) {
+			return false
+		}
+	case *types.Pointer:
+		if h.realm && h.declares(u.Elem()) {
+			return false
+		}
+	case *types.Slice:
+		if b, ok := u.Elem().Underlying().(*types.Basic); ok && (b.Kind() == types.Uint8 || b.Kind() == types.Int32) && isString(to) {
+			return false
+		}
+	}
+	if n, ok := types.Unalias(to).(*types.Named); h.realm && h.declares(from) && (!ok || n.Obj().Pkg() == h.pkg) {
+		return false // another realm cannot make a value of this type
+	}
+	switch x := e.(type) {
+	case *ast.CompositeLit:
+		return false
+	case *ast.UnaryExpr:
+		_, lit := ast.Unparen(x.X).(*ast.CompositeLit)
+		return !lit || x.Op != token.AND
+	case *ast.Ident:
+		v, _ := h.info.Uses[x].(*types.Var)
+		return v == nil || !h.made[v] && !h.fresh[v]
+	case *ast.CallExpr:
+		if b := callsBuiltin(h.info, x); b == "make" || b == "new" {
+			return false
+		}
+		if h.info.Types[x.Fun].IsType() && len(x.Args) == 1 {
+			return h.mayNotConvert(x.Args[0], to)
+		}
+	}
+	return true
 }
 
 func notName(e ast.Expr) bool { _, ok := ast.Unparen(e).(*ast.Ident); return !ok }
@@ -1367,6 +1486,9 @@ func (h *halves) call(x *ast.CallExpr, each func(...ast.Node), wrote map[spot]bo
 		each(a)
 	}
 	if h.info.Types[x.Fun].IsType() {
+		if len(x.Args) == 1 && h.mayNotConvert(x.Args[0], h.info.TypeOf(x.Fun)) {
+			panics(x, halfDone{}, libFunc{})
+		}
 		return
 	}
 	reach := func(e ast.Expr) {
@@ -1432,7 +1554,7 @@ func (h *halves) call(x *ast.CallExpr, each func(...ast.Node), wrote map[spot]bo
 		return
 	}
 	if fn != nil {
-		panics(x, halfDone{}, libFunc{fn.Pkg().Path(), fn.FullName()})
+		panics(x, halfDone{}, libFunc{fn.Pkg().Path(), fn.FullName(), fn})
 	} else if own := h.implementations(x); own != nil {
 		for _, m := range own {
 			panics(x, h.half[m], libFunc{})
@@ -1619,7 +1741,7 @@ func places(info *types.Info, l ast.Expr) map[spot]bool {
 				t = p.Elem()
 			}
 			for _, k := range spotTypes(t) {
-				out[spot{typ: k, param: fromOutside(v)}] = true
+				out[spot{typ: k, param: fromOutside(v), at: e}] = true
 			}
 		}
 	}
@@ -1658,7 +1780,7 @@ func (h *halves) behind(e ast.Expr, t types.Type, lib map[string]bool) map[spot]
 			hit = hit || has(lib, throughKey+spotType(types.NewSlice(a.Elem())))
 		}
 		if hit {
-			out[spot{typ: k, param: fromOutside(v)}] = true
+			out[spot{typ: k, param: fromOutside(v), at: e}] = true
 		}
 	})
 	if len(out) > 0 && v != nil && packageVar(v) {
@@ -1940,7 +2062,8 @@ func (t *translator) halfDoneRule(half []halfDone) (halfDone, string) {
 				}
 			}
 			for lib, w := range h.into {
-				if _, checked := t.escInto[lib.pkg]; checked {
+				// The rule is owed at such a call, but not at one the model reads as a pure function.
+				if _, checked := t.escInto[lib.pkg]; checked && !t.pure[t.viperForeignName(lib.fn)] {
 					continue
 				}
 				for p := range w {
@@ -2018,8 +2141,9 @@ func (t *translator) ownField(v, name string) bool {
 
 // breaksRule: h leaves p changed, which may break the rule. A value behind a
 // pointer is one the rule reads only if h can get at a variable of the rule, by
-// its name or another's, or was handed an object of this package. What a
-// parameter of a rule's own type leads to is the "panics:" assumption's.
+// its name or another's, was handed an object of this package, or has one from
+// elsewhere. What a parameter of a rule's own type leads to is the "panics:"
+// assumption's.
 func (t *translator) breaksRule(r ruleReads, h halfDone, p spot) bool {
 	if p.call != nil {
 		return r.leads != nil && t.callMayWrite(p.call, r)
@@ -2048,6 +2172,27 @@ func (t *translator) breaksRule(r ruleReads, h halfDone, p spot) bool {
 			return true
 		}
 	}
+	return t.mayLeadTo(p.at, r)
+}
+
+// mayLeadTo: what e is may be an object r reads, as the points-to flow tells it.
+func (t *translator) mayLeadTo(e ast.Expr, r ruleReads) bool {
+	if e == nil || t.pt == nil {
+		return false
+	}
+	g, ti := t.gnoExpr(ast.Unparen(e))
+	if g == nil {
+		return false
+	}
+	defer func(ti *typeIndex) { t.ti = ti }(t.ti)
+	t.ti = ti
+	rule := r.objs()
+	out := func(o string) bool { _, ok := t.pt.exposed[o]; return ok }
+	for _, o := range t.pt.leadTo(t.launderObjects(g)) {
+		if rule[o] || isExt(o) && slices.ContainsFunc(sortedKeys(rule), out) { // outside code may hand back what it got
+			return true
+		}
+	}
 	return false
 }
 
@@ -2058,14 +2203,30 @@ func (t *translator) callMayWrite(x *ast.CallExpr, r ruleReads) bool {
 	if t.pt == nil {
 		return false
 	}
-	if t.callOf == nil {
-		t.callOf = map[string]placedCall{}
+	g, ti := t.gnoExpr(x)
+	c, ok := g.(*gnolang.CallExpr)
+	if !ok {
+		return false
+	}
+	defer func(ti *typeIndex) { t.ti = ti }(t.ti)
+	t.ti = ti
+	return t.libMayWrite(c, r.objs())
+}
+
+// gnoExpr is the same expression in the tree the translator walks, and the
+// types of its file; nil for one in a file not translated here.
+func (t *translator) gnoExpr(x ast.Expr) (gnolang.Expr, *typeIndex) {
+	if t.exprAt == nil {
+		t.exprAt = map[string]placedExpr{}
 		for i, f := range t.pkgFiles {
 			if ti := t.pkgTIs[i]; ti != nil {
 				gnolang.Transcribe(f, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, s gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
-					if c, ok := n.(*gnolang.CallExpr); ok && s == gnolang.TRANS_ENTER {
-						sp := c.GetSpan()
-						t.callOf[fmt.Sprint(ti.self, sp.Pos.Line, sp.Pos.Column, sp.End.Line, sp.End.Column)] = placedCall{c, ti}
+					if e, ok := n.(gnolang.Expr); ok && s == gnolang.TRANS_ENTER {
+						sp := e.GetSpan()
+						k := fmt.Sprint(ti.self, sp.Pos.Line, sp.Pos.Column, sp.End.Line, sp.End.Column)
+						if _, outer := t.exprAt[k]; !outer {
+							t.exprAt[k] = placedExpr{e, ti}
+						}
 					}
 					return n, gnolang.TRANS_CONTINUE
 				})
@@ -2073,18 +2234,13 @@ func (t *translator) callMayWrite(x *ast.CallExpr, r ruleReads) bool {
 		}
 	}
 	from, to := t.ti.goFset.Position(x.Pos()), t.ti.goFset.Position(x.End())
-	c, ok := t.callOf[fmt.Sprint(filepath.Base(from.Filename), from.Line, from.Column, to.Line, to.Column)]
-	if !ok {
-		return false
-	}
-	defer func(ti *typeIndex) { t.ti = ti }(t.ti)
-	t.ti = c.ti
-	return t.libMayWrite(c.call, r.objs())
+	e := t.exprAt[fmt.Sprint(filepath.Base(from.Filename), from.Line, from.Column, to.Line, to.Column)]
+	return e.expr, e.ti
 }
 
-// placedCall is a call and the types of the file it is in.
-type placedCall struct {
-	call *gnolang.CallExpr
+// placedExpr is an expression and the types of the file it is in.
+type placedExpr struct {
+	expr gnolang.Expr
 	ti   *typeIndex
 }
 

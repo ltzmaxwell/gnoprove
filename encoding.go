@@ -568,6 +568,9 @@ func (t *translator) mapField(typ types.Type) string {
 	if k == "" || v == "" {
 		return ""
 	}
+	if arr, ok := m.Key().Underlying().(*types.Array); ok && k == "Seq[Int]" && intWidth(arr.Elem()) != "U8" {
+		t.wideKeyMap = typ
+	}
 	name := "map_" + viperTag(k) + "_" + viperTag(v)
 	if t.mapFields[name] == "" {
 		t.mapFields[name] = fmt.Sprintf("field %s: Map[%s, %s]\n", name, k, v)

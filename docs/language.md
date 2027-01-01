@@ -1851,7 +1851,7 @@ chain/runtime
   assume func runtime.AssertOriginCall()
   assume pure func runtime.ChainHeight() int64
     ensures result >= 0
-  assume pure func unsafe.CurrentRealm() realm
+  assume func unsafe.CurrentRealm() realm
 
 chain/subpath
   assume func chain.SplitPkgSubPath(p string) (string, string, bool)
@@ -2323,7 +2323,7 @@ std/markdown
   assume pure func markdown.MatchCharsetN(s string, firstLo uint64, firstHi uint64, restLo uint64, restHi uint64, minLen int, maxLen int) bool
     ensures result ==> minLen <= len(s) && len(s) <= maxLen
   assume pure func markdown.CodeFence(content string, minCount int) string
-    ensures len(result) >= 1 && (minCount >= 1 ==> len(result) >= minCount)
+    ensures len(result) >= 1 && (1 <= minCount && minCount <= 1024 ==> len(result) >= minCount) && (minCount > 1024 ==> len(result) >= 1024)
   assume pure func markdown.EscapeBlockHazards(s string) string
     ensures len(result) >= 0
   assume pure func markdown.EscapeBlockHazardsRich(s string) string
@@ -3170,6 +3170,7 @@ reason about.
 | `unsupported in %s: the invariant on %s, because %s` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported in escaping closure: rule %s (`%s`), because it does not translate there`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported in init: `%s %s`, because nothing calls init and owes it: state an invariant, or assume it in the body`` | state the invariant in a form that translates, or drop what owes it |
+| ``unsupported in init: a second ticket for the same starting value, in the invariant conjunct `%s`: the two together may be more than there is`` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported in init: assuming the invariant conjunct `%s` at genesis, because its predicate's body quantifies, so what it grants cannot be checked against what init holds`` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported in init: could not compose multi-init body for %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported in init: the invariant `%s`, owed when package initialization ends, because it does not translate there`` | state the invariant in a form that translates, or drop what owes it |
@@ -3225,9 +3226,11 @@ reason about.
 | `unsupported: a callback supplied where %s is required must be a function literal, a package function, or a parameter bound to %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a contract-less call may write through its %s argument, whose reach the model cannot bound` | supply a function literal, package function or method value that fits the contract |
 | `unsupported: a contract-less call may write through its %s argument, whose reach the model cannot bound: %s` | supply a function literal, package function or method value that fits the contract |
+| `unsupported: a forall over strings is taken as given and triggered by the key of a map, and a %s here has lists of numbers for keys, which the model writes as strings are` | use a map key and value type the ghost language carries |
 | `unsupported: a list of numbers may stand for %s in {%s}, and this forall is taken as given: trigger it by %s as the argument of a function or the key of a map` | give the forall a trigger that has the string as an argument or as a map key |
 | `unsupported: a list of numbers may stand for %s, and this forall is taken as given: write a trigger with %s as the argument of a function or the key of a map` | give the forall a trigger that has the string as an argument or as a map key |
 | `unsupported: a package variable's first value calls %s, which requires %s, and no call checks that there: give the variable its value in init()` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: a package variable's first value calls %s, which takes a rule of this package as given or may run code that does, and no rule holds there yet: give the variable its value in init()` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a package variable's start value shares %s, by its address or a slice of it, because %s is a value here that has no address` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a quantifier put in an interface` | keep the dynamic type known where the clause reads it |
 | `` unsupported: a result is `result` or `result2` onwards, not `%s` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |

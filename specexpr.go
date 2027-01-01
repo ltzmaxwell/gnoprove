@@ -1817,6 +1817,7 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		if kt := s.typeOfSpec(x.Args[1]); kt != nil && !specTypesCompatible(s.t, kt, mapKeyType) {
 			return s.fail("has: map key has type %s, expected %s", s.t.viperOf(kt), s.t.viperOf(mapKeyType))
 		}
+		s.t.keyPlaced = s.t.keyPlaced || isString(mapKeyType)
 		k, ok := s.t.blankCanon(mapKeyType, s.into(x.Args[1], args[1], mapKeyType))
 		if !ok {
 			return s.fail("a map key holding a blank field is not in the ghost language here")
@@ -2446,6 +2447,7 @@ func (s *specTrans) index(x *ast.IndexExpr) string {
 		if kt := s.typeOfSpec(x.Index); kt != nil && !specTypesCompatible(s.t, kt, mapKeyType) {
 			return s.fail("map index key has type %s, expected %s", s.t.viperOf(kt), s.t.viperOf(mapKeyType))
 		}
+		s.t.keyPlaced = s.t.keyPlaced || isString(mapKeyType)
 		m, k := s.expr(x.X), s.into(x.Index, s.expr(x.Index), mapKeyType)
 		k, ok := s.t.blankCanon(mapKeyType, k)
 		if !ok {

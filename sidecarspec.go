@@ -66,6 +66,20 @@ func sidecarTexts() (out []string) {
 	return out
 }
 
+// unreadSidecars is the X.spec.gno beside each X.gno of a run without -spec.
+func unreadSidecars(paths []string) (out []string) {
+	if strings.TrimSpace(sidecarSpecFlag) != "" {
+		return nil
+	}
+	for _, path := range paths {
+		spec := strings.TrimSuffix(path, ".gno") + ".spec.gno"
+		if _, err := os.Stat(spec); err == nil && !slices.Contains(paths, spec) {
+			out = append(out, spec)
+		}
+	}
+	return out
+}
+
 type sidecarSig struct {
 	recv   string   // receiver name in sidecar stub, or "" if unnamed / not a method
 	params []string // positional parameter names in sidecar stub ("" for unnamed)

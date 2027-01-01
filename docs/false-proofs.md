@@ -95,7 +95,7 @@ also shared the inner structs and arrays of a value read from storage with its c
 copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tests at 18 places.
 
 <!-- fp-list:begin -->
-**566 of 576 closed, 10 open.**
+**583 of 593 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -259,7 +259,7 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`rules_file_other_literal`](../fp/rules_file_other_literal) | Closed | `REFUSED` | The elements of a literal were left out of the comparison; result<=2 is asserted, VM 5 |
 | [`rules_file_hides_a_parameter`](../fp/rules_file_hides_a_parameter) | Closed | `REFUSED` | The rules file leaves out a parameter named like a constant; result==5 is asserted, VM 9 |
 | [`rules_file_other_body`](../fp/rules_file_other_body) | Closed | `REFUSED` | The rules file gives Limit another body; result<=10 is asserted, VM 40 |
-| [`start_rewrites_a_body`](../fp/start_rewrites_a_body) | Closed | `FAILS` | The start of the package wrote its argument into the body of Mk; result.X==4 is asserted, VM 11 |
+| [`start_rewrites_a_body`](../fp/start_rewrites_a_body) | Closed | `REFUSED` | The start of the package wrote its argument into the body of Mk; result.X==4 is asserted, VM 11 |
 | [`rune_with_an_int`](../fp/rune_with_an_int) | Closed | `REFUSED` | The VM makes 'a' + 1 an int and not a rune; 1210065408 is asserted, VM 9800000000 |
 | [`library_encode_gets_shorter`](../fp/library_encode_gets_shorter) | Closed | `FAILS` | bech32.Encode writes the name in lower case, which can be shorter; 15 or more is asserted, VM 12 |
 | [`library_token_is_nil`](../fp/library_token_is_nil) | Closed | `FAILS` | ReadToken of a ledger made without NewToken; a token is asserted, VM nil |
@@ -675,6 +675,23 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`field_of_another_realms_unnamed_struct`](../fp/field_of_another_realms_unnamed_struct) | Closed | `FAILS` | u := oth.U; u.N = 5: a struct type with no name belongs to the realm that wrote it; result == 5 is asserted, the VM always panics |
 | [`nopanic_map_key_of_no_bytes_from_storage`](../fp/nopanic_map_key_of_no_bytes_from_storage) | Closed | `REFUSED` | A stored [0]byte is read back without its list, and a map stops on it; nopanic is asserted, the VM panics |
 | [`previous_realm_is_the_callers_own_value`](../fp/previous_realm_is_the_callers_own_value) | Closed | `FAILS` | A crossed call's cur.Previous() was the caller's cur; Prev(cross(cur)) == cur is asserted, the VM hands out a copy that is never current: false |
+| [`constant_hands_over_its_methods`](../fp/constant_hands_over_its_methods) | Closed | `REFUSED` | g(X) of a constant X gives g the method Error, which stops between two writes; the rule a == b and result == 0 are asserted, the VM gives 1 |
+| [`constant_gives_a_library_a_function`](../fp/constant_gives_a_library_a_function) | Closed | `REFUSED` | num.Go(X) of a constant X runs what its method gives, which writes our tree; result != 2 is asserted, the VM gives 2 |
+| [`coins_in_an_any_field_of_a_library`](../fp/coins_in_an_any_field_of_a_library) | Closed | `REFUSED` | num.H{c} holds our coins in an any, and its method sets Amount = 7; the two AmountOf are asserted equal, the VM gives 5 and 7 |
+| [`coins_in_a_value_handed_to_sort`](../fp/coins_in_a_value_handed_to_sort) | Closed | `REFUSED` | sort.Sort(num.Evil{c}) runs a library's Swap, which sets Amount = 7; the two AmountOf are asserted equal, the VM gives 5 and 7 |
+| [`coins_kept_in_an_any`](../fp/coins_kept_in_an_any) | Closed | `REFUSED` | keep = c puts our coins in an any that a callback reads and changes; the two AmountOf are asserted equal, the VM gives 5 and 7 |
+| [`any_nil_beside_a_pointer`](../fp/any_nil_beside_a_pointer) | Closed | `REFUSED` | any(nil) == p: the VM drops the any; result == false is asserted, the VM gives true |
+| [`any_one_beside_a_bare_one`](../fp/any_one_beside_a_bare_one) | Closed | `REFUSED` | any(1) == 1: the VM gives the second 1 no type; result is asserted true, the VM gives false |
+| [`code_fence_longer_than_the_cap`](../fp/code_fence_longer_than_the_cap) | Closed | `FAILS` | markdown.CodeFence("x", 2000) was promised 2000 long; len(result) >= 2000 is asserted, the VM stops at 1024 |
+| [`rule_taken_by_a_start_value`](../fp/rule_taken_by_a_start_value) | Closed | `REFUSED` | var v = Get() runs before init() makes late == 5; Get promises 5, the VM gives 0 |
+| [`rule_taken_by_a_method_of_a_start_value`](../fp/rule_taken_by_a_method_of_a_start_value) | Closed | `REFUSED` | var v = fi(T{}) calls T.Get through an interface before init(); Get promises 5, the VM gives 0 |
+| [`type_rule_taken_by_a_start_value`](../fp/type_rule_taken_by_a_start_value) | Closed | `REFUSED` | var v = Use(&T{3, 0}) breaks the rule t.n == t.m; Use promises 0, the VM gives 3 |
+| [`rule_over_map_keys_meets_a_number_list_key`](../fp/rule_over_map_keys_meets_a_number_list_key) | Closed | `REFUSED` | forall s string :: {has(m, s)} was used for m2[[1]int{300}]; result == 5 is asserted, the VM gives 3 |
+| [`library_new_tree_that_is_not_empty`](../fp/library_new_tree_that_is_not_empty) | Closed | `FAILS` | num.NewTree() gives a tree with a key and was read as avl.NewTree(); !has(tr, "k") is asserted, the VM has it |
+| [`one_start_ticket_taken_twice`](../fp/one_start_ticket_taken_twice) | Closed | `REFUSED` | Two rules owns(ASet(s)) gave init the ticket of one empty set twice; F is asserted to change nothing, the VM adds "x" |
+| [`conversion_stops_between_two_writes`](../fp/conversion_stops_between_two_writes) | Closed | `REFUSED` | T(oth.SS) stops between total = 5 and total = 0, and the caller recovers; Total() == 0 is asserted, the VM gives 5 |
+| [`unwritten_conversion_stops_between_two_writes`](../fp/unwritten_conversion_stops_between_two_writes) | Closed | `REFUSED` | list = oth.Names makes another realm's []string a List, which stops halfway; Total() == 0 is asserted, the VM gives 5 |
+| [`local_writes_the_rules_object_halfway`](../fp/local_writes_the_rules_object_halfway) | Closed | `REFUSED` | q := s.p; q.n = 5 stops before q.n = 0, and the caller recovers; only the contract of Run names c; Total() == 0 is asserted, the VM gives 5 |
 <!-- fp-list:end -->
 
 ---

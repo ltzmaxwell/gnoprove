@@ -171,7 +171,9 @@ func (s *writeScan) widens() (yes bool) {
 		ast.Inspect(u.node, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.TypeAssertExpr:
-				yes = yes || x.Type != nil && types.IsInterface(s.ti.typeOfAST(x.Type)) && (s.holds(x.X) || s.given.holds(x.X))
+				if typ := s.ti.typeOfAST(x.Type); x.Type != nil && (typ == nil || types.IsInterface(typ)) {
+					yes = yes || s.holds(x.X) || s.given.holds(x.X)
+				}
 			case *ast.TypeSwitchStmt:
 				for _, c := range x.Body.List {
 					for _, e := range c.(*ast.CaseClause).List {

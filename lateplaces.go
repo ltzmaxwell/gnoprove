@@ -89,7 +89,8 @@ func (s *writeScan) freshCall(x *ast.CallExpr, seen map[ast.Node]bool) bool {
 	cs, all := s.callees(x)
 	if !all && !(len(cs) == 1 && cs[0].native()) {
 		// An unknown body's interface result is a value no contract describes.
-		return types.IsInterface(s.ti.typeOfAST(x))
+		typ := s.ti.typeOfAST(x)
+		return typ != nil && types.IsInterface(typ)
 	}
 	for _, c := range cs {
 		if c.unit == nil || seen[c.unit.node] {

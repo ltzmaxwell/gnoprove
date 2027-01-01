@@ -389,17 +389,18 @@ func respelled(pc *packageCheck, files map[string]string, way func(*rewriter, as
 // fineAnotherWay is what is translated right in another spelling only: the
 // refusal itself asks for that one, or the prover rejects the false promise.
 var fineAnotherWay = map[string]string{
-	"fp/part_of_a_promoted_field, every step named":                   "the refusal asks for it",
-	"fp/promoted_write_asks_the_holder/witness.gno, every step named": "the refusal asks for it",
-	"fp/shift_assignment_by_a_narrow_count, written out":              "the refusal asks for it",
-	"fp/old_of_a_changed_pointer, through a pointer":                  "p is a cell then, and old reads the cell",
-	"fp/old_of_a_changed_pointer, through a function":                 "p is a cell then, and old reads the cell",
-	"fp/range_map_subject_reassigned, through a function":             "the loop walks the map it began with",
-	"fp/range_map_subject_reassigned, through a list":                 "the loop walks the map it began with",
-	"fp/range_map_subject_reassigned, through a map":                  "the loop walks the map it began with",
-	"fp/range_map_subject_reassigned, through a struct":               "the loop walks the map it began with",
-	"fp/range_map_subject_reassigned, through a variable":             "the loop walks the map it began with",
-	"fp/range_map_subject_reassigned, through an any":                 "the loop walks the map it began with",
+	"fp/local_writes_the_rules_object_halfway/witness.gno, function in a variable": "a call of an unknown function owes the rule first: the prover rejects it",
+	"fp/part_of_a_promoted_field, every step named":                                "the refusal asks for it",
+	"fp/promoted_write_asks_the_holder/witness.gno, every step named":              "the refusal asks for it",
+	"fp/shift_assignment_by_a_narrow_count, written out":                           "the refusal asks for it",
+	"fp/old_of_a_changed_pointer, through a pointer":                               "p is a cell then, and old reads the cell",
+	"fp/old_of_a_changed_pointer, through a function":                              "p is a cell then, and old reads the cell",
+	"fp/range_map_subject_reassigned, through a function":                          "the loop walks the map it began with",
+	"fp/range_map_subject_reassigned, through a list":                              "the loop walks the map it began with",
+	"fp/range_map_subject_reassigned, through a map":                               "the loop walks the map it began with",
+	"fp/range_map_subject_reassigned, through a struct":                            "the loop walks the map it began with",
+	"fp/range_map_subject_reassigned, through a variable":                          "the loop walks the map it began with",
+	"fp/range_map_subject_reassigned, through an any":                              "the loop walks the map it began with",
 }
 
 // TestEqualCodeTyped is TestEqualCode for spellings that need the types.

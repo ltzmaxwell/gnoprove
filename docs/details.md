@@ -77,7 +77,9 @@ files the backend accepts
 Inter-realm filetest agreement (`sh scripts/check-filetests.sh`, `oracle/FILETESTS`, with known-open VM loopholes tracked in `filetests/loopholes.txt`):
 
 ```
-filetests   agree 159 of 159 scored, disagree 0, other 214   of 373 rows (297 distinct files)   `7c0d7e340`
+filetests   agree 167 of 182 scored, disagree 15, other 287   of 469 rows (390 distinct files)   `0b32dcfaf`
 ```
+
+All 15 are refusals of code the VM runs (over-strict); none is a proof of something the VM breaks.
 
 `translated` only means Viper came out; **`well-formed`** means the backend accepted the file; neither means *verified* without a meaningful specification.

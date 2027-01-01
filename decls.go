@@ -2683,6 +2683,9 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		typeClauses = clauses
 		entryInvReqs = append(entryInvReqs, grants...)
 		entryInvReqs = append(entryInvReqs, clauses...)
+		if len(invs) > 0 || len(clauses) > 0 {
+			t.takesRule[gnoDisplayName(fd)] = len(author) > 0 || t.nopanicOn()
+		}
 		aliasClauses := append(append([]string(nil), author...), t.globalClauses(t.declName(fd))...)
 		aliasClauses = append(aliasClauses, entryInvReqs...)
 		t.refuseAliasedGlobalGrants(fd, aliasClauses, autoGrants, formals)
@@ -2754,6 +2757,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		for _, inv := range t.invariants {
 			if out := t.packageClause("requires "+t.renameBoundK(inv, fd), scope, fd); strings.TrimSpace(out) != "" {
 				contract = append(contract, out)
+				t.takesRule[gnoDisplayName(fd)] = len(author) > 0 || t.nopanicOn()
 				if keeps {
 					contract = append(contract, t.packageClause("ensures "+t.renameBoundK(inv, fd), scope, fd))
 				}
@@ -3534,6 +3538,27 @@ type inferFn struct {
 
 var inferTreeWrites = map[string]bool{"Set": true, "Remove": true}
 
+// markSourceNopanic puts the nopanic lines of the source on each function, for
+// attachSidecarSpecs to count those of a -spec file with them.
+func (t *translator) markSourceNopanic(files []*gnolang.FileNode, srcs [][]string) {
+	lines := t.lines
+	for i, fn := range files {
+		t.lines, t.nopanicAt, t.nopanicIf = srcs[i], map[int]bool{}, map[int]nopanicIfInfo{}
+		for _, d := range fn.Decls {
+			fd, ok := d.(*gnolang.FuncDecl)
+			if !ok {
+				continue
+			}
+			line := fd.GetSpan().Pos.Line
+			if t.annotationsAbove(line); t.nopanicAt[line] {
+				fd.SetAttribute(nopanicAttr, true)
+				fd.SetAttribute(nopanicIfAttr, t.nopanicIf[line])
+			}
+		}
+	}
+	t.lines, t.nopanicBad = lines, nil
+}
+
 // inferSources decides, once per translation and before any pass, the
 // permissions each function is given without the author writing them
 // (gnoprove-readable.md section 3). They ride on the FuncDecl.
@@ -3543,11 +3568,16 @@ func inferSources(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) 
 	}
 	h := newTranslator(strings.Join(srcs[0], "\n"), tis[0])
 	h.pkg = tis[0].pkg.Name()
+	h.markSourceNopanic(files, srcs)
+	h.attachSidecarSpecs(files, srcs)
 	h.findObjectTrees(files, srcs, tis)
 	treePred, invTypes, fns := false, map[string]bool{}, map[string]*inferFn{}
 	var order []*inferFn
 	seen := map[string]bool{}
-	h.pkgHasValueMap = packageUsesValueMap(srcs)
+	h.pkgHasValueMap = h.pkgHasValueMap || packageUsesValueMap(srcs)
+	for _, inv := range h.tinv.invs { // those of a -spec file
+		invTypes[inv.typ] = true
+	}
 	for i, fn := range files {
 		if i >= len(tis) || tis[i] == nil || tis[i].pkg == nil {
 			continue
@@ -3556,7 +3586,7 @@ func inferSources(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) 
 		// Line numbers repeat across files: the nopanic marks are per file.
 		h.nopanicAt = map[int]bool{}
 		h.nopanicIf = map[int]nopanicIfInfo{}
-		uses := h.specImports()
+		uses := append(h.specImports(), h.sidecarUses...)
 		decls, _ := expandSpec(h, append(uses, dropImpliedForSpec(uses, impliedModules(fn))...), seen, h.pkgHasValueMap)
 		for _, d := range decls {
 			treePred = treePred || strings.Contains("\n"+d, "\npredicate Tree(")
@@ -3660,6 +3690,11 @@ func inferSources(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) 
 		f.fd.SetAttribute(calleeClausesAttr, append(append([]string{}, f.author...), f.clauses...))
 		if f.nopanic {
 			f.fd.SetAttribute(nopanicAttr, true)
+			if own, beside := f.fd.GetAttribute(sidecarNopanicAttr).(nopanicLines); beside { // counted with a -spec file's
+				f.npIf, _ = f.fd.GetAttribute(nopanicIfAttr).(nopanicIfInfo)
+				own.info.pure = f.pure
+				f.fd.SetAttribute(sidecarNopanicAttr, own)
+			}
 			f.npIf.pure = f.pure
 			f.fd.SetAttribute(nopanicIfAttr, f.npIf)
 		}
@@ -3725,6 +3760,9 @@ func (t *translator) inferScan(fd *gnolang.FuncDecl) *inferFn {
 	}
 	f.key = inferKey(recvBase, string(fd.Name))
 	f.author, f.pure = splitPure(t.annotationsAbove(fd.GetSpan().Pos.Line))
+	if slices.ContainsFunc(f.author, maySugarRe.MatchString) { // a -spec file's are as written
+		f.author = (&sugarEnv{t: t, sc: t.scopeFor(fd), fd: fd, objects: len(t.tinv.objTrees) > 0}).clauses(f.author)
+	}
 	f.nopanic = t.nopanicAt[fd.GetSpan().Pos.Line]
 	f.npIf = t.nopanicIf[fd.GetSpan().Pos.Line]
 	sig := t.signatureOf(fd)
@@ -4182,18 +4220,7 @@ func (t *translator) permissionPremises(fd *gnolang.FuncDecl, contract []string,
 	}
 	// Sidecar clauses arrive after desugarSources; desugar them here so
 	// owns/reads/preserves get the exact same separation premises as inline acc.
-	norm := make([]string, len(contract))
-	env := &sugarEnv{t: t, sc: sc, fd: fd, objects: len(t.tinv.objModels) > 0}
-	for i, c := range contract {
-		if kw, expr, ok := strings.Cut(strings.TrimSpace(c), " "); ok &&
-			(kw == "requires" || kw == "ensures" || kw == "preserves") &&
-			maySugarRe.MatchString(expr) {
-			if out, err := env.desugar(expr); err == "" {
-				c = kw + " " + out
-			}
-		}
-		norm[i] = c
-	}
+	norm := (&sugarEnv{t: t, sc: sc, fd: fd, objects: len(t.tinv.objModels) > 0}).clauses(contract)
 	elem := map[string]types.Type{}
 	var held []string
 	note := func(v *types.Var) {

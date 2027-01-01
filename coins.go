@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/types"
 	"maps"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -22,12 +24,16 @@ func reachesCoins(typ types.Type) bool {
 // refuseCoinsHanded refuses a call whose callee may write coins it is handed,
 // and one that runs code of others beside coins they may hold.
 func (t *translator) refuseCoinsHanded(callee string, call *gnolang.CallExpr, unknown bool) {
-	if !t.chainCoinsPureActive() || t.ti == nil || t.stdlibCall(call) {
+	if !t.chainCoinsPureActive() || t.ti == nil || t.stdlibCall(call) && !t.givenCode(call) {
 		return
 	}
 	if unknown || t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] || t.mutatesArgs[callee] {
-		for i, a := range call.Args {
-			if reachesCoins(t.ti.at(a.GetSpan())) && !t.onlyReads(call, i) {
+		given := slices.Clone(call.Args)
+		if sel, ok := call.Func.(*gnolang.SelectorExpr); ok && t.ti.ownFunc(sel) == nil && !t.ti.isPackage(sel.X.GetSpan()) {
+			given = append(given, sel.X)
+		}
+		for i, a := range given {
+			if t.leadsToCoins(a) && (i >= len(call.Args) || !t.onlyReads(call, i)) {
 				t.errorf(call.GetSpan(), "unsupported: handing the coins in %s to a call that may change them: AmountOf and validCoins are read off the slice, not its elements", exprSrc(a))
 				return
 			}
@@ -43,6 +49,37 @@ func (t *translator) refuseCoinsHanded(callee string, call *gnolang.CallExpr, un
 	if at != "" {
 		t.errorf(call.GetSpan(), "unsupported: a call that may run code of others beside the coins in %s, which that code may hold and change: AmountOf and validCoins are read off the slice, not its elements", at)
 	}
+}
+
+// leadsToCoins: e is, holds or points to coins, by its type or, behind an
+// interface, by what was put there; what came from outside may be any coins
+// this function reads.
+func (t *translator) leadsToCoins(e gnolang.Expr) bool {
+	typ := t.ti.at(e.GetSpan())
+	if reachesCoins(typ) {
+		return true
+	}
+	if t.pt == nil || typ == nil || !typeReaches(typ, nil, mayBeCode) {
+		return false
+	}
+	for _, o := range t.pt.leadTo(t.launderObjects(e)) {
+		if reachesCoins(t.pt.memory(o)) || isExt(o) && t.coinsOfOthers(t.curFD) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// givenCode: call hands over a function, or a value that may have methods the
+// standard library did not write.
+func (t *translator) givenCode(call *gnolang.CallExpr) bool {
+	return slices.ContainsFunc(call.Args, func(a gnolang.Expr) bool {
+		return typeReaches(t.ti.at(a.GetSpan()), nil, func(h types.Type) bool {
+			n, ok := types.Unalias(h).(*types.Named)
+			std := ok && (n.Obj().Pkg() == nil || !strings.Contains(n.Obj().Pkg().Path(), "."))
+			return mayBeCode(h) || !std && runnable(h)
+		})
+	})
 }
 
 // packageCoins names a package variable that leads to coins and that a promise
@@ -169,6 +206,56 @@ func (ti *typeIndex) stdlibCallAST(e ast.Expr) bool {
 	return f != nil && f.Pkg() != nil && f.Pkg() != ti.pkg && !strings.Contains(f.Pkg().Path(), ".")
 }
 
+// othersHold: what e, a list made here, may be is kept by someone outside. The
+// chain's own banker changes no coins it is sent.
+func (t *translator) othersHold(e gnolang.Expr) bool {
+	p := t.pt
+	if p == nil {
+		return false
+	}
+	if _, seen := p.at[e]; !seen {
+		return true
+	}
+	mine := slices.DeleteFunc(t.launderObjects(e), func(o string) bool { return isExt(o) || !p.held[o] && !p.lent[o] })
+	if len(mine) == 0 || len(p.toBank) == 0 {
+		return len(mine) > 0
+	}
+	var out []string
+	put := func(cell string) { out = append(out, sortedKeys(p.pts[cell])...) }
+	for name := range p.ran {
+		for j := range max(len(p.funcs[name].Type.Results), 1) {
+			put(fmt.Sprintf("fx:%s:result:%d", name, j))
+		}
+	}
+	for o, res := range p.litResults {
+		for j := range res {
+			put(fmt.Sprintf("lit:%s:%d", o, j))
+		}
+	}
+	for _, x := range p.exits {
+		if !p.toBank[x.cell] {
+			put(x.cell)
+		}
+	}
+	for o := range p.objs {
+		if isExt(o) {
+			out = append(out, o)
+		}
+	}
+	out = p.leadTo(out)
+	return slices.ContainsFunc(mine, func(o string) bool { return slices.Contains(out, o) })
+}
+
+// sendsCoins: call is Banker.SendCoins of chain/banker.
+func (t *translator) sendsCoins(call *gnolang.CallExpr) bool {
+	sel, ok := call.Func.(*gnolang.SelectorExpr)
+	if !ok || t.ti.isPackage(sel.X.GetSpan()) {
+		return false
+	}
+	m := t.ti.methodOf(sel.GetSpan(), string(sel.Sel))
+	return m != nil && m.Name() == "SendCoins" && m.Pkg() != nil && m.Pkg().Path() == "chain/banker"
+}
+
 // coinsOfOthers names coins fd reads that it did not make itself, or "".
 func (t *translator) coinsOfOthers(fd *gnolang.FuncDecl) string {
 	if fd == nil {
@@ -227,14 +314,19 @@ func (t *translator) coinsOfOthers(fd *gnolang.FuncDecl) string {
 			own[string(nm.Name)] = mine
 		}
 	})
-	each(func(_ []gnolang.Node, n gnolang.Node) {
+	each(func(ns []gnolang.Node, n gnolang.Node) {
 		e, ok := n.(gnolang.Expr)
 		if !ok || others != "" {
 			return
 		}
+		if as, ok := ns[len(ns)-1].(*gnolang.AssignStmt); ok && slices.Contains(as.Lhs, e) {
+			if nm, ok := e.(*gnolang.NameExpr); ok && own[string(nm.Name)] {
+				return // where it is set, nothing is read
+			}
+		}
 		switch x := e.(type) {
 		case *gnolang.NameExpr:
-			if mine, seen := own[string(x.Name)]; seen && mine || t.ti.denotesType(x.GetSpan()) || t.ti.isPackage(x.GetSpan()) {
+			if mine, seen := own[string(x.Name)]; seen && mine && !t.othersHold(x) || t.ti.denotesType(x.GetSpan()) || t.ti.isPackage(x.GetSpan()) {
 				return
 			}
 		case *gnolang.SelectorExpr:

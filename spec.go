@@ -787,7 +787,7 @@ func (s *specTrans) quantifier(q quantified) string {
 	defer func() { s.t.placed = outer }()
 	for _, trig := range triggers {
 		var terms []string
-		s.t.placed = map[string]bool{}
+		s.t.placed, s.t.keyPlaced = map[string]bool{}, false
 		trigTrans := &specTrans{t: s.t, sc: inner.sc, fd: s.fd, inTrigger: true, inBody: s.inBody}
 		for _, term := range splitArgs(trig) {
 			text := trigTrans.text(term)
@@ -800,6 +800,13 @@ func (s *specTrans) quantifier(q quantified) string {
 			if !s.t.placed[name] && s.err == "" {
 				return s.fail("unsupported: a list of numbers may stand for %s in {%s}, and this forall is taken as given: trigger it by %s as the argument of a function or the key of a map", name, trig, name)
 			}
+		}
+		if len(strs) > 0 && s.t.keyPlaced {
+			at := gnolang.Span{}
+			if s.fd != nil {
+				at = s.fd.GetSpan()
+			}
+			s.t.stringKeyRule = &at
 		}
 		parts = append(parts, "{"+strings.Join(terms, ", ")+"}")
 	}
@@ -1113,8 +1120,10 @@ func (t *translator) annotationsAbove(line int) []string {
 	var raw []string
 	nopanics := 0
 	delete(t.nopanicIf, line)
-	if line < 2 {
-		return nil // a synthetic block has no source line above it
+	if line < 2 || line > len(t.lines) {
+		// A synthetic block has no source line above it; a //line directive
+		// can name one past the end, and then the file is refused.
+		return nil
 	}
 	for _, i := range annotationLines(t.lines, line) {
 		clause := specClauseText(t.lines[i])
@@ -3000,6 +3009,22 @@ func (t *translator) typeInvScope(typ, binder, clause string) *specScope {
 		binder = found[0]
 	}
 	return &specScope{names: map[string]types.Type{binder: types.NewPointer(tn.Type())}, pkg: t.ti.pkg}
+}
+
+// clauses writes out the sugar of a contract's clauses; one it cannot read stays.
+func (e *sugarEnv) clauses(contract []string) []string {
+	norm := make([]string, len(contract))
+	for i, c := range contract {
+		if kw, expr, ok := strings.Cut(strings.TrimSpace(c), " "); ok &&
+			(kw == "requires" || kw == "ensures" || kw == "preserves") &&
+			maySugarRe.MatchString(expr) {
+			if out, err := e.desugar(expr); err == "" {
+				c = kw + " " + out
+			}
+		}
+		norm[i] = c
+	}
+	return norm
 }
 
 // desugarContract rewrites the sugar in the contract above fd. A clause

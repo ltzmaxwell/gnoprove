@@ -1778,7 +1778,11 @@ func emptyTreeDecl(vd *gnolang.ValueDecl, ti *typeIndex, objSpec string) (string
 		return "", false
 	}
 	sel, ok := call.Func.(*gnolang.SelectorExpr)
-	return name, ok && sel.Sel == "NewTree" && ti.isPackage(sel.X.GetSpan())
+	if !ok || sel.Sel != "NewTree" {
+		return name, false
+	}
+	pn, ok := ti.objectAt(sel.X.GetSpan()).(*types.PkgName)
+	return name, ok && avlPathRe.MatchString(pn.Imported().Path())
 }
 
 // genesisStart is one starting assignment: the names it sets and its value.

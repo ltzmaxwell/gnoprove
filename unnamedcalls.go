@@ -137,6 +137,121 @@ func (t *translator) refuseOwedStarts(paths []string) {
 	}
 }
 
+// refuseRuledStarts refuses a package variable's first value that runs, or hands
+// a library, code of ours that takes a rule as given: init() makes it true later.
+func (t *translator) refuseRuledStarts(paths []string) {
+	if t.ti == nil || t.ti.goInfo == nil || len(t.takesRule) == 0 {
+		return
+	}
+	r := startRun{t, t.ti.goInfo, t.ti.codeIndexOf()}
+	info := r.info
+	for _, f := range t.ti.goFiles {
+		if !slices.ContainsFunc(paths, func(p string) bool {
+			return filepath.Base(p) == filepath.Base(t.ti.goFset.Position(f.Pos()).Filename)
+		}) {
+			continue
+		}
+		for _, d := range f.Decls {
+			g, ok := d.(*ast.GenDecl)
+			if !ok || g.Tok != token.VAR {
+				continue
+			}
+			ast.Inspect(g, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok || info.Types[call.Fun].IsType() || info.Types[call.Fun].IsBuiltin() {
+					return true
+				}
+				fn := namedFunc(info, call.Fun)
+				seen := map[*ast.FuncDecl]bool{}
+				if fn != nil && !openMethod(fn) && (fn.Pkg() == t.ti.pkg && !r.ruled(fn, seen) || fn.Pkg() != t.ti.pkg && !r.gives(call, seen)) {
+					return true
+				}
+				p := t.ti.goFset.Position(call.Pos())
+				at := gnolang.Pos{Line: p.Line, Column: p.Column}
+				t.errorf(gnolang.Span{Pos: at, End: at}, "unsupported: a package variable's first value calls %s, which takes a rule of this package as given or may run code that does, and no rule holds there yet: give the variable its value in init()", types.ExprString(call.Fun))
+				return true
+			})
+		}
+	}
+}
+
+// startRun tells what a first value may run before any rule holds.
+type startRun struct {
+	t    *translator
+	info *types.Info
+	ix   *codeIndex
+}
+
+// ruled: fn is ours and may take a rule as given. One that promises nothing and
+// is sealed cannot tell whether the rule holds.
+func (r startRun) ruled(fn *types.Func, seen map[*ast.FuncDecl]bool) bool {
+	at := r.ix.decls[fn.Origin()]
+	if fn.Pkg() != r.t.ti.pkg || at == nil {
+		return false
+	}
+	promises, takes := r.t.takesRule[astDisplayName(at.node.(*ast.FuncDecl))]
+	return promises || takes && !r.sealed(at.node.(*ast.FuncDecl), seen)
+}
+
+// gives: call hands a library a value of a type of ours with a method that
+// takes a rule, or a value that may hide one.
+func (r startRun) gives(call *ast.CallExpr, seen map[*ast.FuncDecl]bool) bool {
+	given := slices.Clone(call.Args)
+	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && r.info.Selections[sel] != nil {
+		given = append(given, sel.X)
+	}
+	hands := func(h types.Type) bool {
+		if n, ok := types.Unalias(h).(*types.Named); ok && n.Obj().Pkg() == r.t.ti.pkg {
+			for m := range types.NewMethodSet(types.NewPointer(n)).Methods() {
+				if fn, _ := m.Obj().(*types.Func); fn != nil && r.ruled(fn, seen) {
+					return true
+				}
+			}
+		}
+		return mayBeCode(h) && !isRealmType(h) && !isVMSealedInterface(h)
+	}
+	return slices.ContainsFunc(given, func(a ast.Expr) bool {
+		tv := r.info.Types[a]
+		return tv.Type != nil && !tv.IsNil() && typeReaches(tv.Type, nil, hands)
+	})
+}
+
+// sealed: fd names no package variable and runs only builtins, library code
+// that gets nothing of ours to run, and functions like itself.
+func (r startRun) sealed(fd *ast.FuncDecl, seen map[*ast.FuncDecl]bool) bool {
+	if seen[fd] {
+		return true
+	}
+	seen[fd] = true
+	if promises := r.t.takesRule[astDisplayName(fd)]; promises || fd.Body == nil {
+		return false
+	}
+	ok := true
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.Ident:
+			v, _ := r.info.Uses[x].(*types.Var)
+			ok = ok && (v == nil || !packageVar(v))
+		case *ast.CallExpr:
+			if r.info.Types[x.Fun].IsType() || r.info.Types[x.Fun].IsBuiltin() {
+				return ok
+			}
+			fn := staticCallee(r.info, x)
+			switch {
+			case !ok || fn == nil:
+				ok = false
+			case fn.Pkg() != r.t.ti.pkg:
+				ok = !r.gives(x, seen)
+			default:
+				at := r.ix.decls[fn.Origin()]
+				ok = at != nil && r.sealed(at.node.(*ast.FuncDecl), seen)
+			}
+		}
+		return ok
+	})
+	return ok
+}
+
 // owedAnyway: a call that breaks clause gets nowhere, for fd panics on it first.
 // What a ticket says beside itself is in owed on its own.
 func (t *translator) owedAnyway(fd *ast.FuncDecl, clause string) bool {

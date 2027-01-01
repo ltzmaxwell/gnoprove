@@ -712,6 +712,9 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 			fmt.Printf("ASSUMED (body not translated, contract taken on trust): %s\n",
 				strings.Join(t.assumed, ", "))
 		}
+		for _, spec := range unreadSidecars(paths) {
+			fmt.Printf("NOT READ (its promises count only with -spec): %s\n", spec)
+		}
 	}
 	if faults := selfCheckWithTranslator(vpr, t); len(faults) > 0 {
 		vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)

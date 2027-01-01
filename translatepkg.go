@@ -172,6 +172,10 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 	}
 	t.refuseOwedUnnamed(t.entryRequires(paths, vpr))
 	t.refuseOwedStarts(paths)
+	t.refuseRuledStarts(paths)
+	if t.stringKeyRule != nil && t.wideKeyMap != nil {
+		t.errorf(*t.stringKeyRule, "unsupported: a forall over strings is taken as given and triggered by the key of a map, and a %s here has lists of numbers for keys, which the model writes as strings are", t.wideKeyMap)
+	}
 	t.refuseLostContracts()
 	t.refuseMacros(vpr)
 	t.nopanicCheckRaw(vpr)
