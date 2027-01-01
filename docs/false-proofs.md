@@ -95,7 +95,7 @@ also shared the inner structs and arrays of a value read from storage with its c
 copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tests at 18 places.
 
 <!-- fp-list:begin -->
-**565 of 575 closed, 10 open.**
+**566 of 576 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -674,6 +674,7 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`nopanic_comparison_with_another_realms_array`](../fp/nopanic_comparison_with_another_realms_array) | Closed | `REFUSED` | a == oth.AA makes my [2]int an oth.A; nopanic is asserted, the VM always panics |
 | [`field_of_another_realms_unnamed_struct`](../fp/field_of_another_realms_unnamed_struct) | Closed | `FAILS` | u := oth.U; u.N = 5: a struct type with no name belongs to the realm that wrote it; result == 5 is asserted, the VM always panics |
 | [`nopanic_map_key_of_no_bytes_from_storage`](../fp/nopanic_map_key_of_no_bytes_from_storage) | Closed | `REFUSED` | A stored [0]byte is read back without its list, and a map stops on it; nopanic is asserted, the VM panics |
+| [`previous_realm_is_the_callers_own_value`](../fp/previous_realm_is_the_callers_own_value) | Closed | `FAILS` | A crossed call's cur.Previous() was the caller's cur; Prev(cross(cur)) == cur is asserted, the VM hands out a copy that is never current: false |
 <!-- fp-list:end -->
 
 ---

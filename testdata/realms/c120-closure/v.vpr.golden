@@ -303,6 +303,9 @@ domain RealmClass {
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
 }
 
+// frameRealmAddr(r): the address the realm value r presents to the caller.
+function frameRealmAddr(r: Ref): Seq[Int]
+
 // ---- declared outside this package ----
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
@@ -317,22 +320,25 @@ method Main(cur: Ref)
   var top: Int
   var tmp0: Int
   var tmp1: Ref
-  var tmp4: Ref
+  var tmp2: Ref
+  var tmp6: Ref
   inhale frameOf(cur) == top
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 103, 110, 111, 112, 114, 111, 118, 101, 47, 114, 101, 97, 108, 109, 115, 47, 99, 49, 50, 48, 99, 108, 111, 115, 117, 114, 101) // the crossing entry runs in its own realm
   assert frameOf(cur) == top // cross: r must be the topmost crossing frame's cur
   inhale frameOf(tmp1) == tmp0
-  inhale framePrev(tmp0) == cur // cross: tmp1's previous realm is r
-  tmp4 := new(lit1_env_cur)
-  inhale closureTag(tmp4) == 1
-  tmp4.lit1_env_cur := cur
-  fold ClosureEnv(tmp4)
-  runClosure(tmp1, tmp4)
+  inhale framePrev(tmp0) == tmp2 // cross: tmp1's previous realm, a copy of r's fields and not r
+  inhale frameRealmPath(tmp2) == frameRealmPath(cur) && frameRealmAddr(tmp2) == frameRealmAddr(cur)
+  inhale frameIsUserRun(tmp2) == frameIsUserRun(cur) && framePrev(frameOf(tmp2)) == framePrev(frameOf(cur))
+  tmp6 := new(lit1_env_cur)
+  inhale closureTag(tmp6) == 1
+  tmp6.lit1_env_cur := cur
+  fold ClosureEnv(tmp6)
+  runClosure(tmp1, tmp6)
   slot_reentry()
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp4)
+  unfold ClosureEnv(tmp6)
 }
 
 method runClosure(cur: Ref, run: Ref)
@@ -353,11 +359,14 @@ method lit1(fval: Ref, top1: Int)
   requires unfolding ClosureEnv(fval) in frameOf(fval.lit1_env_cur) == top1 // inferred: cross(cur) inside
   ensures  ClosureEnv(fval)
 {
-  var tmp2: Int
-  var tmp3: Ref
+  var tmp3: Int
+  var tmp4: Ref
+  var tmp5: Ref
   unfold ClosureEnv(fval)
   assert frameOf(fval.lit1_env_cur) == top1 // cross: r must be the topmost crossing frame's cur
-  inhale frameOf(tmp3) == tmp2
-  inhale framePrev(tmp2) == fval.lit1_env_cur // cross: tmp3's previous realm is r
+  inhale frameOf(tmp4) == tmp3
+  inhale framePrev(tmp3) == tmp5 // cross: tmp4's previous realm, a copy of r's fields and not r
+  inhale frameRealmPath(tmp5) == frameRealmPath(fval.lit1_env_cur) && frameRealmAddr(tmp5) == frameRealmAddr(fval.lit1_env_cur)
+  inhale frameIsUserRun(tmp5) == frameIsUserRun(fval.lit1_env_cur) && framePrev(frameOf(tmp5)) == framePrev(frameOf(fval.lit1_env_cur))
   fold ClosureEnv(fval)
 }

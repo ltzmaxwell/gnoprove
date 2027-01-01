@@ -229,7 +229,7 @@ EXPOSURE_GEN     refused 854
 EXPOSURE_GEN     vm-run 266
 EXPOSURE_GEN     vm-confirmed 266
 EXPOSURE_GEN     misses 0
-EXPOSURE_DYN     scenarios 60
+EXPOSURE_DYN     scenarios 61
 EXPOSURE_DYN     dynamic-units 69
 EXPOSURE_DYN     static-entries 164
 EXPOSURE_DYN     over-approximation 117

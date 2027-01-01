@@ -1,0 +1,78 @@
+# The VM's own tests asked backwards (scripts/vm-claims.sh): a value is claimed
+# not to be what the VM printed, and a proof of that is a wrong proof.
+name: vm-claims
+
+on:
+  schedule:
+    - cron: '20 9 * * 0'
+  workflow_dispatch:
+    inputs:
+      args:
+        description: 'More flags of vmclaims, for example -only zrealm'
+        required: false
+        default: ''
+
+concurrency:
+  group: gnoprove-vm-claims
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  GNO_REPO: ${{ vars.GNO_REPO || 'https://github.com/gnolang/gno' }}
+
+defaults:
+  run:
+    working-directory: tools/gnoprove
+
+jobs:
+  claims:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools/gnoprove
+      - uses: ./tools/gnoprove/.github/actions/setup
+        with:
+          gno-repo: ${{ env.GNO_REPO }}
+          verdicts: vm-claims
+      - name: z3 and the prover image
+        run: |
+          sh get-z3.sh
+          docker pull -q "$(sed -nE 's/^const pinnedImage = "(.*)"$/\1/p' main.go)"
+      - name: ask
+        env:
+          PART: ${{ matrix.part }}/10
+          ARGS: ${{ inputs.args }}
+          WORKERS: '3' # one prover call leaves most of the machine idle
+        run: sh scripts/vm-claims.sh results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vm-claims-${{ matrix.part }}
+          path: tools/gnoprove/results
+          retention-days: 90
+
+  total:
+    if: always()
+    needs: claims
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools/gnoprove
+      - uses: actions/download-artifact@v4
+        with:
+          path: tools/gnoprove/results
+      - name: add the machines up
+        run: |
+          rc=0
+          MACHINES=10 sh scripts/vm-claims.sh -sum results > total.md || rc=$?
+          { echo "gnoprove $(git rev-parse --short HEAD), gno $(cut -c1-8 GNO_COMMIT)"; echo; cat total.md; } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$rc"

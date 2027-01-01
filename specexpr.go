@@ -576,30 +576,30 @@ func (s *specTrans) into(e ast.Expr, text string, want types.Type) string {
 			if wide := s.wideList(e); wide != nil {
 				return s.fail("unsupported: `%s` is a list of %s and a %s is wanted here", types.ExprString(e), wide, want)
 			}
-			s.t.place(e)
+			s.place(e)
 		}
 		return text
 	}
-	s.t.place(e)
+	s.place(e)
 	return s.boxed(e, s.value(e, text), want)
 }
 
 // place notes the names whose value makes up e, which goes where only a string
 // or an interface can be: whatever the prover puts there for them is a string.
-func (t *translator) place(e ast.Expr) {
+func (s *specTrans) place(e ast.Expr) {
 	switch x := ast.Unparen(e).(type) {
 	case *ast.Ident:
-		if t.placed != nil {
-			t.placed[x.Name] = true
+		if s.t.placed != nil {
+			s.t.placed[x.Name] = true
 		}
 	case *ast.BinaryExpr:
 		if x.Op == token.ADD {
-			t.place(x.X)
-			t.place(x.Y)
+			s.place(x.X)
+			s.place(x.Y)
 		}
 	case *ast.CallExpr: // a conversion
-		if id, ok := x.Fun.(*ast.Ident); ok && len(x.Args) == 1 && (id.Name == "string" || id.Name == "address" || id.Name == "any") {
-			t.place(x.Args[0])
+		if id, ok := x.Fun.(*ast.Ident); ok && len(x.Args) == 1 && s.builtinName(id.Name) && (id.Name == "string" || id.Name == "address" || id.Name == "any") {
+			s.place(x.Args[0])
 		}
 	}
 }

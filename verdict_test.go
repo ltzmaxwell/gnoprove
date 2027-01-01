@@ -1001,7 +1001,7 @@ func TestP34CheckReadmeDetectsDrift(t *testing.T) {
 		new  string
 	}{
 		{"speclib_count", "**62 GnoVM-oracle-verified specification modules**", "**61 GnoVM-oracle-verified specification modules**"},
-		{"wave_source_count", "661 annotated / 670 source functions", "661 annotated / 671 source functions"},
+		{"wave_source_count", "661 annotated / 671 source functions", "661 annotated / 672 source functions"},
 		{"wave_pass_count", " of 70 packages prove today", "0 of 70 packages prove today"},
 		{"lean_theorem_count", "(31 theorems:", "(32 theorems:"},
 		{"golden_count", "(20 of 20 functions)", "(19 of 20 functions)"},
@@ -1034,8 +1034,8 @@ func TestP34CheckReadmeDetectsDrift(t *testing.T) {
 				t.Fatal(err)
 			}
 			det := string(detBytes)
-			const oldRow = "packages                      94              58              50             checked"
-			const newRow = "packages                      95              58              50             checked"
+			const oldRow = "packages                      94              62              51             checked"
+			const newRow = "packages                      95              62              51             checked"
 			if !strings.Contains(det, oldRow) {
 				t.Fatalf("docs/details.md missing expected front-end row")
 			}

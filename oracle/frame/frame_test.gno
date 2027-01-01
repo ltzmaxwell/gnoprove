@@ -70,6 +70,22 @@ func TestPreviousIsStable(cur realm, t *testing.T) {
 	}(cross(cur))
 }
 
+// TestPreviousIsACopy: cross(r) hands the callee a copy of r's fields, which
+// is not r and is never current, whose own previous is r's.
+func TestPreviousIsACopy(cur realm, t *testing.T) {
+	func(cur realm) {
+		prev := func(cur realm) realm { return cur.Previous() }
+		p := prev(cross(cur))
+		if p == cur || p.IsCurrent() || p == prev(cross(cur)) {
+			t.Error("a callee's previous realm is its caller's own value")
+		}
+		if p.Address() != cur.Address() || p.PkgPath() != cur.PkgPath() ||
+			p.IsUserRun() != cur.IsUserRun() || p.Previous() != cur.Previous() {
+			t.Error("a callee's previous realm differs from its caller in a field")
+		}
+	}(cross(cur))
+}
+
 // TestTwoFramesOfOneRealmAreNotBothCurrent is why IsCurrent is NOT in
 // the library. A re-entry A->B->A puts two frames of one realm on the
 // stack; they have the same address and the same pkgPath, so a model
