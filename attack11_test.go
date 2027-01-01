@@ -82,7 +82,7 @@ func TestPanicHandsOut(t *testing.T) {
 // round, where a promise hands one over.
 func TestPromiseTypes(t *testing.T) {
 	const m = "type M map[string]int\n\n// @ pure\nfunc Empty(m M) bool { return m == nil }\n\n// @ pure\nfunc (m M) Nil() bool { return m == nil }\n\ntype E struct{ *M }\n\n"
-	refusedWith(t, "`p` is a *gno.land/p/translated/p.M and a gno.land/p/translated/p.M is wanted here", m+"// @ requires p != nil && owns(*p)\n// @ ensures result == Empty(p)\nfunc F(p *M) bool { return false }", nil)
+	refusedWith(t, "argument 1 of Empty has type *gno.land/p/translated/p.M, expected gno.land/p/translated/p.M", m+"// @ requires p != nil && owns(*p)\n// @ ensures result == Empty(p)\nfunc F(p *M) bool { return false }", nil)
 	refusedWith(t, "", m+"// @ requires p != nil && owns(*p)\n// @ ensures owns(*p) && result == Empty(*p)\nfunc F(p *M) bool { return false }", nil)
 	refusedWith(t, "`s.Nil` reads what an embedded pointer points to", m+"// @ requires s != nil && acc(s.M) && s.M != nil && owns(*s.M)\n// @ ensures result == s.Nil()\nfunc F(s *E) bool { return false }", nil)
 }
