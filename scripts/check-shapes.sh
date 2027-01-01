@@ -35,7 +35,7 @@ classify() {
 	perm=$(printf '%s\n' "$cout" | grep -i 'insufficient permission' |
 		grep -E 'Assignment|Postcondition|Precondition' |
 		grep -viE 'Exhale might fail|Inhale might fail|warning' | head -2 | tr '\n' ' ')
-	other=$(printf '%s\n' "$cout" | grep -E '\[[0-9]+\] |^verified |Inhale might fail|Exhale might fail|might not be injective|[Pp]arse|[Tt]ype error|timed out|timeout' |
+	other=$(printf '%s\n' "$cout" | grep -E '\[[0-9]+\] |^verified |^conditional |Inhale might fail|Exhale might fail|might not be injective|[Pp]arse|[Tt]ype error|timed out|timeout' |
 		grep -v "Postcondition of shape_$cn might not hold" | grep -viE '(Assignment might fail|Precondition[^.]*might not hold)\. There might be insufficient permission' | grep -vi 'warning' | head -2 | tr '\n' ' ')
 	# an unreachable or vacuous body, or a backend/refusal line, is a finding
 	fatal=$(printf '%s\n' "$cout" | grep -E 'UNREACHABLE|VACUOUS|NOT CHECKED FOR VACUITY|INCONCLUSIVE|refused by the backend|backend crashed|backend exited 0 with no verdict|NOPANIC: none' |

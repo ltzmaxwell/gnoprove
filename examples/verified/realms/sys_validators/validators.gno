@@ -5,7 +5,7 @@ package validators
 
 import "gno.land/p/sys/validators/v0"
 
-const maxInt64 = 9223372036854775807
+const maxUint64 = 18446744073709551615
 
 // IsValidator returns true if addr is present in set.
 //@ preserves ownsAll(set)
@@ -31,17 +31,15 @@ func GetValidator(set []validators.Validator, addr address) validators.Validator
 	panic("validator not found")
 }
 
-// TotalVotingPower sums non-negative validator voting powers without 64-bit overflow.
+// TotalVotingPower sums validator voting powers; panics on 64-bit overflow.
 //@ preserves ownsAll(set)
-//@ ensures   result >= 0
-func TotalVotingPower(set []validators.Validator) int64 {
-	var total int64 = 0
-	//@ invariant total >= 0 && total <= maxInt64
-	for _, v := range set {
-		if v.VotingPower < 0 {
-			panic("negative voting power")
-		}
-		if v.VotingPower > maxInt64-total {
+//@ ensures   len(set) == 0 ==> result == 0
+func TotalVotingPower(set []validators.Validator) uint64 {
+	var total uint64 = 0
+	//@ invariant len(set) == 0 ==> total == 0
+	for i := range set {
+		v := set[i]
+		if v.VotingPower > maxUint64-total {
 			panic("voting power overflow")
 		}
 		total += v.VotingPower

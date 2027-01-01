@@ -19,7 +19,7 @@ var (
 	method    = regexp.MustCompile(`(?m)^method (\w+)\(.*(?:\n[ \t]+(?:requires|ensures|returns|decreases)\b.*)*\n\{`)
 	rejected  = regexp.MustCompile(`(?m)^(?:\S*/)?w\.gno:([0-9]+): in (\S+): \[ *[0-9]+\] (.*)$`)
 	refused   = regexp.MustCompile(`(?m)^(?:\S*/)?w\.gno:([0-9]+): (.*)$`)
-	passed    = regexp.MustCompile(`(?m)^(?:gate passed: [1-9]|verified [1-9]|experimental check passed: [1-9])`)
+	passed    = regexp.MustCompile(`(?m)^(?:gate passed: [1-9]|(?:verified|conditional) [1-9]|experimental check passed: [1-9])`)
 )
 
 // viper is what gnoprove wrote for the prover.

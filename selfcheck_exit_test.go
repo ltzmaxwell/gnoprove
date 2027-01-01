@@ -17,7 +17,7 @@ func TestReportFaultsRejectsFault(t *testing.T) {
 		t.Fatalf("no INTERNAL: line in output: %q", out)
 	}
 	for _, line := range strings.Split(out, "\n") {
-		if strings.HasPrefix(line, "verified") {
+		if strings.HasPrefix(line, "verified") || saysPassed(line) {
 			t.Fatalf("output reports a verified verdict: %q", line)
 		}
 	}

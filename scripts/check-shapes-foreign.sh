@@ -77,7 +77,7 @@ for b in "$TMP"/batch.*; do
 	vrc=0
 	out=$("$TMP/gnoprove" -verify -vacuity -o "$d/w.vpr" "$d/w.gno" 2>&1) || vrc=$?
 	release
-	other=$(printf '%s\n' "$out" | grep -E '^verified |[Pp]arse error|[Tt]ype error|timed out|timeout|UNREACHABLE|VACUOUS|INCONCLUSIVE' | grep -vi warning | head -2 | tr '\n' ' ')
+	other=$(printf '%s\n' "$out" | grep -E '^verified |^conditional |[Pp]arse error|[Tt]ype error|timed out|timeout|UNREACHABLE|VACUOUS|INCONCLUSIVE' | grep -vi warning | head -2 | tr '\n' ' ')
 	while read -r n; do
 		vm=$(cat "$TMP/s/$n/vm.out")
 		mine=$(printf '%s\n' "$out" | grep -E "in shape_$n:|of shape_$n might" || true)

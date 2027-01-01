@@ -507,6 +507,9 @@ func runRealmsModeStrict(dir, outDir, z3 string, verify, vacuity, partial, safet
 				vr.Backend = backendStatusFailed
 			}
 			vr.NopanicPremisesCount = len(t.nopanicStubPremises(failed, blocked))
+			if line := vr.rangeLine(); line != "" {
+				fmt.Println(line)
+			}
 			if gl := vr.gradeLine(); gl != "" {
 				fmt.Println(gl)
 			}

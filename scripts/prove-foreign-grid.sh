@@ -45,7 +45,7 @@ if [ -s "$OUT/again" ]; then # a neighbour may have had the whole package refuse
 		prove "$d"
 		[ -s "$d/missing" ] || continue
 		bad=$((bad + 1))
-		echo "not reported as failing: $(cat "$d/missing"): $(grep -E 'timed out|INCONCLUSIVE|verified [0-9]+ functions' "$d/log" | tail -1)"
+		echo "not reported as failing: $(cat "$d/missing"): $(grep -E 'timed out|INCONCLUSIVE|(verified|conditional) [0-9]+ functions' "$d/log" | tail -1)"
 	done
 fi
 echo "foreign grid, proved: part $part, $cases cases, $(wc -l <"$OUT/again" | tr -d ' ') asked again alone, not reported $bad"

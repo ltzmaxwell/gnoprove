@@ -34,10 +34,12 @@ fails=$(mktemp)
 GNOPROVE_ROUND=$(mktemp -d); export GNOPROVE_ROUND
 bad() { echo "run.sh: FAIL: $*"; printf '%s\n' "$*" >> "$fails"; }
 # ask <gnoprove arguments>: sets out and rc. The native prover is marked
-# experimental and never says "verified"; here its wording is read as that.
+# experimental and never says "verified"; here its wording is read as that, and
+# so is the "conditional" of a proof outside the tested range.
 ask() {
 	rc=0
 	out=$(./gnoprove "$@" 2>&1) || rc=$?
+	out=$(printf '%s\n' "$out" | sed '/^conditional [0-9]/{s/^conditional /verified /;s/ (outside the tested range: [^)]*)$//;}')
 	[ "${LOCAL:-}" = 1 ] || return 0
 	out=$(printf '%s\n' "$out" | awk '
 		/^experimental check passed: / {

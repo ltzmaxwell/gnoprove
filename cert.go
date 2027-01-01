@@ -121,10 +121,13 @@ type certResult struct {
 	UsesFloats           bool     `json:"usesFloats,omitempty"`
 	UsesBits             bool     `json:"usesBits,omitempty"`
 	ViperScanned         bool     `json:"viperScanned,omitempty"`
-	RawViper             []string `json:"rawViper,omitempty"`
-	Proved               []string `json:"proved"`
-	Assumed              []string `json:"assumed"`
-	NotCovered           []string `json:"notCovered"`
+	// What lies outside the tested range (testedrange.go), with its place;
+	// null in a record written before there was one.
+	OutsideRange []string `json:"outsideRange"`
+	RawViper     []string `json:"rawViper,omitempty"`
+	Proved       []string `json:"proved"`
+	Assumed      []string `json:"assumed"`
+	NotCovered   []string `json:"notCovered"`
 	// Premises nothing checks; PremisesTested, those whose shipped clause
 	// an oracle (check-premises.sh) runs on the VM; PremisesLean, those
 	// listed in a -lean-manifest JSON (claimed in Lean, not re-checked by
@@ -271,6 +274,7 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt, safety bool
 	r.NotCovered = gnoNamesOf(t, t.notCovered)
 	r.UsesFloats, r.UsesBits = detectCoreDomains(vpr)
 	r.ViperScanned = vpr != "" && t != nil
+	r.OutsideRange = t.outsideRange(vpr)
 	r.Premises, r.PremisesTested = splitPremises(t.premises, t.oracleChecked)
 	r.PremisesLean = append([]string{}, t.leanChecked...)
 	r.Reads = append([]string{}, t.reads...)
@@ -342,13 +346,19 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt, safety bool
 		sort.Strings(c.Result.Vacuity.Vacuous)
 		c.Result.Vacuity.Contracts = "VACUOUS"
 	}
+	c.judge(verified)
+	return c
+}
+
+// judge fills in what the lists of c come to.
+func (c *cert) judge(verified bool) {
 	vr := verdictRecordFromCert(c, verified)
 	c.Result.Verdict, c.Result.Summary = vr.certVerdict()
+	c.Result.Grade, c.Result.UncheckedAssumptions = "", nil
 	if g, assumptions := vr.grade(); g != gradeNone {
 		c.Result.Grade = string(g)
 		c.Result.UncheckedAssumptions = assumptions
 	}
-	return c
 }
 
 // newCert is a certificate's header: what ran, on what, with which flags.
@@ -1170,6 +1180,13 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 		wantExcerpt, wantSafety, paths, t, vpr, want.Prover.Args)
 	cxPaths = prevCxPaths
 
+	if out := got.Result.OutsideRange; want.Result.OutsideRange == nil && len(out) > 0 {
+		fmt.Printf("OUTSIDE THE TESTED RANGE (the certificate does not say so): %s\n", strings.Join(out, ", "))
+		if want.Result.Verdict != verdictProved {
+			got.Result.OutsideRange = nil
+			got.judge(got.Result.Verdict != verdictFailed)
+		}
+	}
 	diffs := compareResults(want.Result, got.Result, skip)
 	if !anyImage && !carbonCrossCheck && rec.Z3 != got.Backend.Z3 {
 		diffs = append(diffs, fmt.Sprintf("backend.z3: %q -> %q", rec.Z3, got.Backend.Z3))
@@ -1401,6 +1418,9 @@ func compareResults(want, got certResult, skip []string) []string {
 		if !reflect.DeepEqual(orEmpty(f.want), orEmpty(f.got)) {
 			out = append(out, fmt.Sprintf("%s: %v -> %v", f.name, f.want, f.got))
 		}
+	}
+	if want.OutsideRange != nil && !slices.Contains(skip, "outsideRange") && !reflect.DeepEqual(want.OutsideRange, orEmpty(got.OutsideRange)) {
+		out = append(out, fmt.Sprintf("outsideRange: %v -> %v", want.OutsideRange, got.OutsideRange))
 	}
 	// A record written before requires existed has none to compare.
 	if want.Requires != nil && !slices.Contains(skip, "requires") && !reflect.DeepEqual(want.Requires, orNone(got.Requires)) {

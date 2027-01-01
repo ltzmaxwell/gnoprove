@@ -37,7 +37,7 @@ def realm_status(text):
         return "timeout"
     if re.search(r"might not hold|might fail", text):
         return "failed"
-    if re.search(r"verified [0-9]+ (of [0-9]+ )?functions", text):
+    if re.search(r"(verified|conditional) [0-9]+ (of [0-9]+ )?functions", text):
         return "verified"
     if "unsupported:" in text:
         return "refused"

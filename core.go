@@ -127,6 +127,7 @@ func (v *verdictRecord) withEmittedViper(t *translator, vpr string) {
 		v.WritesThroughCount = len(t.launderWrites)
 		v.InferredCount = len(t.inferredClauses())
 		v.RawViperCount = len(t.userRawViper)
+		v.OutsideRange = t.outsideRange(vpr)
 		v.ViperScanned = true
 	}
 }
@@ -144,6 +145,10 @@ func (v verdictRecord) grade() (verdictGrade, []string) {
 	// 0. Fail closed when emitted Viper/translator signals were not scanned.
 	if !v.ViperScanned {
 		assumptions = append(assumptions, "emitted Viper not scanned for non-core domains/re-entry")
+	}
+
+	if len(v.OutsideRange) > 0 {
+		assumptions = append(assumptions, v.rangeClause())
 	}
 
 	// 1. Uninterpreted value domains (outside GnoVM core subset).
@@ -258,4 +263,17 @@ func (v verdictRecord) gradeLine() string {
 	default:
 		return ""
 	}
+}
+
+// rangeClause names what puts the run outside the tested range.
+func (v verdictRecord) rangeClause() string {
+	return "outside the tested range: " + strings.Join(rangeNames(v.OutsideRange), ", ")
+}
+
+// rangeLine says where a passing run leaves the tested range.
+func (v verdictRecord) rangeLine() string {
+	if g, _ := v.grade(); g == gradeNone || len(v.OutsideRange) == 0 {
+		return ""
+	}
+	return "OUTSIDE THE TESTED RANGE (proved like the rest, by a part of this tool that is less tested): " + strings.Join(v.OutsideRange, ", ")
 }

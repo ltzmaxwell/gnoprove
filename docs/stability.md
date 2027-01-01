@@ -4,7 +4,7 @@ gnoprove separates its CLI and tool surface into two tiers:
 
 - **core**: the trusted verification pipeline whose verdicts go through the
   single `verdictRecord` in `verdict.go` (`-verify -vacuity`, `-cert`,
-  `-recheck`, `-spec`, `-speclib`). Only core paths may print `"verified"`
+  `-recheck`, `-spec`, `-speclib`). Only core paths may print `"verified"`, `"conditional"`
   or `"PROVED"`.
 - **experimental**: editor integrations, heuristic scanners, alternate
   execution/cache modes, SARIF/Markdown reporters, Lean manifest helpers,

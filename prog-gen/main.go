@@ -655,7 +655,7 @@ func stopFile(out string) string {
 
 var frame = regexp.MustCompile(`(?m)^\s+(\S+\.gno):[0-9]+$`)
 
-var verifiedLine = regexp.MustCompile(`(?m)^verified [1-9]`)
+var verifiedLine = regexp.MustCompile(`(?m)^(verified|conditional) [1-9]`)
 
 // confirm asks again about one accepted program, alone and with the checks a
 // real run makes, and keeps what is needed to reproduce a finding.

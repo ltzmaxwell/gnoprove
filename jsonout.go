@@ -16,6 +16,7 @@ type jsonReport struct {
 	Verdict              string           `json:"verdict"`
 	Grade                string           `json:"grade,omitempty"`
 	UncheckedAssumptions []string         `json:"unchecked_assumptions,omitempty"`
+	OutsideRange         []string         `json:"outside_range,omitempty"` // what made verdict "conditional"
 	Scope                string           `json:"scope,omitempty"`
 	Covered              int              `json:"covered"`
 	Dropped              int              `json:"dropped"`

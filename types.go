@@ -205,6 +205,7 @@ type typeIndex struct {
 	fromOutside    []types.Type          // see madeElsewhere
 	fromOutsideSet bool
 	shares       *packageCheck // with its sibling files
+	written      *packageCheck // the same of the source, before inPlainGno
 	// Uses of locals holding a /p/ package variable's pointer, and names of
 	// /p/ packages: a method call that writes through one writes frozen
 	// state (frozen.go).
@@ -598,15 +599,18 @@ func after(a, b [2]int) bool {
 // packageCheck is one type-check of a whole package. Its files share it, so a
 // type, a function or a mark on one is the same thing in each of them.
 type packageCheck struct {
-	files     []*std.MemFile
-	directive string // see packageFilesInfo
+	given     []*std.MemFile
+	files     []*std.MemFile // and their siblings
+	directive string         // see packageFilesInfo
 	path      string
+	dir       string // where it is read from
 	gofset    *token.FileSet
 	gofs      []*ast.File
 	info      *types.Info
 	imp       *gnoImporter
 	pkg       *types.Package
 	errs      int
+	inits     int // of errs, those that say init(cur realm) is not Go
 	code      *codeIndex // see codeIndexOf
 }
 
@@ -648,9 +652,14 @@ func checkFiles(paths []string, srcs [][]byte) []*typeIndex {
 }
 
 func checkPackage(path string, given []*std.MemFile) *packageCheck {
+	files, directive := packageFilesInfo(path, given)
+	return checkWith(path, given, files, directive)
+}
+
+// checkWith is checkPackage where files are all the package has.
+func checkWith(path string, given, files []*std.MemFile, directive string) *packageCheck {
 	name := packageName([]byte(given[0].Body))
-	c := &packageCheck{path: "gno.land/p/translated/" + name}
-	c.files, c.directive = packageFilesInfo(path, given)
+	c := &packageCheck{path: "gno.land/p/translated/" + name, dir: path, given: given, files: files, directive: directive}
 	mpkg := &std.MemPackage{Name: name, Path: c.path, Files: c.files, Type: gnolang.MPUserProd}
 	gofset, _, gofs, _, _, err := gnolang.GoParseMemPackage(mpkg, nil)
 	if err != nil || len(gofs) == 0 {
@@ -667,7 +676,12 @@ func checkPackage(path string, given []*std.MemFile) *packageCheck {
 	}
 	c.imp = newGnoImporter(path)
 	conf := types.Config{
-		Error:                    func(error) { c.errs++ }, // keep going on what cannot be resolved
+		Error: func(err error) { // keep going on what cannot be resolved
+			c.errs++
+			if strings.Contains(err.Error(), "func init must have no arguments") {
+				c.inits++
+			}
+		},
 		Importer:                 c.imp,
 		DisableUnusedImportCheck: true,
 	}

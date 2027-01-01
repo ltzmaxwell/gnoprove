@@ -22,6 +22,7 @@ import (
 // What is translated is the Gno itself: types, fields, signatures, statements
 // and expressions.
 type translator struct {
+	written         []*packageCheck      // the source as it was given: see outsideRange
 	lines           []string             // source, for the annotations
 	inferredAt      map[*string][]string // a function's line -> the permissions inferred for it
 	sidecarAt       map[*string][]string // a function's line -> contracts attached via -spec

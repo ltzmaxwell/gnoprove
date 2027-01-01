@@ -141,7 +141,7 @@ print(int(round(tot)))
 	fi
 
 	local verdict
-	verdict="$(grep -E '^verified [0-9]+' "$log" | tail -n 1 || true)"
+	verdict="$(grep -E '^(verified|conditional) [0-9]+' "$log" | tail -n 1 || true)"
 	if [ "$rc" != "0" ] || [ -z "$verdict" ]; then
 		echo "bench-ci.sh: FAIL on $id (exit=$rc):" >&2
 		tail -n 30 "$log" >&2

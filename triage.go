@@ -148,6 +148,13 @@ func renderMarkdownReport(reports []jsonReport, title string) string {
 			r.Input, icon, r.Verdict, vr.FunctionsChecked, len(r.Diagnostics), repro)
 	}
 	fmt.Fprintf(&b, "\n**Total:** %d function(s) covered, %d finding(s).\n", totalCovered, totalDiags)
+	head := "\n### Passing, but outside the tested range\n\n"
+	for _, r := range reports {
+		if vr := verdictRecordFromJSON(r); vr.exitCode() == 0 && len(vr.OutsideRange) > 0 {
+			fmt.Fprintf(&b, "%s- `%s`: %s\n", head, r.Input, strings.Join(rangeNames(vr.OutsideRange), ", "))
+			head = ""
+		}
+	}
 
 	if totalDiags > 0 {
 		b.WriteString("\n### Findings & Root-Cause Triage\n\n")

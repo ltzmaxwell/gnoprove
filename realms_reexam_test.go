@@ -60,7 +60,7 @@ func G(x int) (result int) {
 // The challenger witness: VM panics ("boom"), so no verified line, rc != 0.
 func TestReexamRealmsChal3Gated(t *testing.T) {
 	rc, out := runRealmsCapture(t, map[string]string{"r.gno": reexamChal3}, true, true)
-	if rc == 0 || strings.Contains(out, "verified") {
+	if rc == 0 || saysPassed(out) {
 		t.Errorf("chal3 under -realms -verify -vacuity: rc=%d\n%s", rc, out)
 	}
 	t.Logf("rc=%d\n%s", rc, out)
@@ -97,7 +97,7 @@ func F() (result int) {
 `
 	rc, out := runRealmsCapture(t, map[string]string{"r.gno": src}, true, true)
 	t.Logf("rc=%d\n%s", rc, out)
-	if rc == 0 && strings.Contains(out, "verified") && !strings.Contains(out, "NOPANIC") {
+	if rc == 0 && saysPassed(out) && !strings.Contains(out, "NOPANIC") {
 		t.Errorf("always-panicking F reported verified with no panic notice: rc=%d", rc)
 	}
 }
@@ -118,7 +118,7 @@ func (t *T) M() (result int) {
 `
 	rc, out := runRealmsCapture(t, map[string]string{"r.gno": src}, true, true)
 	t.Logf("rc=%d\n%s", rc, out)
-	if rc == 0 || strings.Contains(out, "verified") {
+	if rc == 0 || saysPassed(out) {
 		t.Errorf("vacuous nopanic if via helper/method verified: rc=%d", rc)
 	}
 }
@@ -136,7 +136,7 @@ func F(x int) (result int) {
 `
 	rc, out := runRealmsCapture(t, map[string]string{"r.gno": src}, true, true)
 	t.Logf("rc=%d\n%s", rc, out)
-	if rc == 0 || strings.Contains(out, "verified") {
+	if rc == 0 || saysPassed(out) {
 		t.Errorf("requires-false realm verified: rc=%d", rc)
 	}
 }

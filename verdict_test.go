@@ -223,7 +223,8 @@ func TestP21SinglePlaceVerdictComputed(t *testing.T) {
 			if strings.HasPrefix(trimmed, "//") {
 				continue
 			}
-			if strings.Contains(line, `.Verdict = "verified"`) || strings.Contains(line, `fmt.Printf("verified `) {
+			if strings.Contains(line, `.Verdict = "verified"`) || strings.Contains(line, `fmt.Printf("verified `) ||
+				strings.Contains(line, `.Verdict = "conditional"`) || strings.Contains(line, `fmt.Printf("conditional `) {
 				t.Errorf("%s:%d computes or prints a verified verdict outside verdict.go: %s", name, i+1, trimmed)
 			}
 		}
@@ -359,7 +360,7 @@ func TestP22StabilitySurfacePinned(t *testing.T) {
 			if rc != 0 {
 				t.Fatalf("%s: expected exit 0, got %d\n%s", em.name, rc, out)
 			}
-			if rep.Verdict == "verified" || rep.Verdict == verdictProved {
+			if rep.Verdict == "verified" || rep.Verdict == "conditional" || rep.Verdict == verdictProved {
 				t.Errorf("%s: JSON verdict must not be verified/PROVED, got %q", em.name, rep.Verdict)
 			}
 			if strings.Contains(out, "\nverified ") || strings.HasPrefix(out, "verified ") || strings.Contains(out, "PROVED") {
@@ -396,13 +397,15 @@ func TestP22StabilitySurfacePinned(t *testing.T) {
 
 	// 3. SARIF, scan, mutate, oracle, init, LSP outputs never emit "verified" or "PROVED".
 	t.Run("sarif_never_says_verified_or_proved", func(t *testing.T) {
-		rep := jsonReport{Version: "test", Input: "ok.gno", Verdict: "verified", Covered: 1}
-		var buf bytes.Buffer
-		if err := writeSARIFReport(&buf, rep); err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(buf.String(), `"verified"`) || strings.Contains(buf.String(), `"PROVED"`) {
-			t.Errorf("SARIF output claims verified/PROVED:\n%s", buf.String())
+		for _, word := range []string{"verified", "conditional"} {
+			rep := jsonReport{Version: "test", Input: "ok.gno", Verdict: word, Covered: 1}
+			var buf bytes.Buffer
+			if err := writeSARIFReport(&buf, rep); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(buf.String(), `"`+word+`"`) || strings.Contains(buf.String(), `"PROVED"`) {
+				t.Errorf("SARIF output claims verified/PROVED:\n%s", buf.String())
+			}
 		}
 	})
 	t.Run("scan_never_says_verified_or_proved", func(t *testing.T) {

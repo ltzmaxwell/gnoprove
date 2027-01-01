@@ -327,7 +327,7 @@ balance**, and `Transfer`, `Mint` and `Burn` each preserve it. Every code
 line is copied unchanged from upstream; only `// @` lines were added.
 
 ```
-verified 10 functions
+conditional 10 functions (outside the tested range: objects of another package, ...)
 ```
 
 Each method also says what it does, in the shapes above. `Transfer` moves
@@ -482,9 +482,9 @@ balance is the same afterwards, on every path including the three error
 returns.
 
 ```
-verified 4 functions
 no vacuity: all 11 contracts are satisfiable
 no vacuity: all 6 bodies can be run to the end
+conditional 4 functions (outside the tested range: code whose types are not all known)
 ```
 
 The delegation side is assumed, and the contracts assuming it name no

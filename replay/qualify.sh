@@ -30,7 +30,7 @@ if [ "${1:-}" = -verify ]; then
 		spec=; [ -d "$(dirname "$src")/spec" ] && spec=-speclib=spec
 		(cd "$(dirname "$src")" && "$HERE/run/gnoprove" -z3 "${GNOPROVE_Z3:-$HOME/.gnoprove/z3}/bin" $spec -partial -verify -o "$RUN/x.vpr" "$src") > "$log" 2>&1 || true
 		touch /tmp/prover-free; held=0
-		n=$(sed -n 's/^verified \([0-9]*\) .*/\1/p' "$log" | head -1)
+		n=$(sed -nE 's/^(verified|conditional) ([0-9]+) .*/\2/p' "$log" | head -1)
 		src=${src#$HERE/}; echo "$d ${n:-0} ${src#$GNO/}" >> "$RES.tmp"
 	done
 	mv "$RES.tmp" "$RES"

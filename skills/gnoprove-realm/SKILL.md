@@ -59,4 +59,4 @@ Prefer readable Gno spec sugar over low-level Viper terms:
    - `kind == "refusal"`: Adjust the Gno construct or add a shipped `// @ use` module / `// @ slot` contract per `hint`.
    - `kind == "verification_failure"`: Inspect `where` (concrete Z3 counterexample values) and `hint`. With `-repro-run`, `gnoprove` automatically runs the generated `*_repro_test.gno` on GnoVM (`repro_status == "confirmed_bug"` confirms a real bug on crossing realms too). Fix either the implementation bug or the missing precondition/loop invariant.
    - `kind == "vacuity"`: A precondition or invariant is contradictory, or a body cannot reach its exit; relax the contradictory clause.
-3. Repeat with `-warm -incremental` until `"verdict": "verified"` with `"diagnostics": []` and `"dropped": 0`.
+3. Repeat with `-warm -incremental` until `"verdict": "verified"` (or `"conditional"`: proved, and `outside_range` names what the tool is less tested on) with `"diagnostics": []` and `"dropped": 0`.

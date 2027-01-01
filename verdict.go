@@ -188,6 +188,7 @@ type verdictRecord struct {
 	UsesFloats           bool     `json:"uses_floats,omitempty"`
 	UsesBits             bool     `json:"uses_bits,omitempty"`
 	ViperScanned         bool     `json:"viper_scanned,omitempty"`
+	OutsideRange         []string `json:"outside_range,omitempty"` // see testedrange.go
 }
 
 // newVerdictRecord initializes a verdictRecord from a completed translation
@@ -287,6 +288,7 @@ func verdictRecordFromCert(c *cert, verified bool) verdictRecord {
 		UsesFloats:           r.UsesFloats,
 		UsesBits:             r.UsesBits,
 		ViperScanned:         r.ViperScanned,
+		OutsideRange:         append([]string{}, r.OutsideRange...),
 	}
 }
 
@@ -363,7 +365,7 @@ func (v verdictRecord) jsonVerdict() string {
 		if v.Experimental {
 			return "experimental_pass"
 		}
-		return "verified"
+		return v.passWord()
 	default:
 		return "error"
 	}
@@ -373,10 +375,18 @@ func (v verdictRecord) jsonVerdict() string {
 // SARIF is an experimental output path, so it never prints "verified" or "PROVED".
 func (v verdictRecord) sarifVerdict() string {
 	jv := v.jsonVerdict()
-	if jv == "verified" || jv == verdictProved {
+	if jv == v.passWord() || jv == verdictProved {
 		return "passed"
 	}
 	return jv
+}
+
+// passWord is what a complete passing run is called.
+func (v verdictRecord) passWord() string {
+	if len(v.OutsideRange) > 0 {
+		return string(gradeConditional)
+	}
+	return "verified"
 }
 
 // textLine returns the CLI text verdict line when verification succeeded
@@ -391,15 +401,19 @@ func (v verdictRecord) textLine() string {
 	if v.Experimental {
 		return fmt.Sprintf("experimental check passed: %d of %d functions (%s)", v.FunctionsChecked, v.FunctionsSeen, v.Filter)
 	}
+	tail := ""
+	if len(v.OutsideRange) > 0 {
+		tail = " (" + v.rangeClause() + ")"
+	}
 	if v.Filter != "" && v.Filter != "full" {
-		return fmt.Sprintf("verified %d of %d functions (filtered) [%s]",
-			v.FunctionsChecked, v.FunctionsSeen, strings.TrimPrefix(v.Filter, "filtered: "))
+		return fmt.Sprintf("%s %d of %d functions (filtered) [%s]%s",
+			v.passWord(), v.FunctionsChecked, v.FunctionsSeen, strings.TrimPrefix(v.Filter, "filtered: "), tail)
 	}
 	if v.FunctionsDropped > 0 {
-		return fmt.Sprintf("verified %d of %d functions (%d not translated, so not covered)",
-			v.FunctionsChecked, v.FunctionsSeen, v.FunctionsDropped)
+		return fmt.Sprintf("%s %d of %d functions (%d not translated, so not covered)%s",
+			v.passWord(), v.FunctionsChecked, v.FunctionsSeen, v.FunctionsDropped, tail)
 	}
-	return fmt.Sprintf("verified %d functions", v.FunctionsChecked)
+	return fmt.Sprintf("%s %d functions%s", v.passWord(), v.FunctionsChecked, tail)
 }
 
 // certVerdict computes the certificate verdict and one-line summary from this
@@ -435,6 +449,9 @@ func (v verdictRecord) certVerdict() (string, string) {
 	}
 	if v.SafetyOnly {
 		costs = append(costs, "safety-only mode: author contracts were not checked")
+	}
+	if len(v.OutsideRange) > 0 {
+		costs = append(costs, "code "+v.rangeClause())
 	}
 	if n := v.AssumedCount; n > 0 {
 		costs = append(costs, fmt.Sprintf("%d contracts assumed, not checked", n))
@@ -508,6 +525,7 @@ func (v verdictRecord) applyToJSONReport(rep *jsonReport) {
 	rep.Grade = string(g)
 	rep.UncheckedAssumptions = assumptions
 	rep.Scope = v.Filter
+	rep.OutsideRange = v.OutsideRange
 	rep.Covered = v.FunctionsChecked
 	rep.Dropped = v.FunctionsDropped
 }
@@ -520,7 +538,7 @@ func verdictRecordFromJSON(r jsonReport) verdictRecord {
 	}
 	be := backendStatusNotRun
 	switch r.Verdict {
-	case "verified":
+	case "verified", string(gradeConditional):
 		be = backendStatusVerified
 	case "gate_passed":
 		be = backendStatusVerified
@@ -544,6 +562,10 @@ func verdictRecordFromJSON(r jsonReport) verdictRecord {
 		Filter:           r.Scope,
 		GateMode:         r.Verdict == "gate_passed",
 		Backend:          be,
+		OutsideRange:     r.OutsideRange,
+	}
+	if r.Verdict == string(gradeConditional) && len(r.OutsideRange) == 0 {
+		vr.OutsideRange = []string{outUnknown}
 	}
 	if vr.Filter == "" {
 		vr.Filter = "full"

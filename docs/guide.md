@@ -47,14 +47,14 @@ ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25
 $ sh get-z3.sh
 get-z3: z3 5.3.3 at ~/.gnoprove/z3/bin
 $ printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../gno\n' > go.work && go build -o gnoprove . && ./gnoprove -verify -vacuity -o ownable.vpr docs/golden/ownable/ownable.gno
-verified 4 functions
+conditional 4 functions (outside the tested range: nopanic)
 $ ./gnoprove -cert ownable.json -pkgpath gno.land/p/nt/ownable/v0 -excerpt docs/golden/ownable/ownable.gno
 ownable.json: PARTIAL
 $ sh scripts/check-premises.sh
 frame oracle: the model's clauses hold on the VM
 ```
 
-`ownable.gno` is an excerpt of `gno.land/p/nt/ownable/v0`; put your own file there.
+`ownable.gno` is an excerpt of `gno.land/p/nt/ownable/v0`; put your own file there. `conditional`, not `verified`: it uses `nopanic`, outside the [tested range](vm-core.md#2-the-tested-range).
 Add `-z3 ~/.gnoprove/z3/bin` to `-verify` and `-cert` (the scripts do): the image's Z3 4.16 crashes.
 
 ### Install
