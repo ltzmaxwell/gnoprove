@@ -539,6 +539,15 @@ func (g *rgen) assign() {
 			p, t = q, u
 		}
 	}
+	if was := g.out.Len(); g.inLoop > 0 && p != "" && g.isStr(t) {
+		defer func() { // doubled in every turn, it would fill the memory
+			if strings.Contains(g.out.String()[was:], "+") {
+				g.line("if len(%s) > 40 {", p)
+				g.line("\t%s = %s[:3]", p, p)
+				g.line("}")
+			}
+		}()
+	}
 	switch {
 	case p == "":
 		g.decl("int")
