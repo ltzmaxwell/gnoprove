@@ -3,6 +3,9 @@
 # plain and realm programs in turn, until MINUTES are over. Red on a wrong
 # proof, on a run that broke, and when either kind got no answer at all.
 #
+# The programs stay inside the tested range (prog-gen -range); RANGE= writes the
+# older, wider kind, whose proofs are "conditional" anyway.
+#
 #   RUN=12 PART=3/10 MINUTES=120 WORKERS=3 sh scripts/random.sh OUT   # OUT/summary.txt, logs, findings
 #   sh scripts/random.sh -sum DIR...                        # adds the machines up
 #
@@ -51,6 +54,7 @@ GEN=${GEN:-} BIN=${BIN:-} GNOBIN=${GNOBIN:-}
 [ -n "$GNOBIN" ] || { GNOBIN=$TMP/gno; go build -C "${GNOROOT:-../gno}" -o "$GNOBIN" ./gnovm/cmd/gno; }
 export GNOPROVE_TIMEOUT="${GNOPROVE_TIMEOUT:-3m}" GNOPROVE_CACHE=off GNOPROVE_WARM=0
 
+range=${RANGE--range}
 num() { sed -nE "s/$1/\\1/p" "$2" | head -1 | grep . || echo 0; }
 stop=$(($(date +%s) + ${MINUTES:-120} * 60))
 # work FIRST: every WORKERS-th seed from FIRST on, in a folder of its own.
@@ -62,7 +66,7 @@ work() {
 	mkdir -p "$GNOPROVE_SLOT_DIR"
 	while [ "$k" -lt "$least" ] || { [ "$(date +%s)" -lt "$stop" ] && [ "$k" -lt 1000 ]; }; do
 		seed=$((${RUN:-0} * 100000 + part * 1000 + k))
-		if [ $((k % 2)) = 0 ]; then kind=plain args="-n ${PLAIN:-100}"; else kind=realm args="-realm -n ${REALM:-30}"; fi
+		if [ $((k % 2)) = 0 ]; then kind=plain args="$range -n ${PLAIN:-100}"; else kind=realm args="$range -realm -n ${REALM:-30}"; fi
 		log=$out/$kind-$seed.log
 		echo "repeat: go run ./prog-gen $args -seed $seed -out DIR" > "$log"
 		rc=0

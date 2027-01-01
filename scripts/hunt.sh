@@ -265,7 +265,7 @@ resolveDeps() {
 }
 
 isRawPremise() {
-	printf '%s\n' "$1" | grep -qE '^PREMISES .*\(((raw )?(assume|inhale)|raw (assignment|goto|bodiless|axiom|domain))'
+	printf '%s\n' "$1" | grep -qE '^PREMISES .*\(((raw )?(assume|inhale)|raw (assignment|goto|bodiless|axiom|domain|call))'
 }
 
 FILES_LIST="$TMP/files.txt"
