@@ -1851,7 +1851,7 @@ chain/runtime
   assume func runtime.AssertOriginCall()
   assume pure func runtime.ChainHeight() int64
     ensures result >= 0
-  assume pure func unsafe.CurrentRealm() realm
+  assume func unsafe.CurrentRealm() realm
 
 chain/subpath
   assume func chain.SplitPkgSubPath(p string) (string, string, bool)
