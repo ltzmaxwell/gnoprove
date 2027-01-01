@@ -277,3 +277,43 @@ func TestHalfwayWriteByAnyWay(t *testing.T) {
 		}
 	}
 }
+
+// Another run with the same -o replaces the file between writing and proving:
+// the verdict must be about the text this run wrote.
+func TestProvesTheTextItWrote(t *testing.T) {
+	bin, out := t.TempDir(), filepath.Join(t.TempDir(), "x.vpr")
+	docker := "#!/bin/sh\nfor a; do case $a in *:/work) d=${a%:/work} ;; /work/*) cat \"$d/${a#/work/}\" ;; esac; done\n"
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(docker), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	defer func(c, w, l bool) { noCache, warmMode, localSolver = c, w, l }(noCache, warmMode, localSolver)
+	noCache, warmMode, localSolver = true, false, false
+	for _, theirs := range []string{"// theirs\n", ""} { // replaced, or cut and not yet written
+		if err := writeVpr(out, []byte("// ours\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(out, []byte(theirs), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := backendRun(out, "").text; !strings.Contains(got, "// ours") || strings.Contains(got, "// theirs") {
+			t.Errorf("file replaced by %q: the prover was given %q", theirs, got)
+		}
+	}
+}
+
+// A saved method asks what a call asks: has its receiver an address here?
+func TestSavedMethodNeedsAnAddress(t *testing.T) {
+	const top = "package p\n\ntype N int\n\nfunc (s *N) Set() { *s = 9 }\n\nfunc (s N) Get() int { return int(s) }\n\ntype B struct{ V N }\n\ntype D struct {\n\tin B\n\txs [2]N\n}\n\nfunc call(f func()) { f() }\n\n"
+	refusedOrNot(t, top, "keeps the address of", map[string]bool{
+		"func F(b B) { f := b.V.Set; f() }":                                 true,
+		"func F(d D) { f := d.in.V.Set; f() }":                              true,
+		"func F(d D) { var f func(); f = d.xs[1].Set; f() }":                true,
+		"func F(xs [2]N) { call(xs[0].Set) }":                               true,
+		"func F() { b := struct{ V N }{6}; f := b.V.Set; f() }":             true,
+		"func F() { g := func() { var v N; f := v.Set; f(); _ = v }; g() }": true,
+		"func F(v N) { f := v.Set; f() }":                                   false,
+		"func F(p *N) { f := p.Set; f() }":                                  false,
+		"func F(b B) int { f := b.V.Get; return f() }":                      false,
+	})
+}

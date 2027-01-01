@@ -324,11 +324,14 @@ func TestReceiverOfAMethodValue(t *testing.T) {
 	const top = "package p\n\ntype T struct{ x int }\n\nfunc (t T) V() int { return t.x }\n\nfunc (t *T) P() int { return 1 }\n\ntype R struct{ t T }\n\n// @ nopanic\n"
 	for src, want := range map[string]string{
 		"func F(p *R) bool {\n\tf := p.t.V\n\treturn f != nil\n}":         "assert p != null // nopanic: nil",
-		"func F(p *R) bool {\n\tf := p.t.P\n\treturn f != nil\n}":         "assert p != null // nopanic: nil",
+		"func F(p *R) bool {\n\tf := p.t.P\n\treturn f != nil\n}":         "the method value .P keeps the address of p.t",
 		"func F(n int) bool {\n\tf := (T{1 / n}).V\n\treturn f != nil\n}": "assert n != 0 // nopanic: division",
 		"func F(a any) bool {\n\tf := a.(T).V\n\treturn f != nil\n}":      "assert typeOf(a) == ",
 	} {
 		out, errs := translateSrc(t, top+src+"\n")
+		if refused := strings.HasPrefix(want, "the method value"); refused {
+			out, errs = strings.Join(errs, "\n"), nil
+		}
 		if len(errs) > 0 || !strings.Contains(out, want) {
 			t.Errorf("no %q for\n%s\n%v\n%s", want, src, errs, out)
 		}

@@ -1129,15 +1129,29 @@ func writeVpr(path string, data []byte) error {
 	if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSymlink != 0 && filepath.Dir(path) != "/dev" {
 		return fmt.Errorf("%s is a link; remove it, or name another output with -o", path)
 	}
-	return os.WriteFile(path, data, 0o644)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return err
+	}
+	wroteVpr.Store(path, string(data))
+	return nil
 }
+
+// wroteVpr keeps the text this process wrote to each path: another run with the
+// same -o may replace the file, or have it half written, before it is proved.
+var wroteVpr sync.Map
 
 // backendRun runs the selected backend over one file and hands back
 // everything it said. The verifier stays a black box; we only generate for
 // it and read its answers.
 func backendRun(vprPath, z3dir string, extra ...string) siliconResult {
-	vpr, err := os.ReadFile(vprPath)
-	check(err)
+	var vpr []byte
+	if text, ok := wroteVpr.Load(vprPath); ok {
+		vpr = []byte(text.(string))
+	} else {
+		var err error
+		vpr, err = os.ReadFile(vprPath)
+		check(err)
+	}
 	r, hit, key := backendRunText(filepath.Base(vprPath), vpr, z3dir, extra...)
 	if hit {
 		fmt.Fprintf(cacheOut, "cache: verdict replayed (%s)\n", key[:12])

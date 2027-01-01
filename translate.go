@@ -1192,9 +1192,12 @@ func (t *translator) exprOnce(e gnolang.Expr, pre *[]string, indent string) stri
 		// nothing declares, and there is no contract to stand for it.
 		if m := t.ti.methodOf(x.GetSpan(), string(x.Sel)); m != nil {
 			if g := t.ownMethodValue(x, m); g != "" {
-				if v := t.noAddress(x.X); v != "" && t.pointerReceiver(x) && !isPointer(t.ti.at(x.X.GetSpan())) {
-					t.errorf(x.GetSpan(), "unsupported: the method value .%s keeps the address of %s, a value here that has none", x.Sel, v)
-					return "null"
+				if t.takesAddr(x, t.ti.at(x.X.GetSpan()), t.encodedType(x.X)) {
+					var unused []string // asks only whether there is a location
+					if _, ok := t.locationOf(x.X, &unused, indent); !ok {
+						t.errorf(x.GetSpan(), "unsupported: the method value .%s keeps the address of %s, a value here that has none", x.Sel, exprSrc(x.X))
+						return "null"
+					}
 				}
 				var base string
 				if hasCall(x.X) || t.nopanicOn() { // x.X runs now, though nothing here holds it

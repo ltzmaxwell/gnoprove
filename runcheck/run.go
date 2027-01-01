@@ -903,10 +903,21 @@ func (r *run) method(m *Func, args []RV) []RV {
 		en[p.Name] = args[i]
 	}
 	k := r.next(m)
+	var owed *Node // at once: each clause reads what the one before gives up
+	for i := range m.Pre {
+		if owed == nil {
+			owed = m.Pre[i].E
+		} else {
+			owed = &Node{Op: "&&", A: []*Node{owed, m.Pre[i].E}}
+		}
+	}
 	switch {
 	case k != nil:
 		r.confirm("call")
 	case !r.act.Done && r.kid == len(r.act.Kids) && m.HasBody:
+		if owed != nil { // the prover stops at a broken one, before the panic
+			r.give(owed, en, m.Name+" requires")
+		}
 		panic(stop{"it panicked in " + m.Name})
 	case r.act.Done && !r.act.Cut && r.ran(m) && !r.inFunc(m, r.act):
 		r.fail("call", m.Name+" is called more often, or in another order, than on the VM")
@@ -915,12 +926,8 @@ func (r *run) method(m *Func, args []RV) []RV {
 	}
 	r.depth++
 	before := r.st.copy()
-	if len(m.Pre) > 0 { // at once: each clause reads what the one before gives up
-		all := m.Pre[0].E
-		for i := range m.Pre[1:] {
-			all = &Node{Op: "&&", A: []*Node{all, m.Pre[i+1].E}}
-		}
-		r.give(all, en, m.Name+" requires")
+	if owed != nil {
+		r.give(owed, en, m.Name+" requires")
 	}
 	r.where = line
 	res := make([]RV, len(m.Results))
