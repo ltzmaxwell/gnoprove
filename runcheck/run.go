@@ -44,34 +44,39 @@ type (
 )
 
 type run struct {
-	p     *Prog
-	act   *Act
-	fn    *Func
-	mine  func(m string, pre bool, c *Clause) bool // written by the author, not by the tool
-	refs  map[any]*ref
-	nrefs int
-	st    *state
-	env   env
-	old   map[string]*state
-	terms map[string]RV
-	epoch int
-	stale map[loc]string // beliefs the last call made false, unless forgotten now
-	where int
-	kid   int
-	steps int
-	depth int
-	lost  bool     // a call was not recorded: the snapshot may be old
-	mul   *big.Rat // the share of a bundle being folded
-	vars  map[string]*Type
-	boxes map[string]*big.Int
-	laws  map[string][]law // what the axioms say of each function
-	met   map[string]bool  // the applications they were asked of
+	p        *Prog
+	act      *Act
+	fn       *Func
+	mine     func(m string, pre bool, c *Clause) bool // written by the author, not by the tool
+	refs     map[any]*ref
+	nrefs    int
+	st       *state
+	env      env
+	old      map[string]*state
+	terms    map[string]RV
+	epoch    int
+	stale    map[loc]string // beliefs the last call made false, unless forgotten now
+	where    int
+	kid      int
+	some     int // values of an append already put in
+	steps    int
+	depth    int
+	lost     bool     // a call was not recorded: the snapshot may be old
+	mul      *big.Rat // the share of a bundle being folded
+	vars     map[string]*Type
+	entering bool // taking what the function requires
+	boxes    map[string]*big.Int
+	laws     map[string][]law // what the axioms say of each function
+	met      map[string]bool  // the applications they were asked of
 	Result
 }
 
 // Check runs the translation of a recorded function beside the record.
 func Check(p *Prog, a *Act, mine func(string, bool, *Clause) bool) (res Result) {
 	fn := p.Methods[strings.ReplaceAll(a.Fn, ".", "_")]
+	if g := p.Methods["init_genesis"]; a.Start && g != nil {
+		fn = g // several init functions, put together
+	}
 	if fn == nil || !fn.HasBody {
 		return Result{Unknown: "no body in the translation"}
 	}
@@ -130,6 +135,8 @@ func (r *run) enter() {
 			panic(stop{r.Skipped})
 		}
 	}
+	r.entering = true
+	defer func() { r.entering = false }()
 	for i := range r.fn.Pre {
 		c := &r.fn.Pre[i]
 		r.where = c.Line
@@ -358,6 +365,9 @@ func (r *run) tickets(e *Node, en env, s *state, mul *big.Rat, at func(loc, *big
 		r.tickets(e.A[1], en, s, mul, at, bundle, cond)
 	case "==>", "?":
 		c, ok := r.ev(e.A[0], en, s).(bool)
+		if !ok && r.entering && r.act.Start {
+			return
+		}
 		if !ok {
 			panic(stop{"a ticket under a condition that is not known: " + text(e.A[0]) + " " + show(r.ev(e.A[0], en, s))})
 		}
@@ -390,6 +400,9 @@ func (r *run) tickets(e *Node, en env, s *state, mul *big.Rat, at func(loc, *big
 		amt = new(big.Rat).Mul(amt, mul)
 		if p.Op == "." {
 			x, ok := r.ev(p.A[0], en, s).(*ref)
+			if !ok && r.entering && r.act.Start {
+				return // of what a package variable holds before it is set
+			}
 			if !ok {
 				panic(stop{"a ticket for a place that is not known: " + text(p)})
 			}
@@ -903,6 +916,14 @@ func (r *run) method(m *Func, args []RV) []RV {
 		en[p.Name] = args[i]
 	}
 	k := r.next(m)
+	part := k != nil && r.some < k.More && strings.HasPrefix(m.Name, "append")
+	if part { // append(l, 1, 2): one call on the VM, and here one for each value
+		k = nil
+		r.some++
+		r.kid--
+	} else {
+		r.some = 0
+	}
 	var owed *Node // at once: each clause reads what the one before gives up
 	for i := range m.Pre {
 		if owed == nil {
@@ -912,6 +933,7 @@ func (r *run) method(m *Func, args []RV) []RV {
 		}
 	}
 	switch {
+	case part:
 	case k != nil:
 		r.confirm("call")
 	case !r.act.Done && r.kid == len(r.act.Kids) && m.HasBody:
@@ -933,6 +955,9 @@ func (r *run) method(m *Func, args []RV) []RV {
 	res := make([]RV, len(m.Results))
 	for i, p := range m.Results {
 		res[i] = unk{"result of " + m.Name}
+		if part {
+			res[i] = r.fresh()
+		}
 		if k != nil && i < len(k.Res) {
 			res[i] = r.conv(k.After, k.Res[i], p.T, k.ResT[i], nil)
 		}

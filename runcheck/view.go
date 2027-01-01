@@ -360,6 +360,11 @@ func (r *run) load(s *Snap, x *ref, f string) RV {
 
 func (r *run) global(s *Snap, n string, vt *Type) RV {
 	v, ok := s.Globals[n]
+	if !ok && s == r.act.In && r.act.Start && vt.Name == "Ref" { // not set yet
+		if v, ok := r.act.Out.Globals[n]; ok && v.K == KStruct { // but it has its place
+			return r.conv(r.act.Out, v, vt, r.act.Out.Static["."+n], r.act.Out.Canon(r.act.Out.At["."+n]))
+		}
+	}
 	if !ok {
 		return unk{"package variable " + n}
 	}

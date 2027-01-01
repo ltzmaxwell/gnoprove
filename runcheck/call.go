@@ -163,7 +163,11 @@ func (r *run) known(n string, a []RV, s *state) RV {
 		return r.refOf(globalsId{})
 	}
 	if strings.HasPrefix(n, "glob_") && len(a) == 0 {
-		return r.global(r.act.In, strings.TrimPrefix(n, "glob_"), r.p.Funcs[n].T)
+		s := r.act.In
+		if r.act.Start { // set once, and not by an init
+			s = r.act.Out
+		}
+		return r.global(s, strings.TrimPrefix(n, "glob_"), r.p.Funcs[n].T)
 	}
 	if n == "closure" || n == "gnoRetag" || strings.HasPrefix(n, "nilBox") || strings.HasPrefix(n, "box") && len(a) == 1 {
 		for _, x := range a {
