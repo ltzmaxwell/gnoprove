@@ -137,6 +137,9 @@ func startProgram(seed int64, id int) string {
 		l, text, _ = strings.Cut(text, "\n")
 		w := strings.Fields(l)[1:]
 		for _, v := range w[1:] {
+			if *after && strings.Contains(text, "var "+v+" *T\n\nfunc init()") {
+				continue // nil until P runs
+			}
 			rule := strings.ReplaceAll(ruleFor[w[0]], "$", v)
 			if !*realm {
 				rule = strings.ReplaceAll(rule, " && owned("+v+")", "")
