@@ -34,6 +34,7 @@
 | `names.go` | what a name refers to; ask it, never compare the spelling |
 | `report.go`, `cert.go`, `vacuity.go` | the measure, certificates, vacuity probes |
 | `selfcheck.go` | structural checks over the emitted Viper, run on every file |
+| `prog-gen/`, `runcheck/` | generated programs, and the runner that compares the emitted Viper with the VM |
 | `examples/` | packages proved from the shipped library, verbatim and checked |
 
 ## What this is
@@ -333,6 +334,8 @@ Measure before and after; revert anything that only moves the cause.
 | `TestUntestedPremises` | an assumption no test runs that is neither explained in `oracle/ALLOW` nor in the backlog `oracle/UNTESTED` |
 | `fp-count.sh -check`, `-vm` | a wrong proof in `fp/LIST` coming back; the ledger page is generated from the list |
 | `go run ./prog-gen -out DIR` | a wrong proof in a random program: it runs each on the VM and asks for `result != ` the answer; by hand, `-only N` repeats one; `-realm` writes realms that share state with another, and asks of every third that a variable never holds what several calls left in it |
+| `sh scripts/run-check.sh` | a wrong translation, without the prover: runs the emitted Viper beside the VM from the same state, call by call, and reports a belief the VM shows to be false (`runcheck/`) |
+| `go run ./prog-gen -pairs -bare -out DIR` | programs for the line above: every type, from every place a value comes from, in every use; run them with `RUNCHECK_PROGS=DIR sh scripts/run-check.sh -run TestPrograms -v`. `-n 6000 -seed K` writes the K-th share of 6000 of all 68,000, shuffled; `run-check.yml` takes six shares a week |
 | `scripts/random.sh`, `random-programs` in GitHub Actions | the same on 10 machines, new seeds every night or by hand for longer; the `total` job adds them up, and a log's first line repeats its seed |
 | `scripts/vm-claims.sh`, `vm-claims` in GitHub Actions | a proof that a value printed by one of gno's own tests is another one (`vmclaims/`): every `println` of about 1,700 test files becomes a false claim; weekly, or by hand with `ARGS='-only zrealm'` |
 | `check-waves.sh` | an upstream package whose verdict changed; `wave_status.py` writes the counts the READMEs quote |
