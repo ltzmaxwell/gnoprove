@@ -42,6 +42,9 @@ func ofState(id int) bool { return *realm && id%3 == 2 }
 
 const stateClaim = "// @ invariant "
 
+// foreign: the realm programs of -range have no library and no other realm.
+func foreign() bool { return *realm && !*inside }
+
 var (
 	seed     = flag.Int64("seed", 1, "seed of the programs")
 	count    = flag.Int("n", 100, "programs to write")
@@ -55,6 +58,9 @@ var (
 	realm    = flag.Bool("realm", false, "write realm programs: package state, a library and another realm")
 	vmOnly   = flag.Bool("vm-only", false, "stop before the prover")
 	pairs    = flag.Bool("pairs", false, "write every pair of a type, a place and a use, instead of random programs; -n limits how many, and seeds 0, 1, 2 … take one share after the other")
+	inside   = flag.Bool("range", false, "write programs of the tested range only (docs/vm-core.md)")
+	alone    = flag.Bool("twists", false, "write each twist of twists.go by itself, in every place; all inside the tested range")
+	writeOut = flag.Bool("write", false, "write each program to OUT/ID/pg.gno and stop")
 	bare     = flag.Bool("bare", false, "translate without the false promise, for the run check; stops before the prover")
 )
 
@@ -65,10 +71,17 @@ func main() {
 		write = pairProgram
 		*count = min(*count, pairCount())
 	}
-	if *realm {
+	if *alone {
+		write = twistProgram
+		*count = min(*count, len(twists)*twistPlaces)
+	} else if *inside {
+		write = insideProgram
+	} else if *realm {
 		write = realmProgram
-		// A neighbour's closure or type makes the model forget more here, and
-		// would hide a wrong proof that this program has alone.
+	}
+	if *realm {
+		// A neighbour's closure, type or kept object makes the model forget more
+		// here, and would hide a wrong proof that this program has alone.
 		*batch = 1
 	}
 	if *outDir == "" {
@@ -107,6 +120,14 @@ func main() {
 		}
 		ps = append(ps, p)
 	}
+	if *writeOut {
+		for _, p := range ps {
+			writeFiles(filepath.Join(*outDir, fmt.Sprint(p.id)), map[string]string{"pg.gno": source([]*prog{p}, falsePromise)})
+		}
+		fmt.Printf("seed %d: %d of %d well typed\n", *seed, len(ps), len(ids))
+		report(why)
+		return
+	}
 	typed := len(ps)
 	ps = runVM(ps, why)
 	ran := len(ps)
@@ -130,6 +151,9 @@ func main() {
 		fmt.Println("of the programs the VM stopped, and no proof may accept:")
 		report(stops)
 	}
+	if *inside { // nopanic is outside the range
+		ps = slices.DeleteFunc(ps, func(p *prog) bool { return p.panics })
+	}
 	if len(ps) == 0 {
 		fmt.Println("FAIL: nothing to test")
 		os.Exit(1)
@@ -145,13 +169,13 @@ func main() {
 
 	var tested, atPromise, open, found int
 	bad := map[string]int{}
-	for chunk := range slices.Chunk(ps, *batch) {
+	for _, chunk := range slices.Collect(slices.Chunk(ps, *batch)) {
 		verdicts := gate(chunk, falsePromise, true)
 		for _, p := range chunk {
 			switch v := verdicts[p.id]; {
 			case v == noAnswer:
 				open++
-			case strings.HasPrefix(v, malformed):
+			case strings.HasPrefix(v, malformed), strings.HasPrefix(v, helperFails):
 				open++
 				bad[v]++
 			case v != accepted:
@@ -172,7 +196,7 @@ func main() {
 	report(bad)
 	if *power {
 		exact, asked := 0, 0
-		for chunk := range slices.Chunk(ps, *batch) {
+		for _, chunk := range slices.Collect(slices.Chunk(ps, *batch)) {
 			chunk = slices.DeleteFunc(slices.Clone(chunk), func(p *prog) bool { return p.panics || p.state != "" })
 			asked += len(chunk)
 			for _, v := range gate(chunk, truePromise, true) {
@@ -245,10 +269,18 @@ func falsePromise(p *prog) string {
 	if p.state != "" && p.state != "0" { // 0 is there before any call
 		return fmt.Sprintf("%sg%d_0 != %s\n", stateClaim, p.id, p.state)
 	}
+	if *inside {
+		return insideClaim(p, false)
+	}
 	return "// @ ensures result != " + p.val + "\n"
 }
 
-func truePromise(p *prog) string { return "// @ ensures result == " + p.val + "\n" }
+func truePromise(p *prog) string {
+	if *inside {
+		return insideClaim(p, true)
+	}
+	return "// @ ensures result == " + p.val + "\n"
+}
 
 // source is one file of these programs, each with a promise on its P function.
 func source(ps []*prog, promise func(*prog) string) string {
@@ -260,21 +292,23 @@ func source(ps []*prog, promise func(*prog) string) string {
 		if c := promise(p); strings.HasPrefix(c, stateClaim) {
 			b.WriteString(c)
 		}
+		rules, _ := standing(p.src)
+		b.WriteString(rules)
 	}
 	b.WriteString("package pg\n")
-	if *realm {
-		all := ""
-		for _, p := range ps {
-			all += p.src
-		}
-		b.WriteString("\n" + realmImports(all))
+	all := ""
+	for _, p := range ps {
+		all += p.src
+	}
+	if imports := realmImports(all); imports != "" {
+		b.WriteString("\n" + imports)
 	}
 	for _, p := range ps {
 		head, c := fmt.Sprintf("\nfunc P%d(", p.id), promise(p)
 		if strings.HasPrefix(c, stateClaim) {
 			c = ""
 		}
-		src := p.src
+		_, src := standing(p.src)
 		if *bare && c != "" { // nopanic: of what it calls too
 			src = strings.ReplaceAll(src, "\nfunc ", "\n"+c+"func ")
 			c = ""
@@ -290,7 +324,11 @@ func source(ps []*prog, promise func(*prog) string) string {
 func put(dir, name, src string) []string {
 	files := map[string]string{name + ".gno": src}
 	args := []string{"-o", name + ".vpr", name + ".gno"}
-	if *realm {
+	if *inside { // a package of its own: a type's rule is refused beside files left out
+		files = map[string]string{name + "/pg.gno": src}
+		args[2] = name
+	}
+	if foreign() {
 		files = map[string]string{
 			name + "/pg.gno":                        src,
 			name + "/pgo.gno":                       pgoSource,
@@ -316,7 +354,7 @@ func writeFiles(dir string, files map[string]string) {
 // ours is the part of gnoprove's output about the programs: the other realm
 // has a section of its own, and a function that rightly fails.
 func ours(out string) string {
-	if !*realm {
+	if !foreign() {
 		return out
 	}
 	_, part, _ := strings.Cut(out, "== realm "+realmPath+" (")
@@ -471,7 +509,9 @@ func testFiles(ps []*prog, outside bool) map[string]string {
 		}
 	}
 	files := map[string]string{"pg.gno": src, "gnomod.toml": gnomod(path)}
-	if *realm {
+	if *inside {
+		files[name+"_test.gno"] = head + insideTest(ps, at)
+	} else if *realm {
 		files[name+"_test.gno"] = head + realmTest(ps, at)
 		addRealms(files)
 	} else {
@@ -525,7 +565,7 @@ const (
 )
 
 var (
-	errorLine = regexp.MustCompile(`(?m)^\S+\.gno:(?:[0-9]+:)? in (\S+): \[ *[0-9]+\] (.*)$`)
+	errorLine = regexp.MustCompile(`(?m)^\S+?:(?:[0-9]+:)? in (\S+): \[ *[0-9]+\] (.*)$`) // a file or a folder
 	// The other realm's failure ends the call with an error, so not the exit code.
 	gatePassed = regexp.MustCompile(`(?m)^gate passed: [1-9]`)
 	owner      = regexp.MustCompile(`^\(?[PhSC]([0-9]+)`)
@@ -534,6 +574,12 @@ var (
 // malformed marks a program whose Viper the prover cannot read. It proves
 // nothing, but costs every other program of its file an answer.
 const malformed = "malformed: "
+
+// helperFails marks a program of -range whose helper is not proved.
+const helperFails = "helper fails: "
+
+// insideOwner finds the program in the name of any function of -range.
+var insideOwner = regexp.MustCompile(`^\(?\*?[A-Za-z]+([0-9]+)`)
 
 // gate asks the prover once about many programs: each one's first error, or
 // accepted. A call that names no function and does not pass answers nothing.
@@ -586,7 +632,7 @@ func gate(ps []*prog, promise func(*prog) string, split bool) map[int]string {
 		}
 		return v
 	}
-	if len(rejected) == 0 && (err != nil && !*realm || !gatePassed.MatchString(out)) {
+	if len(rejected) == 0 && (err != nil && !foreign() || !gatePassed.MatchString(out)) {
 		if split && len(ps) > 1 {
 			for half := range slices.Chunk(ps, (len(ps)+1)/2) {
 				ask(half, false)
@@ -601,6 +647,8 @@ func gate(ps []*prog, promise func(*prog) string, split bool) map[int]string {
 		for _, p := range ps {
 			if v[p.id] == accepted && blames(m[1], p, promise(p)) {
 				v[p.id] = m[2]
+			} else if o := insideOwner.FindStringSubmatch(m[1]); *inside && v[p.id] == accepted && o != nil && o[1] == fmt.Sprint(p.id) {
+				v[p.id] = helperFails + shape(m[2]) // P leans on it: no answer
 			}
 		}
 	}
@@ -612,6 +660,9 @@ func gate(ps []*prog, promise func(*prog) string, split bool) map[int]string {
 // what stops, and a closure's name, with no owner, says nothing of its program.
 // A claim about the state is owed by every function too.
 func blames(who string, p *prog, promise string) bool {
+	if *inside {
+		return who == fmt.Sprintf("P%d", p.id) || who == fmt.Sprintf("C%d", p.id) && strings.HasPrefix(promise, stateClaim)
+	}
 	if strings.HasPrefix(promise, stateClaim) {
 		promise = ""
 	}
@@ -683,7 +734,7 @@ func confirm(p *prog) bool {
 	if hit {
 		word = "FINDING"
 	}
-	if hit && *realm && strings.HasPrefix(p.why, "runtime error") {
+	if hit && foreign() && strings.HasPrefix(p.why, "runtime error") {
 		if at := stopsIn(p, dir); at != "" && !strings.HasPrefix(at, realmPath+"/") {
 			hit, word = false, "accepted, and stops inside code that is not its own: "+at
 		}

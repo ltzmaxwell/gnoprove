@@ -1,6 +1,7 @@
 # The translation beside the VM (runcheck/), without the prover: every machine
-# writes its own share of type x place x use programs (prog-gen -pairs), runs
-# them on the VM, and is red on a belief the VM shows to be false.
+# writes its own share of type x place x use programs (prog-gen -pairs) and of
+# programs inside the tested range (-twists, -range), runs them on the VM, and
+# is red on a belief the VM shows to be false.
 name: run-check
 
 on:
@@ -51,12 +52,24 @@ jobs:
           go build -o "$RUNNER_TEMP/bin/gnoprove" .
           go build -o "$RUNNER_TEMP/bin/prog-gen" ./prog-gen
           go build -C "$GNOROOT" -o "$RUNNER_TEMP/bin/gno" ./gnovm/cmd/gno
-          echo "repeat: go run ./prog-gen -pairs -bare -n $PROGRAMS -seed $SEED -out DIR"
-          "$RUNNER_TEMP/bin/prog-gen" -pairs -bare -n "$PROGRAMS" -seed "$SEED" -out "$RUNNER_TEMP/pairs" \
-            -gnoprove "$RUNNER_TEMP/bin/gnoprove" -gno "$RUNNER_TEMP/bin/gno"
+          write() { # OUT N FLAGS...
+            out=$1 n=$2; shift 2
+            echo "repeat: go run ./prog-gen $* -bare -n $n -seed $SEED -out DIR"
+            "$RUNNER_TEMP/bin/prog-gen" "$@" -bare -n "$n" -seed "$SEED" -out "$RUNNER_TEMP/progs/$out" \
+              -gnoprove "$RUNNER_TEMP/bin/gnoprove" -gno "$RUNNER_TEMP/bin/gno"
+          }
+          write pairs "$PROGRAMS" -pairs
+          write twists "$PROGRAMS" -twists
+          write range $((PROGRAMS / 4)) -range
+          write range-realm $((PROGRAMS / 4)) -range -realm
       - name: beside the VM
         run: |
-          RUNCHECK_PROGS="$RUNNER_TEMP/pairs" sh scripts/run-check.sh -run TestPrograms -v -timeout 0 > "$RUNNER_TEMP/run-check.log" 2>&1 || rc=$?
-          grep -E 'FOUND|UNSURE|^total|^---|^FAIL|panic' "$RUNNER_TEMP/run-check.log" | head -100
-          grep '^total' "$RUNNER_TEMP/run-check.log" >> "$GITHUB_STEP_SUMMARY" || true
+          export RUNCHECK_TMP="$RUNNER_TEMP/vm"
+          mkdir -p "$RUNCHECK_TMP"
+          for kind in pairs twists range range-realm; do
+            RUNCHECK_PROGS="$RUNNER_TEMP/progs/$kind" sh scripts/run-check.sh -count=1 -run TestPrograms -v -timeout 0 > "$RUNNER_TEMP/$kind.log" 2>&1 || rc=$?
+            echo "== $kind"
+            grep -E 'FOUND|UNSURE|^total|^---|^FAIL|panic' "$RUNNER_TEMP/$kind.log" | head -100
+            grep '^total' "$RUNNER_TEMP/$kind.log" | sed "s/^/$kind: /" >> "$GITHUB_STEP_SUMMARY" || true
+          done
           exit "${rc:-0}"

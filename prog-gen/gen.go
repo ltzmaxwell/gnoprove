@@ -975,7 +975,12 @@ func (m importMap) Import(path string) (*types.Package, error) {
 func checked(name, src string, imports importMap) (*types.Package, error) {
 	if imports == nil && strings.Contains(src, "import ") {
 		imports = importMap{}
-		for _, dep := range []struct{ path, name, src string }{{pglPath, "pgl", pglSource}, {pgoPath, "pgo", pgoSource}} {
+		for _, dep := range []struct{ path, name, src string }{
+			{"errors", "errors", "\npackage errors\nfunc New(s string) error { return nil }\n"},
+			{"strconv", "strconv", "\npackage strconv\nfunc Itoa(n int) string { return \"\" }\nfunc Atoi(s string) (int, error) { return 0, nil }\n"},
+			{"strings", "strings", "\npackage strings\ntype Builder struct{}\nfunc (*Builder) WriteString(s string) (int, error) { return 0, nil }\nfunc (*Builder) String() string { return \"\" }\nfunc (*Builder) WriteByte(c byte) error { return nil }\nfunc (*Builder) WriteRune(r rune) (int, error) { return 0, nil }\nfunc (*Builder) Len() int { return 0 }\nfunc HasPrefix(a, b string) bool { return false }\nfunc Contains(a, b string) bool { return false }\nfunc Index(a, b string) int { return 0 }\nfunc Repeat(s string, n int) string { return s }\nfunc TrimSpace(s string) string { return s }\nfunc ToUpper(s string) string { return s }\n"},
+			{pglPath, "pgl", pglSource}, {pgoPath, "pgo", pgoSource},
+		} {
 			_, body, _ := strings.Cut(dep.src, "\npackage "+dep.name+"\n")
 			p, err := checked(dep.name, body, imports)
 			if err != nil {

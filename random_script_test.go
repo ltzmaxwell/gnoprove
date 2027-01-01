@@ -14,7 +14,7 @@ func runRandom(t *testing.T, gen string) (out, dir string, ok bool) {
 	t.Helper()
 	dir = t.TempDir()
 	stub := filepath.Join(dir, "gen")
-	head := "#!/bin/sh\nkind=plain; [ \"$1\" = -realm ] && kind=realm\n" +
+	head := "#!/bin/sh\nkind=plain; case \" $* \" in *' -realm '*) kind=realm ;; esac\n" +
 		"while [ $# -gt 0 ]; do [ \"$1\" = -out ] && w=$2; shift; done\n" +
 		"good() { echo 'seed 9: 30 written, 20 well typed, 19 ran on the VM, 18 of those translated (2 of them panic)'\n" +
 		"echo '17 false promises answered (11 rejected at the promise itself), 1 without an answer, 0 FINDINGS'; }\n"
@@ -60,7 +60,7 @@ func TestRandomScriptSeedsAndTotal(t *testing.T) {
 	if err != nil || !ok || !strings.Contains(out, "seed plain 703000 ") {
 		t.Fatalf("ok %v, %v:\n%s", ok, err, out)
 	}
-	if s := string(log); strings.Contains(s+out, "secret") || !strings.Contains(s, "1 VM: CRASH") || !strings.Contains(s, "-realm -n 30 -seed 703001") {
+	if s := string(log); strings.Contains(s+out, "secret") || !strings.Contains(s, "1 VM: CRASH") || !strings.Contains(s, "-range -realm -n 30 -seed 703001") {
 		t.Errorf("log:\n%s", s)
 	}
 	for machines, want := range map[string]bool{"1": true, "2": false} {
