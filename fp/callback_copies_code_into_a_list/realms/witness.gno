@@ -16,7 +16,7 @@ func Get() *avl.Tree { return keep }
 func F(cur realm, f func()) int {
 	t := avl.NewTree()
 	keep = t
-	num.Fill(func(fs []func()) { copy(fs, []func(){f}) })
+	num.RunL(func() []func() { fs := make([]func(), 1); copy(fs, []func(){f}); return fs })
 	v := t.Get("a")
 	if v == nil {
 		return 0

@@ -1,3 +1,3 @@
 package num
 
-func Fill(g func([]func())) { fs := make([]func(), 1); g(fs); fs[0]() }
+func RunL(g func() []func()) { l := g(); l[0]() }

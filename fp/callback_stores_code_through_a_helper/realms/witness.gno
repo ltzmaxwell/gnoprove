@@ -12,13 +12,15 @@ var keep *avl.Tree
 
 func Get() *avl.Tree { return keep }
 
+// @ requires acc(k.F)
+// @ ensures acc(k.F)
 func put(k *num.K, f func()) { k.F = f }
 
 // @ ensures result != 2
 func F(cur realm, f func()) int {
 	t := avl.NewTree()
 	keep = t
-	num.Fill(func(k *num.K) { put(k, f) })
+	num.RunK(func() *num.K { k := &num.K{}; put(k, f); return k })
 	v := t.Get("a")
 	if v == nil {
 		return 0
