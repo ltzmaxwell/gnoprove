@@ -381,20 +381,45 @@ func ours(out string) string {
 }
 
 func run(limit time.Duration, dir, bin string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	ctx, cancel := context.WithTimeoutCause(context.Background(), limit, context.DeadlineExceeded)
 	defer cancel()
+	ctx, tooMuch := context.WithCancelCause(ctx)
+	defer tooMuch(nil)
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir, cmd.WaitDelay = dir, 5*time.Second
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
-	err := cmd.Run()
+	err := cmd.Start()
+	if err == nil {
+		if bin == *gnoBin {
+			go watch(ctx, cmd.Process.Pid, tooMuch)
+		}
+		err = cmd.Wait()
+	}
 	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
 		must(err)
 	}
 	if ctx.Err() != nil {
-		err = ctx.Err()
+		err = context.Cause(ctx)
 	}
 	return out.String(), err
+}
+
+var memoryLimit = 3 << 20 // KB, as ps counts
+
+var errMemory = errors.New("too much memory")
+
+// watch stops a VM run that outgrows memoryLimit. The VM sets no limit of its
+// own, and a string doubled in a loop takes the whole machine down in seconds.
+func watch(ctx context.Context, pid int, stop context.CancelCauseFunc) {
+	for ctx.Err() == nil {
+		out, _ := exec.Command("ps", "-o", "rss=", "-p", fmt.Sprint(pid)).Output()
+		if kb, _ := strconv.Atoi(strings.TrimSpace(string(out))); kb > memoryLimit {
+			stop(errMemory)
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 }
 
 // translated keeps the programs gnoprove does not refuse. One at a time: a
@@ -485,6 +510,9 @@ func runVM(ps []*prog, why map[string]int) []*prog {
 			}
 			if errors.Is(err, context.DeadlineExceeded) {
 				msg = "no end"
+			}
+			if errors.Is(err, errMemory) {
+				msg = errMemory.Error()
 			}
 			why["VM: "+msg]++
 			return
