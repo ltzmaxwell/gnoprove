@@ -2401,7 +2401,7 @@ func (t *translator) libStamps(call *gnolang.CallExpr, targets []string, indent 
 		default:
 			continue
 		}
-		if t.types[targets[i]] != "Ref" || sharesType(rt, params) || pkgGlobalsCanReach(t.ti, f.Pkg(), rt) {
+		if t.types[targets[i]] != "Ref" || sharesType(rt, params) || pkgGlobalsCanReach(t.ti, f.Pkg(), rt) || t.ti.libraryGives(f, i) {
 			continue
 		}
 		out = append(out, fmt.Sprintf("%sinhale %s != null ==> rlm(%s) == %s // a library allocation", indent, targets[i], targets[i], t.ctxExpr()))

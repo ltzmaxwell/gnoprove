@@ -423,8 +423,7 @@ function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
 function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
   ensures |result| >= 0
 
-method susers_ResolveName(name: Seq[Int]) returns (result0: Ref, result1: Bool)
-  ensures (result0 != null ==> acc(result0.users_UserData_addr, wildcard) && acc(result0.users_UserData_username, wildcard) && acc(result0.users_UserData_deleted, wildcard))
+
 
 // chain_Coin, declared in another package
 adt chain_Coin_v {
@@ -553,16 +552,16 @@ function strLit_7ef96e35ba03da6d(): Seq[Int]
   ensures result[39] == 120
 
 // ---- declared outside this package ----
+// a call through a package-level slot may re-enter: whatever an
+// exported function can reach is forgotten after it
+method slot_reentry()
+// susers_ResolveName, declared in package users: no contract, so it promises nothing
+method susers_ResolveName(a0: Seq[Int])
+  returns (r0: Ref, r1: Bool)
 // *users_UserData, declared outside this file: its heap fields
 field users_UserData_addr: Seq[Int]
 field users_UserData_username: Seq[Int]
 field users_UserData_deleted: Bool
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
-// users_ResolveName, declared in package users: no contract, so it promises nothing
-method users_ResolveName(a0: Seq[Int])
-  returns (r0: Ref, r1: Bool)
 // users_UserData_Addr, declared in package users: no contract, so it promises nothing
 method users_UserData_Addr(a0: users_UserData_v)
   returns (r0: Seq[Int])
@@ -625,29 +624,14 @@ method resolveCurrentName(name: Seq[Int]) returns (res0: Seq[Int], res1: Bool)
   var data: Ref
   var isCurrent: Bool
   var held7: Perm
-  var held8: Perm
+  var tmp8: Seq[Int]
   var held9: Perm
-  var held10: Perm
-  var tmp11: Seq[Int]
-  var held12: Perm
-  var held13: Perm
-  var held14: Perm
-  var held15: Perm
   assert globals().glob_admin == Seq(103, 49, 115, 107, 108, 56, 48, 99, 117, 122, 56, 122, 113, 51, 108, 117, 108, 57, 112, 103, 122, 53, 112, 99, 51, 53, 108, 50, 112, 102, 122, 103, 120, 103, 102, 112, 115, 113, 107, 120) // a call that may re-enter owes the invariant
-  data, isCurrent := users_ResolveName(name)
+  data, isCurrent := susers_ResolveName(name)
   slot_reentry()
-  held7 := perm(data.users_UserData_addr)
-  exhale acc(data.users_UserData_addr, held7) // opaque call: only private locals keep their facts
-  inhale acc(data.users_UserData_addr, held7)
-  held8 := perm(data.users_UserData_username)
-  exhale acc(data.users_UserData_username, held8) // opaque call: only private locals keep their facts
-  inhale acc(data.users_UserData_username, held8)
-  held9 := perm(data.users_UserData_deleted)
-  exhale acc(data.users_UserData_deleted, held9) // opaque call: only private locals keep their facts
-  inhale acc(data.users_UserData_deleted, held9)
-  held10 := perm(globals().glob_admin)
-  exhale acc(globals().glob_admin, held10) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_admin, held10)
+  held7 := perm(globals().glob_admin)
+  exhale acc(globals().glob_admin, held7) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_admin, held7)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
@@ -658,25 +642,16 @@ method resolveCurrentName(name: Seq[Int]) returns (res0: Seq[Int], res1: Bool)
     goto ret_end
   }
   assert globals().glob_admin == Seq(103, 49, 115, 107, 108, 56, 48, 99, 117, 122, 56, 122, 113, 51, 108, 117, 108, 57, 112, 103, 122, 53, 112, 99, 51, 53, 108, 50, 112, 102, 122, 103, 120, 103, 102, 112, 115, 113, 107, 120) // a call that may re-enter owes the invariant
-  tmp11 := users_UserData_Addr(users_UserData_v_mk(data.users_UserData_addr, data.users_UserData_username, data.users_UserData_deleted))
+  tmp8 := users_UserData_Addr(users_UserData_v_mk(data.users_UserData_addr, data.users_UserData_username, data.users_UserData_deleted))
   slot_reentry()
-  held12 := perm(data.users_UserData_addr)
-  exhale acc(data.users_UserData_addr, held12) // opaque call: only private locals keep their facts
-  inhale acc(data.users_UserData_addr, held12)
-  held13 := perm(data.users_UserData_username)
-  exhale acc(data.users_UserData_username, held13) // opaque call: only private locals keep their facts
-  inhale acc(data.users_UserData_username, held13)
-  held14 := perm(data.users_UserData_deleted)
-  exhale acc(data.users_UserData_deleted, held14) // opaque call: only private locals keep their facts
-  inhale acc(data.users_UserData_deleted, held14)
-  held15 := perm(globals().glob_admin)
-  exhale acc(globals().glob_admin, held15) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_admin, held15)
+  held9 := perm(globals().glob_admin)
+  exhale acc(globals().glob_admin, held9) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_admin, held9)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   inhale globals().glob_admin == Seq(103, 49, 115, 107, 108, 56, 48, 99, 117, 122, 56, 122, 113, 51, 108, 117, 108, 57, 112, 103, 122, 53, 112, 99, 51, 53, 108, 50, 112, 102, 122, 103, 120, 103, 102, 112, 115, 113, 107, 120) // every entry re-establishes it
-  res0 := tmp11
+  res0 := tmp8
   res1 := true
   label ret_end
 }
@@ -688,9 +663,9 @@ method Enable(cur: Ref)
   ensures globals().glob_admin == Seq(103, 49, 115, 107, 108, 56, 48, 99, 117, 122, 56, 122, 113, 51, 108, 117, 108, 57, 112, 103, 122, 53, 112, 99, 51, 53, 108, 50, 112, 102, 122, 103, 120, 103, 102, 112, 115, 113, 107, 120)
   ensures callerOf(cur) == globals().glob_admin && globals().glob_enabled && globals().glob_paused == old(globals().glob_paused)
 {
-  var tmp16: Bool
-  tmp16 := gno0p9_realm_IsCurrent(cur)
-  if ((!tmp16)) {
+  var tmp10: Bool
+  tmp10 := gno0p9_realm_IsCurrent(cur)
+  if ((!tmp10)) {
     assume false // panic
   }
   if ((gno0p9_realm_Address(gno0p9_realm_Previous(cur)) != globals().glob_admin)) {
@@ -744,10 +719,10 @@ method verifier(isEnabled: Bool, isPaused: Bool, address_XXX: Seq[Int], namespac
   ensures (isEnabled && !(isPaused) && namespace != Seq[Int]() && gno0p9_address_IsValid(address_XXX) && gno0p9_address_String(address_XXX) == namespace ==> res0)
   ensures (isEnabled && res0 && lookup == null ==> gno0p9_address_String(address_XXX) == namespace)
 {
-  var tmp17: Bool
+  var tmp11: Bool
   var owner: Seq[Int]
   var ok: Bool
-  var held18: Perm
+  var held12: Perm
   if ((!isEnabled)) {
     res0 := true
     goto ret_end
@@ -756,8 +731,8 @@ method verifier(isEnabled: Bool, isPaused: Bool, address_XXX: Seq[Int], namespac
     res0 := false
     goto ret_end
   }
-  tmp17 := (namespace == Seq[Int]())
-  if ((tmp17 || (!gno0p9_address_IsValid(address_XXX)))) {
+  tmp11 := (namespace == Seq[Int]())
+  if ((tmp11 || (!gno0p9_address_IsValid(address_XXX)))) {
     res0 := false
     goto ret_end
   }
@@ -769,9 +744,9 @@ method verifier(isEnabled: Bool, isPaused: Bool, address_XXX: Seq[Int], namespac
     assert globals().glob_admin == Seq(103, 49, 115, 107, 108, 56, 48, 99, 117, 122, 56, 122, 113, 51, 108, 117, 108, 57, 112, 103, 122, 53, 112, 99, 51, 53, 108, 50, 112, 102, 122, 103, 120, 103, 102, 112, 115, 113, 107, 120) // a call that may re-enter owes the invariant
     owner, ok := fnvalue_SeqInt_r_SeqInt_Bool(lookup, namespace)
     slot_reentry()
-    held18 := perm(globals().glob_admin)
-    exhale acc(globals().glob_admin, held18) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_admin, held18)
+    held12 := perm(globals().glob_admin)
+    exhale acc(globals().glob_admin, held12) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_admin, held12)
     label opq_w4
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))

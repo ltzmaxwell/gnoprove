@@ -85,3 +85,98 @@ func TestRangeAsksTheVM(t *testing.T) {
 		}
 	}
 }
+
+// TestStartValueRunsAsItsPackage: the VM runs a method on a library's start
+// value, and a function such a value holds, as the library: it stops where that
+// writes what the caller made, and where the caller writes what it made. Each
+// answer is the VM's (28 forms).
+func TestStartValueRunsAsItsPackage(t *testing.T) {
+	setGnoRoot(t)
+	const head = `type T struct {
+	n int
+	l []int
+}
+type V struct{ k int }
+type B struct{ *T }
+type I interface{ put(p *T) }
+type J interface{ vput(p *T) }
+type Fn func(p *T)
+
+var (
+	def     = &T{}
+	val     V
+	iv  I   = def
+	jv  J   = V{}
+	pv      = &V{}
+	bv      = B{def}
+	fv      = def.put
+	lit     = func(p *T) { p.n = 5 }
+	nfn Fn  = func(p *T) { p.n = 5 }
+	box     = struct{ i I }{def}
+	reg     = map[string]*T{"a": def}
+)
+
+func (t *T) put(p *T)  { p.n = 5 }
+func (v V) vput(p *T)  { p.n = 5 }
+func (f Fn) call(p *T) { f(p) }
+func (t *T) deep(p *T) { help(p) }
+func help(p *T)        { p.n = 5 }
+func (t *T) names() []string {
+	out := make([]string, 2)
+	out[0] = "a"
+	m := map[string]int{}
+	m["a"] = 1
+	x := &T{}
+	x.n++
+	return out
+}
+func (t *T) fresh() *T                 { return &T{} }
+func (t *T) each(f func(p *T))         { f(&T{}) }
+func (t *T) walk(f func(k string, n int)) { f("a", t.n) }
+func (t *T) get(p *T) int              { return p.n }
+func (t *T) maker() func(p *T)         { return func(p *T) { p.n = 5 } }
+func make1() *T                        { return def.fresh() }
+
+`
+	for _, c := range []struct {
+		body          string
+		refused, over bool // over: refused although the VM runs it
+	}{
+		{"def.put(p)", true, false},
+		{"val.vput(p)", false, false},
+		{"iv.put(p)", true, false},
+		{"jv.vput(p)", false, false},
+		{"pv.vput(p)", false, false},
+		{"bv.put(p)", true, false},
+		{"fv(p)", true, false},
+		{"lit(p)", true, false},
+		{"nfn.call(p)", true, false},
+		{"nfn(p)", true, false},
+		{"(*T).put(def, p)", false, false},
+		{"f := (*T).put; f(def, p)", false, false},
+		{"box.i.put(p)", true, false},
+		{"b := B{def}; b.put(p)", true, false},
+		{"b := &B{def}; b.put(p)", true, false},
+		{"f := def.put; f(p)", true, false},
+		{"q := *def; q.put(p)", false, false},
+		{"reg[\"a\"].put(p)", true, false},
+		{"def.deep(p)", true, false},
+		{"def.maker()(p)", true, false},
+		{"defer def.put(p)", true, false},
+		{"_ = len(def.names())", false, false},
+		{"def.names()[0] = \"b\"", true, false},
+		{"l := def.names(); l = append(l[:1], \"z\")", true, false},
+		{"q := def.fresh(); q.n = 5", true, false},
+		{"q := make1(); q.n = 5", true, false},
+		{"q := make1(); _ = q.n", false, false},
+		{"def.each(func(q *T) { q.n = 5 })", true, false},
+		{"def.each(func(q *T) { p.n = q.n })", false, true}, // lit and def.put have this form too
+		{"n := 0; def.walk(func(k string, v int) { n += v }); p.n = n", false, false},
+		{"_ = def.get(p)", false, false},
+		{"p.put(p)", false, false},
+	} {
+		if got := stopsAfterStart(t, "gno.land/p/demo/as", head+"func F(p *T) { "+c.body+" }\n"); got != (c.refused || c.over) {
+			t.Errorf("%s: refused %v", c.body, got)
+		}
+	}
+}

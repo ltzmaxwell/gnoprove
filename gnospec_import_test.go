@@ -59,14 +59,17 @@ func TestUseImportsGnoSpec(t *testing.T) {
 		t.Fatalf("translate: %v", err)
 	}
 	refused := tr.refusals()
-	if len(refused) != 2 {
-		t.Fatalf("refusals = %v, want the two heap-reading clause calls", refused)
-	}
+	hidden := 0
 	for _, r := range refused {
-		if !strings.Contains(r, "reads heap through its receiver") ||
+		if strings.Contains(r, "is a hidden field of") {
+			hidden++
+		} else if !strings.Contains(r, "reads heap through its receiver") ||
 			!(strings.Contains(r, "tok.ID") || strings.Contains(r, "t.Get")) {
 			t.Errorf("unclear refusal: %q", r)
 		}
+	}
+	if len(refused)-hidden != 2 || hidden != 4 {
+		t.Fatalf("refusals = %v, want the two heap-reading clause calls and the four clauses about hidden fields", refused)
 	}
 	if faults := selfCheck(vpr); len(faults) > 0 {
 		t.Errorf("self check: %v", faults)
@@ -74,7 +77,6 @@ func TestUseImportsGnoSpec(t *testing.T) {
 	// A value receiver its package declares `// @ pure` is a pure term.
 	for _, want := range []string{
 		"function valueonly_ID_String(",
-		"field addrset_ReadonlySet_set:",
 		"Pair_v_mk(0, Seq[Int]())",
 		"Pair_v_mk(1, Seq[Int]())",
 	} {
@@ -99,21 +101,6 @@ func TestUseImportsGnoSpec(t *testing.T) {
 	if !strings.Contains(nb, "tmp") || !strings.Contains(nb, "slot_reentry()") {
 		t.Errorf("body call is not opaque:\n%s", nb)
 	}
-	// The call forgets the receiver's field the body holds: the value fact
-	// goes with the permission.
-	ih := methodBlock(vpr, "idHeld")
-	if ih == "" {
-		t.Fatal("no idHeld method")
-	}
-	for _, want := range []string{
-		"exhale acc(tok.grc721_Token_id",
-		"inhale acc(tok.grc721_Token_id",
-	} {
-		if !strings.Contains(ih, want) {
-			t.Errorf("the body call did not forget tok.id: missing %q\n%s", want, ih)
-		}
-	}
-
 	// The PREMISES line names the author's declaration, not an inference.
 	if p := strings.Join(tr.premises, "\n"); !strings.Contains(p,
 		"valueonly_ID_String: declared pure by the author's `// @ pure` / `assume pure func` contract") ||

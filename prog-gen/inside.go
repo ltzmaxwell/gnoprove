@@ -522,7 +522,11 @@ func (g *rgen) decl(t string) {
 	case g.isInt(t) && t != "int":
 		g.line("%s := %s(%s)", n, t, g.val("int", 1))
 	default:
-		g.line("%s := %s", n, g.val(t, 2))
+		e := g.val(t, 2)
+		if t == "bool" {
+			e = loads(e)
+		}
+		g.line("%s := %s", n, e)
 	}
 	g.declare(n, t, false)
 	g.line("_ = %s", n)

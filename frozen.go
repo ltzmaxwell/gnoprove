@@ -33,7 +33,12 @@ func (t *translator) checkFrozen(call *gnolang.CallExpr) {
 	if t.specContracted(fn) {
 		return
 	}
-	if !t.callWritesFrozen(call, fn) {
+	wrote, lent := t.callWritesFrozen(call, fn)
+	if !wrote {
+		return
+	}
+	if lent {
+		t.errorf(call.GetSpan(), "unsupported: %s may run a method on a start value of %s, or a function one holds, that writes what it is handed or a package variable: the VM runs such code as that package, which may write only what it makes itself", callText(call.Func), path)
 		return
 	}
 	t.errorf(call.GetSpan(), "unsupported: %s writes the frozen state of %s (a /p/ package variable after init; §3.3, §6 row 3)",
@@ -41,8 +46,8 @@ func (t *translator) checkFrozen(call *gnolang.CallExpr) {
 }
 
 // callWritesFrozen: the call may assign a /p/ package variable, or write
-// through one it is handed.
-func (t *translator) callWritesFrozen(call *gnolang.CallExpr, fn *types.Func) bool {
+// through one it is handed; or, lent, code it runs on one may write the rest.
+func (t *translator) callWritesFrozen(call *gnolang.CallExpr, fn *types.Func) (wrote, lent bool) {
 	var held []int
 	args, sig := call.Args, fn.Type().(*types.Signature)
 	if sel, ok := call.Func.(*gnolang.SelectorExpr); ok && sig.Recv() != nil {
@@ -63,7 +68,8 @@ func (t *translator) callWritesFrozen(call *gnolang.CallExpr, fn *types.Func) bo
 			open = true
 		}
 	}
-	return t.mayWrite(fn, held, true, open)
+	wrote = t.mayWrite(fn, held, true, open)
+	return wrote, t.ti.codeIndexOf().onLent[writeKey(fn, held, true, open)]
 }
 
 // mayHoldCode: a value of typ may lead to a function, or through an interface

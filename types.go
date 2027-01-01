@@ -147,7 +147,6 @@ type typeIndex struct {
 	// Named struct types whose field is selected somewhere in the file: the
 	// package can name the cell, so such a type is not sealed (T235r2 A).
 	fieldReceiver map[string]bool
-	modelled      map[string]bool // library types whose hidden fields a shipped model is about
 	// Constant-valued expressions, so a constant from another package can be
 	// inlined instead of named.
 	constAt map[[2]int]constant.Value
@@ -615,6 +614,7 @@ type packageCheck struct {
 	errs      int
 	inits     int // of errs, those that say init(cur realm) is not Go
 	code      *codeIndex // see codeIndexOf
+	modelled  map[string]bool // library types whose hidden fields a shipped model is about
 }
 
 // checkTypes is checkFiles for a file translated alone.

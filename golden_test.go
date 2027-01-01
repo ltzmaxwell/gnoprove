@@ -63,7 +63,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"testdata/fault-avlmapptr.gno":                                          1,    // S.a is a *avl.Tree under avl/map, which may alias S.b
 		"testdata/fault-arrayassign.gno":                                        25,   // whole-array and whole-struct assignment: the VM detaches
 		"testdata/boxresidue.gno":                                               2,    // T242: a whole array into an array field or element a slice may share
-		"testdata/usegnospec.gno":                                               2,    // T190 fix: two heap-reading clause calls refused
+		"testdata/usegnospec.gno":                                               6,    // two heap-reading clause calls, four clauses about hidden fields
 		"testdata/boxpkgname.gno":                                               2,    // A173: Item{Value any} in any compares recursively through any
 		"testdata/fault-funcvalue.gno":                                          1,    // unicode.IsSpace passed as a value
 		"testdata/fault-iterwrite.gno":                                          1,    // a callback that writes the tree it walks

@@ -364,15 +364,15 @@ func (t *translator) sealedType(typ types.Type) bool {
 // they do to it, unless a shipped model of that type is about its fields.
 func (t *translator) hiddenField(typ types.Type, name string) string {
 	named, ok := types.Unalias(deref(typ)).(*types.Named)
-	if ok && t.ti != nil {
-		key := identityTypeString(named)
+	if ok && t.ti != nil && t.ti.shares != nil {
+		key, all := identityTypeString(named), t.ti.shares
 		if t.inModel {
-			if t.ti.modelled == nil {
-				t.ti.modelled = map[string]bool{}
+			if all.modelled == nil {
+				all.modelled = map[string]bool{}
 			}
-			t.ti.modelled[key] = true
+			all.modelled[key] = true
 		}
-		if t.ti.modelled[key] {
+		if all.modelled[key] {
 			if t.ti.fieldReceiver == nil {
 				t.ti.fieldReceiver = map[string]bool{}
 			}
