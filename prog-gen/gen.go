@@ -977,8 +977,9 @@ func checked(name, src string, imports importMap) (*types.Package, error) {
 		imports = importMap{}
 		for _, dep := range []struct{ path, name, src string }{
 			{"errors", "errors", "\npackage errors\nfunc New(s string) error { return nil }\n"},
-			{"strconv", "strconv", "\npackage strconv\nfunc Itoa(n int) string { return \"\" }\nfunc Atoi(s string) (int, error) { return 0, nil }\n"},
-			{"strings", "strings", "\npackage strings\ntype Builder struct{}\nfunc (*Builder) WriteString(s string) (int, error) { return 0, nil }\nfunc (*Builder) String() string { return \"\" }\nfunc (*Builder) WriteByte(c byte) error { return nil }\nfunc (*Builder) WriteRune(r rune) (int, error) { return 0, nil }\nfunc (*Builder) Len() int { return 0 }\nfunc HasPrefix(a, b string) bool { return false }\nfunc Contains(a, b string) bool { return false }\nfunc Index(a, b string) int { return 0 }\nfunc Repeat(s string, n int) string { return s }\nfunc TrimSpace(s string) string { return s }\nfunc ToUpper(s string) string { return s }\n"},
+			{"strconv", "strconv", "\npackage strconv\nfunc Itoa(n int) string { return \"\" }\nfunc Atoi(s string) (int, error) { return 0, nil }\nfunc FormatInt(n int64, b int) string { return \"\" }\nfunc FormatUint(n uint64, b int) string { return \"\" }\nfunc FormatBool(b bool) string { return \"\" }\nfunc ParseUint(s string, b, n int) (uint64, error) { return 0, nil }\n"},
+			{"math", "math", "\npackage math\nconst (\n\tMaxInt64 = 1<<63 - 1\n\tMinInt64 = -1 << 63\n\tMaxInt32 = 1<<31 - 1\n\tMaxInt8 = 1<<7 - 1\n)\n"},
+			{"strings", "strings", "\npackage strings\ntype Builder struct{}\nfunc (*Builder) WriteString(s string) (int, error) { return 0, nil }\nfunc (*Builder) String() string { return \"\" }\nfunc (*Builder) WriteByte(c byte) error { return nil }\nfunc (*Builder) WriteRune(r rune) (int, error) { return 0, nil }\nfunc (*Builder) Len() int { return 0 }\nfunc HasPrefix(a, b string) bool { return false }\nfunc Contains(a, b string) bool { return false }\nfunc Index(a, b string) int { return 0 }\nfunc Repeat(s string, n int) string { return s }\nfunc TrimSpace(s string) string { return s }\nfunc ToUpper(s string) string { return s }\nfunc ToLower(s string) string { return s }\nfunc Split(s, b string) []string { return nil }\nfunc Join(l []string, b string) string { return b }\nfunc TrimPrefix(s, b string) string { return s }\nfunc ReplaceAll(s, a, b string) string { return s }\nfunc IndexByte(s string, c byte) int { return 0 }\n"},
 			{pglPath, "pgl", pglSource}, {pgoPath, "pgo", pgoSource},
 		} {
 			_, body, _ := strings.Cut(dep.src, "\npackage "+dep.name+"\n")
@@ -991,7 +992,7 @@ func checked(name, src string, imports importMap) (*types.Package, error) {
 	}
 	fset := token.NewFileSet()
 	var files []*ast.File
-	for _, text := range []string{src, "type realm = any\nfunc cross(r realm) realm { return r }\n"} {
+	for _, text := range []string{src, "type realm = any\ntype address string\nfunc (a address) String() string { return string(a) }\nfunc (a address) IsValid() bool { return false }\nfunc cross(r realm) realm { return r }\n"} {
 		f, err := parser.ParseFile(fset, fmt.Sprintf("f%d.go", len(files)), "package "+name+"\n"+text, 0)
 		if err != nil {
 			return nil, err
