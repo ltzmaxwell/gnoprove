@@ -95,6 +95,6 @@ echo "\$ gnoprove ${Z3BIN:+-z3 $Z3BIN }-verify -vacuity $first"
 out=$("$GP" ${Z3BIN:+-z3 "$Z3BIN"} -verify -vacuity -o "$TMP/first.vpr" "$first" 2>&1) ||
 	{ echo "$out"; echo "quickstart: FAIL: installed gnoprove -verify -vacuity $first"; exit 1; }
 echo "$out"
-printf '%s\n' "$out" | grep -E -- '^verified [1-9][0-9]* functions' > /dev/null ||
-	{ echo "quickstart: FAIL: no \"verified N functions\" from the installed binary"; exit 1; }
-echo "quickstart: the installed binary verified $first"
+printf '%s\n' "$out" | grep -E -- '^(verified|conditional) [1-9][0-9]* functions' > /dev/null ||
+	{ echo "quickstart: FAIL: no proof from the installed binary"; exit 1; }
+echo "quickstart: the installed binary proved $first"

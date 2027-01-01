@@ -392,7 +392,7 @@ func Pay(a, b *Acct) {
 ```
 
 ```
-verified 2 functions
+conditional 2 functions (outside the tested range: steps written for the prover)
 ```
 
 The state the verifier tracks through `Pay`:
@@ -505,7 +505,7 @@ func Use(a *Acct) {
 ```
 
 ```
-verified 3 functions
+conditional 3 functions (outside the tested range: an object with two holders)
 ```
 
 What `Use` knows at each line:
@@ -573,7 +573,7 @@ func Trust(x int) int {
 ```
 
 ```
-verified 2 functions
+conditional 2 functions (outside the tested range: steps written for the prover)
 ```
 
 How the verifier knows a condition at a given line: every `requires`, every
@@ -609,7 +609,7 @@ func Zero(s []int) {
 ```
 
 ```
-verified 1 functions
+conditional 1 functions (outside the tested range: raw text in a rule)
 ```
 
 What each line does:
@@ -654,7 +654,7 @@ in Avg: Precondition of function gnoQuo might not hold. Assertion a.slice_len !=
 `gnoQuo` is the model's integer division, and its precondition is "divisor not
 zero": the empty slice. Add `&& len(a) > 0` to the `requires`, and
 `&& len(a) > 0` to the first `invariant` so the fact survives the loop, and it
-reports `verified 1 functions`.
+reports `conditional 1 functions`.
 
 ## 9. Every element at once: forall and for each
 
@@ -678,7 +678,7 @@ func Put(s []int, i int, v int) {
 ```
 
 ```
-verified 1 functions
+conditional 1 functions (outside the tested range: raw text in a rule, a rule of a form that is not tested)
 ```
 
 The last `ensures` is the one a reviewer actually wants: "every element other
@@ -739,7 +739,7 @@ func Second(n *Node) int {
 ```
 
 ```
-verified 2 functions
+conditional 2 functions (outside the tested range: helpers of the rules, steps written for the prover)
 ```
 
 The rules:
@@ -949,7 +949,7 @@ func Len(n *Node) int {
 ```
 
 ```
-verified 1 functions
+conditional 1 functions (outside the tested range: helpers of the rules, steps written for the prover)
 ```
 
 What can be a measure: an int that shrinks (`n`, `n - i`, `len(s) - i`) or a
@@ -984,7 +984,7 @@ func Abs(x int) int {
 ```
 
 ```
-verified 1 functions
+conditional 1 functions (outside the tested range: helpers of the rules)
 ```
 
 The `requires x > MinInt64` is not decoration: `-MinInt64` does not fit in an
@@ -1041,6 +1041,7 @@ believing a `verified`:
 | line | meaning |
 |---|---|
 | `verified N functions` | every contract in the file is proved, for every input |
+| `conditional N functions (outside the tested range: ...)` | the same, and the file uses a part of Gno or of the rules on which this tool is less tested; `OUTSIDE THE TESTED RANGE` says where ([vm-core.md](vm-core.md#2-the-tested-range)) |
 | `in F: ... might not hold` | one obligation failed; the line and the generated Viper follow |
 | `PREMISES (contracts the proof assumes)` | inferred tickets, `assume` lines, separation of pointers: facts the proof uses and nothing checks |
 | `INVARIANT ...` | which type or realm invariant was proved, and over which objects |

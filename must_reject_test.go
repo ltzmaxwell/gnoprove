@@ -1544,7 +1544,7 @@ func TestP08FilteredRunScope(t *testing.T) {
 		if !strings.Contains(rep.Scope, "-gate") {
 			t.Errorf("-gate JSON scope = %q, want it to mention -gate", rep.Scope)
 		}
-		if strings.Contains(out, "verified ") {
+		if strings.Contains(out, "verified ") || saysPassed(out) {
 			t.Errorf("-gate text output must not claim `verified`:\n%s", out)
 		}
 	})
@@ -1898,14 +1898,14 @@ func TestP011GateNeverPrintsVerified(t *testing.T) {
 		if strings.Contains(line, " -> ") {
 			continue // skip path line (t.TempDir() includes test function name)
 		}
-		if strings.Contains(strings.ToLower(line), "verified") {
+		if strings.Contains(strings.ToLower(line), "verified") || saysPassed(line) {
 			t.Errorf("-gate text output must not print verified: %q", line)
 		}
 	}
 	if !strings.Contains(buf.String(), "gate passed:") {
 		t.Errorf("-gate text output missing `gate passed:`:\n%s", buf.String())
 	}
-	if strings.Contains(strings.ToLower(rep.Verdict), "verified") {
+	if strings.Contains(strings.ToLower(rep.Verdict), "verified") || rep.Verdict == "conditional" {
 		t.Errorf("-gate JSON verdict = %q, must not say verified", rep.Verdict)
 	}
 }

@@ -156,6 +156,7 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 	t := mk()
 	t.fieldSel = fieldSelectedTypes(tis)
 	t.pkgRefused = pkgRefused
+	t.written = writtenIn(tis)
 	t.opaqueSet = opaque
 	t.ownBodies = ownBodies
 	t.reentrantHavoc, t.globalNeed, t.globalWrit, t.escapes, t.invReq, t.reContract = havoc, need, writes, escapes, invReq, reContract

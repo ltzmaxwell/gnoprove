@@ -326,7 +326,7 @@ while IFS= read -r f; do
 	if [ "$rc" -ne 0 ]; then
 		continue
 	fi
-	if ! printf '%s\n' "$out" | grep -qE '^verified [1-9][0-9]* '; then
+	if ! printf '%s\n' "$out" | grep -qE '^(verified|conditional) [1-9][0-9]* '; then
 		continue
 	fi
 	if isRawPremise "$out"; then
@@ -482,7 +482,7 @@ while IFS= read -r cfile; do
 		rc=0
 		# shellcheck disable=SC2086
 		out="$("$BIN" -spec "$cdir/$spec" -verify -vacuity $Z3FLAG -o "$TMP/case.vpr" "$cdir/$file" 2>&1)" || rc=$?
-		if [ "$rc" -eq 0 ] || printf '%s\n' "$out" | grep -qE '^verified [0-9]+'; then
+		if [ "$rc" -eq 0 ] || printf '%s\n' "$out" | grep -qE '^(verified|conditional) [0-9]+'; then
 			record_hit "$cdir/$file" "$mode" "unattached sidecar contract in $spec was dropped instead of erroring (exit $rc)"
 		fi
 		;;
@@ -498,7 +498,7 @@ try:
 except Exception:
     print("")
     sys.exit(0)
-if d.get("verdict") == "verified" and not d.get("scope"):
+if d.get("verdict") in ("verified", "conditional") and not d.get("scope"):
     print('JSON reports bare verdict="verified" with no scope field on -func filtered run')
 else:
     print("")
@@ -543,7 +543,7 @@ PY
 		rc=0
 		# shellcheck disable=SC2086
 		out="$("$BIN" -realms "$cdir" -func "$func" -verify -vacuity $Z3FLAG -o "$TMP/case-realms" 2>&1)" || rc=$?
-		if printf '%s\n' "$out" | grep -qE '^verified [0-9]+ functions$' || ! printf '%s\n' "$out" | grep -q '(filtered)'; then
+		if printf '%s\n' "$out" | grep -qE '^(verified|conditional) [0-9]+ functions' || ! printf '%s\n' "$out" | grep -q '(filtered)'; then
 			record_hit "$cdir" "$mode" "-realms -func $func printed unqualified verified verdict without (filtered)"
 		fi
 		;;

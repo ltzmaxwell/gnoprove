@@ -894,6 +894,9 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		}
 		vr.NopanicPremisesCount = len(t.nopanicStubPremises(failed, blocked))
 		if !opts.structured {
+			if line := vr.rangeLine(); line != "" {
+				fmt.Println(line)
+			}
 			if gl := vr.gradeLine(); gl != "" {
 				fmt.Println(gl)
 			}

@@ -75,8 +75,10 @@ for f in $GOOD_FILES; do
   base="$(basename "$f" .gno)"
   out="$TMP/${base}.json"
   "$BIN" -audit -output-json $Z3FLAG -o "$TMP/${base}.vpr" "$f" > "$out" 2>"$TMP/${base}.err"
-  grep -q '"verdict": "verified"' "$out" || { echo "FAIL [verified]: $f"; cat "$out" "$TMP/${base}.err"; exit 1; }
-  echo "PASS [verified]: $f"
+  # The realms use more of Gno than the tested range holds (testedrange.go).
+  case "$f" in */realms/*) want=conditional ;; *) want=verified ;; esac
+  grep -q "\"verdict\": \"$want\"" "$out" || { echo "FAIL [$want]: $f"; cat "$out" "$TMP/${base}.err"; exit 1; }
+  echo "PASS [$want]: $f"
 done
 
 for f in $BROKEN_FILES; do
@@ -94,4 +96,4 @@ done
 grep -q '"version": "2.1.0"' "$TMP/ok.sarif" || { echo "FAIL [sarif]: bad version"; exit 1; }
 echo "PASS [sarif]:    examples/verified/vault/vault.gno"
 
-echo "check-verified: all 13 templates verified, all 13 security mutants caught, SARIF ok."
+echo "check-verified: all 13 templates proved, all 13 security mutants caught, SARIF ok."

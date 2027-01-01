@@ -30,7 +30,7 @@ fi
 # FAILS requires the tool's own verification-failed line ("might not hold", "Assignment might fail", "Inhale might fail", "Unfolding ... might fail");
 # a parse error, INTERNAL, timeout, crash ("panic:", not the "nopanic:" of a promise) or anything else is ERROR.
 classify() {
-	if [ "$2" -eq 0 ] && grep -q '^verified ' "$1"; then
+	if [ "$2" -eq 0 ] && grep -qE '^(verified|conditional) ' "$1"; then
 		echo VERIFIES
 	elif grep -qE 'INTERNAL|internal error|failed its own structural|(^|[^o])panic:|timed out|backend crashed|crash(ed)?' "$1"; then
 		echo ERROR
@@ -233,6 +233,12 @@ bb T2 closed FAILS fp/bb/vm_test.gno plain" >"$st/fp/LIST"
 	printf '%s\n' "aa T1 open ERROR - plain
 bb T2 closed FAILS fp/bb/vm_test.gno plain" >"$st/fp/LIST"
 	try "no answer listed, now verified" bad "verdict changed: aa"
+	mkdir -p "$st/fp/ee"
+	printf 'package ee\n\n// @ ensures result == 1\nfunc F(x float64) (result int) { return 1 }\n' >"$st/fp/ee/witness.gno"
+	printf '%s\n' "$clean
+ee T4 open VERIFIES - plain" >"$st/fp/LIST"
+	try "a conditional proof is a proof" ok ""
+	rm -rf "$st/fp/ee"
 	printf '%s\n' "aa T1 open VERIFIES - plain
 bb T2 open ERROR - plain" >"$st/fp/LIST"
 	try "no answer listed, now failing" ok ""

@@ -208,6 +208,7 @@ imports() {
 }
 isbuild() {
 	case "$1" in
+	*"builtin identifiers cannot be shadowed"*) return 0 ;; # the VM loads no such package
 	*"[setup failed]"* | *"code=gnoPreprocessError"* | *"code=gnoTypeCheckError"* | *"is not in std"* | *"is not available"* | *"error parsing"*) return 0 ;;
 	esac
 	printf '%s\n' "$1" | grep -qE '[1-9][0-9]* build errors'

@@ -147,7 +147,9 @@ gnoprove -verify -vacuity -spec examples/wave1/specs/ownable.spec.gno $GNOROOT/e
 gnoprove -verify -vacuity docs/golden/ownable/ownable.gno
 ```
 
-All functions are proved. `-vacuity` also checks that the assumptions do
+All functions are proved. Both runs say `conditional`, not `verified`: the word `verified` is kept for
+programs inside the [tested range](docs/vm-core.md#2-the-tested-range), the part of Gno on which this
+tool is tested most, and the run names what lies outside. `-vacuity` also checks that the assumptions do
 not contradict each other, since a proof resting on contradictory assumptions
 would prove anything.
 

@@ -88,6 +88,7 @@ func inPlainGno(paths []string, srcs [][]byte) (_ [][]byte, tis []*typeIndex) {
 	defer func() {
 		for i, ti := range tis {
 			ti.noteSpread()
+			ti.written = was[i].shares
 			ti.misplaced = append(crowded(string(srcs[i])), detachedSpecs(string(srcs[i]))...)
 		}
 	}()
