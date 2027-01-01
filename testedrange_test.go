@@ -96,7 +96,7 @@ func Set(cur realm, a address) {
 }
 func set(_ realm, a address) { if a.IsValid() { owner = a }; println(a) }`,
 		"prose that names the mark": "// Its rules (the // @ lines) stand elsewhere.\nfunc F() {}",
-		"a name hidden by a local":  "func F(len int) int { float64 := len; return float64 }",
+		"a name hidden by a local":  "func F(n int) int { ownable := n; return ownable }",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if out := outsideOf(t, rangeSource(src)); len(out) > 0 {
@@ -108,7 +108,7 @@ func set(_ realm, a address) { if a.IsValid() { owner = a }; println(a) }`,
 
 // rangeSource is a package of src with the imports it uses.
 func rangeSource(src string) string {
-	head := "package p\n"
+	head := "package prog\n"
 	for name, path := range map[string]string{
 		"strings": "strings", "strconv": "strconv", "errors": "errors", "time": "time", "math": "math",
 		"ownable": "gno.land/p/nt/ownable/v0", "ufmt": "gno.land/p/nt/ufmt/v0", "avl": "gno.land/p/nt/avl/v0",
@@ -238,6 +238,15 @@ func TestRangeHolders(t *testing.T) {
 		"a list's conversion":       "type L []int\nvar gl L\nfunc F() { l := []int{1}; gb.m = l; gl = L(l) }",
 		"a list, added to":          "func F() { l := make([]int, 1, 4); gb.m = l; gb = &B{m: append(l, 3)} }",
 		"a dropped append":          "func F(n *N) { x := []*N{nil}; _ = append(x[:0], n); gb.l = x }",
+		"a second local struct":     "func F() int { b := B{m: []int{1}}; c := b; c.m[0] = 5; return b.m[0] }",
+		"a struct kept":             "var kept B\nfunc F() int { b := B{m: []int{1}}; kept = b; b.m[0] = 5; return kept.m[0] }",
+		"a struct handed over":      "func set(b B) { b.m[0] = 5 }\nfunc F() int { b := B{m: []int{1}}; set(b); return b.m[0] }",
+		"a struct's method":         "func (b B) set() { b.m[0] = 5 }\nfunc F() int { b := B{m: []int{1}}; b.set(); return b.m[0] }",
+		"a struct in a list":        "func F() int { b := B{m: []int{1}}; l := append([]B{}, b); l[0].m[0] = 5; return b.m[0] }",
+		"a struct behind a pointer": "func F() int { b := &B{m: []int{1}}; c := *b; c.m[0] = 5; return b.m[0] }",
+		"a list a call makes":       "func list(l ...*N) []*N { return l }\nfunc F() { n := &N{}; gb.l = list(n, n) }",
+		"parts a call lists":        "func rows(l ...[]int) int { return len(l) }\nfunc F() int { l := []int{1, 2}; return rows(l[:1], l[1:]) }",
+		"a call's result, looped":   "func id(n *N) *N { return n }\nfunc F() { l := make([]*N, 2); n := &N{}; for i := 0; i < 2; i++ { m := id(n); l[i] = m } }",
 		"a place that moves":        "var gl [][]int\nfunc next() int { gb.m = nil; return 0 }\nfunc F() { gl[next()] = append(gl[next()], 5) }",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -247,6 +256,10 @@ func TestRangeHolders(t *testing.T) {
 		})
 	}
 	for name, src := range map[string]string{
+		"gives a local struct": "func F() B { b := B{}; b.m = []int{1}; return b }",
+		"hands over a new one": "func sum(b B) int { return len(b.m) }\nfunc F() int { return sum(B{m: []int{1}}) }",
+		"copies plain structs": "func F() int { p := P{k: 1}; q := p; q.k = 2; return p.k }",
+		"lists two new ones":   "func count(l ...*N) int { return len(l) }\nfunc F() int { return count(&N{}, &N{}) }",
 		"keeps a new one":      "func F() { n := &N{n: 1}; g = n }",
 		"gives a new one":      "func F() *N { n := &N{}; n.n = 2; return n }",
 		"gives a lent one":     "func F(n *N) *N { return n }",
@@ -276,17 +289,17 @@ func TestRangeHolders(t *testing.T) {
 // A sibling that is another version of the file, or of another package, is not
 // part of the program; one that adds to it is.
 func TestRangeSiblings(t *testing.T) {
-	const a = "package p\n\nfunc F() int { return G() }\n"
-	if out := outsideOf(t, a, "package p\n\nfunc G() int { return 1 }\n", "package p\n\nfunc F() int { return \"\" }\n"); len(out) > 0 {
+	const a = "package prog\n\nfunc F() int { return G() }\n"
+	if out := outsideOf(t, a, "package prog\n\nfunc G() int { return 1 }\n", "package prog\n\nfunc F() int { return \"\" }\n"); len(out) > 0 {
 		t.Errorf("another version of a file counts: %q", out)
 	}
-	if out := outsideOf(t, a, "package p\n\nfunc G() int { return 1 }\n", "package q\n\nfunc F(f func()) {}\n"); len(out) > 0 {
+	if out := outsideOf(t, a, "package prog\n\nfunc G() int { return 1 }\n", "package other\n\nfunc F(f func()) {}\n"); len(out) > 0 {
 		t.Errorf("another package counts: %q", out)
 	}
-	if out := outsideOf(t, a, "package p\n\nvar f func()\n\nfunc G() int { return 1 }\n"); !slices.Contains(rangeNames(out), outFuncValue) {
+	if out := outsideOf(t, a, "package prog\n\nvar f func()\n\nfunc G() int { return 1 }\n"); !slices.Contains(rangeNames(out), outFuncValue) {
 		t.Errorf("the sibling's function value is not seen: %q", out)
 	}
-	if out := outsideOf(t, "package p\n\nfunc F() int { return 1 }\n", "package p\n\nfunc G() {}\n", "package p\n\nfunc G() {}\n"); len(out) > 0 {
+	if out := outsideOf(t, "package prog\n\nfunc F() int { return 1 }\n", "package prog\n\nfunc G() {}\n", "package prog\n\nfunc G() {}\n"); len(out) > 0 {
 		t.Errorf("files of other programs count: %q", out)
 	}
 	if out := outsideOf(t, a); !slices.Contains(rangeNames(out), outUntyped) {
@@ -376,7 +389,7 @@ func TestRangeInOldRecord(t *testing.T) {
 
 // A library of the project's own, under a shipped name, is no tested model.
 func TestRangeReplacedLibrary(t *testing.T) {
-	src := "// @ use \"std/strings\"\npackage a\n\nimport \"strings\"\n\n// @ ensures result == strings.Contains(s, \"a\")\nfunc F(s string) bool { return strings.Contains(s, \"a\") }\n"
+	src := "// @ use \"std/strings\"\npackage prog\n\nimport \"strings\"\n\n// @ ensures result == strings.Contains(s, \"a\")\nfunc F(s string) bool { return strings.Contains(s, \"a\") }\n"
 	if out := outsideOf(t, src); len(out) != 0 {
 		t.Fatalf("outside: %q", out)
 	}

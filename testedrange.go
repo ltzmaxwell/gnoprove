@@ -102,7 +102,7 @@ func (t *translator) outsideSource() []string {
 	}
 	for _, c := range t.written {
 		loose := !c.isPackage() // a folder of programs, where a file may stand alone
-		if loose { // the VM's parser drops the first of two functions of one name unsaid
+		if loose {              // the VM's parser drops the first of two functions of one name unsaid
 			c = withoutClashes(c)
 		}
 		if c.errs > c.inits && loose {
@@ -178,11 +178,18 @@ func withoutClashes(c *packageCheck) *packageCheck {
 		ours = append(ours, top(f.Body)...)
 	}
 	files := slices.Clone(c.given)
+	theirs := []string{}
+	in := func(l []string) func(string) bool { return func(n string) bool { return slices.Contains(l, n) } }
 	for _, f := range c.files[len(c.given):] {
-		if packageName([]byte(f.Body)) == packageName([]byte(c.given[0].Body)) &&
-			!slices.ContainsFunc(top(f.Body), func(n string) bool { return slices.Contains(ours, n) }) {
-			files = append(files, f)
+		names := top(f.Body)
+		if packageName([]byte(f.Body)) != packageName([]byte(c.given[0].Body)) || slices.ContainsFunc(names, in(ours)) {
+			continue
 		}
+		if slices.ContainsFunc(names, in(theirs)) { // they are programs of their own
+			files = slices.Clone(c.given)
+			break
+		}
+		files, theirs = append(files, f), append(theirs, names...)
 	}
 	if len(files) == len(c.files) {
 		return c
@@ -1277,11 +1284,26 @@ func (r *ranger) rules(file, text string) {
 	flush()
 }
 
-// invariantLine is the line of the first `// @ invariant` in text, or 0.
+// invariantLine is the line of the first `// @ invariant` of text that is no
+// loop's, or 0.
 func invariantLine(text string) int {
-	for i, l := range strings.Split(text, "\n") {
-		if _, c, ok := strings.Cut(l, "// @"); ok && strings.HasPrefix(strings.TrimSpace(c), "invariant ") {
-			return i + 1
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "", text, parser.ParseComments|parser.SkipObjectResolution)
+	if err != nil {
+		return 0 // its types are not known then
+	}
+	for _, g := range f.Comments {
+		if slices.ContainsFunc(f.Decls, func(d ast.Decl) bool {
+			fd, ok := d.(*ast.FuncDecl)
+			return ok && fd.Body != nil && fd.Body.Pos() < g.Pos() && g.Pos() < fd.Body.End()
+		}) {
+			continue
+		}
+		for _, c := range g.List {
+			l, ok := strings.CutPrefix(strings.TrimSpace(strings.TrimPrefix(c.Text, "//")), "@")
+			if ok && strings.HasPrefix(strings.TrimSpace(l), "invariant ") {
+				return fset.Position(c.Pos()).Line
+			}
 		}
 	}
 	return 0
