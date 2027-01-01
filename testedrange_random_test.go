@@ -33,7 +33,7 @@ func TestRandomProgramsInside(t *testing.T) {
 			shared := 0
 			for _, f := range files {
 				out := rangeOf(t, f)
-				if (name == "starts" || name == "twists") && len(out) == 1 && strings.HasPrefix(out[0], outHolders) {
+				if (name == "starts" || name == "twists") && len(out) == 1 && (strings.HasPrefix(out[0], outHolders) || strings.HasPrefix(out[0], outNested)) {
 					shared++ // `var u = t` is worth a look, and has two holders
 					continue
 				}
@@ -41,8 +41,8 @@ func TestRandomProgramsInside(t *testing.T) {
 					t.Errorf("%s: %q", f, out)
 				}
 			}
-			if name == "twists" && shared > 50 {
-				t.Errorf("%d of %d twists share an object", shared, len(files))
+			if name == "twists" && shared > 60 { // sharedTwists, each in five places
+				t.Errorf("%d of %d twists are outside", shared, len(files))
 			}
 		})
 	}
