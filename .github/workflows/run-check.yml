@@ -1,7 +1,7 @@
 # The translation beside the VM (runcheck/), without the prover: every machine
 # writes its own share of type x place x use programs (prog-gen -pairs) and of
-# programs inside the tested range (-twists, -range), runs them on the VM, and
-# is red on a belief the VM shows to be false.
+# programs inside the tested range (-twists, -starts, -range), runs them on the
+# VM, and is red on a belief the VM shows to be false.
 name: run-check
 
 on:
@@ -60,13 +60,15 @@ jobs:
           }
           write pairs "$PROGRAMS" -pairs
           write twists "$PROGRAMS" -twists
+          write starts "$PROGRAMS" -starts
+          write starts-realm "$PROGRAMS" -starts -realm
           write range $((PROGRAMS / 4)) -range
           write range-realm $((PROGRAMS / 4)) -range -realm
       - name: beside the VM
         run: |
           export RUNCHECK_TMP="$RUNNER_TEMP/vm"
           mkdir -p "$RUNCHECK_TMP"
-          for kind in pairs twists range range-realm; do
+          for kind in pairs twists starts starts-realm range range-realm; do
             RUNCHECK_PROGS="$RUNNER_TEMP/progs/$kind" sh scripts/run-check.sh -count=1 -run TestPrograms -v -timeout 0 > "$RUNNER_TEMP/$kind.log" 2>&1 || rc=$?
             echo "== $kind"
             grep -E 'FOUND|UNSURE|^total|^---|^FAIL|panic' "$RUNNER_TEMP/$kind.log" | head -100

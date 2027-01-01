@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	gno "github.com/gnolang/gno/gnovm/pkg/gnolang"
@@ -40,6 +41,39 @@ type recorder struct {
 	Drop  int
 	at    gno.Node // the call a snapshot is taken after
 	names map[gno.BlockNode]map[string]bool
+	start map[string]*Act // by package: its start values and init functions
+	of    *gno.PackageValue
+}
+
+func (r *recorder) ours(fv *gno.FuncValue) bool {
+	return r.want(fv.PkgPath) && !strings.HasSuffix(string(fv.FileName), "_test.gno")
+}
+
+// starting is the run that m's calls belong to while a package starts: nothing
+// of a test lies below them then. A package loaded again starts anew.
+func (r *recorder) starting(m *gno.Machine) *Act {
+	pv := m.Package
+	if low := m.Frames[0].Func; pv == nil || !r.want(pv.PkgPath) || !r.ours(low) && low.PkgPath != ".uverse" {
+		return nil
+	}
+	if r.of != pv {
+		r.of = pv
+		r.begin(pv.PkgPath)
+	}
+	return r.start[pv.PkgPath]
+}
+
+func (r *recorder) begin(pkg string) *Act {
+	a := &Act{Pkg: pkg, Fn: "init", Start: true, In: newSnap()}
+	if old := r.start[pkg]; old != nil {
+		r.acts = slices.DeleteFunc(r.acts, func(x *Act) bool { return x == old })
+	}
+	if r.start == nil {
+		r.start = map[string]*Act{}
+	}
+	r.start[pkg] = a
+	r.acts = append(r.acts, a)
+	return a
 }
 
 // hook runs at the end of a call's entry (leave false) and just before its
@@ -59,12 +93,20 @@ func (r *recorder) hook(m *gno.Machine, leave bool) {
 	}
 	var parent *Act
 	if !leave {
+		start := r.starting(m)
 		if n := len(r.stack); n > 0 {
 			parent = r.stack[n-1].act
+		} else if i == 0 {
+			parent = start
 		}
 		f := frame{idx: i, block: fr.NumBlocks}
 		name := funcName(fr.Func)
-		if r.want(fr.Func.PkgPath) && fr.Func.NativePkg == "" && !strings.HasSuffix(string(fr.Func.FileName), "_test.gno") {
+		if i == 0 && start != nil && strings.HasPrefix(name, "init.") {
+			f.act = start // the translation writes the bodies one after the other
+			r.stack = append(r.stack, f)
+			return
+		}
+		if r.ours(fr.Func) && fr.Func.NativePkg == "" {
 			key := fr.Func.PkgPath + "." + name
 			if r.count[key]++; r.count[key] <= maxActs {
 				f.act = &Act{Pkg: fr.Func.PkgPath, Fn: name, Line: funcLine(m, fr.Func), Parent: parent}
@@ -73,6 +115,9 @@ func (r *recorder) hook(m *gno.Machine, leave bool) {
 				}
 				f.act.In = r.snap(m, f.act, f.block, len(m.Blocks))
 				r.acts = append(r.acts, f.act)
+				if start == nil {
+					r.started(f.act)
+				}
 			}
 		}
 		r.stack = append(r.stack, f)
@@ -84,8 +129,13 @@ func (r *recorder) hook(m *gno.Machine, leave bool) {
 	}
 	top := r.stack[n-1]
 	r.stack = r.stack[:n-1]
+	from := len(m.Blocks)
 	if n > 1 {
-		parent = r.stack[n-2].act
+		parent, from = r.stack[n-2].act, r.stack[n-2].block
+	} else if i == 0 {
+		if parent = r.starting(m); parent == top.act {
+			return // an init: the package's first user sees what it left
+		}
 	}
 	if m.Exception != nil && m.Exception != fr.LastException { // it leaves by a panic
 		if top.act != nil {
@@ -113,10 +163,24 @@ func (r *recorder) hook(m *gno.Machine, leave bool) {
 		if !fr.IsDefer {
 			r.at = fr.Source
 		}
-		k.After = r.snap(m, parent, r.stack[n-2].block, fr.NumBlocks)
+		k.After = r.snap(m, parent, from, fr.NumBlocks)
 		r.at = nil
 		k.Res, k.ResT = r.results(m, k.After, nres), rt
+		if call, ok := fr.Source.(*gno.CallExpr); ok && k.Native && k.Fn == "append" && !call.Varg {
+			k.More = len(call.Args) - 2
+		}
 		parent.Kids = append(parent.Kids, k)
+	}
+}
+
+// started: the first call from outside sees what the start has left.
+func (r *recorder) started(a *Act) {
+	s := r.start[a.Pkg]
+	if s == nil {
+		s = r.begin(a.Pkg)
+	}
+	if !s.Done {
+		s.Done, s.Out = true, a.In
 	}
 }
 
@@ -156,10 +220,14 @@ func (r *recorder) results(m *gno.Machine, s *Snap, n int) []Val {
 	return out
 }
 
+func newSnap() *Snap {
+	return &Snap{Objs: map[any]*Obj{}, Locals: map[string]Val{}, Globals: map[string]Val{}, Twice: map[string]bool{},
+		At: map[string]Place{}, Static: map[string]any{}, Own: map[any]Place{}}
+}
+
 // snap copies what the blocks of one frame and the package variables reach.
 func (r *recorder) snap(m *gno.Machine, a *Act, from, to int) *Snap {
-	s := &Snap{Objs: map[any]*Obj{}, Locals: map[string]Val{}, Globals: map[string]Val{}, Twice: map[string]bool{},
-		At: map[string]Place{}, Static: map[string]any{}, Own: map[any]Place{}}
+	s := newSnap()
 	c := &copier{s: s, st: m.Store, call: r.at}
 	if from < len(m.Blocks) {
 		if src := m.Blocks[from].GetSource(m.Store); src != nil {

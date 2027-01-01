@@ -3,6 +3,7 @@ package main
 import (
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -13,7 +14,7 @@ func TestRandomProgramsInside(t *testing.T) {
 	if out, err := exec.Command("go", "build", "-o", gen, "./prog-gen").CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	for name, args := range map[string][]string{"plain": {"-range"}, "realm": {"-range", "-realm"}, "twists": {"-twists"}} {
+	for name, args := range map[string][]string{"plain": {"-range"}, "realm": {"-range", "-realm"}, "twists": {"-twists"}, "starts": {"-starts"}} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
@@ -26,7 +27,11 @@ func TestRandomProgramsInside(t *testing.T) {
 				t.Fatalf("%d of 300 programs written", len(files))
 			}
 			for _, f := range files {
-				if out := rangeOf(t, f); len(out) != 0 {
+				out := rangeOf(t, f)
+				if name == "starts" && len(out) == 1 && strings.HasPrefix(out[0], outHolders) {
+					continue // `var u = t` is a start worth a look, and has two holders
+				}
+				if len(out) != 0 {
 					t.Errorf("%s: %q", f, out)
 				}
 			}

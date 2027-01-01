@@ -35,6 +35,20 @@ func TestTwistsCompile(t *testing.T) {
 	}
 }
 
+// Every start compiles in every layout, its files put together again.
+func TestStartsCompile(t *testing.T) {
+	was := *realm
+	t.Cleanup(func() { *realm = was })
+	for _, *realm = range []bool{false, true} {
+		for id := range len(starts) * startLayouts * startInits {
+			src := startProgram(1, id)
+			if err := wellTyped(regexp.MustCompile("(?m)^"+fileMark+".*$").ReplaceAllString(src, "")); err != nil {
+				t.Errorf("start %d, realm %v: %v\n%s", id, *realm, err, src)
+			}
+		}
+	}
+}
+
 // Without loops, helpers and objects the programs say nothing of the range.
 func TestInsideProgramsCarryRules(t *testing.T) {
 	for name, inRealm := range map[string]bool{"plain": false, "realm": true} {

@@ -38,7 +38,7 @@ type prog struct {
 }
 
 // ofState: the claim about program id is on the realm's state.
-func ofState(id int) bool { return *realm && id%3 == 2 }
+func ofState(id int) bool { return *realm && !*starting && id%3 == 2 }
 
 const stateClaim = "// @ invariant "
 
@@ -60,6 +60,7 @@ var (
 	pairs    = flag.Bool("pairs", false, "write every pair of a type, a place and a use, instead of random programs; -n limits how many, and seeds 0, 1, 2 … take one share after the other")
 	inside   = flag.Bool("range", false, "write programs of the tested range only (docs/vm-core.md)")
 	alone    = flag.Bool("twists", false, "write each twist of twists.go by itself, in every place; all inside the tested range")
+	starting = flag.Bool("starts", false, "write each package start of starts.go by itself, in every layout of files")
 	writeOut = flag.Bool("write", false, "write each program to OUT/ID/pg.gno and stop")
 	bare     = flag.Bool("bare", false, "translate without the false promise, for the run check; stops before the prover")
 )
@@ -71,7 +72,11 @@ func main() {
 		write = pairProgram
 		*count = min(*count, pairCount())
 	}
-	if *alone {
+	if *starting {
+		write = startProgram
+		*count = min(*count, len(starts)*startLayouts*startInits)
+		*inside = true
+	} else if *alone {
 		write = twistProgram
 		*count = min(*count, len(twists)*twistPlaces)
 	} else if *inside {
@@ -79,7 +84,7 @@ func main() {
 	} else if *realm {
 		write = realmProgram
 	}
-	if *realm {
+	if *realm || *starting {
 		// A neighbour's closure, type or kept object makes the model forget more
 		// here, and would hide a wrong proof that this program has alone.
 		*batch = 1
@@ -129,7 +134,9 @@ func main() {
 		return
 	}
 	typed := len(ps)
-	ps = runVM(ps, why)
+	if !*starting || !*bare { // the run check asks the VM itself, and these need one run each
+		ps = runVM(ps, why)
+	}
 	ran := len(ps)
 	ps = translated(ps, why)
 	npanic := 0
@@ -345,6 +352,10 @@ func gnomod(path string) string { return fmt.Sprintf("module = %q\n\ngno = \"0.9
 
 func writeFiles(dir string, files map[string]string) {
 	for name, text := range files {
+		if strings.Contains(text, "\n"+fileMark) {
+			writeFiles(dir, split(name, text))
+			continue
+		}
 		f := filepath.Join(dir, name)
 		must(os.MkdirAll(filepath.Dir(f), 0o755))
 		must(os.WriteFile(f, []byte(text), 0o644))
@@ -475,7 +486,11 @@ func runVM(ps []*prog, why map[string]int) []*prog {
 			wg.Go(func() { ask(half) })
 		}
 	}
-	for chunk := range slices.Chunk(ps, 50) {
+	some := 50
+	if *starting { // their names are the same
+		some = 1
+	}
+	for chunk := range slices.Chunk(ps, some) {
 		wg.Go(func() { ask(chunk) })
 	}
 	wg.Wait()

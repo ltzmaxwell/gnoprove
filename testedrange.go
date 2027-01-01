@@ -11,7 +11,6 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -48,6 +47,7 @@ type ranger struct {
 	c     *packageCheck
 	seen  map[string]bool
 	notes []string // "what (file:line)"
+	h     *holders // of the function being read; nil outside one
 }
 
 func (r *ranger) out(what string, at token.Pos) {
@@ -221,6 +221,9 @@ func (r *ranger) typIn(t types.Type, seen map[types.Type]bool) string {
 		return r.typIn(n.Underlying(), seen)
 	}
 	value := func(t types.Type, no string) string { // a value kept in place
+		if isRealmValue(t) {
+			return outRealmKept
+		}
 		switch t.Underlying().(type) {
 		case *types.Struct, *types.Array:
 			if !isStdStruct(t) {
@@ -242,10 +245,16 @@ func (r *ranger) typIn(t types.Type, seen map[types.Type]bool) string {
 		if _, two := u.Elem().Underlying().(*types.Pointer); two {
 			return outUnknown
 		}
+		if isRealmValue(u.Elem()) {
+			return outRealmKept
+		}
 		return r.typIn(u.Elem(), seen)
 	case *types.Slice:
 		if _, ok := u.Elem().Underlying().(*types.Array); ok {
 			return outNested
+		}
+		if isRealmValue(u.Elem()) {
+			return outRealmKept
 		}
 		return r.typIn(u.Elem(), seen)
 	case *types.Array:
@@ -263,9 +272,6 @@ func (r *ranger) typIn(t types.Type, seen map[types.Type]bool) string {
 			f := u.Field(i)
 			if f.Embedded() {
 				return outNested
-			}
-			if isBuiltinType(f.Type(), "realm") {
-				return outRealmKept
 			}
 			if s := value(f.Type(), outNested); s != "" {
 				return s
@@ -285,6 +291,11 @@ func (r *ranger) typIn(t types.Type, seen map[types.Type]bool) string {
 		return outIface
 	}
 	return outUnknown
+}
+
+// isRealmValue reports cur or what stands for a realm in the library.
+func isRealmValue(t types.Type) bool {
+	return isBuiltinType(t, "realm") || types.TypeString(types.Unalias(t), nil) == "chain/runtime.Realm"
 }
 
 func isStdStruct(t types.Type) bool {
@@ -323,7 +334,9 @@ func (r *ranger) function(d *ast.FuncDecl) {
 	r.out(r.typ(sig.Params()), d.Pos())
 	r.out(r.typ(sig.Results()), d.Pos())
 	h := newHolders(r, sig)
+	r.h = h
 	r.stmts(d.Body.List, h)
+	r.h = nil
 	h.finish()
 }
 
@@ -367,7 +380,7 @@ func (r *ranger) variable(n *ast.Ident, top bool) {
 		return // `a, b := ...` that assigns an old a
 	}
 	r.out(r.typ(o.Type()), n.Pos())
-	if isBuiltinType(o.Type(), "realm") {
+	if isBuiltinType(o.Type(), "realm") || top && isRealmValue(o.Type()) {
 		r.out(outRealmKept, n.Pos())
 	}
 	if top && n.IsExported() && isShared(o.Type()) {
@@ -413,8 +426,8 @@ func (r *ranger) stmt(s ast.Stmt, h *holders) {
 	case *ast.ReturnStmt:
 		for _, x := range s.Results {
 			r.expr(x)
-			h.give(x)
 		}
+		h.gives = append(h.gives, s.Results)
 	case *ast.IfStmt:
 		r.stmt(s.Init, h)
 		r.expr(s.Cond)
@@ -422,8 +435,8 @@ func (r *ranger) stmt(s ast.Stmt, h *holders) {
 		r.stmt(s.Else, h)
 	case *ast.ForStmt:
 		r.stmt(s.Init, h)
-		r.expr(s.Cond)
 		h.loop(s.Body, func() {
+			r.expr(s.Cond)
 			r.stmt(s.Post, h)
 			r.stmt(s.Body, h)
 		})
@@ -447,7 +460,7 @@ func (r *ranger) stmt(s ast.Stmt, h *holders) {
 				r.expr(x)
 			}
 		}
-		h.elements(s)
+		h.ranged(s)
 		h.loop(s.Body, func() { r.stmt(s.Body, h) })
 	case *ast.SwitchStmt:
 		r.stmt(s.Init, h)
@@ -511,6 +524,7 @@ func (r *ranger) expr(e ast.Expr) {
 				el = kv.Value
 			}
 			r.expr(el)
+			r.h.element(el)
 		}
 	case *ast.SelectorExpr:
 		r.selected(x)
@@ -610,6 +624,7 @@ func (r *ranger) call(x *ast.CallExpr) {
 			return
 		}
 		args()
+		r.h.elements(name, x)
 		if name == "panic" || name == "print" || name == "println" {
 			for _, a := range x.Args {
 				if t := r.c.info.TypeOf(a); t == nil || !isBuiltinType(t, "error") && !isBuiltinType(t, "address") && (!plainBasic(t) || types.NewMethodSet(t).Len() > 0) {
@@ -713,7 +728,9 @@ func (r *ranger) callee(fn *types.Func) string {
 }
 
 // Holders. An object has one holder: a function may give back a new object or
-// one it was lent, and may keep only a new one, once.
+// one it was lent, and may keep only a new one, once. A package variable, a
+// field, an element and a result hold; the name of a local does not, but a
+// second plain name for an object counts.
 
 // isShared reports a value that can share an object with its copy.
 func isShared(t types.Type) bool {
@@ -733,6 +750,22 @@ func isShared(t types.Type) bool {
 	return false
 }
 
+// placeAgain reports that x reads the place into: a call in it may name another
+// one each time.
+func placeAgain(x, into ast.Expr) bool {
+	if into == nil {
+		return false
+	}
+	same := types.ExprString(ast.Unparen(x)) == types.ExprString(ast.Unparen(into))
+	ast.Inspect(x, func(n ast.Node) bool {
+		if _, ok := n.(*ast.CallExpr); ok {
+			same = false
+		}
+		return true
+	})
+	return same
+}
+
 // origin is where the object in an expression comes from.
 type origin int
 
@@ -746,11 +779,9 @@ type holders struct {
 	r       *ranger
 	lent    map[types.Object]bool
 	from    map[types.Object][]ast.Expr // what a local is given; nil is an unknown value
-	kept    map[types.Object]int        // times it got a holder
-	given   map[types.Object]bool       // it is returned
 	results []types.Object
 	keeps   []keeping
-	gives   []ast.Expr
+	gives   [][]ast.Expr // what each return gives
 	loops   []*ast.BlockStmt
 }
 
@@ -761,7 +792,7 @@ type keeping struct {
 }
 
 func newHolders(r *ranger, sig *types.Signature) *holders {
-	h := &holders{r: r, lent: map[types.Object]bool{}, from: map[types.Object][]ast.Expr{}, kept: map[types.Object]int{}, given: map[types.Object]bool{}}
+	h := &holders{r: r, lent: map[types.Object]bool{}, from: map[types.Object][]ast.Expr{}}
 	if sig == nil {
 		return h
 	}
@@ -843,7 +874,7 @@ func (h *holders) put(l, x ast.Expr) {
 	}
 	if o := h.local(l); o != nil {
 		h.from[o] = append(h.from[o], x)
-		if from := h.local(x); from != nil && from != o {
+		if from := h.local(x); from != nil && from != o || h.copies(x) {
 			h.keep(x, nil) // two names, one object
 		}
 		return
@@ -851,14 +882,41 @@ func (h *holders) put(l, x ast.Expr) {
 	h.keep(x, l)
 }
 
-// elements notes that a range's variable names what the list holds.
-func (h *holders) elements(s *ast.RangeStmt) {
+// copies reports a struct value that shares its objects with where x reads it.
+func (h *holders) copies(x ast.Expr) bool {
+	_, ok := h.r.c.info.TypeOf(x).Underlying().(*types.Struct)
+	return ok && h.shared(x)
+}
+
+// ranged notes that a range's variable names what the list holds.
+func (h *holders) ranged(s *ast.RangeStmt) {
 	if s.Value != nil && h.shared(s.Value) {
-		if o := h.local(s.Value); o != nil {
+		if o := h.local(s.Value); o != nil && !h.copies(s.Value) {
 			h.from[o] = append(h.from[o], nil)
 		} else {
 			h.r.out(outHolders, s.Pos())
 		}
+	}
+}
+
+// element notes that x is put in a new struct, list or map.
+func (h *holders) element(x ast.Expr) {
+	if h != nil && h.shared(x) {
+		h.keep(x, nil)
+	}
+}
+
+// elements notes what a call of the built-in name puts in a list.
+func (h *holders) elements(name string, x *ast.CallExpr) {
+	if h == nil || name != "append" && name != "copy" {
+		return
+	}
+	if name == "append" && !x.Ellipsis.IsValid() {
+		for _, a := range x.Args[1:] {
+			h.element(a)
+		}
+	} else if s, ok := h.r.c.info.TypeOf(x.Args[1]).Underlying().(*types.Slice); ok && isShared(s.Elem()) {
+		h.r.out(outHolders, x.Pos())
 	}
 }
 
@@ -871,7 +929,7 @@ func (h *holders) loop(b *ast.BlockStmt, in func()) {
 // keep notes that x gets a holder that outlives this statement.
 func (h *holders) keep(x, into ast.Expr) {
 	times := 1
-	if o := h.local(x); o != nil {
+	for _, o := range h.roots(x) {
 		for _, b := range h.loops {
 			if o.Pos() < b.Pos() || o.Pos() > b.End() {
 				times = 2 // once a round
@@ -881,10 +939,9 @@ func (h *holders) keep(x, into ast.Expr) {
 	h.keeps = append(h.keeps, keeping{x, into, times})
 }
 
-func (h *holders) give(x ast.Expr) { h.gives = append(h.gives, x) }
-
 // finish judges what the function kept and gave, all its assignments known.
 func (h *holders) finish() {
+	kept, given := map[types.Object]int{}, map[types.Object]int{}
 	for _, k := range h.keeps {
 		if !h.shared(k.e) {
 			continue
@@ -892,37 +949,48 @@ func (h *holders) finish() {
 		if h.origin(k.e, k.into) != originNew {
 			h.r.out(outHolders, k.e.Pos())
 		}
-		if o := h.local(k.e); o != nil {
-			h.kept[o] += k.times
+		for _, o := range h.objects(h.roots(k.e)) {
+			kept[o] += k.times
 		}
 	}
-	for _, x := range h.gives {
-		if h.shared(x) && h.origin(x, nil) == originHeld {
-			h.r.out(outHolders, x.Pos())
-		}
-		if o := h.local(x); o != nil {
-			h.given[o] = true
+	give := func(n map[types.Object]int) {
+		for o := range n {
+			given[o] = max(given[o], n[o])
 		}
 	}
+	for _, l := range h.gives {
+		n := map[types.Object]int{}
+		for _, x := range l {
+			if !h.shared(x) {
+				continue
+			}
+			if h.origin(x, nil) == originHeld {
+				h.r.out(outHolders, x.Pos())
+			}
+			for _, o := range h.objects(h.roots(x)) {
+				n[o]++
+			}
+		}
+		give(n)
+	}
+	n := map[types.Object]int{}
 	for _, o := range h.results {
 		if isShared(o.Type()) {
-			h.given[o] = true
 			if h.ofLocal(o, map[types.Object]bool{}) == originHeld {
 				h.r.out(outHolders, o.Pos())
 			}
+			for _, a := range h.objects([]types.Object{o}) {
+				n[a]++
+			}
 		}
 	}
-	kept, given := maps.Clone(h.kept), maps.Clone(h.given)
-	for o := range h.from { // what one name of an object does, its others do
-		for _, a := range h.names(o)[1:] {
-			kept[a] += h.kept[o]
-			given[a] = given[a] || h.given[o]
-		}
-	}
+	give(n)
 	first := token.NoPos
-	for o, n := range kept {
-		if (n > 1 || n == 1 && given[o]) && (first == token.NoPos || o.Pos() < first) {
-			first = o.Pos()
+	for _, m := range []map[types.Object]int{kept, given} {
+		for o := range m {
+			if kept[o]+given[o] > 1 && (first == token.NoPos || o.Pos() < first) {
+				first = o.Pos()
+			}
 		}
 	}
 	if first != token.NoPos {
@@ -930,20 +998,79 @@ func (h *holders) finish() {
 	}
 }
 
-// names are the locals whose object o may name, o first.
-func (h *holders) names(o types.Object) []types.Object {
-	l := []types.Object{o}
-	for i := 0; i < len(l); i++ {
-		for _, x := range h.from[l[i]] {
-			if x == nil {
-				continue
+// roots are the locals whose object, or a part of it, the value of x may be.
+// What a literal or an append puts in is counted where it stands.
+func (h *holders) roots(x ast.Expr) []types.Object {
+	x = ast.Unparen(x)
+	if tv := h.r.c.info.Types[x]; tv.IsType() {
+		return nil
+	}
+	switch x := x.(type) {
+	case *ast.Ident:
+		if o := h.local(x); o != nil && h.shared(x) {
+			return []types.Object{o}
+		}
+	case *ast.UnaryExpr:
+		if x.Op == token.AND {
+			return h.storage(x.X)
+		}
+	case *ast.SliceExpr:
+		if h.shared(x.X) {
+			return h.roots(x.X)
+		}
+		return h.storage(x.X) // an array
+	case *ast.CallExpr:
+		var l []types.Object
+		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && builtinObject(h.r.c.info.Uses[id]) == "append" {
+			return h.roots(x.Args[0])
+		}
+		if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && h.r.c.info.Selections[s] != nil {
+			l = append(h.roots(s.X), h.storage(s.X)...)
+		}
+		for _, a := range x.Args {
+			l = append(l, h.roots(a)...)
+		}
+		return l
+	}
+	return nil
+}
+
+// storage is the local that x is, or is a part of.
+func (h *holders) storage(x ast.Expr) []types.Object {
+	for {
+		switch e := ast.Unparen(x).(type) {
+		case *ast.Ident:
+			if o := h.local(e); o != nil {
+				return []types.Object{o}
 			}
-			if a := h.local(x); a != nil && !slices.Contains(l, a) {
-				l = append(l, a)
+			return nil
+		case *ast.SelectorExpr:
+			x = e.X
+		case *ast.IndexExpr:
+			x = e.X
+		default:
+			return nil
+		}
+	}
+}
+
+// objects are the locals whose object those of l may name, each once.
+func (h *holders) objects(l []types.Object) []types.Object {
+	var out []types.Object
+	for len(l) > 0 {
+		o := l[0]
+		l = l[1:]
+		if slices.Contains(out, o) {
+			continue
+		}
+		out = append(out, o)
+		for _, x := range h.from[o] {
+			if x != nil {
+				l = append(l, h.roots(x)...)
 			}
 		}
 	}
-	return l
+	return out
 }
 
 func (h *holders) ofLocal(o types.Object, seen map[types.Object]bool) origin {
@@ -1006,7 +1133,7 @@ func (h *holders) originIn(x, into ast.Expr, seen map[types.Object]bool) origin 
 			return originNew
 		}
 	case *ast.SliceExpr:
-		if into != nil && types.ExprString(ast.Unparen(x.X)) == types.ExprString(ast.Unparen(into)) {
+		if placeAgain(x.X, into) {
 			return originNew
 		}
 		return h.originIn(x.X, into, seen)
@@ -1017,7 +1144,7 @@ func (h *holders) originIn(x, into ast.Expr, seen map[types.Object]bool) origin 
 		}
 		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && builtinObject(h.r.c.info.Uses[id]) == "append" {
 			base := originNew
-			if into == nil || types.ExprString(ast.Unparen(x.Args[0])) != types.ExprString(into) {
+			if !placeAgain(x.Args[0], into) {
 				base = h.originIn(x.Args[0], nil, seen)
 			}
 			if x.Ellipsis.IsValid() {
@@ -1031,6 +1158,9 @@ func (h *holders) originIn(x, into ast.Expr, seen map[types.Object]bool) origin 
 		worst := originNew // an own function gives back a new object or one it was lent
 		if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && h.r.c.info.Selections[s] != nil {
 			worst = max(worst, h.originIn(s.X, nil, seen))
+			if f, ok := h.obj(s.Sel).(*types.Func); ok && !h.shared(s.X) && isShared(f.Type().(*types.Signature).Recv().Type()) && h.local(s.X) == nil {
+				worst = originHeld // the address of a variable that is not ours
+			}
 		}
 		for _, a := range x.Args {
 			worst = max(worst, h.originIn(a, nil, seen))
@@ -1113,7 +1243,7 @@ func (r *ranger) outRule(clause, file string, line int) {
 		out(outCallback)
 		return
 	case "use":
-		if name := strings.Trim(rest, `"`); !slices.Contains(modelsInside, name) {
+		if name := strings.Trim(rest, `"`); !slices.Contains(modelsInside, name) || !shippedModule(name) {
 			out(outModel)
 		}
 		return

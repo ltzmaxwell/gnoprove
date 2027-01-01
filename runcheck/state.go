@@ -83,6 +83,7 @@ type Kid struct {
 	ResT    []any
 	Defer   bool
 	Native  bool // of the VM itself: len, append, …
+	More    int  // values that an append puts in after its first
 }
 
 // Act is one recorded run of a function.
@@ -98,4 +99,5 @@ type Act struct {
 	Panicked bool
 	Cut      bool // past a limit: not to be judged
 	Parent   *Act
+	Start    bool // a package's start: its first values, then its init functions
 }
