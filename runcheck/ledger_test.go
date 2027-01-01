@@ -282,6 +282,12 @@ func TestPrograms(t *testing.T) {
 			path, file, from = "gno.land/r/gnoprove/pg", m[0], filepath.Join(root, "tr", id, "p", "pg.gno")
 			pkgs = map[string]string{"gno.land/r/gnoprove/pgo": filepath.Join(dir, "pgo"), "gno.land/p/gnoprove/pgl": filepath.Join(dir, "pgl")}
 		}
+		if _, err := os.Stat(from); err != nil { // -range: a folder each, and a realm that uses no other
+			from = filepath.Join(root, "tr", id, "p", "pg.gno")
+			if mod, _ := os.ReadFile(filepath.Join(dir, "gnomod.toml")); strings.Contains(string(mod), "/r/") {
+				path = "gno.land/r/gnoprove/pg"
+			}
+		}
 		p := read(t, file)
 		if p == nil {
 			fmt.Println("PROG", id, "NOT READ")

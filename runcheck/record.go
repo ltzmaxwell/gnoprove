@@ -38,6 +38,7 @@ type recorder struct {
 	count map[string]int
 	acts  []*Act
 	Drop  int
+	at    gno.Node // the call a snapshot is taken after
 	names map[gno.BlockNode]map[string]bool
 }
 
@@ -108,7 +109,12 @@ func (r *recorder) hook(m *gno.Machine, leave bool) {
 			return
 		}
 		k := &Kid{Pkg: fr.Func.PkgPath, Fn: funcName(fr.Func), Act: top.act, Defer: fr.IsDefer, Native: fr.Func.PkgPath == ".uverse"}
+		r.at = nil
+		if !fr.IsDefer {
+			r.at = fr.Source
+		}
 		k.After = r.snap(m, parent, r.stack[n-2].block, fr.NumBlocks)
+		r.at = nil
 		k.Res, k.ResT = r.results(m, k.After, nres), rt
 		parent.Kids = append(parent.Kids, k)
 	}
@@ -146,6 +152,7 @@ func (r *recorder) results(m *gno.Machine, s *Snap, n int) []Val {
 	for _, tv := range m.Values[len(m.Values)-n:] {
 		out = append(out, c.val(tv))
 	}
+	maps.Copy(r.own, s.Own) // the caller may keep only the address of a field
 	return out
 }
 
@@ -153,7 +160,7 @@ func (r *recorder) results(m *gno.Machine, s *Snap, n int) []Val {
 func (r *recorder) snap(m *gno.Machine, a *Act, from, to int) *Snap {
 	s := &Snap{Objs: map[any]*Obj{}, Locals: map[string]Val{}, Globals: map[string]Val{}, Twice: map[string]bool{},
 		At: map[string]Place{}, Static: map[string]any{}, Own: map[any]Place{}}
-	c := &copier{s: s, st: m.Store}
+	c := &copier{s: s, st: m.Store, call: r.at}
 	if from < len(m.Blocks) {
 		if src := m.Blocks[from].GetSource(m.Store); src != nil {
 			maps.Copy(s.Twice, r.reused(src))
@@ -213,13 +220,32 @@ type copier struct {
 	s  *Snap
 	st gno.Store
 	n  int
+
+	call gno.Node
+}
+
+// later reports that a name's declaration holds the call or comes after it: in
+// a loop its slot is of an earlier turn, or already cleared for this one.
+func (c *copier) later(src []gno.NameSource, i int) bool {
+	if c.call == nil || i >= len(src) {
+		return false
+	}
+	var at gno.Node
+	switch d := src[i].Origin.(type) {
+	case *gno.AssignStmt, *gno.ValueDecl:
+		at = d
+	default:
+		return false
+	}
+	call, decl := c.call.GetSpan(), at.GetSpan()
+	return !call.IsZero() && !decl.IsZero() && call.Pos.Compare(decl.End) < 0
 }
 
 func (c *copier) block(b *gno.Block, to map[string]Val, twice map[string]bool) {
 	src := b.GetSource(c.st)
-	names, types := src.GetBlockNames(), src.GetStaticBlock().Types
+	names, types, from := src.GetBlockNames(), src.GetStaticBlock().Types, src.GetNameSources()
 	for i, n := range names {
-		if i >= len(b.Values) || n == "_" {
+		if i >= len(b.Values) || n == "_" || twice != nil && c.later(from, i) {
 			continue
 		}
 		at := Place{b, i}
