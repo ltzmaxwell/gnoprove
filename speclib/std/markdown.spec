@@ -21,7 +21,7 @@ assume pure func markdown.MatchCharsetN(s string, firstLo uint64, firstHi uint64
   ensures result ==> minLen <= len(s) && len(s) <= maxLen
 
 assume pure func markdown.CodeFence(content string, minCount int) string
-  ensures len(result) >= 1 && (minCount >= 1 ==> len(result) >= minCount)
+  ensures len(result) >= 1 && (1 <= minCount && minCount <= 1024 ==> len(result) >= minCount) && (minCount > 1024 ==> len(result) >= 1024)
 
 assume pure func markdown.EscapeBlockHazards(s string) string
   ensures len(result) >= 0

@@ -119,3 +119,18 @@ func F(cur realm, f func()) {
 		t.Errorf("a constant given to a library beside a tree is not refused: %q", errs)
 	}
 }
+
+// TestBareInterfaceCompared: the VM drops the conversion in any(nil) == p and
+// any(1) == x, so nil gets p's type and the constant none.
+func TestBareInterfaceCompared(t *testing.T) {
+	const top = "package p\n\ntype P struct{ n int }\n\n"
+	refusedOrNot(t, top, "the VM drops the conversion", map[string]bool{
+		"func F(p *P) bool { return any(nil) == p }":                                          true,
+		"func F(x any) bool { return x != any(1) }":                                           true,
+		"func F(x any) bool { return any(any(\"a\")) == x }":                                  true,
+		"func F(x any) int {\n\tswitch x {\n\tcase any(1):\n\t\treturn 1\n\t}\n\treturn 0\n}": true,
+		"func F(x any) bool { y := any(1); return x == y }":                                   false,
+		"func F(x any, n int) bool { return x == any(n) }":                                    false,
+		"func F(x any) bool { return x == nil }":                                              false,
+	})
+}

@@ -43,10 +43,10 @@ func TestMarkdownContracts(t *testing.T) {
 		if got := markdown.EscapeBlockHazardsRich(s); len(got) < 0 {
 			t.Fatalf("EscapeBlockHazardsRich(%q) negative", s)
 		}
-		for _, mc := range []int{0, 1, 3, 5} {
+		for _, mc := range []int{-1, 0, 1, 3, 5, 1023, 1024, 1025, 5000} {
 			// assume pure func markdown.CodeFence(content string, minCount int) string
-			//   ensures len(result) >= 1 && (minCount >= 1 ==> len(result) >= minCount)
-			if got := markdown.CodeFence(s, mc); len(got) < 1 || (mc >= 1 && len(got) < mc) {
+			//   ensures len(result) >= 1 && (1 <= minCount && minCount <= 1024 ==> len(result) >= minCount) && (minCount > 1024 ==> len(result) >= 1024)
+			if got := markdown.CodeFence(s, mc); len(got) < 1 || (mc >= 1 && mc <= 1024 && len(got) < mc) || (mc > 1024 && len(got) < 1024) {
 				t.Fatalf("CodeFence(%q, %d) = %q", s, mc, got)
 			}
 		}

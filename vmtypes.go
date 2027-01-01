@@ -27,6 +27,8 @@ type lineMsg struct {
 //     turns the value, which still has the name, into an unnamed one;
 //   - a comparison converted straight to an interface has no type at all, nor
 //     has a constant with no type whose name its block declares again later;
+//   - any(nil) and any(1) beside an == or in a switch: the VM drops the any, and
+//     nil takes the type of the other side, the constant keeps none;
 //   - a whole constant goes into a float32 through a float64: it rounds twice.
 func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, self string) []lineMsg {
 	var out []lineMsg
@@ -58,6 +60,11 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 		eachReuse(f, info, nameless, func(at ast.Node, name string) {
 			note(at, "assigning %s is unsupported: it began as a part x[a:b] of a named type, so the VM gives it no name; declare it with its type", name)
 		})
+		bare := func(e ast.Expr) {
+			if bareInterface(e, info) {
+				note(e, "comparing %s is unsupported: the VM drops the conversion, so put it in a variable first", types.ExprString(e))
+			}
+		}
 		turned := map[ast.Expr]bool{} // comparisons whose place does give them the named type
 		var results []*types.Tuple    // of the functions around the node
 		var walk func(ast.Node) bool
@@ -154,6 +161,14 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 				stays(x, k, placeType(info, x.Key))
 				stays(x, v, placeType(info, x.Value))
 			case *ast.SwitchStmt:
+				if x.Tag != nil {
+					bare(x.Tag)
+					for _, c := range x.Body.List {
+						for _, v := range c.(*ast.CaseClause).List {
+							bare(v)
+						}
+					}
+				}
 				if x.Tag != nil && nameless(x.Tag) {
 					note(x.Tag, "a switch on %s is unsupported: the VM finds it equal to no constant, so convert it to its type first", types.ExprString(x.Tag))
 				}
@@ -168,6 +183,8 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 				if !comparison(x.Op) || info.Types[x].Value != nil {
 					return true
 				}
+				bare(x.X)
+				bare(x.Y)
 				if (x.Op == token.EQL || x.Op == token.NEQ) && nameless(x.X) != nameless(x.Y) {
 					note(x, "%s is unsupported: the VM finds a part x[a:b] of a named string equal to no constant, so convert it to its type first", types.ExprString(x))
 				}
@@ -185,6 +202,16 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 		ast.Inspect(f, walk)
 	}
 	return out
+}
+
+// bareInterface: e converts nil or a constant straight to an interface.
+func bareInterface(e ast.Expr, info *types.Info) bool {
+	c, ok := ast.Unparen(e).(*ast.CallExpr)
+	if !ok || !info.Types[c.Fun].IsType() || len(c.Args) != 1 || !types.IsInterface(info.TypeOf(c.Fun)) {
+		return false
+	}
+	arg := info.Types[ast.Unparen(c.Args[0])]
+	return arg.IsNil() || arg.Value != nil || bareInterface(c.Args[0], info)
 }
 
 // namelessIn says which expressions of f have a named type that the VM's
