@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/types"
 	"maps"
@@ -205,15 +206,54 @@ func (ti *typeIndex) stdlibCallAST(e ast.Expr) bool {
 	return f != nil && f.Pkg() != nil && f.Pkg() != ti.pkg && !strings.Contains(f.Pkg().Path(), ".")
 }
 
-// othersHold: what e, a list made here, may be is kept by someone outside.
+// othersHold: what e, a list made here, may be is kept by someone outside. The
+// chain's own banker changes no coins it is sent.
 func (t *translator) othersHold(e gnolang.Expr) bool {
-	if t.pt == nil {
+	p := t.pt
+	if p == nil {
 		return false
 	}
-	if _, seen := t.pt.at[e]; !seen {
+	if _, seen := p.at[e]; !seen {
 		return true
 	}
-	return slices.ContainsFunc(t.launderObjects(e), func(o string) bool { return !isExt(o) && (t.pt.held[o] || t.pt.lent[o]) })
+	mine := slices.DeleteFunc(t.launderObjects(e), func(o string) bool { return isExt(o) || !p.held[o] && !p.lent[o] })
+	if len(mine) == 0 || len(p.toBank) == 0 {
+		return len(mine) > 0
+	}
+	var out []string
+	put := func(cell string) { out = append(out, sortedKeys(p.pts[cell])...) }
+	for name := range p.ran {
+		for j := range max(len(p.funcs[name].Type.Results), 1) {
+			put(fmt.Sprintf("fx:%s:result:%d", name, j))
+		}
+	}
+	for o, res := range p.litResults {
+		for j := range res {
+			put(fmt.Sprintf("lit:%s:%d", o, j))
+		}
+	}
+	for _, x := range p.exits {
+		if !p.toBank[x.cell] {
+			put(x.cell)
+		}
+	}
+	for o := range p.objs {
+		if isExt(o) {
+			out = append(out, o)
+		}
+	}
+	out = p.leadTo(out)
+	return slices.ContainsFunc(mine, func(o string) bool { return slices.Contains(out, o) })
+}
+
+// sendsCoins: call is Banker.SendCoins of chain/banker.
+func (t *translator) sendsCoins(call *gnolang.CallExpr) bool {
+	sel, ok := call.Func.(*gnolang.SelectorExpr)
+	if !ok || t.ti.isPackage(sel.X.GetSpan()) {
+		return false
+	}
+	m := t.ti.methodOf(sel.GetSpan(), string(sel.Sel))
+	return m != nil && m.Name() == "SendCoins" && m.Pkg() != nil && m.Pkg().Path() == "chain/banker"
 }
 
 // coinsOfOthers names coins fd reads that it did not make itself, or "".

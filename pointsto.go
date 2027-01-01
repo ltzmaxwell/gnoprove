@@ -115,6 +115,7 @@ type pointsTo struct {
 	// inline: an object and a struct or array it holds by value
 	inline  [][2]string
 	held    map[string]bool // objects someone outside may keep
+	toBank  map[string]bool // exits into Banker.SendCoins, whose promise wants the chain's own banker
 	foreign *foreignTypes
 	libs    []ptLib
 	lib     []ptGiven // what library code gets (libbag.go)
@@ -137,7 +138,7 @@ type pointsTo struct {
 func newPointsTo() *pointsTo {
 	return &pointsTo{ofLib: map[string]map[string]bool{}, sorted: map[string][]string{}, deeps: map[string]string{}, ran: map[string]bool{}, cellTyp: map[string]types.Type{}, refTyp: map[string]types.Type{}, impl: map[[2]types.Type]bool{}, hidden: map[string]*writeKinds{}, objs: map[string]ptObj{extObj: {}, extFresh: {}, extLib: {}}, pts: map[string]map[string]bool{},
 		copies: map[string][]string{}, storeFn: map[string]string{},
-		at: map[gnolang.Expr][]string{}, outside: map[string]bool{}, litExits: map[string][]ptExit{}, live: map[string]bool{},
+		at: map[gnolang.Expr][]string{}, outside: map[string]bool{}, litExits: map[string][]ptExit{}, live: map[string]bool{}, toBank: map[string]bool{},
 		exits: []ptExit{{topCell, "used in an expression the analysis does not follow", false}}}
 }
 
@@ -1527,6 +1528,9 @@ func (w *ptWalk) call(x *gnolang.CallExpr, i int) string {
 		}
 	}
 	p.exits = append(p.exits, ptExit{ex, how, false})
+	if t.sendsCoins(x) {
+		p.toBank[ex] = true
+	}
 	p.others = append(p.others, w.t.givenTypes(x)...)
 	w.markWired(x)
 	if sel, ok := x.Func.(*gnolang.SelectorExpr); ok && !t.ti.isPackage(sel.X.GetSpan()) {

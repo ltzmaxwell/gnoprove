@@ -116,3 +116,36 @@ func F(cur realm, f func()) (int64, int64) {
 		}
 	}
 }
+
+// TestCoinsSentToTheBank: the chain's own banker keeps no coins it is sent; a
+// second holder still counts.
+func TestCoinsSentToTheBank(t *testing.T) {
+	const top = `// PKGPATH: gno.land/r/demo/w
+package w
+
+import (
+	"chain"
+	"chain/banker"
+)
+
+var keep any
+
+func Get() any { return keep }
+
+func F(cur realm, f func()) (int64, int64) {
+	c := chain.Coins{{"ugnot", 5}}
+	x := c.AmountOf("ugnot")
+	KEEP
+	banker.NewBanker(banker.BankerTypeRealmSend, cur).SendCoins(cur.Address(), "y", c)
+	f()
+	y := c.AmountOf("ugnot")
+	return x, y
+}
+`
+	for before, bad := range map[string]bool{"": false, "keep = c": true, "keep = &c[0]": true, "defer func() { keep = c }()": true} {
+		_, tr := runTempRealms(t, map[string]string{"w.gno": strings.Replace(top, "KEEP", before, 1)}, "w.gno")
+		if errs := strings.Join(tr.errs, "\n"); (errs != "") != bad {
+			t.Errorf("%q: refused must be %v\n%s", before, bad, errs)
+		}
+	}
+}

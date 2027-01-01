@@ -137,6 +137,68 @@ func (t *translator) refuseOwedStarts(paths []string) {
 	}
 }
 
+// refuseRuledStarts refuses a package variable's first value that runs, or hands
+// a library, code of ours that takes a rule as given: init() makes it true later.
+func (t *translator) refuseRuledStarts(paths []string) {
+	if t.ti == nil || t.ti.goInfo == nil || len(t.takesRule) == 0 {
+		return
+	}
+	info, ix := t.ti.goInfo, t.ti.codeIndexOf()
+	ruled := func(fn *types.Func) bool {
+		return fn.Pkg() == t.ti.pkg && ix.decls[fn.Origin()] != nil && t.takesRule[astDisplayName(ix.decls[fn.Origin()].node.(*ast.FuncDecl))]
+	}
+	// h is a type of ours with a method that takes a rule, or may hide one.
+	hands := func(h types.Type) bool {
+		if n, ok := types.Unalias(h).(*types.Named); ok && n.Obj().Pkg() == t.ti.pkg {
+			for m := range types.NewMethodSet(types.NewPointer(n)).Methods() {
+				if fn, _ := m.Obj().(*types.Func); fn != nil && ruled(fn) {
+					return true
+				}
+			}
+		}
+		return mayBeCode(h) && !isRealmType(h) && !isVMSealedInterface(h)
+	}
+	for _, f := range t.ti.goFiles {
+		if !slices.ContainsFunc(paths, func(p string) bool {
+			return filepath.Base(p) == filepath.Base(t.ti.goFset.Position(f.Pos()).Filename)
+		}) {
+			continue
+		}
+		for _, d := range f.Decls {
+			g, ok := d.(*ast.GenDecl)
+			if !ok || g.Tok != token.VAR {
+				continue
+			}
+			ast.Inspect(g, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok || info.Types[call.Fun].IsType() || info.Types[call.Fun].IsBuiltin() {
+					return true
+				}
+				fn := namedFunc(info, call.Fun)
+				given := slices.Clone(call.Args)
+				if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && info.Selections[sel] != nil {
+					given = append(given, sel.X)
+				}
+				switch {
+				case fn != nil && fn.Pkg() == t.ti.pkg && !openMethod(fn):
+					if !ruled(fn) {
+						return true
+					}
+				case fn != nil && !openMethod(fn) && !slices.ContainsFunc(given, func(a ast.Expr) bool {
+					tv := info.Types[a]
+					return tv.Type != nil && !tv.IsNil() && typeReaches(tv.Type, nil, hands)
+				}):
+					return true
+				}
+				p := t.ti.goFset.Position(call.Pos())
+				at := gnolang.Pos{Line: p.Line, Column: p.Column}
+				t.errorf(gnolang.Span{Pos: at, End: at}, "unsupported: a package variable's first value calls %s, which takes a rule of this package as given or may run code that does, and no rule holds there yet: give the variable its value in init()", types.ExprString(call.Fun))
+				return true
+			})
+		}
+	}
+}
+
 // owedAnyway: a call that breaks clause gets nowhere, for fd panics on it first.
 // What a ticket says beside itself is in owed on its own.
 func (t *translator) owedAnyway(fd *ast.FuncDecl, clause string) bool {

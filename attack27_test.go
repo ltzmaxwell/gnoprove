@@ -134,3 +134,47 @@ func TestBareInterfaceCompared(t *testing.T) {
 		"func F(x any) bool { return x == nil }":                                              false,
 	})
 }
+
+// TestStartValueUnderARule: a first value runs before init makes the rule true,
+// so it may not run code that takes the rule as given.
+func TestStartValueUnderARule(t *testing.T) {
+	const head = "// @ invariant late == 5\nvar late int\n\nfunc init() { late = 5 }\n\ntype T struct{}\n\n// @ ensures result == 5\nfunc (T) Get() int { return late }\n\n" +
+		"type I interface{ Get() int }\n\nfunc fi(i I) int { return i.Get() }\n\nfunc seven() int { return 7 }\n\ntype plain struct{ n int }\n\n"
+	for start, bad := range map[string]bool{
+		"T{}.Get()": true, "fi(T{})": true, "T.Get(T{})": true, "any(T{}).(I).Get()": true, "errors.New(\"x\")": false, "seven()": false, "plain{1}.n": false,
+	} {
+		src := head + "var v = " + start
+		if strings.Contains(start, "errors") {
+			src = "import \"errors\"\n\n" + src
+		}
+		want := ""
+		if bad {
+			want = "no rule holds there yet"
+		}
+		refusedWith(t, want, src, nil)
+	}
+	refusedWith(t, "no rule holds there yet", "type T struct{ n, m int }\n\n// @ invariant T(t): t.n == t.m\n\n// @ ensures result == 0\nfunc Use(t *T) int { return t.n - t.m }\n\nvar v = Use(&T{3, 0})", nil)
+}
+
+// TestPromisesApartAreInferredFrom: what a -spec file promises is known before
+// the inference runs, as the source's own lines are.
+func TestPromisesApartAreInferredFrom(t *testing.T) {
+	dir := t.TempDir()
+	spec := filepath.Join(dir, "p.spec.gno")
+	if err := os.WriteFile(spec, []byte("package p\n\n// @ nopanic\n// @ ensures result == 7\nfunc F(n int) int\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	defer func(was string) { sidecarSpecFlag = was }(sidecarSpecFlag)
+	sidecarSpecFlag = spec
+	refusedWith(t, "nopanic needs a decreases clause on recursion in F", "func F(n int) int { return F(n) + 1 }", nil)
+}
+
+// TestStringRuleBesideNumberKeys: [1]int{300} is no string, yet a map keyed by
+// such lists reads like one keyed by strings.
+func TestStringRuleBesideNumberKeys(t *testing.T) {
+	const f = "// @ requires reads(m)\n// @ requires forall s string :: {has(m, s)} len(s) == 1 && !has(m, s) ==> s[0] <= 255\n// @ ensures result == 5\n" +
+		"func B(m map[string]int) int {\n\tm2 := map[KEY]int{}\n\t_ = m2\n\treturn 5\n}"
+	for key, want := range map[string]string{"[1]int": "has lists of numbers for keys", "[1]byte": "", "string": "", "int": ""} {
+		refusedWith(t, want, strings.Replace(f, "KEY", key, 1), nil)
+	}
+}

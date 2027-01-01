@@ -787,7 +787,7 @@ func (s *specTrans) quantifier(q quantified) string {
 	defer func() { s.t.placed = outer }()
 	for _, trig := range triggers {
 		var terms []string
-		s.t.placed = map[string]bool{}
+		s.t.placed, s.t.keyPlaced = map[string]bool{}, false
 		trigTrans := &specTrans{t: s.t, sc: inner.sc, fd: s.fd, inTrigger: true, inBody: s.inBody}
 		for _, term := range splitArgs(trig) {
 			text := trigTrans.text(term)
@@ -800,6 +800,13 @@ func (s *specTrans) quantifier(q quantified) string {
 			if !s.t.placed[name] && s.err == "" {
 				return s.fail("unsupported: a list of numbers may stand for %s in {%s}, and this forall is taken as given: trigger it by %s as the argument of a function or the key of a map", name, trig, name)
 			}
+		}
+		if len(strs) > 0 && s.t.keyPlaced {
+			at := gnolang.Span{}
+			if s.fd != nil {
+				at = s.fd.GetSpan()
+			}
+			s.t.stringKeyRule = &at
 		}
 		parts = append(parts, "{"+strings.Join(terms, ", ")+"}")
 	}

@@ -2683,6 +2683,9 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		typeClauses = clauses
 		entryInvReqs = append(entryInvReqs, grants...)
 		entryInvReqs = append(entryInvReqs, clauses...)
+		if len(invs) > 0 || len(clauses) > 0 {
+			t.takesRule[gnoDisplayName(fd)] = true
+		}
 		aliasClauses := append(append([]string(nil), author...), t.globalClauses(t.declName(fd))...)
 		aliasClauses = append(aliasClauses, entryInvReqs...)
 		t.refuseAliasedGlobalGrants(fd, aliasClauses, autoGrants, formals)
@@ -2754,6 +2757,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		for _, inv := range t.invariants {
 			if out := t.packageClause("requires "+t.renameBoundK(inv, fd), scope, fd); strings.TrimSpace(out) != "" {
 				contract = append(contract, out)
+				t.takesRule[gnoDisplayName(fd)] = true
 				if keeps {
 					contract = append(contract, t.packageClause("ensures "+t.renameBoundK(inv, fd), scope, fd))
 				}
@@ -3543,11 +3547,15 @@ func inferSources(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) 
 	}
 	h := newTranslator(strings.Join(srcs[0], "\n"), tis[0])
 	h.pkg = tis[0].pkg.Name()
+	h.attachSidecarSpecs(files, srcs)
 	h.findObjectTrees(files, srcs, tis)
 	treePred, invTypes, fns := false, map[string]bool{}, map[string]*inferFn{}
 	var order []*inferFn
 	seen := map[string]bool{}
-	h.pkgHasValueMap = packageUsesValueMap(srcs)
+	h.pkgHasValueMap = h.pkgHasValueMap || packageUsesValueMap(srcs)
+	for _, inv := range h.tinv.invs { // those of a -spec file
+		invTypes[inv.typ] = true
+	}
 	for i, fn := range files {
 		if i >= len(tis) || tis[i] == nil || tis[i].pkg == nil {
 			continue
@@ -3556,7 +3564,7 @@ func inferSources(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) 
 		// Line numbers repeat across files: the nopanic marks are per file.
 		h.nopanicAt = map[int]bool{}
 		h.nopanicIf = map[int]nopanicIfInfo{}
-		uses := h.specImports()
+		uses := append(h.specImports(), h.sidecarUses...)
 		decls, _ := expandSpec(h, append(uses, dropImpliedForSpec(uses, impliedModules(fn))...), seen, h.pkgHasValueMap)
 		for _, d := range decls {
 			treePred = treePred || strings.Contains("\n"+d, "\npredicate Tree(")

@@ -32,6 +32,9 @@ type translator struct {
 	shippedPreds    map[string]bool      // predicates declared by shipped embedded speclib/ modules
 	shipped         bool                 // the declaration being read is a shipped module's, word for word
 	placed          map[string]bool      // while a trigger is read: see place
+	keyPlaced       bool                 // a string key of a map was read since placed was made
+	stringKeyRule   *gnolang.Span        // a forall over strings is taken as given and triggered by such a key
+	wideKeyMap      types.Type           // a map whose keys are lists of numbers that are no bytes
 	predSays        map[string]string    // hidden predicate -> what it says of its object: see modelSays
 	apart           map[string]string    // function -> what its tickets take for apart, for the reader
 	userRawViper    []string             // non-shipped raw Viper blocks/clauses/statements emitted
@@ -290,6 +293,7 @@ type translator struct {
 	escapes      map[string]bool
 	dynCallers   map[string]bool
 	invReq       map[string]bool            // unexported methods assuming the invariant (invRequirers)
+	takesRule    map[string]bool            // functions whose translated contract takes a rule as given
 	escInto      map[string]string          // imported package path -> the escape into it
 	litDyn       []int                      // per literal lifted: -1 contracted, 1 a re-entering call inside
 	litCon       []string                   // per literal lifted: the contract it is checked against
@@ -604,6 +608,7 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		escapes:         map[string]bool{},
 		dynCallers:      map[string]bool{},
 		invReq:          map[string]bool{},
+		takesRule:       map[string]bool{},
 		escInto:         map[string]string{},
 		reContract:      map[string]bool{},
 		litReenter:      map[string]bool{},
