@@ -375,6 +375,8 @@ func (t *translator) frameInferred(fd *gnolang.FuncDecl) []string {
 					crossed[string(arg.Name)] = true
 				}
 			}
+		default:
+			unlisted(n, 0) // with no rule added, the check at the cross fails to prove
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -419,6 +421,8 @@ func (t *translator) frameInferredLit(x *gnolang.FuncLitExpr, name, topName stri
 					crossed[string(arg.Name)] = true
 				}
 			}
+		default:
+			unlisted(n, 0) // with no rule added, the check at the cross fails to prove
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -790,6 +794,8 @@ func (t *translator) stringLiteralText(e gnolang.Expr) (string, bool) {
 		if v := t.constantAt(x.GetSpan()); v != nil && v.Kind() == constant.String {
 			return constant.StringVal(v), true
 		}
+	default:
+		unlisted(e, 0) // false: nothing is said about the coin's name
 	}
 	return "", false
 }
@@ -921,6 +927,8 @@ func (t *translator) ledgerUse(fd *gnolang.FuncDecl, author []string) (use, full
 					use = true
 					full = full || writes[name]
 				}
+			default:
+				unlisted(n, 0) // a use that is missed gets no ticket, so the proof fails
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -1527,6 +1535,8 @@ func (t *translator) openPendingFor(s gnolang.Stmt, ghosts []string, indent stri
 			return n, gnolang.TRANS_SKIP // captures the cell, reads nothing yet
 		case *gnolang.NameExpr:
 			names[string(x.Name)] = true
+		default:
+			unlisted(n, 0) // a cell that is missed stays shut, with no ticket to read it
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})

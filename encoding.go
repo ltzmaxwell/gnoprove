@@ -881,6 +881,8 @@ func (t *translator) typeOf(e gnolang.Expr) string {
 			return "Seq[Int]"
 		}
 		return "Int"
+	default:
+		unlisted(e, 0) // "": asked last, where nothing else knows a type
 	}
 	return ""
 }
@@ -933,6 +935,8 @@ func (t *translator) gnoTypeOf(e gnolang.Expr) string {
 		}
 	case *gnolang.SliceExpr:
 		return t.gnoTypeOf(x.X)
+	default:
+		unlisted(e, 0) // "": asked last, where nothing else knows a type
 	}
 	return ""
 }
