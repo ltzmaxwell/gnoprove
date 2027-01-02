@@ -192,6 +192,8 @@ func (t *translator) nopanicCallee(call *gnolang.CallExpr) string {
 			}
 		}
 		return string(fn.Sel)
+	default:
+		unlisted(fn, 0) // refused below
 	}
 	return "a function value"
 }
@@ -393,8 +395,10 @@ func mayAct(info *types.Info, c *ast.CallExpr) bool {
 	}
 	switch b := callsBuiltin(info, c); b {
 	case "":
-	case "append", "copy", "delete", "clear":
+	case "append", "copy", "delete", "clear", "recover", "revive":
 		return true
+	case "print", "println":
+		return slices.ContainsFunc(c.Args, func(a ast.Expr) bool { return typeMayDispatchPrint(info.TypeOf(a)) })
 	default:
 		return false
 	}
@@ -423,6 +427,17 @@ func mayStop(info *types.Info, e ast.Expr) bool {
 		case token.QUO, token.REM, token.SHL, token.SHR, token.EQL, token.NEQ:
 			return true // == of two any may compare what has no ==
 		}
+	case *ast.CompositeLit: // a key behind an interface may be one that has no ==
+		m, ok := typeUnder(info.TypeOf(x)).(*types.Map)
+		if !ok {
+			return false
+		}
+		_, plain := typeUnder(m.Key()).(*types.Basic)
+		return !plain && !isPointer(m.Key())
+	case *ast.Ident, *ast.UnaryExpr, *ast.ParenExpr, *ast.KeyValueExpr, *ast.FuncLit:
+		// these only name, take or hold what their parts give
+	default:
+		unlisted(x, kValue|kRuns) // no other kind works out a value that can stop here
 	}
 	return false
 }
@@ -436,9 +451,9 @@ func (t *translator) anyFromOutside() bool {
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.FuncDecl:
-				o := t.ti.goInfo.Defs[x.Name]
-				if o != nil && o.Exported() {
-					sig := o.(*types.Func).Signature()
+				fn, _ := t.ti.goInfo.Defs[x.Name].(*types.Func)
+				if fn != nil && (fn.Exported() || len(t.ti.codeIndexOf().values[fn]) > 0) {
+					sig := fn.Signature()
 					found = found || holds(sig.Params()) || sig.Recv() != nil && holds(sig.Recv().Type())
 				}
 			case *ast.FuncLit:
@@ -447,6 +462,14 @@ func (t *translator) anyFromOutside() bool {
 				fn := staticCallee(t.ti.goInfo, x)
 				found = found || !t.ti.goInfo.Types[x.Fun].IsType() && callsBuiltin(t.ti.goInfo, x) == "" &&
 					(fn == nil || fn.Pkg() != nil && isRealmPath(fn.Pkg().Path())) && holds(t.ti.goInfo.TypeOf(x))
+			case *ast.SelectorExpr: // a variable of another realm
+				v, ok := t.ti.goInfo.Uses[x.Sel].(*types.Var)
+				found = found || ok && !v.IsField() && isRealmPath(v.Pkg().Path()) && holds(v.Type())
+			case *ast.Ident, *ast.IndexExpr, *ast.StarExpr, *ast.ParenExpr, *ast.SliceExpr, *ast.TypeAssertExpr, *ast.UnaryExpr,
+				*ast.AssignStmt, *ast.ValueSpec, *ast.RangeStmt, *ast.TypeSwitchStmt:
+				// these move what came in by one of the above
+			default:
+				unlisted(x, kLeads|kBinds) // no other kind brings a value in
 			}
 			return !found
 		})
@@ -507,8 +530,13 @@ func looksIntoAny(info *types.Info, n ast.Node) bool {
 		return info.Types[x].IsValue() && at(typ)
 	case *ast.BinaryExpr:
 		return (x.Op == token.EQL || x.Op == token.NEQ) && (whole(x.X) || whole(x.Y))
-	case *ast.SwitchStmt:
-		return x.Tag != nil && whole(x.Tag)
+	case *ast.SwitchStmt: // it compares the tag with each case
+		return x.Tag != nil && (whole(x.Tag) || slices.ContainsFunc(x.Body.List, func(c ast.Stmt) bool {
+			return slices.ContainsFunc(c.(*ast.CaseClause).List, whole)
+		}))
+	case *ast.RangeStmt: // it reads each element it hands over
+		k, v := rangeTypes(info.TypeOf(x.X))
+		return x.Key != nil && k != nil && within(k) || x.Value != nil && v != nil && within(v)
 	case *ast.CallExpr:
 		switch callsBuiltin(info, x) {
 		case "copy", "append", "delete":
@@ -519,6 +547,10 @@ func looksIntoAny(info *types.Info, n ast.Node) bool {
 				return within(u.Elem()) || within(u.Key())
 			}
 		}
+	case *ast.SelectorExpr, *ast.ParenExpr, *ast.SliceExpr, *ast.TypeAssertExpr, *ast.UnaryExpr:
+		// a field is an Ident of its own, and the rest find no place by themselves
+	default:
+		unlisted(x, kLeads|kRuns) // nothing else gives a value an interface held
 	}
 	return false
 }
@@ -819,6 +851,8 @@ func nopanicCallShape(call *ast.CallExpr, info *types.Info) bool {
 		}
 		_, ok := info.Uses[f.Sel].(*types.Func)
 		return ok
+	default:
+		unlisted(f, 0) // false: refused as a function value
 	}
 	return false
 }
@@ -2552,6 +2586,8 @@ func (t *translator) npifCallee(call *gnolang.CallExpr) string {
 				}
 			}
 		}
+	default:
+		unlisted(fn, 0) // no name, so nopanicCallee refuses it
 	}
 	return ""
 }
@@ -2615,6 +2651,8 @@ func (t *translator) valueTreeRecv(call *gnolang.CallExpr) bool {
 		obj, idx, _ := types.LookupFieldOrMethod(owner, true, t.ti.pkg, string(x.Sel))
 		v, _ := obj.(*types.Var)
 		return v != nil && v.IsField() && len(idx) == 1 && isValueAvlTree(v.Type())
+	default:
+		unlisted(x, 0) // false: no fact about it is used
 	}
 	return false
 }

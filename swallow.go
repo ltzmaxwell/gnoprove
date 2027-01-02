@@ -134,6 +134,8 @@ func (s *swallows) note(gofs []*ast.File, info *types.Info, pkg *types.Package) 
 						called[f] = true
 					case *ast.SelectorExpr:
 						called[f.Sel] = true
+					default:
+						unlisted(f, 0) // unmarked: a name inside it counts as used as a value
 					}
 					if to := staticCallee(info, x); to != nil {
 						calls[name] = append(calls[name], to.FullName())
@@ -150,6 +152,8 @@ func (s *swallows) note(gofs []*ast.File, info *types.Info, pkg *types.Package) 
 					if fn, ok := info.Uses[x].(*types.Func); ok && !called[x] && fn.Signature().Recv() == nil {
 						put(s.impl, valueKey(fn.Signature()), fn.FullName())
 					}
+				default:
+					unlisted(x, kRuns) // only a call runs code, and storeSites has the writes
 				}
 				return true
 			}
@@ -273,6 +277,8 @@ func runsCode(body *ast.BlockStmt, info *types.Info) bool {
 			return false
 		case *ast.CallExpr:
 			found = found || callsBuiltin(info, x) == "" && !info.Types[x.Fun].IsType()
+		default:
+			unlisted(x, kRuns) // only a call runs code; the parts are visited
 		}
 		return true
 	})
@@ -316,6 +322,8 @@ func writeRoot(info *types.Info, l ast.Expr) (*types.Var, bool) {
 			far, l = true, x.X
 		case *ast.SliceExpr:
 			far, l = true, x.X
+		case *ast.UnaryExpr:
+			l = x.X
 		default:
 			return nil, true
 		}
@@ -527,6 +535,13 @@ func onlyLits(fd *ast.FuncDecl, info *types.Info) map[*types.Var]bool {
 			}
 		}
 	}
+	given := func(typ *ast.FuncType) { // a parameter holds what the caller hands over
+		for _, p := range typ.Params.List {
+			for _, id := range p.Names {
+				set(id, nil)
+			}
+		}
+	}
 	ast.Inspect(fd, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.AssignStmt:
@@ -556,11 +571,31 @@ func onlyLits(fd *ast.FuncDecl, info *types.Info) map[*types.Var]bool {
 			if x.Op == token.AND {
 				set(x.X, nil)
 			}
+		case *ast.FuncDecl:
+			given(x.Type)
+		case *ast.FuncLit:
+			given(x.Type)
+		case *ast.TypeSwitchStmt:
+			for _, v := range clauseVars(info, x) {
+				other[v] = true
+			}
+		default:
+			unlisted(x, kBinds) // only these give a variable a function
 		}
 		return true
 	})
 	maps.DeleteFunc(lit, func(v *types.Var, _ bool) bool { return other[v] || packageVar(v) })
 	return lit
+}
+
+// clauseVars is the variables of `switch v := x.(type)`, one for each case.
+func clauseVars(info *types.Info, x *ast.TypeSwitchStmt) (out []*types.Var) {
+	for _, c := range x.Body.List {
+		if v, ok := info.Implicits[c].(*types.Var); ok {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // ownLit: e is a function literal, or a local variable that only holds them.
@@ -571,6 +606,8 @@ func ownLit(info *types.Info, e ast.Expr, lits map[*types.Var]bool) bool {
 	case *ast.Ident:
 		v, ok := info.Uses[x].(*types.Var)
 		return ok && lits[v]
+	default:
+		unlisted(x, 0) // false: it counts as the code of others
 	}
 	return false
 }
@@ -713,6 +750,8 @@ func (h *halves) find(gofs []*ast.File) []halfDone {
 					called[f] = true
 				case *ast.SelectorExpr:
 					called[f.Sel] = true
+				default:
+					unlisted(f, 0) // unmarked: a name inside it counts as used as a value
 				}
 			case *ast.SelectorExpr:
 				if fn, ok := h.info.Uses[x.Sel].(*types.Func); ok && !called[x.Sel] {
@@ -722,6 +761,8 @@ func (h *halves) find(gofs []*ast.File) []halfDone {
 				if fn, ok := h.info.Uses[x].(*types.Func); ok && !called[x] {
 					h.uses[fn] = append(h.uses[fn], fn.Signature())
 				}
+			default:
+				unlisted(x, kRuns) // a function is used by its name, and every name is visited
 			}
 			return true
 		})
@@ -774,8 +815,8 @@ func (h *halves) find(gofs []*ast.File) []halfDone {
 func freshLocals(gofs []*ast.File, info *types.Info, pkg *types.Package) map[*types.Var]bool {
 	out := map[*types.Var]bool{}
 	drop := func(e ast.Expr) {
-		if id, ok := ast.Unparen(e).(*ast.Ident); ok {
-			v, _ := info.Uses[id].(*types.Var)
+		if e != nil {
+			v, _ := writeRoot(info, e)
 			delete(out, v)
 		}
 	}
@@ -800,6 +841,18 @@ func freshLocals(gofs []*ast.File, info *types.Info, pkg *types.Package) map[*ty
 				if x.Op == token.AND {
 					drop(x.X)
 				}
+			case *ast.RangeStmt:
+				drop(x.Key)
+				drop(x.Value)
+			case *ast.CallExpr: // a method may keep what it is given, or hand out what is inside
+				if sel, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && info.Selections[sel] != nil &&
+					(slices.ContainsFunc(x.Args, func(a ast.Expr) bool { return holdsRef(info.TypeOf(a)) }) || givesChangeable(info.TypeOf(x))) {
+					drop(sel.X)
+				}
+			case *ast.IncDecStmt, *ast.FuncDecl, *ast.FuncLit, *ast.TypeSwitchStmt:
+				// a number; and variables that no ValueSpec declares
+			default:
+				unlisted(x, kWrites|kBinds) // only what sets a variable, or runs its methods
 			}
 			return true
 		})
@@ -807,10 +860,19 @@ func freshLocals(gofs []*ast.File, info *types.Info, pkg *types.Package) map[*ty
 	return out
 }
 
+// givesChangeable: one of a call's results, of type t, leads to memory.
+func givesChangeable(t types.Type) bool {
+	if tup, ok := t.(*types.Tuple); ok {
+		return slices.ContainsFunc(slices.Collect(tup.Variables()), func(v *types.Var) bool { return changeable(v.Type()) })
+	}
+	return t == nil || changeable(t)
+}
+
 // grownLocals is the local slices that start nil or new and change only by
 // `v = append(v, ...)`: the items behind them are nobody else's.
 func grownLocals(gofs []*ast.File, info *types.Info) map[*types.Var]bool {
 	out, no := map[*types.Var]bool{}, map[*types.Var]bool{}
+	back := map[*ast.CallExpr]bool{} // assigned to the variable it reads
 	obj := func(e ast.Expr) *types.Var {
 		id, ok := ast.Unparen(e).(*ast.Ident)
 		if !ok {
@@ -831,8 +893,11 @@ func grownLocals(gofs []*ast.File, info *types.Info) map[*types.Var]bool {
 		case *ast.CallExpr:
 			b := callsBuiltin(info, x)
 			ok = b == "make" || b == "append" && (obj(x.Args[0]) == v || info.Types[x.Args[0]].IsNil())
+			back[x] = ok
 		case *ast.Ident:
 			ok = info.Types[x].IsNil()
+		default:
+			unlisted(x, 0) // not ok: the variable is ruled out
 		}
 		if ok {
 			out[v] = true
@@ -871,6 +936,20 @@ func grownLocals(gofs []*ast.File, info *types.Info) map[*types.Var]bool {
 				if x.Op == token.AND {
 					set(x.X, nil)
 				}
+			case *ast.SliceExpr:
+				set(x.X, nil)
+			case *ast.CallExpr:
+				if callsBuiltin(info, x) == "append" && !back[x] {
+					set(x.Args[0], nil)
+				}
+			case *ast.TypeSwitchStmt:
+				for _, v := range clauseVars(info, x) {
+					no[v] = true
+				}
+			case *ast.IncDecStmt, *ast.FuncDecl, *ast.FuncLit:
+				// a number; and parameters, ruled out below
+			default:
+				unlisted(x, kWrites|kBinds) // only what sets the slice, or shares its items
 			}
 			return true
 		})
@@ -907,6 +986,8 @@ func madeLocals(gofs []*ast.File, info *types.Info) (made, lent map[*types.Var]b
 		case *ast.CallExpr:
 			b := callsBuiltin(info, x)
 			return b == "make" || b == "new"
+		default:
+			unlisted(x, 0) // false: it may be an object of others
 		}
 		return false
 	}
@@ -965,6 +1046,14 @@ func madeLocals(gofs []*ast.File, info *types.Info) (made, lent map[*types.Var]b
 						lent[o] = true
 					}
 				}
+			case *ast.TypeSwitchStmt:
+				for _, v := range clauseVars(info, x) {
+					sets[v]++
+				}
+			case *ast.FuncDecl:
+				// its parameters are from outside (local)
+			default:
+				unlisted(x, kBinds) // only what sets a variable, or takes its address
 			}
 			return true
 		})
@@ -1360,6 +1449,10 @@ func (h *halves) othersPart(l ast.Expr, v *types.Var) bool {
 			e = ast.Unparen(x.X)
 		case *ast.IndexExpr:
 			e = ast.Unparen(x.X)
+		case *ast.SliceExpr:
+			e = ast.Unparen(x.X)
+		case *ast.UnaryExpr:
+			e = ast.Unparen(x.X)
 		case *ast.StarExpr:
 			e = ast.Unparen(x.X)
 			continue
@@ -1436,6 +1529,8 @@ func (h *halves) mayNotConvert(e ast.Expr, to types.Type) bool {
 		if h.info.Types[x.Fun].IsType() && len(x.Args) == 1 {
 			return h.mayNotConvert(x.Args[0], to)
 		}
+	default:
+		unlisted(x, 0) // true: the VM may stop it
 	}
 	return true
 }
@@ -1693,6 +1788,8 @@ func (h *halves) isBound(x *ast.CallExpr) bool {
 		return ok && !h.lits[v] && (h.bound[f.Name] || h.bound[""] && packageVar(v))
 	case *ast.SelectorExpr:
 		return h.bound[""]
+	default:
+		unlisted(f, 0) // it may be any function that is bound
 	}
 	return len(h.bound) > 0
 }
@@ -1720,6 +1817,8 @@ func (h *halves) checkedBefore(x *ast.CallExpr) bool {
 		return ok && !h.lits[v]
 	case *ast.SelectorExpr:
 		return true
+	default:
+		unlisted(f, 0) // false: the call counts as one that may panic
 	}
 	return false
 }
@@ -1752,6 +1851,11 @@ func places(info *types.Info, l ast.Expr) map[spot]bool {
 			l = x.X
 		case *ast.IndexExpr:
 			at(x.X)
+			l = x.X
+		case *ast.SliceExpr:
+			at(x.X)
+			l = x.X
+		case *ast.UnaryExpr:
 			l = x.X
 		case *ast.StarExpr:
 			at(x.X)
@@ -2119,7 +2223,11 @@ func (t *translator) isTicket(e ast.Expr) bool {
 			return kind.Name != "accAll" && len(of.Args) == 1 && ident(of.Args[0]) && t.shippedPreds[types.ExprString(of.Fun)]
 		case *ast.SelectorExpr:
 			return kind.Name != "accAll" && ident(of.X) && t.ownField(of.X.(*ast.Ident).Name, of.Sel.Name)
+		default:
+			unlisted(of, 0) // false: the rule counts as one about what is inside
 		}
+	default:
+		unlisted(x, 0) // false: the rule counts as one about what is inside
 	}
 	return false
 }
