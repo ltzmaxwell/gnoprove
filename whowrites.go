@@ -1045,6 +1045,17 @@ type callee struct {
 	call *ast.CallExpr
 }
 
+// pkg is the package whose code c runs; nil when it is not known.
+func (c callee) pkg() *types.Package {
+	if c.fn != nil {
+		return c.fn.Pkg()
+	}
+	if c.unit == nil || c.unit.sig == nil || c.unit.sig.Params().Len() == 0 {
+		return nil
+	}
+	return c.unit.sig.Params().At(0).Pkg()
+}
+
 // callees are the bodies x may run, and whether that is all of them.
 func (s *writeScan) callees(x *ast.CallExpr) (out []callee, all bool) {
 	fun := ast.Unparen(x.Fun)
