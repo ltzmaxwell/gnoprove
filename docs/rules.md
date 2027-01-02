@@ -87,7 +87,7 @@ This is the single central reference for every `gnoprove` CLI flag and verificat
 | **`-audit`** | One-command preset that turns on `-verify -vacuity -strict-ai -auto-fold -counterexample` all at once. |
 | **`-check-overflow`** | Checks that every `+`, `-`, `*`, and unary `-` stays inside `int64`/`uint64` bounds instead of silently wrapping around (e.g. `MaxInt64 + 1` becoming negative). |
 | **`-counterexample`** | When a check fails, prints exact numbers that break your function (e.g. `claimed = 6754, height = 0`) instead of a vague warning. |
-| **`-spec <file>`** | Loads rules (`// @` contracts and invariants) from a separate `.spec.gno` file so your production `.gno` code needs zero edits and line numbers stay intact. |
+| **`-spec <file>`** | Loads rules (`// @` contracts and invariants) from a separate `.spec.gno` file (`-spec a,b` or `-spec a -spec b` for two) so your production `.gno` code needs zero edits and line numbers stay intact. |
 | **`-init-spec <file>`** | Generates a starter companion `.spec.gno` skeleton (package globals + bodyless function/method stubs) for any `.gno` file or package directory so you don't have to write one from scratch. |
 | **`-config <gnoprove.toml>`** | Runs `gnoprove` sequentially across every `[[target]]` listed in a project-wide `gnoprove.toml` config file, printing one summary table (or one merged `-sarif` / `-output-json` report). |
 | **`-auto-frame`** | Automatically infers default struct-field and slice permissions for unannotated functions so you can scan existing Gno packages (e.g. with `-check-overflow`) without writing permission boilerplate. |

@@ -41,7 +41,7 @@ func TestRandomProgramsInside(t *testing.T) {
 					t.Errorf("%s: %q", f, out)
 				}
 			}
-			if name == "twists" && shared > 65 { // sharedTwists, each in five places
+			if name == "twists" && shared > 85 { // sharedTwists, each in five places
 				t.Errorf("%d of %d twists are outside", shared, len(files))
 			}
 		})

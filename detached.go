@@ -287,6 +287,10 @@ func detachedSpecs(src string) []string {
 	lines := strings.Split(src, "\n")
 	at := func(p token.Pos) int { return fset.PositionFor(p, false).Line }
 	claimed := map[int]bool{}
+	rests := fileRuleRests(lines)
+	for i := range rests {
+		claimed[i] = true
+	}
 	claim := func(line int, only string) {
 		for _, i := range annotationLines(lines, line) {
 			if only == "" || strings.HasPrefix(specClauseText(lines[i]), only) {
@@ -417,6 +421,10 @@ func detachedSpecs(src string) []string {
 				out = append(out, fmt.Sprintf("%d: %s", line, msg))
 				continue
 			}
+			if head := marginRuleAbove(lines, line-1); head >= 0 && rests[line-1] != head {
+				out = append(out, fmt.Sprintf("%d: unsupported: the contract line `%s` is not read as the rest of line %d: put it at the left margin, with nothing but comments between", line, clause, head+1))
+				continue
+			}
 			if claimed[line-1] {
 				continue
 			}
@@ -445,6 +453,26 @@ func detachedSpecs(src string) []string {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return leadingLine(out[i]) < leadingLine(out[j]) })
 	return out
+}
+
+// marginRuleAbove is the margin-level rule that lines[i] goes on by the look of
+// it, or -1.
+func marginRuleAbove(lines []string, i int) int {
+	goesOn := func(clause string) bool {
+		return !opensAny(clause, firstWords) && !reGhostSet.MatchString(clause)
+	}
+	if clause := specClauseText(lines[i]); clause == "" || !goesOn(clause) || !strings.HasPrefix(strings.TrimSpace(lines[i]), "// @") {
+		return -1
+	}
+	for _, j := range annotationLines(lines, i+1) {
+		if clause := specClauseText(lines[j]); !goesOn(clause) {
+			if fileClause(clause) && strings.HasPrefix(lines[j], "// @") {
+				return j
+			}
+			return -1
+		}
+	}
+	return -1
 }
 
 // oddName is a name outside plain letters in the contract text of a comment, or

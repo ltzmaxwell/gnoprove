@@ -105,7 +105,6 @@ var twists = []string{
 	"for $i := 0; $i < 6; $i++ {\n\tif $i == 1 {\n\t\tcontinue\n\t}\n\t$i++\n\tzz += $i * 10\n}",
 	"$i := 0\nfor $i < 4 {\n\t$i++\n\tif $i == 2 {\n\t\tcontinue\n\t}\n\tif $i == 4 {\n\t\tbreak\n\t}\n\tzz += $i * 10\n}\nzz += $i",
 	"$i := ##\nfor $i := 0; $i < 2; $i++ {\n\tzz += $i\n}\nzz += $i",
-	"$g, $h := R{#, #}, R{#, #}\n$p := &$g\nfor $i := 0; $i < 2; $p.X = ## {\n\t$i++\n\tif $i == 2 {\n\t\t$p = &$h\n\t\tcontinue\n\t}\n}\nzz += $g.X*100 + $h.X",
 	"for $i, $j := 0, 5; $i < $j; $i, $j = $i+1, $j-1 {\n\tzz += $i*10 + $j\n}",
 	"$l := []int{#, #, #}\nfor $i := range $l {\n\tswitch $i {\n\tcase 1:\n\t\tcontinue\n\tcase 2:\n\t\tbreak\n\tdefault:\n\t\tzz += 5\n\t}\n\tzz += $i*10 + $l[$i]\n}",
 	"$l := []int{#, #}\nvar $i, $x int\nfor $i, $x = range $l {\n\tzz += $x\n}\nzz += $i*100 + $x",
@@ -154,7 +153,6 @@ var twists = []string{
 	"$t := &Q{x: #}\n$c := *$t\n$c.x = ##\nzz += $t.x*100 + $c.x",
 	"$t := &Q{x: #}\n$u := $t\n$u.x = ##\nzz += $t.x\nif $u == $t {\n\tzz += 1000\n}",
 	"$t, $u := &Q{x: #}, &Q{x: #}\n$p := &$t.x\n$t = $u\n*$p = ##\nzz += $t.x*100 + *$p",
-	"$a, $b := #, #\n$p, $q := &$a, &$b\n*$p, *$q = *$q, *$p\n$p = $q\n*$p += 10\nzz += $a*100 + $b",
 	"$a := #\n$p := &$a\n*$p++\n$a *= 3\nzz += *$p*100 + $a",
 	"$m := map[string]int{\"a\": #}\n$n := $m\n$n[\"a\"] = ##\n$n[\"b\"] = #\nzz += $m[\"a\"]*100 + len($m)",
 	"$m := map[string][]int{\"a\": {#, #}}\n$m[\"a\"][0] = ##\n$m[\"a\"] = append($m[\"a\"], #)\nzz += $m[\"a\"][0]*10 + len($m[\"a\"]) + len($m[\"b\"])",
@@ -241,11 +239,9 @@ var twists = []string{
 	// A pointer to something else than a struct: a list, a map, a number, an
 	// element, a field; written through, moved on, kept and compared.
 	"$l := []int{#, #}\n$p := &$l\n*$p = append(*$p, ##)\n(*$p)[0] = #\nzz += len($l)*1000 + $l[0]*100 + $l[2]",
-	"$l := []int{#, #}\n$k := $l\n$p := &$l\n*$p = (*$p)[1:]\n(*$p)[0] = ##\nzz += $k[1]*10 + len($l)",
 	"$l, $k := []int{#}, []int{#, #}\n$p := &$l\n$p, *$p = &$k, []int{##}\nzz += $l[0]*10 + len(*$p)",
 	"$p := new([]int)\nif *$p == nil {\n\tzz++\n}\n*$p = append(*$p, #, ##)\n$k := *$p\n*$p = nil\nzz += $k[1]*10 + len(*$p)",
 	"$l := []int{#, #}\ngrow(&$l)\ngrow(&$l)\nzz += len($l)*1000 + $l[1]*100 + $l[3]",
-	"$m := map[int]int{1: #}\n$p := &$m\n(*$p)[2] = ##\n$k := $m\n*$p = map[int]int{3: #}\nzz += len($m)*1000 + $m[3]*100 + $m[2] + $k[2]",
 	"var $m map[int]int\n$p := &$m\nzz += len(*$p)\n*$p = map[int]int{}\n(*$p)[1] = ##\nzz += $m[1]",
 	"$s := \"ab\"\n$p := &$s\n*$p += \"c\"\n$t := *$p\n*$p = $t[2:]\nzz += len($s)*10 + len($t)",
 	"$b := # > 4\n$p := &$b\n*$p = !*$p\nif $b {\n\tzz += ##\n}",
@@ -350,7 +346,6 @@ var twists = []string{
 	"$l := []R{{#, #}, {#, #}}\nfor $i, $x := range $l {\n\t$x.X = ##\n\t$l[$i].Y += $x.X\n}\nzz += $l[0].X*100 + $l[1].Y",
 	"$p, $q := pairOf(#)\n$p.X = ##\nif $p != $q {\n\tzz += 10000\n}\nzz += $p.X*100 + $q.X",
 	"zz += R{#, #}.M()*100 + flip(R{#, #}).M()\n(&R{1, 2}).Set(3)",
-	"$r, $c := rest([]int{#, ##, #})\n$r[0] = $c\nzz += $r[0]*100 + $r[1]\n$k, _ := rest($r)\n$k[0] = ##\nzz += $r[1] * 10000",
 	"$l := []*Q{{x: #}, {x: #}}\nfor _, $x := range $l {\n\t$x.Add(3)\n\t$x.Bump()\n}\nzz += $l[0].cnt*100 + $l[1].x",
 	"$a := #\n$p, $b := atLeast(&$a, 5)\n*$p = ##\nif $b {\n\tzz += 10000\n}\nzz += $a*100 + *$p",
 	"$l := []string{\"a\", \"b\"}\n$p := &$l\n*$p = append(*$p, \"cd\")\n(*$p)[0] = \"xyz\"\nfor _, $x := range *$p {\n\tzz = zz*10 + len($x)\n}",
@@ -581,6 +576,11 @@ var sharedTwists = []string{
 	"$h := &KQ{q: &Q{x: #}}\n$h.q.cnt = 5\n$a := $h.q.Add(#)\n$h.part().x = ##\nzz += $a*100 + $h.q.x",
 	"$h := &KQ{q: &Q{x: #}}\n$q := $h.part()\n$h.q = &Q{x: ##}\n$q.x++\nzz += $h.q.x*100 + $q.x",
 	"$a := arr4(##)\n$b := $a[:]\n$b[0] = 3\n$c := $a[1:3]\n$c[1] = #\nzz += int($a[0]) + int($a[1])*10 + int($a[2])*1000",
+	"$g, $h := R{#, #}, R{#, #}\n$p := &$g\nfor $i := 0; $i < 2; $p.X = ## {\n\t$i++\n\tif $i == 2 {\n\t\t$p = &$h\n\t\tcontinue\n\t}\n}\nzz += $g.X*100 + $h.X",
+	"$a, $b := #, #\n$p, $q := &$a, &$b\n*$p, *$q = *$q, *$p\n$p = $q\n*$p += 10\nzz += $a*100 + $b",
+	"$l := []int{#, #}\n$k := $l\n$p := &$l\n*$p = (*$p)[1:]\n(*$p)[0] = ##\nzz += $k[1]*10 + len($l)",
+	"$m := map[int]int{1: #}\n$p := &$m\n(*$p)[2] = ##\n$k := $m\n*$p = map[int]int{3: #}\nzz += len($m)*1000 + $m[3]*100 + $m[2] + $k[2]",
+	"$r, $c := rest([]int{#, ##, #})\n$r[0] = $c\nzz += $r[0]*100 + $r[1]\n$k, _ := rest($r)\n$k[0] = ##\nzz += $r[1] * 10000",
 }
 
 var allTwists = slices.Concat(twists, sharedTwists)

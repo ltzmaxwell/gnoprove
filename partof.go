@@ -7,6 +7,9 @@ package main
 import (
 	"go/types"
 	"slices"
+	"strings"
+
+	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 )
 
 // sharing is what a value of some type brings along.
@@ -130,6 +133,65 @@ func (t *translator) keptParts(contract []string, sig *types.Signature) []string
 		}
 	}
 	return kept
+}
+
+// silentPremise adds to F's separation premise the parameters the tool itself
+// gave a ticket for, by the contract as it is written out.
+func (t *translator) silentPremise(fd *gnolang.FuncDecl, contract []string, sc *specScope) {
+	who, sig := gnoDisplayName(fd), t.signatureOf(fd)
+	if t.safety || !exported(who) || sig == nil {
+		return
+	}
+	asked := slices.DeleteFunc(slices.Clone(contract), func(c string) bool {
+		_, req := cutSpecKW(strings.TrimSpace(c), "requires")
+		return !req
+	})
+	const head = "separation: "
+	tail := " assumed disjoint from package state and from the other permissions of " + who
+	at := slices.IndexFunc(t.premises, func(p string) bool { return strings.HasPrefix(p, head) && strings.HasSuffix(p, tail) })
+	var told []string
+	if at >= 0 {
+		told = strings.Split(strings.TrimSuffix(strings.TrimPrefix(t.premises[at], head), tail), ", ")
+	}
+	split := t.heldParams(fd) // proved both for the tree's own object and for another
+	var held []string
+	note := func(v *types.Var) {
+		if v.Name() == "" || v.Name() == "_" {
+			return
+		}
+		if !slices.Contains(told, v.Name()) && len(split) == 1 && split[0].gno == v.Name() && paramCount(sig) == 1 {
+			return
+		}
+		name := ident(v.Name())
+		if r := sc.renamed[v.Name()]; r != "" {
+			name = r
+		}
+		if slices.Contains(told, v.Name()) || authorNames(asked, name) && t.mayBePart(v.Type(), sig) {
+			held = append(held, v.Name())
+		}
+	}
+	if sig.Recv() != nil {
+		note(sig.Recv())
+	}
+	for i := range sig.Params().Len() {
+		note(sig.Params().At(i))
+	}
+	if len(held) == len(told) {
+		return
+	}
+	premise := head + strings.Join(held, ", ") + tail
+	if at >= 0 {
+		t.premises[at] = premise
+	} else {
+		t.premises = append(t.premises, premise)
+	}
+}
+
+func paramCount(sig *types.Signature) int {
+	if sig.Recv() != nil {
+		return sig.Params().Len() + 1
+	}
+	return sig.Params().Len()
 }
 
 func paramNamed(sig *types.Signature, name string) bool {

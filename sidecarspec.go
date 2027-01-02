@@ -24,6 +24,15 @@ import (
 // zero edits and all diagnostics preserve original line numbers.
 var sidecarSpecFlag string
 
+// addSpecFiles is one -spec on the command line; given twice, both count.
+func addSpecFiles(files string) error {
+	if sidecarSpecFlag != "" {
+		files = sidecarSpecFlag + "," + files
+	}
+	sidecarSpecFlag = files
+	return nil
+}
+
 // sidecarNopanicAttr holds, on a function a rules file calls nopanic, the
 // nopanicLines of the source alone.
 const sidecarNopanicAttr = "gnoprove.sidecarNopanic"
@@ -106,6 +115,7 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 	if err != nil {
 		return nil, fmt.Errorf("-spec %s: %w", path, err)
 	}
+	asWritten := raw
 	raw = normalizeSpecCommentPrefix(raw)
 	lines := strings.Split(string(raw), "\n")
 
@@ -298,7 +308,7 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 		advanceLex(st, line, 0)
 	}
 	// What a source file refuses as unread, a sidecar does too (FP-203).
-	if out := detachedSpecs(string(raw)); len(out) > 0 {
+	if out := unreadRules(asWritten); len(out) > 0 {
 		return nil, fmt.Errorf("-spec %s:%s", path, out[0])
 	}
 

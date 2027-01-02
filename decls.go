@@ -459,7 +459,11 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	for i, lines := range srcs {
 		bad := detachedSpecs(strings.Join(lines, "\n"))
 		if tis[i] != nil {
-			bad = slices.DeleteFunc(bad, func(m string) bool { return slices.Contains(tis[i].misplaced, m) })
+			told := map[int]bool{}
+			for _, m := range tis[i].misplaced {
+				told[leadingLine(m)] = true
+			}
+			bad = slices.DeleteFunc(bad, func(m string) bool { return told[leadingLine(m)] })
 			t.errs = append(t.errs, tis[i].misplaced...)
 		}
 		t.errs = append(t.errs, bad...)
@@ -2767,6 +2771,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	contract = append(contract, t.autoFrameClauses(fd, author, contract)...)
 	contract = append(contract, author...)
 	contract = append(contract, typeClauses...)
+	t.silentPremise(fd, contract, scope)
 	t.noteTicketFacts(fd, contract, ownAuthor, scope.renamed)
 	t.callInv, t.callTypeInv, t.callInvPkg, t.invScope, t.invFd = nil, nil, nil, scope, fd
 	for _, c := range typeClauses {
