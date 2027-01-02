@@ -828,6 +828,7 @@ type holders struct {
 	gives   [][]ast.Expr          // what each return gives
 	pointed map[types.Object]bool // what a call may change, though it is a local
 	loops   []*ast.BlockStmt
+	grows   []keeping // each append to a list of objects, and the place that gets it
 }
 
 type keeping struct {
@@ -899,7 +900,27 @@ func (h *holders) assign(s *ast.AssignStmt) {
 		if len(s.Rhs) == len(s.Lhs) {
 			x = s.Rhs[i]
 		}
-		h.put(l, x, calls && !h.steady(l) || h.rewritten(l, s))
+		moves := calls && !h.steady(l) || h.rewritten(l, s)
+		h.put(l, x, moves)
+		if !moves && len(s.Rhs) == 1 {
+			h.regrow(l, x)
+		}
+	}
+}
+
+// regrow notes that l gets the list that x adds to, append(append(l, a), b) too.
+func (h *holders) regrow(l, x ast.Expr) {
+	for {
+		c, ok := ast.Unparen(x).(*ast.CallExpr)
+		if !ok || len(c.Args) == 0 {
+			return
+		}
+		for i := range h.grows {
+			if h.grows[i].e == ast.Expr(c) {
+				h.grows[i].into = l
+			}
+		}
+		x = c.Args[0]
 	}
 }
 
@@ -1130,6 +1151,9 @@ func (h *holders) elements(name string, x *ast.CallExpr) {
 		for _, a := range x.Args[1:] {
 			h.element(a)
 		}
+		if s, ok := h.r.c.info.TypeOf(x).Underlying().(*types.Slice); ok && isShared(s.Elem()) {
+			h.grows = append(h.grows, keeping{x, nil, slices.Clone(h.loops)})
+		}
 	} else if s, ok := h.r.c.info.TypeOf(x.Args[1]).Underlying().(*types.Slice); ok && isShared(s.Elem()) {
 		h.r.out(outHolders, x.Pos())
 	}
@@ -1146,8 +1170,93 @@ func (h *holders) keep(x, into ast.Expr) {
 	h.keeps = append(h.keeps, keeping{x, into, slices.Clone(h.loops)})
 }
 
+// grown: append may move the list x is added to, and then the old array and
+// the new one hold the same objects. That is one holder only if nothing can
+// name the old one: it had no name, or its one place gets the new list.
+func (h *holders) grown(g keeping) bool {
+	x := ast.Unparen(g.e).(*ast.CallExpr)
+	list := cutOf(x.Args[0])
+	place := h.local(list)
+	switch l := list.(type) {
+	case *ast.CompositeLit:
+		return true
+	case *ast.CallExpr:
+		return h.appends(l) || len(h.roots(l)) == 0
+	case *ast.Ident:
+		if h.r.c.info.Types[l].IsNil() {
+			return true
+		}
+	}
+	if g.into == nil || !placeAgain(list, g.into) || h.lent[place] {
+		return false
+	}
+	before := func(e ast.Expr) bool { // e may run before x, on the same list
+		return e.Pos() < x.End() || slices.ContainsFunc(g.loops, func(b *ast.BlockStmt) bool {
+			return b.Pos() <= e.Pos() && e.End() <= b.End() && (place == nil || place.Pos() < b.Pos())
+		})
+	}
+	names := func(e ast.Expr) bool { // e is the list, or a part of it
+		e = cutOf(e)
+		if place != nil {
+			return h.local(e) == place
+		}
+		switch e.(type) {
+		case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr:
+			return h.local(e) == nil && types.Identical(h.r.c.info.TypeOf(e), h.r.c.info.TypeOf(list))
+		}
+		return false
+	}
+	for o, l := range h.from {
+		for _, e := range l {
+			if e != nil && o != place && names(e) && before(e) {
+				return false
+			}
+			if o == place && place != nil && (e == nil || h.placed(e)) {
+				return false
+			}
+		}
+	}
+	return !slices.ContainsFunc(h.keeps, func(k keeping) bool { return k.into == nil && names(k.e) && before(k.e) })
+}
+
+// appends: x is a call of append, which is judged where it stands.
+func (h *holders) appends(x *ast.CallExpr) bool {
+	id, ok := ast.Unparen(x.Fun).(*ast.Ident)
+	return ok && builtinObject(h.r.c.info.Uses[id]) == "append"
+}
+
+// placed: e reads a list that stands somewhere else, or may be another's.
+func (h *holders) placed(e ast.Expr) bool {
+	e = cutOf(e)
+	switch x := e.(type) {
+	case *ast.Ident:
+		return !h.r.c.info.Types[x].IsNil()
+	case *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr:
+		return true
+	case *ast.CallExpr:
+		return !h.appends(x) && len(h.roots(x)) > 0
+	}
+	return false
+}
+
+// cutOf is the list that e is a part of.
+func cutOf(e ast.Expr) ast.Expr {
+	for {
+		s, ok := ast.Unparen(e).(*ast.SliceExpr)
+		if !ok {
+			return ast.Unparen(e)
+		}
+		e = s.X
+	}
+}
+
 // finish judges what the function kept and gave, all its assignments known.
 func (h *holders) finish() {
+	for _, g := range h.grows {
+		if !h.grown(g) {
+			h.r.out(outHolders, g.e.Pos())
+		}
+	}
 	kept, given := map[types.Object]int{}, map[types.Object]int{}
 	for _, k := range h.keeps {
 		if !h.shared(k.e) {
@@ -1231,7 +1340,7 @@ func (h *holders) roots(x ast.Expr) []types.Object {
 		return h.storage(x.X) // an array
 	case *ast.CallExpr:
 		var l []types.Object
-		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && builtinObject(h.r.c.info.Uses[id]) == "append" {
+		if h.appends(x) {
 			return h.roots(x.Args[0])
 		}
 		if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && h.r.c.info.Selections[s] != nil {
@@ -1355,7 +1464,7 @@ func (h *holders) originIn(x, into ast.Expr, seen map[types.Object]bool) origin 
 		if tv.IsType() {
 			return h.originIn(x.Args[0], into, seen)
 		}
-		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && builtinObject(h.r.c.info.Uses[id]) == "append" {
+		if h.appends(x) {
 			base := originNew
 			if !placeAgain(x.Args[0], into) {
 				base = h.originIn(x.Args[0], nil, seen)
