@@ -202,8 +202,9 @@ func Backdoor(next address) {
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
-		if len(tr.refusals()) > 0 {
-			t.Fatalf("raw string literal triggered spec parsing/refusal: %v", tr.refusals())
+		refused := strings.Join(tr.refusals(), "\n")
+		if strings.Count(refused, "is text of a string but reads as a contract line") != 3 {
+			t.Fatalf("each of the three lines must be refused: %v", refused)
 		}
 		if len(tr.entryRules) != 0 {
 			t.Errorf("raw string literal produced live entryRules: %v", tr.entryRules)

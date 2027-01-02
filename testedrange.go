@@ -123,6 +123,7 @@ func (t *translator) outsideSource() []string {
 				r.file(f)
 			}
 		}
+		r.growing(c.gofs)
 		read = append(read, c)
 		for _, f := range c.files {
 			if f.Name != ".gnobuiltins.gno" && packageName([]byte(f.Body)) == c.pkg.Name() {
@@ -899,7 +900,7 @@ func (h *holders) assign(s *ast.AssignStmt) {
 		if len(s.Rhs) == len(s.Lhs) {
 			x = s.Rhs[i]
 		}
-		h.put(l, x, calls && !h.steady(l))
+		h.put(l, x, calls && !h.steady(l) || h.rewritten(l, s))
 	}
 }
 
@@ -929,6 +930,62 @@ func (h *holders) callsOwn(s ast.Stmt) (calls bool) {
 		return !calls
 	})
 	return calls
+}
+
+// rewritten: a built-in or library call in s writes values of a kind that l
+// reads on its way, so l may be another place by then: gg[a[0]] and copy(a, b).
+func (h *holders) rewritten(l ast.Expr, s ast.Stmt) (found bool) {
+	info := h.r.c.info
+	var read []types.Type
+	ast.Inspect(l, func(n ast.Node) bool {
+		if n == ast.Node(ast.Unparen(l)) {
+			return true
+		}
+		switch x := n.(type) {
+		case *ast.SelectorExpr: // a field changes with the whole struct, or through a pointer to it
+			if f := info.Selections[x]; f != nil && f.Kind() == types.FieldVal {
+				t := f.Recv()
+				if p, ok := t.Underlying().(*types.Pointer); ok {
+					t = p.Elem()
+				}
+				read = append(read, t)
+			}
+		case *ast.IndexExpr, *ast.StarExpr:
+			switch t := info.TypeOf(x.(ast.Expr)); t.Underlying().(type) {
+			case *types.Struct, *types.Array: // stands there, and is not followed
+			default:
+				read = append(read, t)
+			}
+		}
+		return true
+	})
+	writes := func(e ast.Expr) {
+		var t types.Type
+		switch u := info.TypeOf(e).Underlying().(type) {
+		case *types.Slice:
+			t = u.Elem()
+		case *types.Map:
+			t = u.Elem()
+		case *types.Pointer:
+			t = u.Elem()
+		default:
+			return
+		}
+		found = found || slices.ContainsFunc(read, func(r types.Type) bool {
+			return types.Identical(t.Underlying(), r.Underlying()) || hasPart(t, r)
+		})
+	}
+	ast.Inspect(s, func(n ast.Node) bool {
+		x, ok := n.(*ast.CallExpr)
+		if !ok || info.Types[ast.Unparen(x.Fun)].IsType() {
+			return true
+		}
+		for _, a := range x.Args {
+			writes(a)
+		}
+		return true
+	})
+	return found
 }
 
 // steady: no call makes l another place: it is a variable, or one step from
@@ -1090,6 +1147,12 @@ func (h *holders) keep(x, into ast.Expr) {
 	h.keeps = append(h.keeps, keeping{x, into, slices.Clone(h.loops)})
 }
 
+// appends: x is a call of append, which is judged where it stands.
+func (h *holders) appends(x *ast.CallExpr) bool {
+	id, ok := ast.Unparen(x.Fun).(*ast.Ident)
+	return ok && builtinObject(h.r.c.info.Uses[id]) == "append"
+}
+
 // finish judges what the function kept and gave, all its assignments known.
 func (h *holders) finish() {
 	kept, given := map[types.Object]int{}, map[types.Object]int{}
@@ -1175,7 +1238,7 @@ func (h *holders) roots(x ast.Expr) []types.Object {
 		return h.storage(x.X) // an array
 	case *ast.CallExpr:
 		var l []types.Object
-		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && builtinObject(h.r.c.info.Uses[id]) == "append" {
+		if h.appends(x) {
 			return h.roots(x.Args[0])
 		}
 		if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && h.r.c.info.Selections[s] != nil {
@@ -1299,7 +1362,7 @@ func (h *holders) originIn(x, into ast.Expr, seen map[types.Object]bool) origin 
 		if tv.IsType() {
 			return h.originIn(x.Args[0], into, seen)
 		}
-		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && builtinObject(h.r.c.info.Uses[id]) == "append" {
+		if h.appends(x) {
 			base := originNew
 			if !placeAgain(x.Args[0], into) {
 				base = h.originIn(x.Args[0], nil, seen)
@@ -1399,7 +1462,7 @@ func invariantLine(text string) int {
 		}
 		for _, c := range g.List {
 			l, ok := strings.CutPrefix(strings.TrimSpace(strings.TrimPrefix(c.Text, "//")), "@")
-			if ok && strings.HasPrefix(strings.TrimSpace(l), "invariant ") {
+			if ok && reFirstWord.FindString(strings.TrimSpace(l)) == "invariant" {
 				return fset.Position(c.Pos()).Line
 			}
 		}

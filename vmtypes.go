@@ -103,6 +103,16 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 				return
 			}
 		}
+		structs := func(at, x, y ast.Expr) {
+			a, b := info.TypeOf(x), info.TypeOf(y)
+			if a == nil || b == nil { // a program with type errors
+				return
+			}
+			if _, ok := a.Underlying().(*types.Struct); ok && !types.IsInterface(b) && !types.Identical(a, b) {
+				name := func(t types.Type) string { return types.TypeString(t, types.RelativeTo(pkg)) }
+				note(at, "comparing %s with %s is unsupported: one is a %s and the other a %s, so put one in a variable of the other's type first", types.ExprString(x), types.ExprString(y), name(a), name(b))
+			}
+		}
 		turned := map[ast.Expr]bool{} // comparisons whose place does give them the named type
 		var results []*types.Tuple    // of the functions around the node
 		var walk func(ast.Node) bool
@@ -218,6 +228,7 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 					for _, c := range x.Body.List {
 						for _, v := range c.(*ast.CaseClause).List {
 							bare(x.Tag, v, false)
+							structs(v, x.Tag, v)
 							if info.Types[v].Value == nil && typelessOnVM(x.Tag, info) {
 								note(v, "the case %s of a switch on %s is unsupported: the VM gives what is switched on no type and finds it equal to none that has one, so name it first", types.ExprString(v), types.ExprString(x.Tag))
 							}
@@ -244,6 +255,7 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 					return true
 				}
 				bare(x.X, x.Y, true)
+				structs(x, x.X, x.Y)
 				if (x.Op == token.EQL || x.Op == token.NEQ) && nameless(x.X) != nameless(x.Y) {
 					note(x, "%s is unsupported: the VM finds a part x[a:b] of a named string equal to no constant, so convert it to its type first", types.ExprString(x))
 				}

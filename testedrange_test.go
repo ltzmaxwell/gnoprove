@@ -250,6 +250,22 @@ func TestRangeHolders(t *testing.T) {
 		"a place that moves":        "var gl [][]int\nfunc next() int { gb.m = nil; return 0 }\nfunc F() { gl[next()] = append(gl[next()], 5) }",
 		"a place a call moves":      "var gl [][]int\nfunc (p *P) bump() int { p.k++; return p.k }\nfunc F(p *P) { _, gl[p.k] = p.bump(), gl[p.k][:1] }",
 		"a local a call moves":      "var gl [][]int\nfunc bump(k *int) int { *k++; return *k }\nfunc F() { k := 0; _, gl[k] = bump(&k), gl[k][:1] }",
+		"a place copy moves":        "var gl [][]int\nfunc F(a, b []int) { _, gl[a[0]] = copy(a, b), gl[a[0]][:1] }",
+		"a place append moves":      "var gl [][]int\nfunc F(a []int) { a, gl[a[0]] = append(a[:0], 1), gl[a[0]][:1] }",
+		"a place a struct moves":    "type S struct{ i int }\nvar gl [][]int\nfunc F(s, t []S) { _, gl[s[0].i] = copy(s, t), gl[s[0].i][:1] }",
+		"a place an array moves":    "var gl [][]int\nfunc F(b []int) { var a [2]int; _, gl[a[0]] = copy(a[:], b), gl[a[0]][:1] }",
+		"a place a pointer moves":   "var gl [][]int\nfunc F(a, b []int) { p := &a[0]; _, gl[*p] = copy(a, b), gl[*p][:1] }",
+		"a grown list, old one too": "func F() int { a := []*N{{}}; b := append(a, &N{}); return len(a) + len(b) }",
+		"a grown list of structs":   "func F() int { a := []B{{}}; b := append(a, B{}); return len(a) + len(b) }",
+		"a lent list grown":         "func F(a []*N) []*N { return append(a, &N{}) }",
+		"a lent list grown inside":  "func F(a []*N) int { a = append(a, &N{}); return len(a) }",
+		"a grown list, second name": "func F() int { a := []*N{{}}; b := a; a = append(a, &N{}); return len(a) + len(b) }",
+		"a grown list, part named":  "func F() int { a := []*N{{}}; b := a[:1]; a = append(a, &N{}); return len(a) + len(b) }",
+		"grown beside its name":     "func F() int { a := []*N{{}}; var b []*N; a, b = append(a, &N{}), a; return len(a) + len(b) }",
+		"grown in a loop, named":    "func F() int { a, k := []*N{}, 0; var b []*N; for i := 0; i < 3; i++ { a = append(a, &N{}); k += len(b); b = a }; return k }",
+		"a kept list grown outside": "func F() { a := gb.l; a = append(a, &N{}); gb.l = a }",
+		"a kept list, named, grown": "func F() int { a := gb.l; gb.l = append(gb.l, &N{}); return len(a) }",
+		"a grown list in a part":    "func F() { a := []*M{{}}; a = append(a, &M{l: a}) }\ntype M struct{ l []*M }",
 		"a value method":            "func (b B) set() { b.m[0] = 5 }\nfunc F() int { b := &B{m: []int{1}}; b.set(); return b.m[0] }",
 		"a value method of a part":  "type O struct{ b *B }\nfunc (b B) set() { b.m[0] = 5 }\nfunc F(o *O) { o.b.set() }",
 		"a start's copy":            "var ga = []*N{{n: 1}}\nvar gc = len(append([]*N{}, ga...))",
@@ -267,31 +283,38 @@ func TestRangeHolders(t *testing.T) {
 		})
 	}
 	for name, src := range map[string]string{
-		"gives a local struct": "func F() B { b := B{}; b.m = []int{1}; return b }",
-		"hands over a new one": "func sum(b B) int { return len(b.m) }\nfunc F() int { return sum(B{m: []int{1}}) }",
-		"copies plain structs": "func F() int { p := P{k: 1}; q := p; q.k = 2; return p.k }",
-		"lists two new ones":   "func count(l ...*N) int { return len(l) }\nfunc F() int { return count(&N{}, &N{}) }",
-		"keeps a new one":      "func F() { n := &N{n: 1}; g = n }",
-		"gives a new one":      "func F() *N { n := &N{}; n.n = 2; return n }",
-		"gives a lent one":     "func F(n *N) *N { return n }",
-		"reads through a name": "func F() int { n := g; return n.n }",
-		"grows its own list":   "func F(b *B) { b.l = append(b.l, &N{}) }",
-		"a new one each round": "func F(b *B) { for i := 0; i < 3; i++ { b.l = append(b.l, &N{n: i}) } }",
-		"cuts its own list":    "func F(b *B) { b.m = b.m[:0] }",
-		"nil":                  "func F() { g = nil }",
-		"an address":           "func F() { var p P; gp = &p }",
-		"gives an address":     "func F() *P { p := P{}; p.k = 2; return &p }",
-		"one of two":           "func F(c bool, a, b *N) *N { if c { return a }; return b }",
-		"two new ones":         "func F() (*N, *N) { return &N{}, &N{} }",
-		"a part of a new list": "func F() { l := []int{1, 2}; gb.m = l[:1] }",
-		"a name beside":        "func F() int { l := []int{1}; b := &B{m: l}; b.m[0] = 2; return l[0] }",
-		"a walk":               "func F() int { k := 0; for n := g; n != nil; n = n.next { k += n.n }; return k }",
-		"its own method":       "var gv P\nfunc (p *P) n() int { return p.k }\nfunc F() int { var p P; return gv.n() + p.n() }",
-		"own helper":           "func mk() *N { return &N{} }\nfunc F() { g = mk() }",
-		"a call beside":        "func mk() *N { return &N{} }\nfunc F(b *B, i int) { b.l = append(b.l, mk()); b.l[i], b.n = mk(), mk() }",
-		"a plain value method": "func (p P) n() int { return p.k }\nfunc F(p *P) int { return p.n() + gp.n() }",
-		"a plain start":        "func mk(k int) *N { return &N{n: k} }\nvar gc = mk(2)\nvar gd = []*N{mk(1), {n: 3}}\nvar ge = len(gd)",
-		"a list of an array":   "func F() int { var a [3]int; l := a[:2]; l[0] = 1; return a[0] }",
+		"gives a local struct":  "func F() B { b := B{}; b.m = []int{1}; return b }",
+		"hands over a new one":  "func sum(b B) int { return len(b.m) }\nfunc F() int { return sum(B{m: []int{1}}) }",
+		"copies plain structs":  "func F() int { p := P{k: 1}; q := p; q.k = 2; return p.k }",
+		"lists two new ones":    "func count(l ...*N) int { return len(l) }\nfunc F() int { return count(&N{}, &N{}) }",
+		"keeps a new one":       "func F() { n := &N{n: 1}; g = n }",
+		"gives a new one":       "func F() *N { n := &N{}; n.n = 2; return n }",
+		"gives a lent one":      "func F(n *N) *N { return n }",
+		"reads through a name":  "func F() int { n := g; return n.n }",
+		"grows its own list":    "func F(b *B) { b.l = append(b.l, &N{}) }",
+		"a new one each round":  "func F(b *B) { for i := 0; i < 3; i++ { b.l = append(b.l, &N{n: i}) } }",
+		"cuts its own list":     "func F(b *B) { b.m = b.m[:0] }",
+		"nil":                   "func F() { g = nil }",
+		"an address":            "func F() { var p P; gp = &p }",
+		"gives an address":      "func F() *P { p := P{}; p.k = 2; return &p }",
+		"one of two":            "func F(c bool, a, b *N) *N { if c { return a }; return b }",
+		"two new ones":          "func F() (*N, *N) { return &N{}, &N{} }",
+		"a part of a new list":  "func F() { l := []int{1, 2}; gb.m = l[:1] }",
+		"a name beside":         "func F() int { l := []int{1}; b := &B{m: l}; b.m[0] = 2; return l[0] }",
+		"a walk":                "func F() int { k := 0; for n := g; n != nil; n = n.next { k += n.n }; return k }",
+		"its own method":        "var gv P\nfunc (p *P) n() int { return p.k }\nfunc F() int { var p P; return gv.n() + p.n() }",
+		"own helper":            "func mk() *N { return &N{} }\nfunc F() { g = mk() }",
+		"a call beside":         "func mk() *N { return &N{} }\nfunc F(b *B, i int) { b.l = append(b.l, mk()); b.l[i], b.n = mk(), mk() }",
+		"a field as an index":   "type R struct{ i int; rows [][]int }\nfunc F(r *R) { r.rows[r.i] = append(r.rows[r.i], 1) }",
+		"a list in a struct":    "type S struct{ n int; l []int }\nfunc F(s []S) { s[0].l = append(s[0].l, 1) }",
+		"a list made by adding": "func F(k int) []*N { var l []*N; for i := 0; i < k; i++ { l = append(l, &N{n: i}) }; return l }",
+		"made, grown and kept":  "func F() { l := make([]*N, 0, 1); l = append(l, &N{}, &N{}); l = append(l, &N{}); gb.l = l }",
+		"grown twice at once":   "func F() []*N { var l []*N; l = append(append(l, &N{}), &N{}); return l }",
+		"grown in each round":   "func F() { for i := 0; i < 2; i++ { l := []*N{}; l = append(l, &N{}); gb.l = l } }",
+		"plain values grown":    "func F(a []int) []int { b := append(a, 1); return b }",
+		"a plain value method":  "func (p P) n() int { return p.k }\nfunc F(p *P) int { return p.n() + gp.n() }",
+		"a plain start":         "func mk(k int) *N { return &N{n: k} }\nvar gc = mk(2)\nvar gd = []*N{mk(1), {n: 3}}\nvar ge = len(gd)",
+		"a list of an array":    "func F() int { var a [3]int; l := a[:2]; l[0] = 1; return a[0] }",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if out := outsideOf(t, rangeSource(decls+src)); len(out) > 0 {
@@ -316,6 +339,11 @@ func TestRangeSiblings(t *testing.T) {
 	}
 	if out := outsideOf(t, "package prog\n\nfunc F() int { return 1 }\n", "package prog\n\nfunc G() {}\n", "package prog\n\nfunc G() {}\n"); len(out) > 0 {
 		t.Errorf("files of other programs count: %q", out)
+	}
+	for _, rule := range []string{"// @ invariant x >= 0", "// @ invariant\tx >= 0", "// @ invariant\n// @   x >= 0", "//@invariant(x >= 0)"} {
+		if out := outsideOf(t, a, "package prog\n\n"+rule+"\nvar x = 1\n\nfunc G() int { return x }\n"); !slices.Contains(rangeNames(out), outSibling) {
+			t.Errorf("the sibling's rule %q is not seen: %q", rule, out)
+		}
 	}
 	if out := outsideOf(t, a); !slices.Contains(rangeNames(out), outUntyped) {
 		t.Errorf("a missing function is not seen: %q", out)
