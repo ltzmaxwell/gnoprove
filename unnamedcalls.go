@@ -234,6 +234,7 @@ func (r startRun) sealed(fd *ast.FuncDecl, seen map[*ast.FuncDecl]bool) bool {
 			ok = ok && (v == nil || !packageVar(v))
 		case *ast.CallExpr:
 			if r.info.Types[x.Fun].IsType() || r.info.Types[x.Fun].IsBuiltin() {
+				ok = ok && len(r.t.ti.printed(x)) == 0 // a print may run an Error method of ours
 				return ok
 			}
 			fn := staticCallee(r.info, x)
@@ -246,6 +247,8 @@ func (r startRun) sealed(fd *ast.FuncDecl, seen map[*ast.FuncDecl]bool) bool {
 				at := r.ix.decls[fn.Origin()]
 				ok = at != nil && r.sealed(at.node.(*ast.FuncDecl), seen)
 			}
+		default:
+			unlisted(n, kRuns) // only a call runs code, only a name reads a variable
 		}
 		return ok
 	})
