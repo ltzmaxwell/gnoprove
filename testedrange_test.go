@@ -340,6 +340,11 @@ func TestRangeSiblings(t *testing.T) {
 	if out := outsideOf(t, "package prog\n\nfunc F() int { return 1 }\n", "package prog\n\nfunc G() {}\n", "package prog\n\nfunc G() {}\n"); len(out) > 0 {
 		t.Errorf("files of other programs count: %q", out)
 	}
+	for _, rule := range []string{"// @ invariant x >= 0", "// @ invariant\tx >= 0", "// @ invariant\n// @   x >= 0", "//@invariant(x >= 0)"} {
+		if out := outsideOf(t, a, "package prog\n\n"+rule+"\nvar x = 1\n\nfunc G() int { return x }\n"); !slices.Contains(rangeNames(out), outSibling) {
+			t.Errorf("the sibling's rule %q is not seen: %q", rule, out)
+		}
+	}
 	if out := outsideOf(t, a); !slices.Contains(rangeNames(out), outUntyped) {
 		t.Errorf("a missing function is not seen: %q", out)
 	}

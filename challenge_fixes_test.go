@@ -71,6 +71,13 @@ func TestDetachedContractRefused(t *testing.T) {
 		"one-line doc comment":        "/** @ensures result == n + 1 */\n" + f,
 		"line in a block comment":     "/*\n// @ ensures result == n + 1\n*/\n" + f,
 		"its word in another case":    "/* F gives more\n@ Ensure result == n + 1 */\n" + f,
+		"sign alone in a comment":     "/**@\nensures result == n + 1 @*/\n" + f,
+		"sign on a line above it":     "/*\n * @\n * ensures result == n + 1\n */\n" + f,
+		"signs before it in a block":  "/* - @ ensures result == n + 1 */\n" + f,
+		"unknown word in a block":     "/* @ `ensures` result == n + 1 */\n" + f,
+		"signs before it":             "// - @ ensures result == n + 1\n" + f,
+		"a sign on its slashes":       "//! @ ensures result == n + 1\n" + f,
+		"sign above a plain comment":  "// @\n// ensures result == n + 1\n" + f,
 		"package rule in a comment":   "/*\n * @ invariant x >= 0\n */\nvar x = 1\n\n" + f,
 		"above a case":                "func F(n int) int {\n\tswitch n {\n\t// @ assert n == 7\n\tcase 1:\n\t\treturn 2\n\t}\n\treturn n\n}\n",
 	} {
@@ -81,6 +88,8 @@ func TestDetachedContractRefused(t *testing.T) {
 	}
 	for name, src := range map[string]string{
 		"a mention":        "// @alice wrote this\nvar x int // @bob\n\n" + f,
+		"a list of names":  "// - @alice asked for it\n// - see `@ ensures result == 2`\n// // @ ensures result == 2\n" + f,
+		"a sign as a line": "// @\n// F ensures nothing\n" + f,
 		"a doc comment":    "/**\n * @param n the number, see a@b.c\n * @return n\n */\n" + f,
 		"a raw string":     "var s = `\n// @ ensures false\n//  @ x\n`\n\n" + f,
 		"commented out":    "// // @ ensures false\n\n" + f,

@@ -39,19 +39,59 @@ func annotationLines(lines []string, line int) []int {
 	return out
 }
 
-// blockSpec finds a contract line in a /* */ comment, which nothing reads; the
-// line may begin with stars, as in a doc comment. `/*@ ` is read elsewhere.
+// blockSpec finds a contract line in a /* */ comment, which nothing reads.
+// `/*@ ` is read elsewhere. A lone @ opens a contract on the lines below it.
 func blockSpec(comment string) (line int, found bool) {
 	if !strings.HasPrefix(comment, "/*") || strings.HasPrefix(comment, "/*@") {
 		return 0, false
 	}
+	marked := strings.HasSuffix(comment, "@*/")
 	for i, text := range strings.Split(strings.TrimSuffix(comment[2:], "*/"), "\n") {
-		clause, ok := strings.CutPrefix(strings.TrimLeft(text, "* \t\r/"), "@")
-		if clause = strings.TrimSpace(clause); ok && (meantAsClause(clause, []string{"use"}) || unreadClause(clause) != "") {
+		clause, at := afterSigns(text)
+		marked = marked || at && clause == ""
+		if at && (readsAsSpec(clause) || strings.Contains(text, "@ ") && clause != "") ||
+			marked && saysContract(clause) {
 			return i, true
 		}
 	}
 	return 0, false
+}
+
+// signSpec is the clause of a // comment that has other signs before its @:
+// `// - @ ensures x`. One commented out, `// // @`, is meant not to be read.
+func signSpec(comment string) string {
+	text, ok := strings.CutPrefix(comment, "//")
+	if !ok || strings.HasPrefix(strings.TrimSpace(text), "@") || strings.HasPrefix(strings.TrimSpace(text), "//") {
+		return ""
+	}
+	if clause, at := afterSigns(text); at && readsAsSpec(clause) {
+		return clause
+	}
+	return ""
+}
+
+// saysContract: clause begins with a word that little but a contract begins with.
+func saysContract(clause string) bool {
+	return slices.Contains([]string{"requires", "ensures", "preserves", "invariant", "decreases"}, reFirstWord.FindString(clause))
+}
+
+func readsAsSpec(clause string) bool {
+	return meantAsClause(clause, []string{"use"}) || unreadClause(clause) != ""
+}
+
+// afterSigns is what follows the signs a comment line begins with, and whether
+// an @ is the last of them. A quoted line is a mention of a contract.
+func afterSigns(text string) (rest string, at bool) {
+	rest = strings.TrimLeftFunc(text, func(r rune) bool {
+		if r != '@' && (unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("_`'\"", r)) {
+			return false
+		}
+		if !unicode.IsSpace(r) {
+			at = r == '@'
+		}
+		return true
+	})
+	return strings.TrimSpace(rest), at
 }
 
 // gluedSpecRe is a clause keyword with a sign right after it: `ensures(x > 0)`.
@@ -78,6 +118,9 @@ var firstWords = []string{"use", "if", "var"}
 func unknownFirst(lines []string, i int) string {
 	text := strings.TrimSpace(lines[i])
 	clause := specClauseText(text)
+	if next, ok := strings.CutPrefix(strings.TrimSpace(strings.Join(lines[i+1:min(i+2, len(lines))], "")), "//"); ok && clause == "" && saysContract(strings.TrimSpace(next)) {
+		return fmt.Sprintf("unsupported: the contract line `%s` is not read: write `// @ ` before it, on the same line", strings.TrimSpace(next))
+	}
 	if opensAny(clause, firstWords) || reGhostSet.MatchString(clause) || len(annotationLines(lines, i+1)) > 0 {
 		return ""
 	}
@@ -269,6 +312,10 @@ func detachedSpecs(src string) []string {
 			}
 			if clause, ok := lookalikeSpec(c.Text); ok {
 				out = append(out, fmt.Sprintf("%d: unsupported: this comment reads as the contract line `%s` but is not one: a third slash, a wide or a hidden character stands where `// @ ` belongs", line, clause))
+				continue
+			}
+			if clause := signSpec(c.Text); clause != "" {
+				out = append(out, fmt.Sprintf("%d: unsupported: the contract line `%s` is not read: other signs stand before its `@`, so write it as `// @ `", line, clause))
 				continue
 			}
 			if !strings.HasPrefix(c.Text, "// @") {

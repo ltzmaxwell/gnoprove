@@ -727,10 +727,12 @@ func eachPut(n ast.Node, info *types.Info, f func(to, from types.Type, at ast.No
 				}
 				switch u := typeUnder(litType(info.TypeOf(x))).(type) {
 				case *types.Struct:
-					if !keyed {
+					if keyed {
+						if o := info.Uses[kv.Key.(*ast.Ident)]; o != nil {
+							give(o.Type(), info.TypeOf(e), e)
+						}
+					} else if i < u.NumFields() {
 						give(u.Field(i).Type(), info.TypeOf(e), e)
-					} else if o := info.Uses[kv.Key.(*ast.Ident)]; o != nil {
-						give(o.Type(), info.TypeOf(e), e)
 					}
 				case *types.Map:
 					give(u.Key(), info.TypeOf(kv.Key), kv.Key)

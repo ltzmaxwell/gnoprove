@@ -1564,7 +1564,7 @@ func invariantLine(text string) int {
 		}
 		for _, c := range g.List {
 			l, ok := strings.CutPrefix(strings.TrimSpace(strings.TrimPrefix(c.Text, "//")), "@")
-			if ok && strings.HasPrefix(strings.TrimSpace(l), "invariant ") {
+			if ok && reFirstWord.FindString(strings.TrimSpace(l)) == "invariant" {
 				return fset.Position(c.Pos()).Line
 			}
 		}
