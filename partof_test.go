@@ -6,8 +6,9 @@ import (
 )
 
 // What outside code can build a parameter from, out of what the package keeps:
-// a pointer to an int or a T, or a list of ints, arrays or T. Each pair was run
-// on the VM by a caller that does it, and the write showed through p (110 pairs).
+// a pointer to an int or a T, or a list of ints, arrays or T. On the VM a caller
+// built 100 of these 106 pairs and the write showed through p; it cannot make a
+// list of type L (5), nor a []T of one object (1), where the tool is careful.
 func TestPartOfAKeptValue(t *testing.T) {
 	setGnoRoot(t)
 	const decls = `// PKGPATH: gno.land/r/demo/al
