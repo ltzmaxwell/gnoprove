@@ -96,7 +96,7 @@ also shared the inner structs and arrays of a value read from storage with its c
 copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tests at 18 places.
 
 <!-- fp-list:begin -->
-**616 of 626 closed, 10 open.**
+**619 of 629 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -726,6 +726,9 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`rule_third_line`](../fp/rule_third_line) | Closed | `REFUSED` | The third line of a package rule, without its @, was dropped without a word; total <= 10 is written, VM 50 |
 | [`loop_rule_at_the_margin`](../fp/loop_rule_at_the_margin) | Closed | `REFUSED` | // @ invariant total <= 10 above a loop but at the left margin was read as a rule of the package; the VM begins a round with total == 50 |
 | [`rest_of_a_rule_a_sum`](../fp/rest_of_a_rule_a_sum) | Closed | `REFUSED` | // @ ensures result == a, next line //   + b, was read as result == a; result == a + b is written, VM Add(1, 2) = 1 |
+| [`assert_reads_other_block`](../fp/assert_reads_other_block) | Closed | `FAILS` | // @ assert p == 1 in a case of switch p := x.(type) was read of the p of a block above; on the VM p is 7 there |
+| [`typeswitch_name_is_function`](../fp/typeswitch_name_is_function) | Closed | `FAILS` | The h of switch h := x.(type) was taken for the function a later h := g stands for, so h == nil was false; VM F(nil func, false) = true |
+| [`typeswitch_name_keeps_alias`](../fp/typeswitch_name_keeps_alias) | Closed | `FAILS` | The p of switch p := x.(type) was still read as the &g of a p above, so p.N was g.N; VM h(&T{N: 7}) = 7 with g.N = 1 |
 <!-- fp-list:end -->
 
 ---
