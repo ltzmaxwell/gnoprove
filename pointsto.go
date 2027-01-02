@@ -1274,7 +1274,7 @@ func (w *ptWalk) evalShape(e gnolang.Expr) string {
 // unknown: a shape the walker does not handle. Its operands go out, and what
 // it yields is treated as anything from outside.
 func (w *ptWalk) unknown(e gnolang.Expr) (c string) {
-	defer func() { _ = recover() }() // a node Transcribe itself rejects: its value is still ext
+	defer goOn() // a node Transcribe itself rejects: its value is still ext
 	c = w.p.fresh()
 	w.p.add(c, extObj)
 	gnolang.Transcribe(e, func(ns []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node,
@@ -2238,7 +2238,7 @@ func (w *ptWalk) fieldOf(e gnolang.Expr) (string, string, bool) {
 
 // toTop sends every sub-expression of n out.
 func (w *ptWalk) toTop(n gnolang.Node) {
-	defer func() { _ = recover() }()
+	defer goOn()
 	gnolang.Transcribe(n, func(ns []gnolang.Node, _ gnolang.TransField, _ int, c gnolang.Node,
 		stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
 		if stage != gnolang.TRANS_ENTER || c == n {

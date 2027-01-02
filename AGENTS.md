@@ -344,6 +344,7 @@ Measure before and after; revert anything that only moves the cause.
 | `check-waves.sh` | an upstream package whose verdict changed; `wave_status.py` writes the counts the READMEs quote |
 | `TestNoNewNameTextComparisons` | code that decides by a name's spelling; `oracle/NAMETEXT` lists the sites left |
 | `TestNoNewTextPatterns` | one more text pattern where a promise should be read with `promise.go`; `oracle/PATTERNS` holds the counts |
+| `TestEveryKindHasAnAnswer` | a new switch over kinds of code without a last answer: end it with `unlisted` (`kinds.go`), which refuses a kind nobody listed; `oracle/OPENKINDS` holds the counts |
 | `TestEveryModuleIsExercised` | a library module no file uses, so nothing proves it still works |
 
 `TestEmits` exists because "it did not refuse" is too weak: `case nil:`

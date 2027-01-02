@@ -75,6 +75,15 @@ func printVersion(w io.Writer, z3dir string) {
 }
 
 func main() {
+	defer func() { // a check that runs after the translation
+		switch r := recover().(type) {
+		case nil:
+		case unlistedKind:
+			fatal("gnoprove: %v", r)
+		default:
+			panic(r)
+		}
+	}()
 	out := flag.String("o", "", "write Viper IVL here (default: <input>.vpr)")
 	verify := flag.Bool("verify", false, "run the Viper backend on the generated file")
 	backendFlag := flag.String("backend", "silicon", "verifier to run: silicon (default) or carbon")
