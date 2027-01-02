@@ -410,8 +410,8 @@ func (ti *typeIndex) funcReturnsPStateSlotAST(fn *types.Func, slot int, seen map
 	// guards or `panic(Err...)` do not taint fresh constructor return values.
 	given := false // code of its own got such a reference and may keep it anywhere
 	changed := true
-	taint := func(l ast.Expr) {
-		if nm := rootIdent(l); nm != "" && nm != "_" && !aliases[nm] {
+	taint := func(l ast.Expr) { // a number or a text holds no reference
+		if nm := rootIdent(l); nm != "" && nm != "_" && !aliases[nm] && holdsRef(ti.typeOfAST(l)) {
 			aliases[nm] = true
 			changed = true
 		}
