@@ -1930,6 +1930,8 @@ func (t *translator) findSlots(files []*gnolang.FileNode, srcs [][]string, tis [
 						t.slotGlobals[string(n.Name)] = c
 					}
 				}
+			default:
+				unlisted(x, kSpells) // holds no field and no variable
 			}
 		}
 	}
@@ -2109,6 +2111,8 @@ func (t *translator) checkSlots(files []*gnolang.FileNode, srcs [][]string, tis 
 						})
 					}
 				}
+			default:
+				unlisted(x, kSpells) // as in findSlots
 			}
 		}
 	}

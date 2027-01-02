@@ -838,6 +838,8 @@ func nopanicCallShape(call *ast.CallExpr, info *types.Info) bool {
 	case *ast.ArrayType, *ast.StarExpr, *ast.MapType, *ast.StructType,
 		*ast.FuncType, *ast.InterfaceType: // a type, so the call is a conversion
 		return true
+	default:
+		unlisted(fun, kSpells) // writes no type
 	}
 	switch f := fun.(type) {
 	case *ast.Ident:

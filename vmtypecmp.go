@@ -41,6 +41,8 @@ func (c *packageCheck) otherType(gs gnolang.Store, home string) (first string) {
 				if s.Tag != nil && !allConstant(s, c.info) {
 					tags[here(s)] = c.info.TypeOf(s.Tag)
 				}
+			default:
+				unlisted(s, 0) // its names have a place of their own
 			}
 			return true
 		})

@@ -596,6 +596,8 @@ func slotPlaces(f *ast.File) []ast.Node {
 						out = append(out, fl)
 					}
 				}
+			default:
+				unlisted(x, kAny) // an import
 			}
 		}
 	}

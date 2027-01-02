@@ -178,8 +178,12 @@ func withoutClashes(c *packageCheck) *packageCheck {
 						for _, n := range s.Names {
 							names = append(names, n.Name)
 						}
+					default:
+						unlisted(s, kAny) // an import
 					}
 				}
+			default:
+				unlisted(d, kAny) // no other declaration there is
 			}
 		}
 		return slices.DeleteFunc(names, func(n string) bool { return n == "_" })
@@ -411,6 +415,8 @@ func (r *ranger) general(d *ast.GenDecl, h *holders) {
 				r.h.finish()
 				r.h = nil
 			}
+		default:
+			unlisted(s, kAny) // no other there is
 		}
 	}
 }

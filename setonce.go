@@ -45,6 +45,8 @@ func hiddenFields(gofs []*ast.File, info *types.Info) (out []onceField) {
 						}
 					}
 				}
+			default:
+				unlisted(d, kAny) // no other declaration there is
 			}
 		}
 	}

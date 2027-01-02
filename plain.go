@@ -252,6 +252,8 @@ func (p *plain) setOnce() {
 				ast.Inspect(x.Body, walk)
 				inInit = was
 				return false
+			default:
+				unlisted(x, 0) // the writes are writeSites', below
 			}
 			_, assigns := n.(*ast.AssignStmt)
 			for _, e := range writeSites(n, p.info) {
@@ -359,6 +361,8 @@ func (p *plain) blocks(n ast.Node) {
 			lists = append(lists, x.List)
 		case *ast.CaseClause:
 			lists = append(lists, x.Body)
+		default:
+			unlisted(x, 0) // holds no list of statements
 		}
 		return true
 	})

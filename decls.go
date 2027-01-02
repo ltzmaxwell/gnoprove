@@ -1179,6 +1179,8 @@ func (t *translator) packageFuncNames(files []*gnolang.FileNode, tis []*typeInde
 				if !ti.isBuiltin(x.GetSpan()) && ti.externFuncAt(x.GetSpan(), string(x.Name)) != nil {
 					names[ident(string(x.Name))] = true
 				}
+			default:
+				unlisted(n, 0) // names no function of the package
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -2095,6 +2097,8 @@ func (t *translator) noteNameCollisions(files []*gnolang.FileNode, tis []*typeIn
 					}
 					note(ident(vname), "variable "+vname, d.GetSpan())
 				}
+			default:
+				unlisted(d, kAny) // an import
 			}
 		}
 	}

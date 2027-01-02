@@ -636,6 +636,8 @@ func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, 
 					decls = append(decls, fn{nil, srcs[i], tis[i]})
 					vds = append(vds, x)
 				}
+			default:
+				unlisted(x, kAny&^kSpells) // a type, an import: no code
 			}
 		}
 	}

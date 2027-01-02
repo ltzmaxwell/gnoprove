@@ -144,6 +144,8 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 							typeAliases[s.Name.Name] = s.Type
 						}
 					}
+				default:
+					unlisted(s, kAny) // an import
 				}
 			}
 		}

@@ -182,6 +182,8 @@ func (t *translator) importedRetype() (name, who string) {
 								}
 							}
 						}
+					default:
+						unlisted(x, kAny) // no other declaration there is
 					}
 				}
 			}
@@ -720,8 +722,12 @@ func topNames(f *ast.File) []string {
 							out = append(out, n.Name)
 						}
 					}
+				default:
+					unlisted(s, kAny) // an import
 				}
 			}
+		default:
+			unlisted(x, kAny) // no other declaration there is
 		}
 	}
 	return out

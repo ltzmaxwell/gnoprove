@@ -65,6 +65,8 @@ func (ix *codeIndex) keptLits(ti *typeIndex) map[ast.Node]bool {
 						in = x
 					case *ast.CallExpr:
 						ix.usedOnSpot(ti, x, spot)
+					default:
+						unlisted(x, 0) // kept: nothing says the literal runs on the spot
 					}
 					return true
 				}

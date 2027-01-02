@@ -143,6 +143,8 @@ func (m *mixedRune) lines(gofs []*ast.File, fset *token.FileSet, pkg, self strin
 				if path, _ := strconv.Unquote(d.Path.Value); m.badPkg[path] && filepath.Base(p.Filename) == self {
 					at[p.Line] = true
 				}
+			default:
+				unlisted(d, 0) // an expression: looked at below
 			}
 			e, ok := n.(ast.Expr)
 			if !ok || m.kind(e) != mixedKind {

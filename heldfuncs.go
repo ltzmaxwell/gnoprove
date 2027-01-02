@@ -80,6 +80,8 @@ func noteHeldRuns(gofs []*ast.File, info *types.Info, out map[string]bool) {
 					default:
 						unlisted(fun, 0) // held has counted it, and a literal's body is read here
 					}
+				default:
+					unlisted(n, kRuns) // only a call runs code
 				}
 				return true
 			})

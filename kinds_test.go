@@ -6,7 +6,6 @@ import (
 	"go/build"
 	"go/parser"
 	"go/token"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -31,7 +30,7 @@ func syntaxKind(e ast.Expr) string {
 	return s.X.(*ast.Ident).Name + "." + s.Sel.Name
 }
 
-// kindSwitches gives f every switch of src over two or more kinds of code.
+// kindSwitches gives f every switch of src that names a kind of code.
 func kindSwitches(src *ast.File, f func(s *ast.TypeSwitchStmt, last *ast.CaseClause)) {
 	ast.Inspect(src, func(n ast.Node) bool {
 		s, ok := n.(*ast.TypeSwitchStmt)
@@ -45,46 +44,42 @@ func kindSwitches(src *ast.File, f func(s *ast.TypeSwitchStmt, last *ast.CaseCla
 				last = c
 			}
 			for _, e := range c.List {
-				k := syntaxKind(e)
-				if slices.ContainsFunc([]string{"Expr", "Stmt", "Ident", "Lit"}, func(end string) bool { return strings.HasSuffix(k, end) }) {
+				if syntaxKind(e) != "" {
 					kinds++
 				}
 			}
 		}
-		if kinds > 1 {
+		if kinds > 0 {
 			f(s, last)
 		}
 		return true
 	})
 }
 
-// openSwitches counts the switches over kinds of code that say nothing about a
-// kind they do not list, and lists each call of unlisted that gives no reason.
-func openSwitches(t *testing.T, name string, src any) (open int, bare []string) {
+// openSwitches is where src switches over kinds of code and says nothing about a
+// kind it does not list, and where it calls unlisted without a reason.
+func openSwitches(t *testing.T, name string, src any) (open, bare []string) {
 	fs := token.NewFileSet()
 	af, err := parser.ParseFile(fs, name, src, parser.ParseComments)
 	if err != nil {
 		t.Fatal(err)
 	}
-	said := map[int]bool{}
+	at := func(n ast.Node) string { return fmt.Sprintf("%s:%d", name, fs.Position(n.Pos()).Line) }
+	said := map[string]bool{}
 	for _, g := range af.Comments {
 		for _, c := range g.List {
-			said[fs.Position(c.Pos()).Line] = true
+			said[at(c)] = true
 		}
 	}
 	kindSwitches(af, func(s *ast.TypeSwitchStmt, last *ast.CaseClause) {
 		if last == nil {
-			open++
+			open = append(open, at(s))
 		}
 	})
 	ast.Inspect(af, func(n ast.Node) bool {
-		c, ok := n.(*ast.CallExpr)
-		if !ok {
-			return true
-		}
-		if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "unlisted" && len(c.Args) == 2 {
-			if at := fs.Position(c.Pos()); !said[at.Line] {
-				bare = append(bare, fmt.Sprintf("%s:%d", name, at.Line))
+		if c, ok := n.(*ast.CallExpr); ok {
+			if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "unlisted" && len(c.Args) == 2 && !said[at(c)] {
+				bare = append(bare, at(c))
 			}
 		}
 		return true
@@ -93,50 +88,29 @@ func openSwitches(t *testing.T, name string, src any) (open int, bare []string) 
 }
 
 // TestEveryKindHasAnAnswer: a check that is silent about a kind of code it does
-// not list is a hole. oracle/OPENKINDS holds how many each file still has, and
-// a count may only go down.
+// not list is a hole, so every switch over kinds of code has a last answer.
 func TestEveryKindHasAnAnswer(t *testing.T) {
-	if n, bare := openSwitches(t, "x.go", `package p
+	if open, bare := openSwitches(t, "x.go", `package p
 func f(n ast.Node) { switch n.(type) { case *ast.Ident, *ast.BasicLit: } }
 func g(n ast.Node) { switch n.(type) { case *ast.Ident, *ast.BasicLit: default: unlisted(n, kValue) } }
-func h(n ast.Node) { switch n.(type) { case *ast.Ident: case *types.Map: } }`); n != 1 || len(bare) != 1 {
-		t.Fatalf("the count itself is off: %d open, %v without a reason", n, bare)
+func h(n any) { switch n.(type) { case *ast.GenDecl: } }
+func i(n any) { switch n.(type) { case *types.Map: } }`); !slices.Equal(open, []string{"x.go:2", "x.go:4"}) || !slices.Equal(bare, []string{"x.go:3"}) {
+		t.Fatalf("the test itself is off: open %v, without a reason %v", open, bare)
 	}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
 		}
-		n, bare := openSwitches(t, f, nil)
-		if n > 0 {
-			got = append(got, fmt.Sprintf("%s %d", f, n))
+		open, bare := openSwitches(t, f, nil)
+		for _, at := range open {
+			t.Errorf("%s: a switch over kinds of code without a last answer: end it with unlisted (kinds.go)", at)
 		}
-		for _, b := range bare {
-			t.Errorf("%s: unlisted without a word on why the kinds left out are safe", b)
-		}
-	}
-	const list = "oracle/OPENKINDS"
-	head := "# Switches over kinds of code with no last answer, in each file of gnoprove:\n" +
-		"# a kind they do not list passes in silence. End each with unlisted (kinds.go).\n" +
-		"# After closing one: go test -run TestEveryKindHasAnAnswer . -update\n"
-	if *update {
-		if err := os.WriteFile(list, []byte(head+strings.Join(got, "\n")+"\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	b, err := os.ReadFile(list)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := strings.Split(strings.TrimSpace(strings.TrimPrefix(string(b), head)), "\n")
-	for _, g := range got {
-		if !slices.Contains(want, g) {
-			t.Errorf("%s switches without a last answer, which %s does not say: end each with unlisted", g, list)
+		for _, at := range bare {
+			t.Errorf("%s: unlisted without a word on why the kinds left out are safe", at)
 		}
 	}
 }

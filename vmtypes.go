@@ -357,6 +357,10 @@ func namelessIn(f *ast.File, info *types.Info) func(ast.Expr) bool {
 						note(x.Names[i], v)
 					}
 				}
+			case *ast.RangeStmt, *ast.TypeSwitchStmt, *ast.FuncLit, *ast.FuncDecl:
+				// an element, or a written type; := is an AssignStmt
+			default:
+				unlisted(x, kBinds) // names nothing
 			}
 			return true
 		})

@@ -338,6 +338,8 @@ func checkGenericsAST(fset *token.FileSet, path string, f *ast.File) error {
 						path, fset.Position(ts.Pos()).Line, ts.Name.Name)
 				}
 			}
+		default:
+			unlisted(x, kAny) // no other declaration there is
 		}
 	}
 	return nil

@@ -3274,6 +3274,8 @@ func declaredBy(s ast.Stmt) (names []string) {
 				}
 			case *ast.TypeSpec:
 				names = append(names, v.Name.Name)
+			default:
+				unlisted(v, kAny) // an import, which cannot stand here
 			}
 		}
 	case *ast.RangeStmt, *ast.TypeSwitchStmt: // their names live inside them

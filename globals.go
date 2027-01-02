@@ -1411,6 +1411,8 @@ func (t *translator) untranslatedWrites(tis []*typeIndex) {
 					} else if o := ti.goInfo.Defs[x.Name]; o != nil {
 						sibDecl[o] = true
 					}
+				default:
+					unlisted(n, 0) // the writes are writeSites', below
 				}
 				for _, w := range writeSites(n, ti.goInfo) {
 					root(w)

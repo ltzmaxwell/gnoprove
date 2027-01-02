@@ -610,6 +610,10 @@ func (t *translator) ownCalleeMayEscapeFunc(call *gnolang.CallExpr, argIdx int) 
 							}
 						}
 					}
+				case *gnolang.RangeStmt, *gnolang.SwitchStmt, *gnolang.FuncLitExpr:
+					// what they name comes from a list, an interface or an argument: uses, below
+				default:
+					unlisted(x, kBinds) // gives no name the function
 				}
 				return n, gnolang.TRANS_CONTINUE
 			})

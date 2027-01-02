@@ -443,6 +443,9 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 					}
 				}
 				continue
+			case *gnolang.FuncDecl: // below
+			default:
+				unlisted(x, kAny) // an import
 			}
 			fd, ok := d.(*gnolang.FuncDecl)
 			if !ok {
@@ -713,6 +716,8 @@ func (d declTexts) add(af *ast.File) {
 			d.funcs[key] = x
 		case *ast.GenDecl:
 			d.addGroup(x)
+		default:
+			unlisted(x, kAny) // no other declaration there is
 		}
 	}
 }
@@ -768,6 +773,8 @@ func (d declTexts) addGroup(g *ast.GenDecl) {
 				}
 				d.names[n.Name] = text
 			}
+		default:
+			unlisted(s, kAny) // an import
 		}
 	}
 }

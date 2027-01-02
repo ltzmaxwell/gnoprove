@@ -505,6 +505,8 @@ func (ti *typeIndex) twinOf(o types.Object) ast.Node {
 				typ = ti.goInfo.TypeOf(x.Name)
 			case *ast.StructType:
 				typ = ti.goInfo.TypeOf(x)
+			default:
+				unlisted(x, 0) // only a struct of this package has the same hidden fields
 			}
 			if out == nil && typ != nil && !types.Identical(typ, o.Type()) && types.IdenticalIgnoreTags(typ.Underlying(), o.Type().Underlying()) {
 				out = n

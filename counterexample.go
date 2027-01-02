@@ -87,6 +87,8 @@ func (sc *cxScope) addFile(f *ast.File) {
 							sc.fields[dblUnderscore(s.Name.Name)+"_"+name] = [2]string{s.Name.Name, name}
 						}
 					}
+				default:
+					unlisted(s, kAny) // an import
 				}
 			}
 		case *ast.FuncDecl:
@@ -168,6 +170,8 @@ func (sc *cxScope) addFile(f *ast.File) {
 				})
 			}
 			sc.funcs[ownMethod(recv, d.Name.Name)] = fn
+		default:
+			unlisted(d, kAny) // no other declaration there is
 		}
 	}
 }

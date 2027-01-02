@@ -1103,6 +1103,8 @@ func buildLocalRenames(gofs []*ast.File, fset *token.FileSet, info *types.Info, 
 				addFields(f.Type.Params)
 				addFields(f.Type.Results)
 			}
+		default:
+			unlisted(f, kAny) // called with these two only
 		}
 		ast.Inspect(fn, func(n ast.Node) bool {
 			if n != fn {
@@ -1163,6 +1165,8 @@ func buildLocalRenames(gofs []*ast.File, fset *token.FileSet, info *types.Info, 
 		switch n.(type) {
 		case *ast.FuncDecl, *ast.FuncLit:
 			processFunc(n)
+		default:
+			unlisted(n, 0) // no function
 		}
 		return true
 	})
@@ -1297,6 +1301,10 @@ func (ti *typeIndex) pStateMarks(gofs []*ast.File, fset *token.FileSet, info *ty
 							}
 						}
 					}
+				case *ast.RangeStmt, *ast.IncDecStmt, *ast.TypeSwitchStmt, *ast.FuncLit, *ast.FuncDecl, *ast.CallExpr:
+					// keptByOwn (whowrites.go) follows what goes round through them
+				default:
+					unlisted(x, kBinds|kWrites) // gives no name a value
 				}
 				return true
 			})
@@ -2391,6 +2399,8 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 						if o, ok := info.Defs[fn.Name].(*types.Func); ok {
 							sig, _ = o.Type().(*types.Signature)
 						}
+					default:
+						unlisted(fn, 0) // not the function the return is in
 					}
 				}
 				if sig != nil && len(x.Results) == sig.Results().Len() {
@@ -2717,6 +2727,8 @@ func badLenLines(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 				if p, err := strconv.Unquote(x.Path.Value); err == nil && imp.badLenPkg[p] {
 					out = append(out, fset.Position(x.Pos()).Line)
 				}
+			default:
+				unlisted(x, 0) // only an array type has a length, only an import brings one
 			}
 			return true
 		})

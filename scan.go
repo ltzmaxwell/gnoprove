@@ -377,11 +377,15 @@ func isMapOrSliceExprOrType(typ ast.Expr, val ast.Expr) bool {
 	switch typ.(type) {
 	case *ast.MapType, *ast.ArrayType:
 		return true
+	default:
+		unlisted(typ, 0) // the value may say it; -scan only gives hints
 	}
 	if cl, ok := val.(*ast.CompositeLit); ok {
 		switch cl.Type.(type) {
 		case *ast.MapType, *ast.ArrayType:
 			return true
+		default:
+			unlisted(cl.Type, 0) // as above
 		}
 	}
 	if call, ok := val.(*ast.CallExpr); ok {
@@ -389,6 +393,8 @@ func isMapOrSliceExprOrType(typ ast.Expr, val ast.Expr) bool {
 			switch call.Args[0].(type) {
 			case *ast.MapType, *ast.ArrayType:
 				return true
+			default:
+				unlisted(call.Args[0], 0) // as above
 			}
 		}
 	}
