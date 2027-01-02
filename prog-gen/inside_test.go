@@ -57,6 +57,30 @@ func TestStartsCompile(t *testing.T) {
 	}
 }
 
+// Every program of -rules compiles, and the four places of a rule all come.
+func TestRulesCompile(t *testing.T) {
+	places := map[string]int{"// @ ensures result ": 0, "\t// @ assert flag ": 0, "\n// @ requires flag ": 0, "\t// @ invariant flag ": 0}
+	for id := range 300 {
+		src := ruleProgram(3, id)
+		if err := wellTyped(src); err != nil {
+			t.Errorf("program %d: %v\n%s", id, err, src)
+		}
+		if src != ruleProgram(3, id) {
+			t.Fatalf("program %d differs between two calls", id)
+		}
+		for p := range places {
+			if strings.Contains(src, p) {
+				places[p]++
+			}
+		}
+	}
+	for p, n := range places {
+		if n < 30 {
+			t.Errorf("%q stands in %d of 300 programs", p, n)
+		}
+	}
+}
+
 // Without loops, helpers and objects the programs say nothing of the range.
 func TestInsideProgramsCarryRules(t *testing.T) {
 	for name, inRealm := range map[string]bool{"plain": false, "realm": true} {

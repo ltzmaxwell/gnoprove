@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -979,7 +980,11 @@ func (r *run) method(m *Func, args []RV) []RV {
 			if !ok || vt == nil || k.After.Twice[n] || isUnk(w) {
 				continue
 			}
-			r.agree("call", "local "+n, w, r.conv(k.After, v, vt, k.After.Static[n], k.After.Canon(k.After.At[n])))
+			now := r.conv(k.After, v, vt, k.After.Static[n], k.After.Canon(k.After.At[n]))
+			if slices.ContainsFunc(r.fn.Results, func(p Param) bool { return p.Name == vn }) && r.eq(w, now) == no {
+				continue // a return sets them one by one, the VM all at its end: leave compares them
+			}
+			r.agree("call", "local "+n, w, now)
 		}
 		if !m.HasBody && !k.Native && len(args) > 0 {
 			r.unseen(args[0])
