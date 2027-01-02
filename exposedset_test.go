@@ -110,9 +110,9 @@ func TestLibStoresNoOwnField(t *testing.T) {
 // them to top.
 func TestEveryNodeKindDecided(t *testing.T) {
 	stmts := []gnolang.Node{&gnolang.AssignStmt{}, &gnolang.BlockStmt{}, &gnolang.BranchStmt{}, &gnolang.DeclStmt{},
-		&gnolang.DeferStmt{}, &gnolang.EmptyStmt{}, &gnolang.ExprStmt{}, &gnolang.ForStmt{}, &gnolang.GoStmt{},
+		&gnolang.DeferStmt{}, &gnolang.EmptyStmt{}, &gnolang.ExprStmt{}, &gnolang.ForStmt{},
 		&gnolang.IfStmt{}, &gnolang.IfCaseStmt{}, &gnolang.IncDecStmt{}, &gnolang.RangeStmt{}, &gnolang.ReturnStmt{},
-		&gnolang.SelectStmt{}, &gnolang.SelectCaseStmt{}, &gnolang.SendStmt{}, &gnolang.SwitchStmt{},
+		&gnolang.SwitchStmt{},
 		&gnolang.SwitchClauseStmt{}, &gnolang.ValueDecl{}, &gnolang.TypeDecl{}}
 	for _, n := range stmts {
 		if k := ptStmtKind(n); k != "modeled" && k != "container" && k != "top" {
@@ -120,8 +120,8 @@ func TestEveryNodeKindDecided(t *testing.T) {
 		}
 	}
 	for _, n := range []gnolang.Node{&gnolang.GoStmt{}, &gnolang.SelectStmt{}, &gnolang.SelectCaseStmt{}, &gnolang.SendStmt{}} {
-		if ptStmtKind(n) != "top" {
-			t.Errorf("%T is not sent out", n)
+		if !stopsTheRun(func() { ptStmtKind(n) }) {
+			t.Errorf("%T is no Gno code, and the run goes on", n)
 		}
 	}
 	_, tr := realmRun(t, "handout_ok", "v.gno")

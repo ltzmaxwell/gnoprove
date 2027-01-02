@@ -173,14 +173,16 @@ func TestKindsAreAllThere(t *testing.T) {
 	}
 }
 
+// stopsTheRun: f ends at an unlisted that has no answer.
+func stopsTheRun(f func()) (stops bool) {
+	defer func() { _, stops = recover().(unlistedKind) }()
+	f()
+	return false
+}
+
 // TestUnlistedStopsTheRun: a kind left out that does what the check cares about
 // ends the translation with a refusal that names its line, never a crash.
 func TestUnlistedStopsTheRun(t *testing.T) {
-	stopped := func(n any, cares does) (u any) {
-		defer func() { u = recover() }()
-		unlisted(n, cares) // the test itself
-		return nil
-	}
 	for _, c := range []struct {
 		n     any
 		cares does
@@ -189,7 +191,7 @@ func TestUnlistedStopsTheRun(t *testing.T) {
 		{nil, kAny, false}, {&ast.BasicLit{}, kAny, false}, {&ast.Ident{}, kLeads, true}, {&ast.Ident{}, kWrites, false},
 		{&gnolang.CompositeLitExpr{}, kValue, true}, {&gnolang.SendStmt{}, 0, true}, {&ast.IndexListExpr{}, 0, true},
 	} {
-		if got := stopped(c.n, c.cares) != nil; got != c.stops {
+		if got := stopsTheRun(func() { unlisted(c.n, c.cares) }); got != c.stops { // the test itself
 			t.Errorf("unlisted(%T, %b) stops: %v, want %v", c.n, c.cares, got, c.stops)
 		}
 	}

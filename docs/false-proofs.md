@@ -96,7 +96,7 @@ also shared the inner structs and arrays of a value read from storage with its c
 copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tests at 18 places.
 
 <!-- fp-list:begin -->
-**619 of 629 closed, 10 open.**
+**636 of 646 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -729,6 +729,23 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`assert_reads_other_block`](../fp/assert_reads_other_block) | Closed | `FAILS` | // @ assert p == 1 in a case of switch p := x.(type) was read of the p of a block above; on the VM p is 7 there |
 | [`typeswitch_name_is_function`](../fp/typeswitch_name_is_function) | Closed | `FAILS` | The h of switch h := x.(type) was taken for the function a later h := g stands for, so h == nil was false; VM F(nil func, false) = true |
 | [`typeswitch_name_keeps_alias`](../fp/typeswitch_name_keeps_alias) | Closed | `FAILS` | The p of switch p := x.(type) was still read as the &g of a p above, so p.N was g.N; VM h(&T{N: 7}) = 7 with g.N = 1 |
+| [`realm_by_a_checked_read`](../fp/realm_by_a_checked_read) | Closed | `REFUSED` | cur read back with v, ok: it stays in package state and the VM stops every run, but n == 5 was proved |
+| [`realm_by_a_second_name`](../fp/realm_by_a_second_name) | Closed | `REFUSED` | cur put in a struct through a pointer to it, then the struct is kept: it stays in package state and the VM stops every run, but n == 5 was proved |
+| [`realm_by_a_switch_name`](../fp/realm_by_a_switch_name) | Closed | `REFUSED` | cur named by a type switch: it stays in package state and the VM stops every run, but n == 5 was proved |
+| [`realm_copied_into_a_list`](../fp/realm_copied_into_a_list) | Closed | `REFUSED` | cur copied into a list, one element of which is kept: it stays in package state and the VM stops every run, but n == 5 was proved |
+| [`realm_from_a_function_value`](../fp/realm_from_a_function_value) | Closed | `REFUSED` | cur given back by a function literal: it stays in package state and the VM stops every run, but n == 5 was proved |
+| [`realm_through_a_pointer`](../fp/realm_through_a_pointer) | Closed | `REFUSED` | cur written by a helper through a pointer: it stays in package state and the VM stops every run, but n == 5 was proved |
+| [`realm_in_a_list_copied_by_name`](../fp/realm_in_a_list_copied_by_name) | Closed | `REFUSED` | cur copied in through the list's second name: it stays in package state and the VM stops every run, but n == 5 was proved |
+| [`realm_written_after_it_is_kept`](../fp/realm_written_after_it_is_kept) | Closed | `REFUSED` | cur written into an object already kept: it stays in package state and the VM stops every run, but n == 5 was proved |
+| [`coins_out_of_an_any`](../fp/coins_out_of_an_any) | Closed | `REFUSED` | Coins read out of an any were held equal across cb(), whose code holds the same list; VM F gives 4, not 0 |
+| [`deferred_function_handed_in`](../fp/deferred_function_handed_in) | Closed | `REFUSED` | defer g() of a parameter that is also set here was not taken for code of others, which may recover; result == 5 is asserted, VM 1 |
+| [`foreign_write_by_a_field`](../fp/foreign_write_by_a_field) | Closed | `FAILS` | oth's code, called through f := h.Do, writes our &g; the VM stops every run, but n == 5 was proved |
+| [`foreign_write_by_a_given_function`](../fp/foreign_write_by_a_given_function) | Closed | `FAILS` | oth's code, called through f := oth.Handler(), writes our &g; the VM stops every run, but n == 5 was proved |
+| [`foreign_write_by_an_interface`](../fp/foreign_write_by_an_interface) | Closed | `FAILS` | oth's code, called through an interface value of ours, writes our &g; the VM stops every run, but n == 5 was proved |
+| [`foreign_write_to_an_interfaces_receiver`](../fp/foreign_write_to_an_interfaces_receiver) | Closed | `FAILS` | p.Put() of an interface value writes our g in oth's code; the VM stops every run, but n == 5 was proved |
+| [`rule_variable_named_in_a_literal`](../fp/rule_variable_named_in_a_literal) | Closed | `REFUSED` | other names the object of cfg in a function literal, and Poke writes cfg.n through it against the rule; VM cfg.n is 999 |
+| [`rule_variable_from_a_literals_result`](../fp/rule_variable_from_a_literals_result) | Closed | `REFUSED` | other names the object of cfg by the result of a function literal, and Poke writes cfg.n through it against the rule; VM cfg.n is 999 |
+| [`rule_variable_named_by_a_switch`](../fp/rule_variable_named_by_a_switch) | Closed | `REFUSED` | other names the object of cfg by a type switch, and Poke writes cfg.n through it against the rule; VM cfg.n is 999 |
 <!-- fp-list:end -->
 
 ---

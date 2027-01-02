@@ -1120,8 +1120,9 @@ func (t *translator) copySlice(call *gnolang.CallExpr, pre *[]string, indent str
 			t.errorf(call.GetSpan(), "unsupported: copying the realm value %s into %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(call.Args[0]))
 			return "0"
 		}
+	} else {
+		t.noteFromKept(call.Args[1], t.ti.at(call.Args[1].GetSpan()))
 	}
-	t.noteFromKept(call.Args[1], t.ti.at(call.Args[1].GetSpan()))
 	if t.chainCoinsPureActive() && t.ti != nil && isChainCoinsOrCoinSlice(t.ti.at(call.Args[0].GetSpan())) {
 		t.errorf(call.GetSpan(), "mutating an element of chain.Coins via copy is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
 		return "0"

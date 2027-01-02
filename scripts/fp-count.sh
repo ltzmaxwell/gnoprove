@@ -157,7 +157,7 @@ if [ "$MODE" = vm ]; then
 		rm -rf "$vd"; mkdir -p "$vd"
 		cp "fp/$name"/*.gno "$vd"/ 2>/dev/null || true
 		rm -f "$vd/witness.spec.gno" # the rules file is not part of the package
-		if [ -d "fp/$name/realms/p" ]; then # the realm and the library it imports
+		if [ ! -f "fp/$name/witness.gno" ] && [ -f "fp/$name/realms/witness.gno" ]; then # the realm and what it imports
 			cp -R "fp/$name/realms/." "$vd"/
 			: >"$vd/gnowork.toml"
 			for f in "$vd"/*.gno; do # another realm goes in a folder of its own
