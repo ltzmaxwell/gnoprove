@@ -80,6 +80,7 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 	var names []string
 	var srcs [][]string
 	var raws [][]byte
+	var unread [][]string
 	var first []byte
 
 	for _, path := range paths {
@@ -88,11 +89,17 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (string
 			return "", nil, err
 		}
 		raws = append(raws, normalizeSpecCommentPrefix(src))
+		unread = append(unread, unreadRules(src))
 	}
 	if err := onePackage(paths, raws); err != nil {
 		return "", nil, err
 	}
 	raws, tis := inPlainGno(paths, raws)
+	for i, ti := range tis {
+		if ti != nil {
+			ti.misplaced = append(ti.misplaced, unread[i]...)
+		}
+	}
 	for i, path := range paths {
 		src := raws[i]
 		fs := token.NewFileSet()
@@ -231,7 +238,17 @@ func (t *translator) refusals() []string {
 // missing or extra space never silently drops a specification clause.
 func normalizeSpecCommentPrefix(src []byte) []byte {
 	lines := strings.Split(string(src), "\n")
-	changed := false
+	changed := spaceAfterSlashes(lines)
+	if joinFileClauses(lines) {
+		changed = true
+	}
+	if !changed {
+		return src
+	}
+	return []byte(strings.Join(lines, "\n"))
+}
+
+func spaceAfterSlashes(lines []string) (changed bool) {
 	st := &lexState{}
 	for i, l := range lines {
 		quoted := st.inRaw || st.inBlock // a string's own text is not a comment
@@ -249,13 +266,7 @@ func normalizeSpecCommentPrefix(src []byte) []byte {
 			changed = true
 		}
 	}
-	if joinFileClauses(lines) {
-		changed = true
-	}
-	if !changed {
-		return src
-	}
-	return []byte(strings.Join(lines, "\n"))
+	return changed
 }
 
 // joinFileClauses puts a wrapped margin-level invariant or rule on its first
@@ -263,7 +274,19 @@ func normalizeSpecCommentPrefix(src []byte) []byte {
 // and blank lines between do not end it. The lines it came from become plain
 // comments, so every line keeps its number.
 func joinFileClauses(lines []string) bool {
-	changed, head := false, -1
+	rests := fileRuleRests(lines)
+	for _, i := range slices.Sorted(maps.Keys(rests)) {
+		head := rests[i]
+		lines[head] = "// @ " + stripComments(specClauseText(lines[head])) + " " + specClauseText(lines[i])
+		lines[i] = "//"
+	}
+	return len(rests) > 0
+}
+
+// fileRuleRests maps each line that goes on a margin-level invariant or rule to
+// the line it begins on. What joins them and what looks for lost lines share it.
+func fileRuleRests(lines []string) map[int]int {
+	rests, head := map[int]int{}, -1
 	st := &lexState{}
 	for i, l := range lines {
 		quoted := st.inRaw || st.inBlock
@@ -283,12 +306,10 @@ func joinFileClauses(lines []string) bool {
 			continue
 		}
 		if head >= 0 {
-			lines[head] = "// @ " + stripComments(specClauseText(lines[head])) + " " + clause
-			lines[i] = "//"
-			changed = true
+			rests[i] = head
 		}
 	}
-	return changed
+	return rests
 }
 
 // checkGenericsAST rejects Go generic functions and types before Go2Gno strips

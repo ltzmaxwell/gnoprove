@@ -377,9 +377,13 @@ func (g *growing) moved(e ast.Expr) bool {
 		switch s := up.(type) {
 		case *ast.ReturnStmt:
 			in = s
-		case *ast.ForStmt, *ast.RangeStmt:
-			if in == ast.Node(g.body) && (v.Pos() < s.Pos() || v.Pos() > s.End()) {
+		case *ast.ForStmt:
+			if in == ast.Node(g.body) && (v.Pos() < s.Body.Pos() || v.Pos() > s.End()) {
 				return false // read again the next time round
+			}
+		case *ast.RangeStmt:
+			if in == ast.Node(g.body) && (v.Pos() < s.Pos() || v.Pos() > s.End()) {
+				return false
 			}
 		}
 		up = g.parents[up]

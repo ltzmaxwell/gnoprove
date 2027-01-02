@@ -37,6 +37,11 @@ func (r *run) call(e *Node, en env, s *state) RV {
 		}
 		return r.ev(f.Body, in, s)
 	}
+	if n == "rlm" || n == "pctx" { // the VM knows better than a promise
+		if o := r.whose(a); o != nil {
+			return o
+		}
+	}
 	if k, ok := r.key(n, a, s); ok {
 		r.instantiate(n, k, a, s)
 		if v, ok := r.terms[k]; ok {
@@ -55,6 +60,16 @@ func (r *run) call(e *Node, en env, s *state) RV {
 		return v
 	}
 	return unk{"function " + n}
+}
+
+// whose is the realm an object was made under, or without one the realm the
+// function makes its own under.
+func (r *run) whose(a []RV) *big.Int {
+	if len(a) == 0 {
+		return r.realm(r.act.Rlm)
+	}
+	x, _ := a[0].(*ref)
+	return r.owner(x, r.st.snap)
 }
 
 // promised reads the value of a function without a body from its promise that

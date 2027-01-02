@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -54,9 +55,23 @@ type HT struct{ O *T }
 		"object":            {"var G = &T{}", "G != nil && owns(G.N)", "G.N = 7", "*int *T []T"},
 		"array behind one":  {"var G = &TA{}", "G != nil && owns(G.A)", "G.A[0] = 7", "*int []int"},
 	}
-	pairs := 0
+	pairs, silent := 0, 0
 	for pn, p := range params {
 		for kn, k := range kept {
+			// Without a rule the tool gives some parameters a ticket by itself.
+			for _, body := range []string{k[2] + "\n\treturn " + p[2], "\n\tx := " + p[2] + "\n\t" + p[2] + " = 7\n\treturn x"} {
+				src := decls + k[0] + "\n\nfunc F(cur realm, " + p[0] + ") int {\n\t" + body + "\n}\n"
+				got, tr := translateSrcWithTranslator(t, src)
+				_, head, _ := strings.Cut(got, "\nmethod F(")
+				head, _, _ = strings.Cut(head, "\n{")
+				held := reHeldP.MatchString(notCode.ReplaceAllString(head, ""))
+				if held {
+					silent++
+				}
+				if part := strings.Contains(" "+k[3]+" ", " "+p[3]+" "); held && part && len(tr.refusals()) == 0 && !strings.Contains(strings.Join(tr.premises, "\n"), "p assumed disjoint from package state") {
+					t.Errorf("%s / %s: a ticket of the tool's own, and nothing said\n%s\n%s", pn, kn, src, head)
+				}
+			}
 			src := decls + k[0] + "\n\n// @ requires " + p[1] + "\n"
 			if k[1] != "" {
 				src += "// @ requires " + k[1] + "\n"
@@ -74,8 +89,13 @@ type HT struct{ O *T }
 			}
 		}
 	}
-	t.Logf("%d pairs", pairs)
+	t.Logf("%d pairs, %d with a ticket of the tool's own", pairs, silent)
+	if silent == 0 {
+		t.Error("the tool gave no ticket by itself: the test looks for the wrong text")
+	}
 }
+
+var reHeldP = regexp.MustCompile(`requires [^\n]*\b(acc|own\w*|reads\w*|slice\w*)\([^\n]*\bp\b`)
 
 // What an outsider left in a variable, or gives beside a value, is asked too.
 func TestPartOfAnotherValue(t *testing.T) {
@@ -91,6 +111,7 @@ func TestPartOfAnotherValue(t *testing.T) {
 		"a callback's": {"/*@\ncontract Give() []int\n  ensures readsAll(result) && len(result) == 1\n@*/\n\n// @ requires f is Give\nfunc F(cur realm, f func() []int) int {\n\tl := f()\n\tA[0] = 7\n\treturn l[0]\n}\n", "f assumed disjoint"},
 		"two values": {"// @ requires q != nil && owns(q.A) && owned(q) && readsAll(p) && len(p) == 1\n// @ ensures result == old(p[0])\nfunc F(cur realm, q *TA, p []int) int {\n\tq.A[0] = 7\n\treturn p[0]\n}\n",
 			"q, p assumed disjoint"},
+		"no rule at all": {"func F(cur realm, p *int, q *int) int {\n\tx := *q\n\t*p = 7\n\treturn *q - x\n}\n", "assumed disjoint"},
 		"two lists": {"// @ requires ownsAll(q) && owned(q) && len(q) == 1 && readsAll(p) && len(p) == 1 && p[0] != nil && reads(*p[0])\n// @ ensures result == old(*p[0])\nfunc F(cur realm, q []T, p []*int) int {\n\tq[0].N = 7\n\treturn *p[0]\n}\n",
 			"q, p assumed disjoint"},
 	} {
@@ -98,6 +119,25 @@ func TestPartOfAnotherValue(t *testing.T) {
 		got := strings.Join(tr.premises, "\n")
 		if r := tr.refusals(); len(r) > 0 || !strings.Contains(got, c[1]) || c[1] == "" && got != "" {
 			t.Errorf("%s: premises %q, refusals %q", name, got, r)
+		}
+	}
+}
+
+// The tickets a type's rule brings count as the author's do.
+func TestPartOfByATypeRule(t *testing.T) {
+	setGnoRoot(t)
+	const head = "// PKGPATH: gno.land/p/demo/al\npackage al\n\ntype T struct {\n\tk int\n\tN int\n}\n\n// @ invariant T(t): t.k == 0\n\nfunc New() *T { return &T{} }\n\n"
+	for src, want := range map[string]string{
+		"func (t *T) F(p *int) int {\n\tx := t.N\n\t*p = x + 1\n\treturn t.N - x\n}\n":     "t, p assumed disjoint",
+		"func (t *T) F(p *int) T {\n\tx := t.N\n\t*p = x + 1\n\treturn T{k: t.N - x}\n}\n": "t, p assumed disjoint",
+		"func F(t *T, p *int) int {\n\tx := t.N\n\t*p = x + 1\n\treturn t.N - x\n}\n":      "t, p assumed disjoint",
+		"func F(t, u *T) int {\n\tx := t.N\n\tu.N = x + 1\n\treturn t.N - x\n}\n":          "t != u assumed",
+		"func F(t *T, s string) int {\n\tx := t.N\n\tt.N = len(s)\n\treturn t.N - x\n}\n":  "",
+	} {
+		_, tr := translateSrcWithTranslator(t, head+src)
+		got := strings.Join(tr.premises, "\n")
+		if r := tr.refusals(); len(r) > 0 || !strings.Contains(got, want) || want == "" && strings.Contains(got, "s assumed") {
+			t.Errorf("%s: premises %q, refusals %q", src, got, r)
 		}
 	}
 }

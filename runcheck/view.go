@@ -70,10 +70,18 @@ func iface(t any) bool {
 
 // entry is what a snapshot holds at one place.
 type entry struct {
+	rlm    string
 	val    Val
 	static any
 	has    bool
 	obj    *Obj
+}
+
+func (s *Snap) madeBy(id any) string {
+	if e := s.index()[id]; e != nil {
+		return e.rlm
+	}
+	return ""
 }
 
 func (s *Snap) index() map[any]*entry {
@@ -124,6 +132,9 @@ func (s *Snap) index() map[any]*entry {
 		default:
 			get(c).obj = o
 		}
+	}
+	for id, o := range s.Rlm {
+		get(s.Canon(id)).rlm = o
 	}
 	s.idx = m
 	return m
@@ -277,6 +288,50 @@ func (r *run) convMap(s *Snap, v Val, vt *Type) RV {
 		m.v = append(m.v, r.conv(s, o.F[i+1], vt.A[1], mt.Value, Place{v.Id, i + 1}))
 	}
 	return m
+}
+
+// owner numbers the realm x was made under, as the VM has it; nil: not known.
+func (r *run) owner(x *ref, s *Snap) *big.Int {
+	if x = x.find(); x == nil || x.id == nil || s == nil {
+		return nil
+	}
+	id := x.id
+	if h, ok := id.(hdr); ok {
+		id = h.arr
+	}
+	if _, ok := id.(globalsId); ok {
+		return big64(1)
+	}
+	for id != nil {
+		if o := s.madeBy(id); o != "" {
+			return r.realm(o)
+		}
+		p, ok := id.(Place)
+		if !ok {
+			break
+		}
+		id = p.Base
+	}
+	return nil
+}
+
+// realm is the file's number for a realm; one it does not name gets its own.
+func (r *run) realm(id string) *big.Int {
+	if id == "" {
+		return nil
+	}
+	if r.realms == nil {
+		r.realms = map[string]int{}
+		for p, n := range r.p.Realms {
+			r.realms[gno.PkgIDFromPkgPath(p).String()] = n
+		}
+	}
+	n, ok := r.realms[id]
+	if !ok {
+		n = 1000 + len(r.realms)
+		r.realms[id] = n
+	}
+	return big64(int64(n))
 }
 
 // field finds the field of a struct that a Viper field name ends with.

@@ -96,7 +96,7 @@ also shared the inner structs and arrays of a value read from storage with its c
 copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tests at 18 places.
 
 <!-- fp-list:begin -->
-**612 of 622 closed, 10 open.**
+**616 of 626 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -722,6 +722,10 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`rule_after_prose`](../fp/rule_after_prose) | Closed | `REFUSED` | A rule at the end of a line of prose (// F gives two. @ ensures) was dropped without a word; result == 2 is written, VM 1 |
 | [`rule_in_a_string`](../fp/rule_in_a_string) | Closed | `REFUSED` | A line of a raw string, // @ assume n == 7, was read as a step above the next statement, which begins where the string ends; result == 7 promised, VM F(1) = 1 |
 | [`rest_of_a_rule`](../fp/rest_of_a_rule) | Closed | `REFUSED` | The second line of a rule written without its @ (//     && result < 10) was dropped without a word; result < 10 is written, VM 12 |
+| [`rule_rest_indented`](../fp/rule_rest_indented) | Closed | `REFUSED` | The second line of a package rule, a blank before its // @, was dropped without a word; total <= 10 is written, VM 50 |
+| [`rule_third_line`](../fp/rule_third_line) | Closed | `REFUSED` | The third line of a package rule, without its @, was dropped without a word; total <= 10 is written, VM 50 |
+| [`loop_rule_at_the_margin`](../fp/loop_rule_at_the_margin) | Closed | `REFUSED` | // @ invariant total <= 10 above a loop but at the left margin was read as a rule of the package; the VM begins a round with total == 50 |
+| [`rest_of_a_rule_a_sum`](../fp/rest_of_a_rule_a_sum) | Closed | `REFUSED` | // @ ensures result == a, next line //   + b, was read as result == a; result == a + b is written, VM Add(1, 2) = 1 |
 <!-- fp-list:end -->
 
 ---

@@ -480,7 +480,7 @@ func (r *ranger) stmt(s ast.Stmt, h *holders) {
 		r.stmt(s.Else, h)
 	case *ast.ForStmt:
 		r.stmt(s.Init, h)
-		h.loop(s.Body, func() {
+		h.loop(s, s.Body, func() {
 			r.expr(s.Cond)
 			r.stmt(s.Post, h)
 			r.stmt(s.Body, h)
@@ -506,7 +506,7 @@ func (r *ranger) stmt(s ast.Stmt, h *holders) {
 			}
 		}
 		h.ranged(s)
-		h.loop(s.Body, func() { r.stmt(s.Body, h) })
+		h.loop(s, s.Body, func() { r.stmt(s.Body, h) })
 	case *ast.SwitchStmt:
 		r.stmt(s.Init, h)
 		r.expr(s.Tag)
@@ -829,13 +829,20 @@ type holders struct {
 	keeps   []keeping
 	gives   [][]ast.Expr          // what each return gives
 	pointed map[types.Object]bool // what a call may change, though it is a local
-	loops   []*ast.BlockStmt
+	loops   []round
+}
+
+// round is a loop: what its head declares and its body.
+type round struct {
+	head token.Pos
+	body *ast.BlockStmt
 }
 
 type keeping struct {
 	e     ast.Expr
-	into  ast.Expr         // `x.f = append(x.f, ...)` keeps what x.f had
-	loops []*ast.BlockStmt // around it
+	into  ast.Expr // `x.f = append(x.f, ...)` keeps what x.f had
+	loops []round  // around it
+	name  bool     // the holder is a local, a second name
 }
 
 func newHolders(r *ranger, sig *types.Signature) *holders {
@@ -894,11 +901,17 @@ func (h *holders) local(e ast.Expr) types.Object {
 	return nil
 }
 
-// names are the locals whose object x is, also behind a conversion, a cut or a
-// function of ours that gives back an argument.
+// names are the locals whose object x is, or that x points to, also
+// behind a conversion, a cut or a function of ours that gives back an argument.
+// What a place holds is no name, and neither is what append gives.
 func (h *holders) names(x ast.Expr) []types.Object {
 	for {
 		switch e := ast.Unparen(x).(type) {
+		case *ast.Ident:
+			if o := h.local(e); o != nil {
+				return []types.Object{o}
+			}
+			return nil
 		case *ast.CallExpr:
 			if len(e.Args) == 1 && h.r.c.info.Types[ast.Unparen(e.Fun)].IsType() {
 				x = e.Args[0]
@@ -910,13 +923,39 @@ func (h *holders) names(x ast.Expr) []types.Object {
 			return nil
 		case *ast.SliceExpr:
 			x = e.X
-		default:
-			if o := h.local(x); o != nil {
+		case *ast.UnaryExpr: // a pointer to a part points to a place
+			if o := h.local(e.X); o != nil {
 				return []types.Object{o}
 			}
 			return nil
+		case *ast.StarExpr:
+			return h.pointees(e.X)
+		case *ast.SelectorExpr, *ast.IndexExpr, *ast.CompositeLit, *ast.FuncLit, *ast.BasicLit, *ast.BinaryExpr:
+			return nil
+		default:
+			h.r.out(outUnknown, x.Pos())
+			return nil
 		}
 	}
+}
+
+// pointees are the locals that p may point to, itself and not through a field.
+func (h *holders) pointees(p ast.Expr) []types.Object {
+	var out []types.Object
+	for _, o := range h.objects(h.roots(p)) {
+		for _, x := range h.from[o] {
+			if x == nil {
+				continue
+			}
+			ast.Inspect(x, func(n ast.Node) bool {
+				if a, ok := n.(*ast.UnaryExpr); ok && a.Op == token.AND {
+					out = append(out, h.storage(a.X)...)
+				}
+				return true
+			})
+		}
+	}
+	return out
 }
 
 // givesBack: fn, a function of ours, may return what it was given. It reads
@@ -1113,9 +1152,10 @@ func (h *holders) put(l, x ast.Expr, moves bool) {
 	if o := h.local(l); o != nil {
 		h.from[o] = append(h.from[o], x)
 		if slices.ContainsFunc(h.names(x), func(from types.Object) bool { return from != o }) {
-			h.keep(x, nil)                          // two names, one object
-			loops := &h.keeps[len(h.keeps)-1].loops // a name made in a loop ends with its round
-			*loops = slices.DeleteFunc(*loops, func(b *ast.BlockStmt) bool { return b.Pos() < o.Pos() && o.Pos() < b.End() })
+			h.keep(x, nil) // two names, one object
+			k := &h.keeps[len(h.keeps)-1]
+			k.name = true
+			k.loops = slices.DeleteFunc(k.loops, func(r round) bool { return r.body.Pos() < o.Pos() && o.Pos() < r.body.End() }) // a name made in a loop ends with its round
 		}
 		return
 	}
@@ -1200,15 +1240,15 @@ func (h *holders) elements(name string, x *ast.CallExpr) {
 	}
 }
 
-func (h *holders) loop(b *ast.BlockStmt, in func()) {
-	h.loops = append(h.loops, b)
+func (h *holders) loop(s ast.Stmt, b *ast.BlockStmt, in func()) {
+	h.loops = append(h.loops, round{s.Pos(), b})
 	in()
 	h.loops = h.loops[:len(h.loops)-1]
 }
 
 // keep notes that x gets a holder that outlives this statement.
 func (h *holders) keep(x, into ast.Expr) {
-	h.keeps = append(h.keeps, keeping{x, into, slices.Clone(h.loops)})
+	h.keeps = append(h.keeps, keeping{x, into, slices.Clone(h.loops), false})
 }
 
 // appends: x is a call of append, which is judged where it stands.
@@ -1224,12 +1264,25 @@ func (h *holders) finish() {
 		if !h.shared(k.e) {
 			continue
 		}
-		if h.origin(k.e, k.into) != originNew {
+		var at types.Object // the variable a second name points to
+		if a, ok := ast.Unparen(k.e).(*ast.UnaryExpr); ok && k.name {
+			at = h.local(a.X)
+		}
+		if at == nil && h.origin(k.e, k.into) != originNew {
 			h.r.out(outHolders, k.e.Pos())
+		}
+		if h.stays(k.e, k.into) {
+			continue
 		}
 		for _, o := range h.objects(h.roots(k.e)) {
 			kept[o]++
-			if slices.ContainsFunc(k.loops, func(b *ast.BlockStmt) bool { return o.Pos() < b.Pos() || o.Pos() > b.End() }) {
+			if slices.ContainsFunc(k.loops, func(r round) bool {
+				from := r.body.Pos()
+				if o == at {
+					from = r.head // a loop's own variable is a new one each round
+				}
+				return o.Pos() < from || o.Pos() > r.body.End()
+			}) {
 				kept[o]++ // once a round
 			}
 		}
@@ -1279,6 +1332,17 @@ func (h *holders) finish() {
 	}
 }
 
+// stays: x gives the place into what it held, cut or added to.
+func (h *holders) stays(x, into ast.Expr) bool {
+	switch e := ast.Unparen(x).(type) {
+	case *ast.SliceExpr:
+		return placeAgain(e.X, into)
+	case *ast.CallExpr:
+		return h.appends(e) && placeAgain(e.Args[0], into)
+	}
+	return false
+}
+
 // roots are the locals whose object, or a part of it, the value of x may be.
 // What a literal or an append puts in is counted where it stands.
 func (h *holders) roots(x ast.Expr) []types.Object {
@@ -1295,6 +1359,8 @@ func (h *holders) roots(x ast.Expr) []types.Object {
 		if x.Op == token.AND {
 			return h.storage(x.X)
 		}
+	case *ast.StarExpr:
+		return h.pointees(x.X)
 	case *ast.SliceExpr:
 		if h.shared(x.X) {
 			return h.roots(x.X)

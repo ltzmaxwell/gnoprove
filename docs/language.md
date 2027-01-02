@@ -15,6 +15,13 @@ encoded, so a clause names fields as the source does and never the encoding.
 An annotation sits on the line above the declaration, loop or statement it is
 about. Several `// @` lines stack into one contract; a line that does not open
 with a keyword continues the one above it, so a long clause can be wrapped.
+Every line of a wrapped clause starts with `// @`, and the lines of a margin
+clause stand at the margin. Where a line stands decides what it is about: an
+`invariant` at the left margin is the package's or a type's, an indented one is
+the loop's below it. So a clause that gofmt would move to or from the margin is
+refused, and so is a comment line that reads as the rest of a clause and is not
+read as one: a line right under the clause that begins with a sign, and one
+further down that begins with a sign no list of notes begins with (`&&`, `==`, `<`).
 
 ```text
 annotation    = "// @" clause

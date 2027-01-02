@@ -118,6 +118,20 @@ func TestGrownListOfTheCaller(t *testing.T) {
 	}
 }
 
+// A list of a loop's head lives through all its rounds, one of its body does not.
+func TestGrownListOfALoop(t *testing.T) {
+	const decls = "type N struct{ n int }\n"
+	for src, inside := range map[string]bool{
+		"func F() (k []*N) { for l, i := []*N{{}}, 0; i < 2; i++ { if i == 0 { k = append(l, &N{}) } }; return }": false,
+		"func F() (k []*N) { for l := []*N{{}}; len(k) < 2; { k = append(l, &N{}) }; return }":                    false,
+		"func F() (k []*N) { for i := 0; i < 2; i++ { l := []*N{{}}; k = append(l, &N{}) }; return }":             true,
+	} {
+		if out := rangeNames(outsideOf(t, rangeSource(decls+src+"\n"))); slices.Contains(out, outHolders) == inside {
+			t.Errorf("%s: %q", src, out)
+		}
+	}
+}
+
 // What one name may do with a list that grows.
 func TestGrownListInside(t *testing.T) {
 	const decls = "type N struct{ n int }\ntype B struct{ l []*N; m map[string][]*N; rows [][]*N }\nvar gl []*N\nvar gb = &B{}\n" +

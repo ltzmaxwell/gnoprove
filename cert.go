@@ -458,6 +458,12 @@ func certConflictingBoolFlag(args []string, target string) bool {
 func certArgValue(args []string, target string) (string, bool) {
 	found := false
 	out := ""
+	add := func(val string) {
+		if found && target == "spec" {
+			val = out + "," + val // every -spec counts
+		}
+		out, found = val, true
+	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if !strings.HasPrefix(a, "-") {
@@ -468,14 +474,14 @@ func certArgValue(args []string, target string) (string, bool) {
 			continue
 		}
 		if eq {
-			out, found = val, true
+			add(val)
 			continue
 		}
 		if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
-			out, found = args[i+1], true
+			add(args[i+1])
 			continue
 		}
-		out, found = "true", true
+		add("true")
 	}
 	return out, found
 }

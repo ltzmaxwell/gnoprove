@@ -89,7 +89,7 @@ func inPlainGno(paths []string, srcs [][]byte) (_ [][]byte, tis []*typeIndex) {
 		for i, ti := range tis {
 			ti.noteSpread()
 			ti.written = was[i].shares
-			ti.misplaced = append(crowded(string(srcs[i])), detachedSpecs(string(srcs[i]))...)
+			ti.misplaced = crowded(string(srcs[i]))
 		}
 	}()
 	outs, ps := slices.Clone(srcs), make([]*plain, len(paths))

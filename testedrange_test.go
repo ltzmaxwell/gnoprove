@@ -255,6 +255,9 @@ func TestRangeHolders(t *testing.T) {
 		"a place a struct moves":    "type S struct{ i int }\nvar gl [][]int\nfunc F(s, t []S) { _, gl[s[0].i] = copy(s, t), gl[s[0].i][:1] }",
 		"a place an array moves":    "var gl [][]int\nfunc F(b []int) { var a [2]int; _, gl[a[0]] = copy(a[:], b), gl[a[0]][:1] }",
 		"a place a pointer moves":   "var gl [][]int\nfunc F(a, b []int) { p := &a[0]; _, gl[*p] = copy(a, b), gl[*p][:1] }",
+		"two pointers, a loop":      "func F() int { var p *P; var a P; for i := 0; i < 2; i++ { q := &a; p = q }; return p.k }",
+		"through its pointer":       "func F() { var l []int; p := &l; gb.m = l; q := *p; q[0] = 7 }",
+		"read through a pointer":    "func F() { var l []int; p := &l; gb.m = *p }",
 		"a grown list, old one too": "func F() int { a := []*N{{}}; b := append(a, &N{}); return len(a) + len(b) }",
 		"a grown list of structs":   "func F() int { a := []B{{}}; b := append(a, B{}); return len(a) + len(b) }",
 		"a lent list grown":         "func F(a []*N) []*N { return append(a, &N{}) }",
@@ -311,6 +314,9 @@ func TestRangeHolders(t *testing.T) {
 		"made, grown and kept":  "func F() { l := make([]*N, 0, 1); l = append(l, &N{}, &N{}); l = append(l, &N{}); gb.l = l }",
 		"grown twice at once":   "func F() []*N { var l []*N; l = append(append(l, &N{}), &N{}); return l }",
 		"grown in each round":   "func F() { for i := 0; i < 2; i++ { l := []*N{}; l = append(l, &N{}); gb.l = l } }",
+		"a pointer to it":       "func F() int { l := []int{1}; p := &l; *p = append(*p, 2); *p = (*p)[1:]; return len(l) }",
+		"a round's own":         "func F() int { var p *int; for i := 0; i < 3; i++ { if i == 1 { p = &i } }; return *p }",
+		"a field's address":     "func F() int { a := &P{}; p, q := &a.k, &a.k; *p = 1; return *q }",
 		"plain values grown":    "func F(a []int) []int { b := append(a, 1); return b }",
 		"a plain value method":  "func (p P) n() int { return p.k }\nfunc F(p *P) int { return p.n() + gp.n() }",
 		"a plain start":         "func mk(k int) *N { return &N{n: k} }\nvar gc = mk(2)\nvar gd = []*N{mk(1), {n: 3}}\nvar ge = len(gd)",
@@ -471,7 +477,8 @@ func list(l []int) []int { return l[:1] }
 		},
 		"p := []int{1, 2}": {"plain": "X", "converted": "L(X)", "cut": "X[:1]", "all": "X[:]", "call": "list(X)", "cut, converted": "L(X[1:])"},
 	}
-	keep := map[string]string{"p := &T{}": "gp", "p := []int{1, 2}": "gl"}
+	ways["var p T"] = map[string]string{"pointer": "&X", "brackets": "(&(X))", "converted": "P(&X)", "method": "X.me()", "call": "same(&X)", "one of two": "either(&T{}, &X)"}
+	keep := map[string]string{"p := &T{}": "gp", "p := []int{1, 2}": "gl", "var p T": "gp"}
 	for made, ways := range ways {
 		for one, a := range ways {
 			put := func(way, x string) string { return strings.ReplaceAll(way, "X", x) }
@@ -479,8 +486,12 @@ func list(l []int) []int { return l[:1] }
 				t.Errorf("%s, %s, one second name: outside: %v", made, one, got)
 			}
 			for two, b := range ways {
+				next := put(b, "q")
+				if made == "var p T" { // q is a pointer
+					next = strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(next, "q.me()", "(*T)(q).me()"), "&(q)", "q"), "&q", "q")
+				}
 				for how, body := range map[string]string{
-					"a chain": "q := " + put(a, "p") + "; r := " + put(b, "q") + "; _ = r",
+					"a chain": "q := " + put(a, "p") + "; r := " + next + "; _ = r",
 					"both":    "q := " + put(a, "p") + "; r := " + put(b, "p") + "; _ = q; _ = r",
 					"kept":    keep[made] + " = " + put(a, "p") + "; r := " + put(b, "p") + "; _ = r",
 				} {
