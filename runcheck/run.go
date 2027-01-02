@@ -67,9 +67,18 @@ type run struct {
 	vars     map[string]*Type
 	entering bool // taking what the function requires
 	boxes    map[string]*big.Int
+	realms   map[string]int   // the number of a realm, by the VM's name for it
+	owned    []ownerOf        // said of an object the VM has not shown yet
 	laws     map[string][]law // what the axioms say of each function
 	met      map[string]bool  // the applications they were asked of
 	Result
+}
+
+// ownerOf is a promise that x was made under the realm of number n.
+type ownerOf struct {
+	x    *ref
+	n    *big.Int
+	line int
 }
 
 // Check runs the translation of a recorded function beside the record.
@@ -322,6 +331,17 @@ func (r *run) settle(s *Snap) {
 		delete(r.st.vals, k)
 	}
 	r.st.snap, r.lost = s, false
+	r.owned = slices.DeleteFunc(r.owned, func(o ownerOf) bool {
+		n := r.owner(o.x, s)
+		if n != nil && n.Cmp(o.n) != 0 {
+			r.where = o.line
+			r.fail("owner", fmt.Sprintf("rlm: the translation has %s, the VM %s", o.n, n))
+		}
+		if n != nil {
+			r.count(true)
+		}
+		return n != nil
+	})
 }
 
 func (r *run) confirm(point string) {
@@ -655,8 +675,12 @@ func (r *run) set(e *Node, v RV, en env, s *state) bool {
 		if f != nil && f.HasBody || f == nil && r.p.Domain[e.S] == nil {
 			return false
 		}
-		if k, ok := r.key(e.S, r.evs(e.A, en, s), s); ok {
+		a := r.evs(e.A, en, s)
+		if k, ok := r.key(e.S, a, s); ok {
 			r.terms[k] = v
+			if n, isInt := v.(*big.Int); isInt && e.S == "rlm" {
+				r.owned = append(r.owned, ownerOf{a[0].(*ref), n, r.where})
+			}
 			return true
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -88,6 +89,7 @@ type Prog struct {
 	Axioms  map[string]Clause // by name
 	Order   []string          // methods in file order
 	Celled  map[string]bool   // fields whose value sits in a cell of its own: x.f.ptr_T
+	Realms  map[string]int    // the number the file gives a realm, by path
 	Read    map[string]bool   // fields the file reads; it only writes, or holds, the others
 }
 
@@ -691,15 +693,30 @@ func (p *parser) top() {
 // Parse reads one emitted file.
 var celled = regexp.MustCompile(`\.(\w+)\.ptr_`)
 
+// home and tags: the file says in comments which realm each number is.
+var (
+	home = regexp.MustCompile(`(?m)^// rlm\(o\): .*; 1 is (\S+)\.$`)
+	tags = regexp.MustCompile(`(?m)^// realm tags: (.*)$`)
+	tag  = regexp.MustCompile(`(\d+) = ([^\s,]+)`)
+)
+
 func Parse(src string) (o *Prog, err error) {
 	t, err := lex(src)
 	if err != nil {
 		return nil, err
 	}
 	o = &Prog{Fields: map[string]*Type{}, Funcs: map[string]*Func{}, Preds: map[string]*Func{},
-		Methods: map[string]*Func{}, Domain: map[string]*Func{}, Ctors: map[string]*Func{}, Axioms: map[string]Clause{}, Celled: map[string]bool{}}
+		Methods: map[string]*Func{}, Domain: map[string]*Func{}, Ctors: map[string]*Func{}, Axioms: map[string]Clause{}, Celled: map[string]bool{}, Realms: map[string]int{}}
 	for _, m := range celled.FindAllStringSubmatch(src, -1) {
 		o.Celled[m[1]] = true
+	}
+	if m := home.FindStringSubmatch(src); m != nil {
+		o.Realms[m[1]] = 1
+	}
+	if m := tags.FindStringSubmatch(src); m != nil {
+		for _, p := range tag.FindAllStringSubmatch(m[1], -1) {
+			o.Realms[p[2]], _ = strconv.Atoi(p[1])
+		}
 	}
 	p := &parser{t: t, o: o}
 	defer func() {

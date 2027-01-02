@@ -44,9 +44,8 @@ type Place struct {
 
 // Obj is one object: fields, elements, one cell, or key, value, key, value, …
 type Obj struct {
-	T   any // of a struct, a map; the element type of an array
-	F   []Val
-	Rlm string
+	T any // of a struct, a map; the element type of an array
+	F []Val
 }
 
 // Snap is what one function could reach at one moment.
@@ -57,6 +56,7 @@ type Snap struct {
 	At              map[string]Place
 	Static          map[string]any // declared types, by name
 	Own             map[any]Place  // where a struct or array value sits
+	Rlm             map[any]string // the realm an object was made under, by the VM's record
 	idx             map[any]*entry
 }
 
@@ -100,5 +100,6 @@ type Act struct {
 	Why      string // what it panicked with, if seen
 	Cut      bool   // past a limit: not to be judged
 	Parent   *Act
-	Start    bool // a package's start: its first values, then its init functions
+	Start    bool   // a package's start: its first values, then its init functions
+	Rlm      string // the realm the run makes its objects under
 }

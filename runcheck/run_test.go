@@ -57,3 +57,34 @@ func TestParameterRenamedTwice(t *testing.T) {
 		t.Errorf("the VM has 4 and the translation 3, and nothing is reported: %+v", r)
 	}
 }
+
+// TestOwnerOfANewObject: an object the translation says is the package's own,
+// and the VM made under another realm, is reported; the right owner is counted.
+func TestOwnerOfANewObject(t *testing.T) {
+	const own, other = "gno.land/r/demo/a", "gno.land/r/demo/b"
+	p, err := Parse("// rlm(o): the realm o was allocated under (x); 1 is " + own + ".\nfunction rlm(o: Ref): Int\n// realm tags: 2 = " + other +
+		"\nfield T_v: Int\nmethod m() returns (result: Ref)\n{\n  var n: Ref\n  n := new(T_v)\n  inhale rlm(n) == 1\n  n.T_v := 3\n  result := n\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Realms[own] != 1 || p.Realms[other] != 2 {
+		t.Fatalf("realms read from the comments: %v", p.Realms)
+	}
+	typ := &gno.StructType{Fields: []gno.FieldType{{Name: "v", Type: gno.IntType}}}
+	run := func(realm string) Result {
+		o := &gno.StructValue{}
+		obj := Val{K: KStruct, T: typ, Id: o}
+		out := &Snap{Objs: map[any]*Obj{o: {T: typ, F: []Val{{K: KInt, T: gno.IntType, I: big.NewInt(3)}}}, Place{"cell", 0}: {F: []Val{obj}}},
+			Locals: map[string]Val{}, Globals: map[string]Val{}, Twice: map[string]bool{}, At: map[string]Place{}, Static: map[string]any{},
+			Own: map[any]Place{o: {"cell", 0}}, Rlm: map[any]string{o: gno.PkgIDFromPkgPath(realm).String()}}
+		in := &Snap{Objs: map[any]*Obj{}, Locals: map[string]Val{}, Globals: map[string]Val{}}
+		res := Val{K: KPtr, T: &gno.PointerType{Elt: typ}, Id: Place{"cell", 0}}
+		return Check(p, &Act{Fn: "m", In: in, Out: out, Done: true, Res: []Val{res}, ResT: []any{res.T}}, func(string, bool, *Clause) bool { return true })
+	}
+	if r := run(own); r.Found != nil || r.Unknown != "" || r.Checked == 0 {
+		t.Errorf("its own object: %+v %+v", r, r.Found)
+	}
+	if r := run(other); r.Found == nil || r.Found.Point != "owner" {
+		t.Errorf("an object of another realm, and nothing is reported: %+v", r)
+	}
+}

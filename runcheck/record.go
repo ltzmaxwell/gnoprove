@@ -113,6 +113,9 @@ func (r *recorder) hook(m *gno.Machine, leave bool) {
 				for _, p := range fr.Func.GetType(m.Store).Params {
 					f.act.Params = append(f.act.Params, string(p.Name))
 				}
+				if m.Realm != nil {
+					f.act.Rlm = m.Realm.ID.String()
+				}
 				f.act.In = r.snap(m, f.act, f.block, len(m.Blocks))
 				r.acts = append(r.acts, f.act)
 				if start == nil {
@@ -222,7 +225,7 @@ func (r *recorder) results(m *gno.Machine, s *Snap, n int) []Val {
 
 func newSnap() *Snap {
 	return &Snap{Objs: map[any]*Obj{}, Locals: map[string]Val{}, Globals: map[string]Val{}, Twice: map[string]bool{},
-		At: map[string]Place{}, Static: map[string]any{}, Own: map[any]Place{}}
+		At: map[string]Place{}, Static: map[string]any{}, Own: map[any]Place{}, Rlm: map[any]string{}}
 }
 
 // snap copies what the blocks of one frame and the package variables reach.
@@ -311,6 +314,7 @@ func (c *copier) later(src []gno.NameSource, i int) bool {
 
 func (c *copier) block(b *gno.Block, to map[string]Val, twice map[string]bool) {
 	src := b.GetSource(c.st)
+	c.owner(b)
 	names, types, from := src.GetBlockNames(), src.GetStaticBlock().Types, src.GetNameSources()
 	for i, n := range names {
 		if i >= len(b.Values) || n == "_" || twice != nil && c.later(from, i) {
@@ -362,6 +366,7 @@ func (c *copier) val(tv gno.TypedValue) Val {
 			v := c.at(h.Value, Place{h, 0})
 			v.Cell = h
 			c.cell(Place{h, 0}, v)
+			c.owner(h)
 			return v
 		}
 	}
@@ -456,6 +461,9 @@ func (c *copier) pointer(v Val, p gno.PointerValue) Val {
 		t.V = c.st.GetObject(ref.ObjectID).(gno.Value)
 	}
 	at := Place{p.Base, p.Index}
+	if b, ok := p.Base.(gno.Object); ok {
+		c.owner(b)
+	}
 	if p.Base == nil {
 		at = Place{p.TV, 0}
 	}
@@ -465,6 +473,13 @@ func (c *copier) pointer(v Val, p gno.PointerValue) Val {
 		c.s.Objs[at].F[0] = c.at(t, at)
 	}
 	return v
+}
+
+// owner notes the realm o was made under; none when no realm was running.
+func (c *copier) owner(o gno.Object) {
+	if id := o.GetObjectInfo().ID.PkgID; !id.IsZero() {
+		c.s.Rlm[o] = id.String()
+	}
 }
 
 func (c *copier) cell(id any, v Val) {
@@ -477,7 +492,7 @@ func (c *copier) strct(s *gno.StructValue, t gno.Type) {
 	}
 	o := &Obj{T: t}
 	c.s.Objs[s] = o
-	o.Rlm = s.GetObjectInfo().ID.PkgID.String()
+	c.owner(s)
 	for i := range s.Fields {
 		o.F = append(o.F, c.at(s.Fields[i], Place{s, i}))
 	}
@@ -489,6 +504,7 @@ func (c *copier) array(a *gno.ArrayValue, elt gno.Type) {
 	}
 	o := &Obj{T: elt}
 	c.s.Objs[a] = o
+	c.owner(a)
 	if a.Data != nil {
 		for _, b := range a.Data {
 			c.n++
@@ -507,6 +523,7 @@ func (c *copier) mapv(m *gno.MapValue, t gno.Type) {
 	}
 	o := &Obj{T: t}
 	c.s.Objs[m] = o
+	c.owner(m)
 	if m.List == nil {
 		return
 	}
