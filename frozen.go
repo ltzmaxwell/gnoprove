@@ -118,6 +118,8 @@ func (t *translator) calleeFunc(call *gnolang.CallExpr) *types.Func {
 		return t.ti.externFuncAt(fn.GetSpan(), string(fn.Name))
 	case *gnolang.SelectorExpr:
 		return t.ti.externFuncAt(fn.GetSpan(), string(fn.Sel))
+	default:
+		unlisted(fn, 0) // nil: a function value, whose code the callers take as unknown, or a type
 	}
 	return nil
 }
@@ -266,6 +268,9 @@ func (t *translator) exprFromPState(e gnolang.Expr) bool {
 				return true
 			}
 		}
+	case *gnolang.FuncLitExpr: // what it captures or returns, keptByOwn follows
+	default:
+		unlisted(x, kValue) // only what leads to a start value or holds one
 	}
 	return false
 }
@@ -389,6 +394,10 @@ func (ti *typeIndex) funcReturnsPStateSlotAST(fn *types.Func, slot int, seen map
 						}
 					}
 				}
+			case *ast.IndexExpr, *ast.SliceExpr, *ast.StarExpr, *ast.ParenExpr, *ast.TypeAssertExpr, *ast.UnaryExpr:
+				// these begin at a name or a call, which is visited
+			default:
+				unlisted(n, kLeads) // only names lead to a package variable, and parts are visited
 			}
 			return true
 		})
@@ -640,6 +649,10 @@ func (ti *typeIndex) rootedAt(e ast.Expr, names map[string]bool, bare bool) bool
 				return true
 			}
 		}
+	case *ast.FuncLit:
+		return true // may name one
+	default:
+		unlisted(x, kValue) // only what leads to a name or holds one
 	}
 	return false
 }
