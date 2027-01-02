@@ -243,7 +243,7 @@ func TestP22StabilitySurfacePinned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reVal := regexp.MustCompile(`flag\.(?:String|Bool|Int|Int64)\("([^"]+)"`)
+	reVal := regexp.MustCompile(`flag\.(?:String|Bool|Int|Int64|Func)\("([^"]+)"`)
 	reVar := regexp.MustCompile(`flag\.(?:String|Bool|Int|Int64)Var\([^,]+,\s*"([^"]+)"`)
 	declared := map[string]bool{}
 	for _, m := range reVal.FindAllStringSubmatch(string(mainSrc), -1) {
