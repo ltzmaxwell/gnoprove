@@ -841,6 +841,8 @@ func impliedModules(file *gnolang.FileNode) []string {
 				if x.Sel == "String" || x.Sel == "IsValid" {
 					hasAddrMethod = true
 				}
+			default:
+				unlisted(x, 0) // no model is added, so less is known
 			}
 		}
 		return n, gnolang.TRANS_CONTINUE
