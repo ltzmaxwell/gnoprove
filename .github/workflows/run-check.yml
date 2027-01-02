@@ -1,7 +1,8 @@
 # The translation beside the VM (runcheck/), without the prover: every machine
-# writes its own share of type x place x use programs (prog-gen -pairs) and of
-# programs inside the tested range (-twists, -starts, -range) and of rules
-# (-rules), runs them on the VM, and is red on a belief the VM shows to be false.
+# writes its own share of type x place x use programs (prog-gen -pairs), of
+# programs inside the tested range (-range) and of rules (-rules), and two of
+# them every twist or package start (-twists, -starts). It runs them on the VM
+# and is red on a belief the VM shows to be false.
 name: run-check
 
 on:
@@ -59,11 +60,13 @@ jobs:
               -gnoprove "$RUNNER_TEMP/bin/gnoprove" -gno "$RUNNER_TEMP/bin/gno"
           }
           write pairs "$PROGRAMS" -pairs
-          write twists "$PROGRAMS" -twists
-          write starts "$PROGRAMS" -starts
-          write starts-realm "$PROGRAMS" -starts -realm
-          write after "$PROGRAMS" -starts -after
-          write after-realm "$PROGRAMS" -starts -after -realm
+          case $((${{ matrix.part }} % 3)) in # only the numbers in them change with the seed: two machines each
+            0) write twists "$PROGRAMS" -twists ;;
+            1) write starts "$PROGRAMS" -starts
+               write after "$PROGRAMS" -starts -after ;;
+            2) write starts-realm "$PROGRAMS" -starts -realm
+               write after-realm "$PROGRAMS" -starts -after -realm ;;
+          esac
           write range $((PROGRAMS / 4)) -range
           write range-realm $((PROGRAMS / 4)) -range -realm
           write rules $((PROGRAMS / 10)) -rules
@@ -72,6 +75,7 @@ jobs:
           export RUNCHECK_TMP="$RUNNER_TEMP/vm"
           mkdir -p "$RUNCHECK_TMP"
           for kind in pairs twists starts starts-realm after after-realm range range-realm rules; do
+            [ -d "$RUNNER_TEMP/progs/$kind" ] || continue
             RUNCHECK_PROGS="$RUNNER_TEMP/progs/$kind" sh scripts/run-check.sh -count=1 -run TestPrograms -v -timeout 0 > "$RUNNER_TEMP/$kind.log" 2>&1 || rc=$?
             echo "== $kind"
             grep -E 'FOUND|UNSURE|^total|^---|^FAIL|panic' "$RUNNER_TEMP/$kind.log" | head -100

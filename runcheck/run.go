@@ -30,7 +30,7 @@ type Result struct {
 	Found   *Finding
 	Refused string // a check of the translation itself fails: the prover would say no
 	Unknown string // the runner had to stop
-	Skipped string // the caller broke a promise the author wrote
+	Skipped string // the caller broke a promise, so no proof speaks of the call
 	Checked int    // beliefs compared with the VM
 	Blind   int    // beliefs it could not compare
 	Unsure  string // a check of the translation that it could not decide
@@ -147,6 +147,12 @@ func (r *run) enter() {
 			}
 			r.count(v)
 		})
+	}
+	for _, p := range r.st.perm { // one list given as two: no caller holds two whole tickets for a place
+		if p.Cmp(one) > 0 {
+			r.Skipped = "the caller gives one object as two"
+			panic(stop{r.Skipped})
+		}
 	}
 	r.old[""] = r.st.copy()
 }
