@@ -449,3 +449,46 @@ func TestRangeReplacedLibrary(t *testing.T) {
 		t.Errorf("%q, want %q", out, outModel)
 	}
 }
+
+// TestOneSecondName: what a local names may get one more name or holder. Every
+// pair of ways to take one, one after the other or from the same local.
+func TestOneSecondName(t *testing.T) {
+	const decls = `type T struct{ n int }
+type P *T
+type L []int
+var gp *T
+var gl []int
+func (t *T) me() *T { return t }
+func same(p *T) *T { return p }
+func again(p *T) *T { return same(p) }
+func either(a, b *T) *T { if a.n > 0 { return a }; return b }
+func list(l []int) []int { return l[:1] }
+`
+	ways := map[string]map[string]string{
+		"p := &T{}": {
+			"plain": "X", "brackets": "(X)", "converted": "P(X)", "twice": "P(P(X))", "method": "(*T)(X).me()", "call": "same(X)",
+			"call of a call": "again(X)", "one of two": "either(&T{}, X)", "call, converted": "P(same(X))",
+		},
+		"p := []int{1, 2}": {"plain": "X", "converted": "L(X)", "cut": "X[:1]", "all": "X[:]", "call": "list(X)", "cut, converted": "L(X[1:])"},
+	}
+	keep := map[string]string{"p := &T{}": "gp", "p := []int{1, 2}": "gl"}
+	for made, ways := range ways {
+		for one, a := range ways {
+			put := func(way, x string) string { return strings.ReplaceAll(way, "X", x) }
+			if got := outsideOf(t, rangeSource(decls+"func F() {\n\t"+made+"\n\tq := "+put(a, "p")+"\n\t_ = q\n}\n")); len(got) > 0 {
+				t.Errorf("%s, %s, one second name: outside: %v", made, one, got)
+			}
+			for two, b := range ways {
+				for how, body := range map[string]string{
+					"a chain": "q := " + put(a, "p") + "; r := " + put(b, "q") + "; _ = r",
+					"both":    "q := " + put(a, "p") + "; r := " + put(b, "p") + "; _ = q; _ = r",
+					"kept":    keep[made] + " = " + put(a, "p") + "; r := " + put(b, "p") + "; _ = r",
+				} {
+					if got := rangeNames(outsideOf(t, rangeSource(decls+"func F() {\n\t"+made+"\n\t"+strings.ReplaceAll(body, "; ", "\n\t")+"\n}\n"))); !slices.Equal(got, []string{outHolders}) {
+						t.Errorf("%s, %s and %s, %s: inside: %v", made, one, two, how, got)
+					}
+				}
+			}
+		}
+	}
+}

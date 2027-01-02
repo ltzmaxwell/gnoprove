@@ -96,7 +96,7 @@ also shared the inner structs and arrays of a value read from storage with its c
 copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tests at 18 places.
 
 <!-- fp-list:begin -->
-**611 of 621 closed, 10 open.**
+**612 of 622 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -721,6 +721,7 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`rule_after_other_signs`](../fp/rule_after_other_signs) | Closed | `REFUSED` | A rule with a list's dash before its @ (// - @ ensures) was dropped without a word; result == 2 is written, VM 1 |
 | [`rule_after_prose`](../fp/rule_after_prose) | Closed | `REFUSED` | A rule at the end of a line of prose (// F gives two. @ ensures) was dropped without a word; result == 2 is written, VM 1 |
 | [`rule_in_a_string`](../fp/rule_in_a_string) | Closed | `REFUSED` | A line of a raw string, // @ assume n == 7, was read as a step above the next statement, which begins where the string ends; result == 7 promised, VM F(1) = 1 |
+| [`rest_of_a_rule`](../fp/rest_of_a_rule) | Closed | `REFUSED` | The second line of a rule written without its @ (//     && result < 10) was dropped without a word; result < 10 is written, VM 12 |
 <!-- fp-list:end -->
 
 ---
