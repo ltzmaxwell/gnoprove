@@ -1247,6 +1247,9 @@ func (t *translator) renameShadowing(fd *gnolang.FuncDecl) {
 					local[f.Name] = true
 				}
 			}
+		case *gnolang.FuncDecl: // its own names are gathered above
+		default:
+			unlisted(n, kBinds) // only a new name can hide a function
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -1297,6 +1300,9 @@ func (t *translator) renameShadowing(fd *gnolang.FuncDecl) {
 			if all[x.Name] || (local[x.Name] && ftype != gnolang.TRANS_CALL_FUNC) {
 				x.Name = renamed(x.Name)
 			}
+		case *gnolang.FuncDecl, *gnolang.AssignStmt, *gnolang.RangeStmt, *gnolang.ValueDecl: // the names they give are nodes of their own
+		default:
+			unlisted(n, kBinds) // only names are rewritten; the parts are visited
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -1352,10 +1358,17 @@ func (t *translator) renameResultParams(fd *gnolang.FuncDecl) {
 		switch x := n.(type) {
 		case *gnolang.FuncLitExpr:
 			params(x.Type.Params)
+		case *gnolang.SwitchStmt:
+			if r, ok := to[x.VarName]; ok {
+				x.VarName = r
+			}
 		case *gnolang.NameExpr:
 			if r, ok := to[x.Name]; ok && !t.ti.fieldKey(x, ftype) {
 				x.Name = r
 			}
+		case *gnolang.FuncDecl, *gnolang.AssignStmt, *gnolang.RangeStmt, *gnolang.ValueDecl: // the names they give are nodes of their own
+		default:
+			unlisted(n, kBinds) // only names are rewritten; the parts are visited
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -1449,6 +1462,8 @@ func (t *translator) renameParamShadows(fd *gnolang.FuncDecl) {
 				}
 				stmts(x.Body, inner, decl)
 				return n, gnolang.TRANS_SKIP
+			default:
+				unlisted(n, kBinds) // what else names a variable is a statement, and stmt walks those
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -1636,6 +1651,14 @@ func (t *translator) escapedBlockNames(fd *gnolang.FuncDecl) map[gnolang.Name]bo
 				if sel, ok := x.Func.(*gnolang.SelectorExpr); ok {
 					markRoot(sel.X)
 				}
+			case *gnolang.SelectorExpr:
+				if t.ti.methodOf(x.GetSpan(), string(x.Sel)) != nil { // x.M kept as a value holds &x
+					markRoot(x.X)
+				}
+			case *gnolang.NameExpr, *gnolang.IndexExpr, *gnolang.StarExpr, *gnolang.TypeAssertExpr: // a copy, or what a pointer leads to
+			case *gnolang.ReturnStmt: // hands out copies; &x in it is a node of its own
+			default:
+				unlisted(n, kLeads|kHands) // only what may keep hold of a local outlives its block
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -1699,6 +1722,9 @@ func allNames(fd *gnolang.FuncDecl) map[gnolang.Name]bool {
 				}
 			case *gnolang.SwitchStmt:
 				out[x.VarName] = true
+			case *gnolang.AssignStmt, *gnolang.RangeStmt: // the names they give are nodes of their own
+			default:
+				unlisted(n, kBinds) // only names are gathered; the parts are visited
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -3035,6 +3061,15 @@ func (t *translator) funcAliases(fd *gnolang.FuncDecl) (map[string]string, map[g
 				}
 				return m, gnolang.TRANS_CONTINUE
 			})
+		case *gnolang.SwitchStmt: // its name may be another h, holding what x.(type) holds
+			bad[string(x.VarName)] = true
+		case *gnolang.SelectorExpr: // a function has no fields, so h.M is a method, which may take &h
+			if v, ok := x.X.(*gnolang.NameExpr); ok {
+				bad[string(v.Name)] = true
+			}
+		case *gnolang.FuncDecl, *gnolang.CallExpr: // its names are bad above; no other call can write h without &h
+		default:
+			unlisted(n, kWrites|kBinds) // only what gives h another value; the parts are visited
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -3322,7 +3357,7 @@ func (t *translator) boxLocals(fd *gnolang.FuncDecl, isParam, inside map[string]
 // in arrWhy why the rest stay refused: parameters, loop variables, a name
 // declared in a literal or with two lengths. inside is as for boxLocals.
 func (t *translator) boxArrays(fd *gnolang.FuncDecl, isParam, inside map[string]bool) {
-	loopVar, litOwn, sliced := map[string]bool{}, map[string]bool{}, map[string]gnolang.Expr{}
+	loopVar, litOwn, switchVar, sliced := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]gnolang.Expr{}
 	lens := map[string]map[int64]bool{}
 	note := func(e gnolang.Expr, into map[string]bool) {
 		if n, ok := e.(*gnolang.NameExpr); ok && n.Name != "_" {
@@ -3362,6 +3397,11 @@ func (t *translator) boxArrays(fd *gnolang.FuncDecl, isParam, inside map[string]
 					lens[string(name.Name)][arr.Len()] = true
 				}
 			}
+		case *gnolang.SwitchStmt:
+			switchVar[string(x.VarName)] = true
+		case *gnolang.FuncDecl, *gnolang.AssignStmt, *gnolang.ValueDecl: // isParam; a local, which gets its box where it is made
+		default:
+			unlisted(n, kBinds|kLoops) // only slicing and where a name is made matter; the parts are visited
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -3375,6 +3415,8 @@ func (t *translator) boxArrays(fd *gnolang.FuncDecl, isParam, inside map[string]
 			why = "slicing the array parameter or result " + name + " is unsupported: it is passed by value, and no box holds it"
 		case loopVar[name]:
 			why = "slicing the loop variable " + name + " is unsupported: Go makes it anew each iteration, and its box would be made anew with it"
+		case switchVar[name]:
+			why = "slicing " + name + " is unsupported: a type switch names it, and no box is made for it"
 		case litOwn[name]:
 			why = "slicing " + name + " is unsupported: it is declared in a function literal, and only a function's own arrays are boxed"
 		case len(lens[name]) > 1:
@@ -3438,6 +3480,8 @@ func (t *translator) refuseHeldArrayCopies(fd *gnolang.FuncDecl) {
 					}
 				}
 			}
+		default:
+			unlisted(p, 0) // any other use is refused below
 		}
 		t.errorf(sel.GetSpan(), "using the field .%s by value is unsupported: %s holds an array this package slices, so the copy would share the buffer Go copies",
 			sel.Sel, t.refStructOf(sel))
@@ -3462,6 +3506,8 @@ func (t *translator) assignedPackageVars(files []*gnolang.FileNode, tis []*typeI
 				if t.ti.isGlobal(x.GetSpan()) {
 					out[x.Name] = true
 				}
+			default:
+				unlisted(e, 0) // no harm in one left out: hidableVars has every package variable
 			}
 			return
 		}
@@ -3480,6 +3526,8 @@ func (t *translator) assignedPackageVars(files []*gnolang.FileNode, tis []*typeI
 				}
 			case *gnolang.IncDecStmt:
 				root(x.X)
+			default:
+				unlisted(n, 0) // no harm in one left out: hidableVars has every package variable
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -3867,6 +3915,8 @@ func (t *translator) inferCallee(call *gnolang.CallExpr) string {
 				}
 			}
 		}
+	default:
+		unlisted(call.Func, 0) // no callee is known, so less is inferred and the body fails without it
 	}
 	return ""
 }
@@ -3922,6 +3972,8 @@ func (t *translator) inferUse(f *inferFn, p *inferPtr, idx int, x *gnolang.NameE
 				}
 			}
 		}
+	default:
+		unlisted(a, 0) // a use not noted asks for less, and the body then fails its proof
 	}
 	if as, ok := parent.(*gnolang.AssignStmt); ok {
 		for _, l := range as.Lhs {
@@ -3957,6 +4009,8 @@ func (t *translator) inferUse(f *inferFn, p *inferPtr, idx int, x *gnolang.NameE
 			}
 		case gnolang.Stmt:
 			return
+		default:
+			unlisted(a, 0) // an expression: on to the statement it stands in
 		}
 	}
 }
@@ -3994,6 +4048,8 @@ func inferWritten(e gnolang.Expr, ns []gnolang.Node) bool {
 				top = a
 				continue
 			}
+		default:
+			unlisted(a, 0) // the place ends here, and what holds it is looked at below
 		}
 		break
 	}
@@ -4011,6 +4067,8 @@ func inferWritten(e gnolang.Expr, ns []gnolang.Node) bool {
 		return a.X == top
 	case *gnolang.RefExpr:
 		return true
+	default:
+		unlisted(a, 0) // called read: half a ticket is asked for, and a write then fails its proof
 	}
 	return false
 }
@@ -4513,6 +4571,10 @@ func (t *translator) scanNeedsNilSlice(files []*gnolang.FileNode, srcs [][]strin
 							}
 						}
 					}
+				case *gnolang.RangeStmt: // `for x = range` is an assignment by now (plain.go)
+				case *gnolang.IncDecStmt: // a number
+				default:
+					unlisted(n, kWrites|kBinds|kHands|kBuilds) // only what may turn a slice into an interface value
 				}
 				return n, gnolang.TRANS_CONTINUE
 			})
