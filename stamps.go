@@ -1760,7 +1760,8 @@ func (t *translator) realmClosedOver(e gnolang.Expr) (v gnolang.Expr) {
 			o, _ := t.ti.objectAt(nm.GetSpan()).(*types.Var)
 			out = out && (o == nil || !t.ti.declaredIn(o, lit.GetSpan()))
 		}
-		if out && (t.realmTainted[givesRealm+string(nm.Name)] || lit != nil && t.realmValueIn(nm) != nil) {
+		_, fn := typeUnder(t.ti.at(nm.GetSpan())).(*types.Signature) // a method value holds its receiver
+		if out && (t.realmTainted[givesRealm+string(nm.Name)] || (lit != nil || fn) && t.realmValueIn(nm) != nil) {
 			v = nm
 		}
 	})

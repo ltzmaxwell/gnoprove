@@ -218,7 +218,12 @@ func (ti *typeIndex) libWrites(f *ast.File) map[string]bool {
 				ofKey(methodKey(fn))
 			}
 		case *ast.CallExpr:
-			if tv := info.Types[x.Fun]; !tv.IsType() && namedFunc(info, x.Fun) == nil && callsBuiltin(info, x) == "" {
+			switch b := callsBuiltin(info, x); {
+			case b == "copy" || b == "append": // writes the elements
+				if s, ok := info.TypeOf(x.Args[0]).Underlying().(*types.Slice); ok {
+					w[spotType(s.Elem())] = true
+				}
+			case b == "" && !info.Types[x.Fun].IsType() && namedFunc(info, x.Fun) == nil:
 				ofKey(valueKey(info.TypeOf(x.Fun)))
 			}
 		default:

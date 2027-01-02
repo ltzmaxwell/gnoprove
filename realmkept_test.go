@@ -181,6 +181,7 @@ func TestNoWayToKeepARealmValue(t *testing.T) {
 	for place := range realmPlaces {
 		check("direct", realmWays["direct"], place)
 		check("list", realmWays["list"], place)
+		check("methodvalue", realmWays["methodvalue"], place)
 	}
 	// what is no realm value is kept as before
 	for _, way := range []string{"var w any = cur.PkgPath()", "var w any = 1"} {
