@@ -122,6 +122,14 @@ func (t *translator) structsUsedByValue(files []*gnolang.FileNode, srcs [][]stri
 			out[name] = true
 		}
 	}
+	signature := func(typ gnolang.FuncTypeExpr) {
+		for _, p := range typ.Params {
+			note(t.ti.at(p.Type.GetSpan()))
+		}
+		for _, r := range typ.Results {
+			note(t.ti.at(r.Type.GetSpan()))
+		}
+	}
 	for i, fn := range files {
 		t.lines, t.ti = srcs[i], tis[i]
 		addressed := map[gnolang.Expr]bool{}
@@ -141,18 +149,24 @@ func (t *translator) structsUsedByValue(files []*gnolang.FileNode, srcs [][]stri
 				if x.IsMethod {
 					note(t.ti.at(x.Recv.Type.GetSpan()))
 				}
-				for _, p := range x.Type.Params {
-					note(t.ti.at(p.Type.GetSpan()))
-				}
-				for _, r := range x.Type.Results {
-					note(t.ti.at(r.Type.GetSpan()))
-				}
+				signature(x.Type)
+			case *gnolang.FuncLitExpr:
+				signature(x.Type)
 			case *gnolang.ValueDecl:
 				if x.Type != nil {
 					note(t.ti.at(x.Type.GetSpan()))
 				}
 			case *gnolang.StarExpr:
 				note(t.ti.at(x.GetSpan())) // *z = v copies the whole struct
+			case *gnolang.IndexExpr, *gnolang.TypeAssertExpr, *gnolang.CallExpr: // append and copy refuse such elements
+				note(t.ti.at(n.GetSpan())) // u := us[0] copies it too
+			case *gnolang.SelectorExpr, *gnolang.NameExpr:
+				// a field: its struct's declaration is refused then; a variable: what gave it its value is asked
+			case *gnolang.SliceExpr, *gnolang.AssignStmt: // no struct itself; the parts are visited
+			case *gnolang.RangeStmt: // a range over such values is refused
+			case *gnolang.SwitchStmt: // a type switch names each case's type, and that is refused
+			default:
+				unlisted(n, kValue|kBinds) // only what has or names a struct's value
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -222,6 +236,10 @@ func (t *translator) findAddressedFields(files []*gnolang.FileNode, srcs [][]str
 						markScalar(base)
 					}
 				}
+			case *gnolang.SelectorExpr, *gnolang.SliceExpr: // x.f.M and x.f[:] are refused where x.f has no place
+			case *gnolang.NameExpr, *gnolang.IndexExpr, *gnolang.StarExpr, *gnolang.TypeAssertExpr: // a value read
+			default:
+				unlisted(n, kLeads) // only what takes a field's address
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -1239,6 +1257,8 @@ func (t *translator) findFlatLabels(body gnolang.Body) {
 				}
 			case *gnolang.BlockStmt:
 				walk(x.Body, inLoop)
+			default:
+				unlisted(s, kLoops|kBranches) // only what holds more lines
 			}
 		}
 	}
@@ -1403,6 +1423,10 @@ func declaredIn(x *gnolang.FuncLitExpr) map[string]bool {
 			for i := range st.NameExprs {
 				out[string(st.NameExprs[i].Name)] = true
 			}
+		case *gnolang.SwitchStmt: // its name becomes a temporary in each case
+		case *gnolang.FuncLitExpr: // one inside keeps its parameters to itself
+		default:
+			unlisted(n, kBinds) // only what declares a name
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -1501,6 +1525,13 @@ func declaredBefore(fd *gnolang.FuncDecl, lit *gnolang.FuncLitExpr) map[gnolang.
 			for i := range x.NameExprs {
 				note(&x.NameExprs[i])
 			}
+		case *gnolang.SwitchStmt:
+			if before(x.GetSpan().Pos) {
+				out[x.VarName] = true
+			}
+		case *gnolang.FuncDecl: // fd itself, read above
+		default:
+			unlisted(n, kBinds) // only what declares a name
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -1978,9 +2009,15 @@ func effectFree(e gnolang.Expr, pkgFuncs map[gnolang.Name]bool, ti *typeIndex, s
 				}
 				return args(!ti.denotesType(f.GetSpan()))
 			}
-		case *gnolang.ArrayTypeExpr, *gnolang.SliceTypeExpr, *gnolang.MapTypeExpr, *gnolang.StarExpr:
+		case *gnolang.ArrayTypeExpr, *gnolang.SliceTypeExpr, *gnolang.MapTypeExpr:
 			return args(false)
+		case *gnolang.StarExpr: // (*T)(x) converts, (*f)() runs what f points to
+			return ti.denotesType(f.X.GetSpan()) && args(false)
+		default:
+			unlisted(f, 0) // false: the call may write package state
 		}
+	default:
+		unlisted(x, 0) // false: it may write package state
 	}
 	return false
 }
