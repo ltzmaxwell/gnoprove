@@ -277,6 +277,7 @@ type translator struct {
 	rawTexts          []string                   // the author's Viper, as printed
 	rawWhole          *string                    // the raw lines this one begins, as one text; "" where it goes on with one
 	aboveLoop         bool                       // the ghost line being read stands above a loop
+	rulePlace         *rulePlace                 // where that line stands, nil where that is not asked
 	ruleLine          int                        // the line of the statement the ghost line being read stands above
 	ownText           bool                       // the declaration is the author's, not a used module's: no oracle tested it
 	top               string                     // the current frame id in scope: a ghost param or a fresh local

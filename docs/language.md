@@ -90,7 +90,9 @@ func Next(n int) int {
 ### `invariant`
 
 Inside a body, above a `for`, it is the loop invariant: it holds on entry and
-is preserved by every iteration; above anything else it is refused. At the margin of the file, with a type name
+is preserved by every iteration; above anything else it is refused. It reads the loop's own variables, as they are
+before each round. The value of a `range`, the key of a map, and a key the body sets have no value there, so a rule
+that names one is refused, and so is a rule in a body that names a variable of another block. At the margin of the file, with a type name
 followed by `:`, it is a **type invariant**:
 
 ```text
@@ -486,6 +488,13 @@ func walk(n *Node, cb func(*Node) bool) bool {
 	return cb(n)
 }
 ```
+
+### Code the VM reads another way than Go
+
+The checker finds names as Go does, so code in which the VM finds another thing is refused, in this package and in
+the libraries it uses. That is a receiver not written `T` or `*T` with the type's own name (`*(T)`, or a second name
+of `T`), and a name inside a loop `for x := ...` that Go and the VM take for two different variables called `x`:
+`for x = range l` there sets the `x` outside the loop on the VM. Give the inner variable a name of its own.
 
 ### Ghost declarations
 
@@ -2887,6 +2896,7 @@ reason about.
 | `%s over %s is unsupported here: the values of that type cannot be told from others` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s's clauses on self are unsupported unless its requires and ensures say the same: the value carries them across every call` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s( is unsupported: this package declares %s, and it is also a word of the contract language; rename the function` | supply a function literal, package function or method value that fits the contract |
+| `%s, which is unsupported: name what the rule can read` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `&%s{...} is unsupported: its fields are not known` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `IsCurrent in a crossing function's contract is not modelled (the callee's frame is not the caller's)` | supply a function literal, package function or method value that fits the contract |
 | `IsCurrent reads the caller's frame, and this declaration takes no ghost top` | rewrite the Gno so the construct is expressible; the message names the model's limit |

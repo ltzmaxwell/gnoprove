@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -104,6 +105,11 @@ func translateWithout(paths []string, safety bool, drop map[string]bool) (_ stri
 		return "", nil, err
 	}
 	raws, tis := inPlainGno(paths, raws)
+	for _, ti := range tis {
+		if err := cmp.Or(plainReceivers(ti), loopsInLibraries(ti)); err != nil {
+			return "", nil, err
+		}
+	}
 	for i, ti := range tis {
 		if ti != nil {
 			ti.misplaced = append(ti.misplaced, unread[i]...)

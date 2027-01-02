@@ -34,6 +34,15 @@ func extractVprMethod(t *testing.T, vpr, name string) string {
 
 func runTempRealms(t *testing.T, files map[string]string, target string) (string, *translator) {
 	t.Helper()
+	vpr, tr, err := tryTempRealms(t, files, target)
+	if err != nil {
+		t.Fatalf("translatePackage(%s): %v", target, err)
+	}
+	return vpr, tr
+}
+
+func tryTempRealms(t *testing.T, files map[string]string, target string) (string, *translator, error) {
+	t.Helper()
 	dir := t.TempDir()
 	for name, src := range files {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
@@ -51,11 +60,7 @@ func runTempRealms(t *testing.T, files map[string]string, target string) (string
 	if _, err := loadRealms(dir); err != nil {
 		t.Fatalf("loadRealms: %v", err)
 	}
-	vpr, tr, err := translatePackage([]string{filepath.Join(dir, target)}, false)
-	if err != nil {
-		t.Fatalf("translatePackage(%s): %v", target, err)
-	}
-	return vpr, tr
+	return translatePackage([]string{filepath.Join(dir, target)}, false)
 }
 
 // TestBlindR11RealmsCallSiteBypasses covers all call-site shapes for

@@ -54,6 +54,7 @@ type ranger struct {
 	notes []string              // "what (file:line)"
 	h     *holders              // of the function being read; nil outside one
 	backs map[types.Object]bool // does this function of ours give back what it was given
+	read  map[ast.Expr]bool     // the expressions something was asked about
 }
 
 func (r *ranger) out(what string, at token.Pos) {
@@ -101,7 +102,7 @@ func rangeNames(notes []string) []string {
 }
 
 func (t *translator) outsideSource() []string {
-	r := &ranger{seen: map[string]bool{}}
+	r := &ranger{seen: map[string]bool{}, read: map[ast.Expr]bool{}}
 	var read []*packageCheck
 	if len(t.written) == 0 {
 		return []string{outUntyped}
@@ -119,9 +120,15 @@ func (t *translator) outsideSource() []string {
 			r.outAt(outUntyped, c.path, 1)
 			continue
 		}
-		for _, f := range c.gofs {
-			if name := filepath.Base(c.gofset.Position(f.Package).Filename); name != ".gnobuiltins.gno" {
-				r.file(f)
+		ours := slices.DeleteFunc(slices.Clone(c.gofs), func(f *ast.File) bool {
+			return filepath.Base(c.gofset.Position(f.Package).Filename) == ".gnobuiltins.gno"
+		})
+		for _, f := range ours {
+			r.file(f)
+		}
+		for _, f := range ours {
+			if len(r.notes) == 0 {
+				r.unread(f)
 			}
 		}
 		r.growing(c.gofs)
@@ -423,12 +430,10 @@ func (r *ranger) general(d *ast.GenDecl, h *holders) {
 
 // variable checks the type of a declared name; top is a package variable.
 func (r *ranger) variable(n *ast.Ident, top bool) {
-	if n.Name == "_" {
-		return
-	}
+	r.read[n] = true
 	o := r.c.info.Defs[n]
 	if o == nil {
-		return // `a, b := ...` that assigns an old a
+		return // `_ = ...`, or `a, b := ...` that assigns an old a
 	}
 	r.out(r.typ(o.Type()), n.Pos())
 	if isBuiltinType(o.Type(), "realm") || top && isRealmValue(o.Type()) {
@@ -541,6 +546,7 @@ func (r *ranger) expr(e ast.Expr) {
 		return
 	}
 	e = ast.Unparen(e)
+	r.read[e] = true
 	tv, known := r.c.info.Types[e]
 	if id, ok := e.(*ast.Ident); ok && !known {
 		if o := r.c.info.Uses[id]; o != nil && o.Type() != nil {
@@ -605,6 +611,59 @@ func (r *ranger) expr(e ast.Expr) {
 	default:
 		r.out(outUnknown, e.Pos())
 	}
+}
+
+// unread puts outside what file did not ask about: an expression in a place it
+// does not know. The length of an array it reads here.
+func (r *ranger) unread(f *ast.File) {
+	part := map[ast.Expr]bool{} // read with what it is in
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.ArrayType:
+			if _, open := n.Len.(*ast.Ellipsis); n.Len != nil && !open {
+				r.h = newHolders(r, nil)
+				r.expr(n.Len)
+				r.h = nil
+			}
+		case *ast.SelectorExpr:
+			part[n.Sel] = true
+			if r.c.info.Selections[n] == nil {
+				part[n.X] = true // a package
+			}
+		case *ast.CallExpr:
+			part[ast.Unparen(n.Fun)] = true
+		case *ast.KeyValueExpr:
+			part[n] = true
+			if id, ok := n.Key.(*ast.Ident); ok {
+				if v, ok := r.c.info.Uses[id].(*types.Var); ok && v.IsField() {
+					part[id] = true
+				}
+			}
+		case *ast.ImportSpec:
+			return false
+		default:
+			unlisted(n, 0) // asked below
+		}
+		e, ok := n.(ast.Expr)
+		if !ok || r.read[e] || part[e] || r.c.info.Types[e].IsType() {
+			return true
+		}
+		switch e := e.(type) {
+		case *ast.ParenExpr, *ast.Ellipsis, *ast.FuncType:
+			return true
+		case *ast.Ident:
+			if _, defined := r.c.info.Defs[e]; defined {
+				return true
+			}
+			if _, typ := r.c.info.Uses[e].(*types.TypeName); typ {
+				return true
+			}
+		default:
+			unlisted(e, 0) // not read and not a part: outside
+		}
+		r.out(outUnknown, e.Pos())
+		return true
+	})
 }
 
 // name checks a name that is not called.
@@ -986,7 +1045,7 @@ func (r *ranger) givesBack(fn *types.Func) bool {
 			if !ok || r.c.info.Defs[d.Name] != fn || d.Body == nil {
 				continue
 			}
-			quiet := &ranger{c: r.c, seen: map[string]bool{}, backs: r.backs}
+			quiet := &ranger{c: r.c, seen: map[string]bool{}, backs: r.backs, read: map[ast.Expr]bool{}}
 			quiet.h = newHolders(quiet, fn.Signature())
 			quiet.h.pointed = pointedIn(d.Body, r.c.info)
 			quiet.stmts(d.Body.List, quiet.h)
