@@ -188,7 +188,7 @@ func (t *translator) returnsBankCoins(call *gnolang.CallExpr) bool {
 			found = true
 			all = all && len(x.Results) == 1 && t.ti.stdlibCallAST(x.Results[0])
 		case *ast.DeferStmt: // it may set a named result after the return
-			all = all && len(u.typ.Results.List[0].Names) == 0
+			all = all && f.Signature().Results().Len() == 1 && f.Signature().Results().At(0).Name() == ""
 		case *ast.BranchStmt, *ast.LabeledStmt:
 			// where it goes on, a return is met
 		default:
