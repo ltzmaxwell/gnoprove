@@ -110,6 +110,8 @@ func (t *translator) curCallee(call *gnolang.CallExpr) (*types.Signature, string
 		}
 		realm, known := t.pkgRealm(m.Pkg())
 		return sig, realm, known
+	default:
+		unlisted(x, 0) // refused as a call target
 	}
 	return nil, "", false
 }
