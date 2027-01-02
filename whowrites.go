@@ -419,6 +419,8 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 						called[fun] = true
 					case *ast.SelectorExpr:
 						called[fun.Sel] = true
+					default:
+						unlisted(fun, 0) // no name to mark as called
 					}
 				case *ast.Ident:
 					switch o := ti.objectOf(x).(type) {
@@ -437,6 +439,15 @@ func (ti *typeIndex) codeIndexOf() *codeIndex {
 							ix.named = append(ix.named, nt)
 						}
 					}
+				case *ast.TypeSwitchStmt:
+					for _, c := range x.Body.List {
+						if o := ti.implicitOf(c); o != nil {
+							ix.given[o] = append(ix.given[o], nil)
+						}
+					}
+				case *ast.IncDecStmt: // a number is no reference and no function
+				default:
+					unlisted(x, kWrites|kBinds|kRuns) // the parts are visited
 				}
 				return true
 			})
@@ -614,6 +625,8 @@ func (ti *typeIndex) direct(e ast.Expr) types.Object {
 		if _, ok := typeUnder(ti.typeOfAST(x.X)).(*types.Array); ok {
 			return ti.direct(x.X)
 		}
+	default:
+		unlisted(x, 0) // nil: who asks then goes by the type
 	}
 	return nil
 }
@@ -825,6 +838,8 @@ func (s *writeScan) holds(e ast.Expr) bool {
 		return s.captures(x)
 	case *ast.BasicLit, *ast.BinaryExpr:
 		return false
+	default:
+		unlisted(x, 0) // true: it may
 	}
 	return true
 }
@@ -975,6 +990,8 @@ func (s *writeScan) place(e ast.Expr) bool {
 		return s.holds(x.X)
 	case *ast.CompositeLit, *ast.BasicLit, *ast.FuncLit:
 		return false
+	default:
+		unlisted(x, 0) // a place only if its value leads to one
 	}
 	return s.holds(e)
 }
@@ -1103,6 +1120,8 @@ func (s *writeScan) callees(x *ast.CallExpr) (out []callee, all bool) {
 			all = all && m.unit != nil
 		}
 		return out, all && len(out) > 0
+	default:
+		unlisted(f, 0) // no name: any function of its type
 	}
 	if cs, ok := s.exactly(fun, x.Args); ok {
 		return cs, true
@@ -1719,6 +1738,8 @@ func (s *writeScan) walk(u *codeUnit) {
 				s.box(s.ti.typeOfAST(x))
 			}
 			s.call(x)
+		default:
+			unlisted(x, kWrites|kBinds|kHands|kRuns) // the parts are visited
 		}
 		return true
 	})
