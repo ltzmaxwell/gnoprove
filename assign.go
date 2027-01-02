@@ -753,6 +753,9 @@ func (t *translator) inPlaceTarget(l gnolang.Expr) bool {
 			len(t.ti.embedPath(e.GetSpan(), string(e.Sel))) == 0
 	case *gnolang.IndexExpr:
 		return isMapType(t.ti.at(e.X.GetSpan())) || t.isArrayExpr(e.X)
+	case *gnolang.NameExpr, *gnolang.StarExpr: // a place of its own
+	default:
+		unlisted(l, kAny) // nothing else is a place to write to
 	}
 	return false
 }
@@ -833,6 +836,8 @@ func (t *translator) hasUserCall(e gnolang.Expr) bool {
 			if _, ok := t.unsafeFrameCall(call); ok {
 				return n, gnolang.TRANS_CONTINUE // a stack read the frame model reads itself: no effect
 			}
+		default:
+			unlisted(call.Func, 0) // taken for a user's function, just below
 		}
 		found = true
 		return n, gnolang.TRANS_SKIP
@@ -1061,6 +1066,8 @@ func (t *translator) storeInPlace(stmt gnolang.Node, l gnolang.Expr, op gnolang.
 		}
 		writeAll(&b, pre)
 		b.WriteString(t.setArrayElement(e, target, idx, rhs, indent))
+	default:
+		unlisted(l, kAny) // inPlaceTarget says yes to these two only
 	}
 	return b.String()
 }

@@ -892,6 +892,8 @@ func (t *translator) operandPure(op gnolang.Expr) bool {
 		case "nil", "true", "false":
 			return t.ti.isUniverse(x, string(x.Name))
 		}
+	default:
+		unlisted(op, 0) // copied, unless it is a constant or a package
 	}
 	if t.ti.isPackage(op.GetSpan()) {
 		return true
@@ -910,6 +912,9 @@ func (t *translator) funcPlace(op gnolang.Expr) bool {
 		return t.ti.methodOf(x.GetSpan(), string(x.Sel)) == nil && !t.ti.isPackage(x.X.GetSpan())
 	case *gnolang.IndexExpr, *gnolang.StarExpr, *gnolang.TypeAssertExpr:
 		return true
+	case *gnolang.CallExpr: // its result has a name by now (plain.go)
+	default:
+		unlisted(op, kRuns) // a literal, which nothing changes; no other kind is a function
 	}
 	return false
 }
@@ -1826,6 +1831,8 @@ func (t *translator) addressedLocals(fd *gnolang.FuncDecl) (raw map[string]*gnol
 					switch anc.(type) {
 					case *gnolang.ForStmt, *gnolang.RangeStmt:
 						inLoop = true
+					default:
+						unlisted(anc, kLoops) // only a loop comes back to lines above; hasGoto sees a goto
 					}
 				}
 				litLine := lit.GetSpan().Pos.Line
@@ -1872,6 +1879,8 @@ func (t *translator) addressedLocals(fd *gnolang.FuncDecl) (raw map[string]*gnol
 							earliestLit[name] = litLine
 							litUse[name] = cx
 						}
+					default:
+						unlisted(cn, 0) // a name not known as the literal's own only gives an outer one a cell
 					}
 					return cn, gnolang.TRANS_CONTINUE
 				})
@@ -1940,6 +1949,10 @@ func (t *translator) addressedLocals(fd *gnolang.FuncDecl) (raw map[string]*gnol
 						noteOuterWrite(string(rf.Name), x.GetSpan().End.Line)
 					}
 				}
+			case *gnolang.CallExpr: // &x, x[:] and x.M() give x a cell of its own, below or in boxArrays
+			case *gnolang.FuncDecl, *gnolang.ValueDecl, *gnolang.SwitchStmt: // a new variable, which no literal holds yet
+			default:
+				unlisted(n, kWrites|kBinds) // only what writes an outer variable; the parts are visited
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -2121,6 +2134,8 @@ func operandKind(e gnolang.Expr) string {
 		return "a field (&x.f)"
 	case *gnolang.IndexExpr:
 		return "an element (&x[i])"
+	default:
+		unlisted(e, 0) // text for a message
 	}
 	return fmt.Sprintf("%T", e)
 }
@@ -2204,6 +2219,8 @@ func (t *translator) locationOf(x gnolang.Expr, pre *[]string, indent string) (s
 			}
 			return t.fieldSlot(x, pre, indent), true
 		}
+	default:
+		unlisted(x, 0) // false: the caller refuses it
 	}
 	return "", false
 }
@@ -2229,6 +2246,8 @@ func (t *translator) noLocationWhy(e gnolang.Expr) string {
 		if _, ok := x.X.(*gnolang.StarExpr); ok {
 			return "taking the address of an element of a slice reached through a pointer, &(*s)[i], is unsupported: an element has no location of its own here"
 		}
+	default:
+		unlisted(e, 0) // refused all the same, in general words
 	}
 	return ""
 }
@@ -3331,6 +3350,8 @@ func calleeName(e gnolang.Expr) string {
 		return string(x.Sel)
 	case *gnolang.CallExpr:
 		return calleeName(x.Func)
+	default:
+		unlisted(e, 0) // "" finds a call only where no other starts
 	}
 	return ""
 }

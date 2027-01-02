@@ -599,6 +599,8 @@ func heldQuantifiers(e ast.Expr, held map[ast.Expr]bool) {
 			heldQuantifiers(x.Args[1], held)
 			heldQuantifiers(x.Args[2], held)
 		}
+	default:
+		unlisted(e, 0) // one left unmarked is read the strict way
 	}
 }
 
@@ -917,6 +919,8 @@ func numberIn(e ast.Expr) (*big.Int, bool) {
 		if v, ok := numberIn(x.X); ok && x.Op == token.SUB {
 			return v.Neg(v), true
 		}
+	default:
+		unlisted(e, 0) // no bound is seen, so the range is written out
 	}
 	return nil, false
 }
@@ -2373,6 +2377,8 @@ func (e *sugarEnv) words(src string) (string, string) {
 						switch parsed.(type) {
 						case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.CallExpr, *ast.ParenExpr, *ast.StarExpr, *ast.TypeAssertExpr, *ast.CompositeLit:
 							plain = true
+						default:
+							unlisted(parsed, 0) // put in brackets
 						}
 						if typ := e.collType(parsed); typ != nil {
 							switch nonNil(typ).(type) {
@@ -2521,6 +2527,8 @@ func isPermissionExpr(e ast.Expr) bool {
 		return isPermissionExpr(x.X)
 	case *ast.BinaryExpr:
 		return x.Op == token.QUO && isPermissionExpr(x.X) && isPermissionExpr(x.Y)
+	default:
+		unlisted(e, 0) // read as a place, which acc refuses when it is none
 	}
 	return false
 }
