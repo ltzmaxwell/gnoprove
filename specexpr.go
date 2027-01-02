@@ -48,6 +48,8 @@ func (s *specTrans) expr(e ast.Expr) string {
 		return s.deref(x)
 	case *ast.TypeAssertExpr:
 		return s.unbox(x)
+	default:
+		unlisted(e, 0) // refused below
 	}
 	return s.fail("%T is not in the ghost language yet; use `// @raw`", e)
 }
@@ -91,7 +93,7 @@ func (s *specTrans) ident(x *ast.Ident) string {
 		return s.fail("this function declares %s with more than one type, so which one it means is not known, which is unsupported: rename one", x.Name)
 	}
 	if local, ok := s.t.loopNames[x.Name]; ok && s.inBody {
-		return ident(local)
+		return cmp.Or(s.t.rename[local], ident(local))
 	}
 	gnoName := x.Name
 	if gno, ok := s.sc.renamed[x.Name]; ok {
@@ -141,6 +143,9 @@ func (s *specTrans) ident(x *ast.Ident) string {
 			}
 		}
 		return ident(x.Name)
+	}
+	if local, ok := s.t.rename[x.Name]; ok && s.inBody { // a type switch's name is each clause's own variable
+		return local
 	}
 	if _, own := s.t.bodyNames[x.Name]; own && s.inBody && s.sc.pkg != nil && s.sc.pkg.Scope().Lookup(x.Name) != nil {
 		return s.fail("the package and this function both declare %s, so which one it means is not known, which is unsupported: rename the local", x.Name)
@@ -506,6 +511,8 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 			f, _ := s.sc.pkg.Scope().Lookup(fn.Name).(*types.Func)
 			return soleResult(f)
 		}
+	default:
+		unlisted(e, 0) // a clause with any other kind is refused by expr
 	}
 	return nil
 }
@@ -601,6 +608,8 @@ func (s *specTrans) place(e ast.Expr) {
 		if id, ok := x.Fun.(*ast.Ident); ok && len(x.Args) == 1 && s.builtinName(id.Name) && (id.Name == "string" || id.Name == "address" || id.Name == "any") {
 			s.place(x.Args[0])
 		}
+	default:
+		unlisted(e, 0) // a name not noted is refused where a string has to be known
 	}
 }
 
@@ -623,6 +632,8 @@ func (s *specTrans) wideList(e ast.Expr) types.Type {
 				return s.wideList(x.Args[0])
 			}
 		}
+	default:
+		unlisted(e, 0) // told by its type, below
 	}
 	var elem types.Type
 	switch u := typeUnder(s.goType(e)).(type) {
@@ -869,6 +880,8 @@ func (s *specTrans) exprHasResource(e ast.Expr) bool {
 				}
 			}
 		}
+	default:
+		unlisted(e, 0) // Viper itself rejects a permission anywhere else
 	}
 	return false
 }
@@ -1442,6 +1455,8 @@ func (s *specTrans) funcCalled(x *ast.CallExpr) *types.Func {
 			f, _ := s.sc.pkg.Scope().Lookup(fn.Name).(*types.Func)
 			return f
 		}
+	default:
+		unlisted(fn, 0) // no name to call: refused by call
 	}
 	return nil
 }
@@ -2511,6 +2526,8 @@ func isSequence(e ast.Expr) bool {
 			return true
 		}
 		return fn.Name == "old" && len(x.Args) == 1 && isSequence(x.Args[0])
+	default:
+		unlisted(e, 0) // indexed as its type says; the wrong way is ill-typed Viper
 	}
 	return false
 }
@@ -2596,6 +2613,8 @@ func (s *specTrans) permission(e ast.Expr) string {
 		if x.Op.String() == "/" {
 			return fmt.Sprintf("%s/%s", s.permission(x.X), s.permission(x.Y))
 		}
+	default:
+		unlisted(e, 0) // refused below
 	}
 	return s.fail("a permission is a fraction like 1/2, or write or wildcard")
 }
@@ -2644,6 +2663,8 @@ func exprText(e ast.Expr) string {
 		if x.Len == nil {
 			return "[]" + exprText(x.Elt)
 		}
+	default:
+		unlisted(e, 0) // text for a message; as the name of a type or a word it matches none
 	}
 	return fmt.Sprintf("%T", e)
 }
@@ -2951,6 +2972,8 @@ func (s *specTrans) viperSortOfSpec(e ast.Expr, typ types.Type) string {
 				e = x.Args[0]
 				continue
 			}
+		default:
+			unlisted(e, 0) // sorted by its type below; a wrong sort is ill-typed Viper
 		}
 		break
 	}
@@ -3116,6 +3139,8 @@ func (s *specTrans) triggerTerm(x ast.Expr, bound map[string]bool) bool {
 		head = ok && bound[id.Name] && (isStringy(base) || isSequence(x.X) || isArrayValue(base))
 	case *ast.CallExpr:
 		head = !triggerlessCall(x)
+	default:
+		unlisted(x, 0) // no trigger: the author is asked for one
 	}
 	top := x
 	if !head {
@@ -3139,6 +3164,8 @@ func (s *specTrans) triggerTerm(x ast.Expr, bound map[string]bool) bool {
 			if triggerlessCall(m) {
 				ok = false
 			}
+		default:
+			unlisted(m, 0) // a trigger only says where the prover looks: a poor one proves less
 		}
 		return ok
 	})
@@ -3230,6 +3257,8 @@ func (s *specTrans) plainSame(e ast.Expr, typ types.Type) bool {
 			}
 			return fn.Name == "strLt" || fn.Name == "any" && s.plainSame(x.Args[0], s.typeOfSpec(x.Args[0]))
 		}
+	default:
+		unlisted(e, 0) // false: the caller refuses the ==
 	}
 	return false
 }
@@ -3332,6 +3361,9 @@ func (t *translator) localGoType(fd *gnolang.FuncDecl, name string) types.Type {
 			if ne, ok := st.Value.(*gnolang.NameExpr); ok && string(ne.Name) == name {
 				note(t.ti.at(ne.GetSpan()))
 			}
+		case *gnolang.FuncDecl, *gnolang.FuncLitExpr, *gnolang.SwitchStmt: // the scope types a parameter, and bodyType, asked first, a switch's name
+		default:
+			unlisted(n, kBinds) // only what declares a local types it; the parts are visited
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
