@@ -186,7 +186,11 @@ func (t *translator) eachRead(clause string, binder map[string]string, typs map[
 		at := func(e ast.Expr) []string { return r.paths(e, bound) }
 		whole := func(e ast.Expr) { // a struct or array used as a value is read whole
 			switch typeUnder(r.types.typeOfSpec(e)).(type) {
-			case nil, *types.Struct, *types.Array:
+			case nil:
+				if _, call := ast.Unparen(e).(*ast.CallExpr); !call { // what a call reads is asked below
+					read(at(e), e)
+				}
+			case *types.Struct, *types.Array:
 				read(at(e), e)
 			}
 		}
