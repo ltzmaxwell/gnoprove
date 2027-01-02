@@ -7,9 +7,11 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -142,6 +144,8 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 							typeAliases[s.Name.Name] = s.Type
 						}
 					}
+				default:
+					unlisted(s, kAny) // an import
 				}
 			}
 		}
@@ -749,6 +753,8 @@ func astExprTypeKeyAlias(e ast.Expr, aliases map[string]ast.Expr) string {
 		return "map[" + astExprTypeKeyAlias(x.Key, aliases) + "]" + astExprTypeKeyAlias(x.Value, aliases)
 	case *ast.ParenExpr:
 		return astExprTypeKeyAlias(x.X, aliases)
+	default:
+		unlisted(x, 0) // "" is equal to "": two such types are taken for the same
 	}
 	return ""
 }
@@ -849,6 +855,9 @@ func composeBodyAccess[T interface {
 					}
 				}
 			}
+		case *ast.TypeSwitchStmt: // its := is an AssignStmt
+		default:
+			unlisted(x, kBinds) // names nothing
 		}
 		return true
 	})
@@ -907,12 +916,19 @@ func composeBodyAccess[T interface {
 					walk(elt)
 				}
 			case *ast.CallExpr:
-				if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
-					walk(sel.X)
-				}
+				walk(x.Fun)
 				for _, a := range x.Args {
 					walk(a)
 				}
+			case *ast.FuncLit: // it may give back, or write, what its body names
+				ast.Inspect(x.Body, func(n ast.Node) bool {
+					if id, ok := n.(*ast.Ident); ok {
+						walk(id)
+					}
+					return true
+				})
+			default:
+				unlisted(x, kValue) // gives a new basic value
 			}
 		}
 		walk(e)
@@ -978,20 +994,34 @@ func composeBodyAccess[T interface {
 						}
 					}
 				}
+			case *ast.CallExpr: // any other call marks all its arguments as written
+				if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "copy" && len(x.Args) == 2 {
+					if addAliases(rootIdent(x.Args[0]), exprParams(x.Args[1])) {
+						changed = true
+					}
+				}
+			case *ast.FuncLit, *ast.IncDecStmt, *ast.TypeSwitchStmt: // a call of it marks its arguments; a number; its := is an AssignStmt
+			default:
+				unlisted(x, kWrites|kBinds) // gives no name a value
 			}
 			return true
 		})
+	}
+	// reached names the variable l is a part of and the parameters it may lead to;
+	// a part of what a call gives back (g().n) has no variable.
+	reached := func(l ast.Expr) (string, []string) {
+		r := rootIdent(l)
+		if r == "" {
+			return r, exprParams(l)
+		}
+		return r, slices.Collect(maps.Keys(aliases[r]))
 	}
 	recordWriteLHS := func(l ast.Expr) {
 		if _, bare := l.(*ast.Ident); bare {
 			return
 		}
-		r := rootIdent(l)
-		ps := aliases[r]
-		if len(ps) == 0 {
-			return
-		}
-		for param := range ps {
+		r, ps := reached(l)
+		for _, param := range ps {
 			info.writes[param] = true
 			info.reads[param] = true
 			if r == param {
@@ -1013,8 +1043,8 @@ func composeBodyAccess[T interface {
 		}
 	}
 	markRead := func(e ast.Expr, nested bool) {
-		r := rootIdent(e)
-		for param := range aliases[r] {
+		r, ps := reached(e)
+		for _, param := range ps {
 			info.reads[param] = true
 			if nested || r != param {
 				info.nested[param] = true
@@ -1052,7 +1082,8 @@ func composeBodyAccess[T interface {
 		case *ast.UnaryExpr:
 			if x.Op == token.AND {
 				if _, bare := x.X.(*ast.Ident); !bare {
-					for param := range aliases[rootIdent(x.X)] {
+					_, ps := reached(x.X)
+					for _, param := range ps {
 						info.writes[param] = true
 						info.opaqueWrite[param] = true
 					}
@@ -1103,6 +1134,14 @@ func composeBodyAccess[T interface {
 			for _, a := range x.Args {
 				markOpaqueWrite(a)
 			}
+		case *ast.RangeStmt:
+			_, bare := x.X.(*ast.Ident)
+			markRead(x.X, !bare)
+		case *ast.Ident, *ast.ParenExpr, *ast.TypeAssertExpr: // no read of what the value holds
+		case *ast.AssignStmt, *ast.IncDecStmt: // storeSites gave its places
+		case *ast.ReturnStmt: // its value is a node of its own
+		default:
+			unlisted(x, kLeads|kWrites|kHands) // reads and writes nothing itself
 		}
 		return true
 	})

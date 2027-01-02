@@ -148,7 +148,18 @@ func (t *translator) vaultHandedOut() string {
 			case *ast.Field:
 				return true
 			case *ast.SelectorExpr:
-				return true // its method, or the name of what is judged one step out
+				if _, method := ti.objectOf(p.Sel).(*types.Func); !money || !method {
+					return true // the name of what is judged one step out
+				}
+				out := at - 1
+				for ; out > 0; out-- {
+					if _, paren := up[out].(*ast.ParenExpr); !paren {
+						break
+					}
+				}
+				if call, ok := up[out].(*ast.CallExpr); ok && ast.Unparen(call.Fun) == p {
+					return true // its method, called at once
+				}
 			case *ast.AssignStmt:
 				if id, ok := p.Lhs[0].(*ast.Ident); ok && money && len(p.Lhs) == 1 {
 					if v, ok := ti.objectOf(id).(*types.Var); ok && v.Parent() != ti.pkg.Scope() && isBanker(v.Type()) && !results[v] {
@@ -177,6 +188,8 @@ func (t *translator) vaultHandedOut() string {
 				}
 			case *ast.ExprStmt:
 				return true
+			default:
+				unlisted(p, 0) // it is handed on or kept
 			}
 			what := "this realm's value, which makes one,"
 			if money {

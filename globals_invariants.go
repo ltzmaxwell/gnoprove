@@ -1151,6 +1151,8 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 				}
 				return checkPair(x.Left, x.Right) || checkPair(x.Right, x.Left)
 			}
+		default:
+			unlisted(x, 0) // false: no check of the latch is seen here
 		}
 		return false
 	}
@@ -1183,6 +1185,8 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 				}
 			}
 			return false
+		default:
+			unlisted(x, 0) // false: it may do anything
 		}
 		return false
 	}
@@ -1223,6 +1227,8 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 			}
 		case *gnolang.BlockStmt:
 			return terminatesBody(s.Body, fd, depth)
+		default:
+			unlisted(s, 0) // false: the body may go on
 		}
 		return false
 	}
@@ -1282,6 +1288,8 @@ func (t *translator) entryEnforcesLatch(methodName, guard string) bool {
 					callee = ident(string(fn.Name))
 				case *gnolang.SelectorExpr:
 					callee = t.methodCallee(fn)
+				default:
+					unlisted(fn, 0) // no callee: false below
 				}
 				if callee == "" {
 					return false
@@ -1987,6 +1995,8 @@ func (t *translator) slotWrites(fd *gnolang.FuncDecl, name string, st *types.Str
 					top = a
 					continue
 				}
+			default:
+				unlisted(a, 0) // it uses the place, and is judged below
 			}
 			break
 		}
@@ -2002,6 +2012,14 @@ func (t *translator) slotWrites(fd *gnolang.FuncDecl, name string, st *types.Str
 			}
 		case *gnolang.IncDecStmt:
 			w[f] = true
+		case *gnolang.RangeStmt:
+			if a.Key == top || a.Value == top {
+				w[f] = true
+			}
+		case *gnolang.SliceExpr:
+			if a.X == top && t.isArrayExpr(a.X) { // a second name for the array
+				w[f] = true
+			}
 		case *gnolang.RefExpr:
 			w[f], w[treeKey(f)] = true, true
 		case *gnolang.CallExpr:
@@ -2016,6 +2034,9 @@ func (t *translator) slotWrites(fd *gnolang.FuncDecl, name string, st *types.Str
 			default:
 				w[f], w[treeKey(f)] = true, true // handed on
 			}
+		case *gnolang.IndexExpr, *gnolang.TypeAssertExpr: // an index, or a copy of what the field holds
+		default:
+			unlisted(a, kWrites|kLeads) // the rest reads the field's value
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -2762,7 +2783,7 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 			if !ok {
 				return true
 			}
-			switch fun := call.Fun.(type) {
+			switch fun := ast.Unparen(call.Fun).(type) {
 			case *ast.Ident:
 				out = append(out, fun.Name)
 			case *ast.SelectorExpr:
@@ -2803,6 +2824,8 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 						}
 					}
 				}
+			default:
+				unlisted(fun, kAny&^kSpells) // a type converts, and calls nothing
 			}
 			return true
 		})
@@ -3287,6 +3310,8 @@ func (t *translator) pkgVarConstInit(name string, files []*gnolang.FileNode) str
 					case "nil":
 						return "null"
 					}
+				default:
+					unlisted(v, 0) // "": nothing is known of its start
 				}
 				return ""
 			}
@@ -3466,6 +3491,48 @@ func (t *translator) emitExportedTypeInvZeroChecks(files []*gnolang.FileNode) st
 	return out.String()
 }
 
+// runsUnknown: a call of fn runs a function value or an interface method, so
+// what it returns is not read off a body.
+func (t *translator) runsUnknown(fn gnolang.Expr) bool {
+	switch f := fn.(type) {
+	case *gnolang.NameExpr:
+		return t.ti.isLocalVar(f.GetSpan()) || t.ti.isGlobal(f.GetSpan())
+	case *gnolang.SelectorExpr:
+		if t.ti.isPackage(f.X.GetSpan()) {
+			return false
+		}
+		m := t.ti.methodOf(f.GetSpan(), string(f.Sel))
+		return m == nil || types.IsInterface(m.Signature().Recv().Type()) &&
+			!isRealmType(t.ti.at(f.X.GetSpan())) && !isRuntimeRealmType(t.ti.at(f.X.GetSpan()))
+	default:
+		unlisted(f, 0) // true: a literal, or a function out of another value
+		return true
+	}
+}
+
+// globalsHolding are the package's variables that may hold, or lead to, the
+// object a value of type typ refers to.
+func (t *translator) globalsHolding(typ types.Type) (out []string) {
+	if tup, ok := typ.(*types.Tuple); ok {
+		for v := range tup.Variables() {
+			out = append(out, t.globalsHolding(v.Type())...)
+		}
+		return out
+	}
+	if typ == nil || !isRefCarrying(typ) || t.ti == nil || t.ti.pkg == nil {
+		return nil
+	}
+	same := func(h types.Type) bool {
+		return isRefCarrying(h) && (types.AssignableTo(h, typ) || types.AssignableTo(typ, h))
+	}
+	for _, name := range slices.Sorted(maps.Keys(t.pkgVarNames)) {
+		if v, ok := t.ti.pkg.Scope().Lookup(string(name)).(*types.Var); ok && holdsType(v.Type(), same) {
+			out = append(out, string(name))
+		}
+	}
+	return out
+}
+
 // rootGlobalExpr walks selectors, indexes, slices, dereferences, composite
 // literals, type assertions, conversions, append, and calls returning globals,
 // returning every package-level variable reachable from e.
@@ -3515,8 +3582,15 @@ func (t *translator) rootGlobalExpr(e gnolang.Expr, aliases map[string]map[strin
 					callee = ident(string(fn.Name))
 				case *gnolang.SelectorExpr:
 					callee = t.methodCallee(fn)
+				default:
+					unlisted(fn, 0) // a function value: runsUnknown answers
 				}
 				for _, g := range t.fnRetGlobals[callee] {
+					found[g] = true
+				}
+			}
+			if t.runsUnknown(x.Func) {
+				for _, g := range t.globalsHolding(t.ti.at(x.GetSpan())) {
 					found[g] = true
 				}
 			}
@@ -3529,6 +3603,10 @@ func (t *translator) rootGlobalExpr(e gnolang.Expr, aliases map[string]map[strin
 			for g := range aliases[name] {
 				found[g] = true
 			}
+		case *gnolang.FuncLitExpr:
+			// a value of its own: what it names is reached by a call, which is asked about
+		default:
+			unlisted(x, kValue) // only a value can be, or hold, an object of a variable
 		}
 	}
 	walk(e)
@@ -3620,6 +3698,12 @@ func (t *translator) stmtsMutateGlobals(stmts gnolang.Body, ownCallees *[]string
 				e = x.X
 			case *gnolang.StarExpr:
 				e = x.X
+			case *gnolang.SliceExpr:
+				e = x.X
+			case *gnolang.TypeAssertExpr:
+				e = x.X
+			case *gnolang.RefExpr:
+				e = x.X
 			default:
 				return ""
 			}
@@ -3675,6 +3759,19 @@ func (t *translator) stmtsMutateGlobals(stmts gnolang.Body, ownCallees *[]string
 						}
 					}
 				}
+			case *gnolang.SwitchStmt: // its name is what it asks about
+				if addAlias(string(s.VarName), t.rootGlobalExpr(s.X, aliases)) {
+					changed = true
+				}
+			case *gnolang.CallExpr: // what a call keeps is marked below, but for copy
+				if t.ti.builtin(s.Func) == "copy" && len(s.Args) == 2 &&
+					addAlias(lhsRootLocal(s.Args[0]), t.rootGlobalExpr(s.Args[1], aliases)) {
+					changed = true
+				}
+			case *gnolang.FuncLitExpr: // a call marks what it hands to the parameters
+			case *gnolang.IncDecStmt: // a number names nothing
+			default:
+				unlisted(n, kWrites|kBinds) // only what gives a local a value
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -3707,6 +3804,13 @@ func (t *translator) stmtsMutateGlobals(stmts gnolang.Body, ownCallees *[]string
 			mark(t.rootGlobalExpr(s.X, aliases))
 		case *gnolang.CallExpr:
 			markAllGlobals := func() {
+				for _, a := range s.Args {
+					for _, g := range t.rootGlobalExpr(a, aliases) {
+						if isMutableGlobalType(g) {
+							mut[g] = true
+						}
+					}
+				}
 				if hasDyn != nil {
 					*hasDyn = true
 					return
@@ -3807,10 +3911,19 @@ func (t *translator) stmtsMutateGlobals(stmts gnolang.Body, ownCallees *[]string
 				}
 			case *gnolang.FuncLitExpr:
 				// Immediately invoked closure: its body is walked directly by Transcribe.
+				for _, a := range s.Args {
+					for _, g := range t.rootGlobalExpr(a, aliases) {
+						if isMutableGlobalType(g) {
+							mut[g] = true
+						}
+					}
+				}
 			default:
 				// Indirect call (returned/indexed/dereferenced function value).
 				markAllGlobals()
 			}
+		default:
+			unlisted(n, kWrites) // names were followed above, and a part is visited
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -3974,11 +4087,47 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 							e = x.X
 						case *gnolang.StarExpr:
 							e = x.X
+						case *gnolang.SliceExpr:
+							e = x.X
+						case *gnolang.TypeAssertExpr:
+							e = x.X
+						case *gnolang.RefExpr:
+							e = x.X
 						default:
 							return ""
 						}
 					}
 					return ""
+				}
+				// named: the local name may now be what gs are.
+				named := func(name string, gs []string) (added bool) {
+					if name == "" || name == "_" || len(gs) == 0 {
+						return false
+					}
+					if aliases[name] == nil {
+						aliases[name] = map[string]bool{}
+					}
+					for _, g := range gs {
+						added = added || !aliases[name][g]
+						aliases[name][g] = true
+					}
+					return added
+				}
+				// kept: a part of a package variable under to now holds what gs are.
+				kept := func(to gnolang.Expr, gs []string) (added bool) {
+					for _, g1 := range t.rootGlobalExpr(to, aliases) {
+						if strings.HasPrefix(g1, "\x01") {
+							continue
+						}
+						for _, g2 := range gs {
+							if piStr, isP := strings.CutPrefix(g2, "\x01p"); !isP {
+								added = linkGlobals(g1, g2) || added
+							} else if pi, err := strconv.Atoi(piStr); err == nil {
+								added = addParamGlobal(mname, pi, g1) || added
+							}
+						}
+					}
+					return added
 				}
 				for aChanged := true; aChanged; {
 					aChanged = false
@@ -3987,10 +4136,11 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 						if stage != gnolang.TRANS_ENTER {
 							return n, gnolang.TRANS_CONTINUE
 						}
-						if _, isLit := n.(*gnolang.FuncLitExpr); isLit {
-							return n, gnolang.TRANS_SKIP
-						}
 						switch s := n.(type) {
+						case *gnolang.FuncLitExpr: // who calls it is not known here
+							for _, p := range s.Type.Params {
+								aChanged = named(string(p.Name), t.globalsHolding(t.ti.at(p.Type.GetSpan()))) || aChanged
+							}
 						case *gnolang.AssignStmt:
 							for idx, lhs := range s.Lhs {
 								if len(s.Rhs) == 0 {
@@ -4035,7 +4185,14 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 									}
 								}
 							}
+						case *gnolang.SwitchStmt: // its name is what it asks about
+							aChanged = named(string(s.VarName), t.rootGlobalExpr(s.X, aliases)) || aChanged
 						case *gnolang.CallExpr:
+							if t.ti.builtin(s.Func) == "copy" && len(s.Args) == 2 {
+								gs := t.rootGlobalExpr(s.Args[1], aliases)
+								aChanged = named(lhsRootLocal(s.Args[0]), gs) || aChanged
+								changed = kept(s.Args[0], gs) || changed
+							}
 							var callee string
 							isMethodExpr := false
 							switch fn := s.Func.(type) {
@@ -4046,6 +4203,8 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 								if t.ti != nil && t.ti.denotesType(fn.X.GetSpan()) {
 									isMethodExpr = true
 								}
+							default:
+								unlisted(fn, 0) // a function value: what a literal keeps is seen in its body
 							}
 							if pmap := paramToGlobal[callee]; len(pmap) > 0 {
 								for ai, arg := range s.Args {
@@ -4132,6 +4291,9 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 									}
 								}
 							}
+						case *gnolang.IncDecStmt: // a number names nothing
+						default:
+							unlisted(n, kWrites|kBinds) // only what gives a name or a place a value
 						}
 						return n, gnolang.TRANS_CONTINUE
 					})

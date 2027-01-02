@@ -71,6 +71,8 @@ func (t *translator) foreignArgLocs(call *gnolang.CallExpr, foreign bool) ([]str
 		}
 	case *gnolang.NameExpr:
 		fn = t.ti.externFuncAt(f.GetSpan(), string(f.Name))
+	default:
+		unlisted(call.Func, kAny) // callTarget refuses a call of anything else
 	}
 	// A boxed struct value's reference field is read through a pure unbox with
 	// no permission cell to guard: a foreign call through it cannot be bounded.
@@ -1727,6 +1729,8 @@ func (t *translator) globalRoot(e gnolang.Expr) string {
 			if !t.locals[string(x.Name)] && t.ti.isGlobal(x.GetSpan()) {
 				return string(x.Name)
 			}
+		default:
+			unlisted(sel.X, 0) // "": less is known of the variable, and its ticket is missing
 		}
 		return ""
 	}

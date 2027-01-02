@@ -35,6 +35,8 @@ func readPromise(src string) *promise {
 			if !bound[x.Name] {
 				p.names[x.Name] = true
 			}
+		default:
+			unlisted(n, kBinds) // only a word names a thing; the parts are visited
 		}
 		return true
 	})
@@ -251,6 +253,8 @@ func ticketPlace(e ast.Expr) (root, path string) {
 		return root, path + "[]"
 	case *ast.SliceExpr:
 		return ticketPlace(x.X)
+	default:
+		unlisted(e, 0) // "": a place that starts at no name
 	}
 	return "", ""
 }

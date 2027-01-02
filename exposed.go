@@ -99,6 +99,14 @@ func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
 					}
 				}
 			}
+		case *gnolang.NameExpr, *gnolang.IndexExpr, *gnolang.StarExpr, *gnolang.TypeAssertExpr, *gnolang.CallExpr:
+			// these read a value, and give no slot of a local a second name
+		case *gnolang.SliceExpr:
+			// a sliced array lives in a header, which a call that may reach it refuses
+		case *gnolang.CompositeLitExpr, *gnolang.KeyValueExpr:
+			// each part is a value of its own, and is looked at
+		default:
+			unlisted(n, kValue) // only a value can hold a slot or a literal
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -115,6 +123,7 @@ func (t *translator) noteOrder(ns []gnolang.Node, n gnolang.Node) {
 		if x.Op == gnolang.GOTO {
 			t.straight = false
 		}
+	case *gnolang.ReturnStmt: // no line runs after it
 	case *gnolang.CallExpr, *gnolang.SelectorExpr:
 		for i := len(ns) - 1; i >= 0; i-- {
 			if st, ok := ns[i].(gnolang.Stmt); ok {
@@ -122,6 +131,8 @@ func (t *translator) noteOrder(ns []gnolang.Node, n gnolang.Node) {
 				return
 			}
 		}
+	default:
+		unlisted(n, kLoops|kJumps) // only what runs a line before one above it
 	}
 }
 
@@ -166,6 +177,8 @@ func refRootName(e gnolang.Expr) *gnolang.NameExpr {
 		case *gnolang.IndexExpr:
 			e = x.X
 		case *gnolang.RefExpr:
+			e = x.X
+		case *gnolang.StarExpr:
 			e = x.X
 		default:
 			return nil
@@ -259,6 +272,8 @@ func (t *translator) valueFlow(ns []gnolang.Node, ftype gnolang.TransField, idx 
 			nm := &p.NameExprs[idx]
 			return t.localFlow(string(nm.Name), nm, body, fname, ptr, depth)
 		}
+	default:
+		unlisted(p, 0) // "used as a value": it may leave
 	}
 	return "used as a value at " + at(ns[len(ns)-1])
 }
@@ -364,6 +379,18 @@ func (t *translator) recvReadPlain(fd *gnolang.FuncDecl) bool {
 	return plain
 }
 
+// placeKeeps: a write to the place l may keep a pointer, in it or as the key of
+// a map entry.
+func (t *translator) placeKeeps(l gnolang.Expr) bool {
+	if ix, ok := l.(*gnolang.IndexExpr); ok {
+		if kt := t.ti.at(ix.Index.GetSpan()); kt == nil || isRefCarrying(kt) {
+			return true
+		}
+	}
+	lt := t.ti.at(l.GetSpan())
+	return lt == nil || isRefCarrying(lt)
+}
+
 // ownCalleeMayEscapePtr reports whether calling an own static function/method
 // with a local pointer argument (&x) may store, return, capture, or forward
 // that pointer beyond the call frame.
@@ -390,6 +417,8 @@ func (t *translator) ownCalleeMayEscapePtr(call *gnolang.CallExpr) bool {
 					}
 				}
 			}
+		default:
+			unlisted(fn, 0) // no callee: what it is handed may leave
 		}
 		return nil
 	}
@@ -423,10 +452,16 @@ func (t *translator) ownCalleeMayEscapePtr(call *gnolang.CallExpr) bool {
 							escapes = true
 						}
 					case *gnolang.SelectorExpr, *gnolang.IndexExpr, *gnolang.StarExpr:
-						if lt := t.ti.at(lh.GetSpan()); lt == nil || isRefCarrying(lt) {
+						if t.placeKeeps(lh) {
 							escapes = true
 						}
+					default:
+						unlisted(lh, kAny) // nothing else stands on the left
 					}
+				}
+			case *gnolang.IncDecStmt: // m[p]++ keeps p
+				if _, ok := x.X.(*gnolang.IndexExpr); ok && t.placeKeeps(x.X) {
+					escapes = true
 				}
 			case *gnolang.RangeStmt:
 				for _, l := range []gnolang.Expr{x.Key, x.Value} {
@@ -436,9 +471,11 @@ func (t *translator) ownCalleeMayEscapePtr(call *gnolang.CallExpr) bool {
 							escapes = true
 						}
 					case *gnolang.SelectorExpr, *gnolang.IndexExpr, *gnolang.StarExpr:
-						if lt := t.ti.at(lh.GetSpan()); lt == nil || isRefCarrying(lt) {
+						if t.placeKeeps(lh) {
 							escapes = true
 						}
+					default:
+						unlisted(lh, kAny) // nothing else is a range's key or value
 					}
 				}
 			case *gnolang.ReturnStmt:
@@ -468,6 +505,8 @@ func (t *translator) ownCalleeMayEscapePtr(call *gnolang.CallExpr) bool {
 				} else {
 					escapes = true
 				}
+			default:
+				unlisted(n, kWrites|kHands) // only what stores or hands over; a local name stays
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -503,6 +542,8 @@ func (t *translator) ownCalleeMayEscapeFunc(call *gnolang.CallExpr, argIdx int) 
 					}
 				}
 			}
+		default:
+			unlisted(fn, 0) // no callee: what it is handed may leave
 		}
 		return nil
 	}
@@ -569,6 +610,10 @@ func (t *translator) ownCalleeMayEscapeFunc(call *gnolang.CallExpr, argIdx int) 
 							}
 						}
 					}
+				case *gnolang.RangeStmt, *gnolang.SwitchStmt, *gnolang.FuncLitExpr:
+					// what they name comes from a list, an interface or an argument: uses, below
+				default:
+					unlisted(x, kBinds) // gives no name the function
 				}
 				return n, gnolang.TRANS_CONTINUE
 			})
@@ -649,6 +694,8 @@ func (t *translator) ownStaticCallee(call *gnolang.CallExpr) bool {
 		}
 		sig, _ := m.Type().(*types.Signature)
 		return sig != nil && sig.Recv() != nil && !types.IsInterface(sig.Recv().Type())
+	default:
+		unlisted(f, 0) // not our own: it may keep what it is handed
 	}
 	return false
 }
@@ -660,6 +707,8 @@ func callText(e gnolang.Expr) string {
 		return string(x.Name)
 	case *gnolang.SelectorExpr:
 		return exprSrc(x.X) + "." + string(x.Sel)
+	default:
+		unlisted(x, 0) // words of a message only
 	}
 	return "a function value"
 }
@@ -677,6 +726,8 @@ func exprSrc(e gnolang.Expr) string {
 		return "*" + exprSrc(x.X)
 	case *gnolang.CallExpr:
 		return callText(x.Func) + "(...)"
+	default:
+		unlisted(x, 0) // words of a message only
 	}
 	return "a value"
 }

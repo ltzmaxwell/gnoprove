@@ -302,6 +302,8 @@ func (o *typeOut) typ(e ast.Expr) types.Type {
 		if x.Name == "_" {
 			return nil
 		}
+	default:
+		unlisted(x, 0) // unknown is noted: every type may be out
 	}
 	if o.unknown == "" {
 		o.unknown = "an expression of unknown type (" + types.ExprString(e) + " at " + o.ti.goFset.Position(e.Pos()).String() + ")"
@@ -323,7 +325,10 @@ func (o *typeOut) box(from, to types.Type) {
 	if o.puts[k] == nil {
 		o.puts[k] = map[string]types.Type{}
 	}
-	o.puts[k][typeKey(from)] = from
+	if o.puts[k][typeKey(from)] == nil {
+		o.puts[k][typeKey(from)] = from
+		o.promoted(from)
+	}
 }
 
 // putIn lists the types an interface place of type iface may hold.
@@ -448,12 +453,20 @@ func (o *typeOut) body(u *codeUnit, calls func(*types.Func)) {
 		case *ast.SelectorExpr:
 			if fn, ok := o.ti.objectOf(x.Sel).(*types.Func); ok {
 				typ := o.typ(x.X)
-				if r := fn.Type().(*types.Signature).Recv(); r != nil && typ != nil && isPointerType(r.Type()) && !isPointerType(typ) {
-					o.innerAddr(x.X, r.Type())
+				if r := fn.Type().(*types.Signature).Recv(); r != nil && typ != nil && isPointerType(r.Type()) {
+					_, path, _ := types.LookupFieldOrMethod(typ, true, fn.Pkg(), fn.Name())
+					if in := holderOf(typ, path); in == nil {
+						o.innerAddr(x.X, r.Type())
+					} else if !types.Identical(in, r.Type()) {
+						o.inner = append(o.inner, innerRef{elem: r.Type(), typ: in})
+					}
 				}
 			}
 		case *ast.CallExpr:
 			o.call(x)
+		case *ast.IndexExpr, *ast.StarExpr, *ast.ParenExpr, *ast.KeyValueExpr, *ast.IncDecStmt: // read a place or change a number; boxLit takes the pairs
+		default:
+			unlisted(x, kWrites|kBinds|kValue|kHands|kRuns) // moves no value
 		}
 		return true
 	})
@@ -558,16 +571,21 @@ func (o *typeOut) innerAddr(e ast.Expr, ref types.Type) {
 				break
 			}
 			typ := o.typ(x.X)
-			for _, emb := range o.embeddedPtrs(typ, x.Sel.Name) {
-				o.inner = append(o.inner, innerRef{elem: ref, typ: emb})
+			if typ == nil {
+				return // typ has set unknown
 			}
-			if !isPointerType(typ) {
+			var path []int
+			if v := o.ti.objectOf(x.Sel); v != nil {
+				_, path, _ = types.LookupFieldOrMethod(typ, true, v.Pkg(), v.Name())
+			}
+			if in.typ = holderOf(typ, path); in.typ == nil {
 				e = x.X
 				continue
 			}
-			in.typ = typ
 		case *ast.Ident:
 			in.v, _ = o.ti.objectOf(x).(*types.Var)
+		default:
+			unlisted(x, kValue) // nothing else is a place with an address
 		}
 		break
 	}
@@ -576,34 +594,34 @@ func (o *typeOut) innerAddr(e ast.Expr, ref types.Type) {
 	}
 }
 
-// embeddedPtrs are the embedded pointers a promoted field's path goes through.
-func (o *typeOut) embeddedPtrs(typ types.Type, name string) (out []types.Type) {
-	if typ == nil {
-		return nil
+// holderOf is the pointer to the object that the field or the receiver at the
+// end of path lies in, nil if it lies in the value of type typ itself. Where the
+// path ends at a pointer's own method, that is the receiver, in no object.
+func holderOf(typ types.Type, path []int) (in types.Type) {
+	if isPointerType(typ) {
+		in = typ
 	}
-	obj, path, _ := types.LookupFieldOrMethod(typ, true, o.ti.pkg, name)
-	if obj == nil {
-		// an unexported name of another package: any embedded pointer will do
-		if st, ok := typeUnder(derefType(typ)).(*types.Struct); ok {
-			for i := range st.NumFields() {
-				if f := st.Field(i); f.Embedded() && isPointerType(f.Type()) {
-					out = append(out, f.Type())
-				}
-			}
-		}
-		return out
-	}
-	for _, i := range path[:len(path)-1] {
+	for _, i := range path[:max(len(path)-1, 0)] {
 		st, ok := typeUnder(derefType(typ)).(*types.Struct)
 		if !ok {
-			return out
+			return in
 		}
-		typ = st.Field(i).Type()
-		if isPointerType(typ) {
-			out = append(out, typ)
+		if typ = st.Field(i).Type(); isPointerType(typ) {
+			in = typ
 		}
 	}
-	return out
+	return in
+}
+
+// promoted notes the receivers that the methods of a typ behind an interface
+// get of an embedded field: no selector names those.
+func (o *typeOut) promoted(typ types.Type) {
+	for sel := range types.NewMethodSet(typ).Methods() {
+		r := sel.Obj().Type().(*types.Signature).Recv()
+		if in := holderOf(typ, sel.Index()); in != nil && isPointerType(r.Type()) && !types.Identical(in, r.Type()) {
+			o.inner = append(o.inner, innerRef{elem: r.Type(), typ: in})
+		}
+	}
 }
 
 func derefType(typ types.Type) types.Type {
@@ -637,6 +655,8 @@ func (o *typeOut) call(x *ast.CallExpr) {
 		id = f
 	case *ast.SelectorExpr:
 		id = f.Sel
+	default:
+		unlisted(f, 0) // no function known: any code may run
 	}
 	if id != nil {
 		switch b := o.ti.objectOf(id).(type) {

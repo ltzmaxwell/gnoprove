@@ -666,6 +666,8 @@ func (t *translator) globalActualName(a gnolang.Expr, recv bool) string {
 		if recv && isStructValue(typ) {
 			return string(x.Name)
 		}
+	default:
+		unlisted(a, 0) // "": its tickets are not asked for, and the call fails to prove
 	}
 	return ""
 }
@@ -821,6 +823,8 @@ func (t *translator) callArg(a gnolang.Expr, contract string, ctx []string, iter
 			defer func() { t.slotUse = false }()
 			return t.expr(a, pre, indent)
 		}
+	default:
+		unlisted(a, 0) // refused just below
 	}
 	t.errorf(a.GetSpan(),
 		"unsupported: a callback supplied where %s is required must be a function literal, a package function, or a parameter bound to %s",
@@ -835,6 +839,8 @@ func describeArg(a gnolang.Expr) string {
 		return "a function literal"
 	case *gnolang.NameExpr:
 		return string(v.Name)
+	default:
+		unlisted(a, 0) // "": callArg refuses it; elsewhere it is text for a message
 	}
 	return ""
 }

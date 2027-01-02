@@ -87,6 +87,8 @@ func (sc *cxScope) addFile(f *ast.File) {
 							sc.fields[dblUnderscore(s.Name.Name)+"_"+name] = [2]string{s.Name.Name, name}
 						}
 					}
+				default:
+					unlisted(s, kAny) // an import
 				}
 			}
 		case *ast.FuncDecl:
@@ -160,11 +162,16 @@ func (sc *cxScope) addFile(f *ast.File) {
 								add(id.Name)
 							}
 						}
+					case *ast.TypeSwitchStmt: // its v := is an assignment, visited
+					default:
+						unlisted(n, kBinds) // only what names a variable
 					}
 					return true
 				})
 			}
 			sc.funcs[ownMethod(recv, d.Name.Name)] = fn
+		default:
+			unlisted(d, kAny) // no other declaration there is
 		}
 	}
 }
@@ -198,6 +205,8 @@ func types2str(e ast.Expr) string {
 		return "func"
 	case *ast.InterfaceType:
 		return "interface"
+	default:
+		unlisted(e, 0) // shown as ?
 	}
 	return "?"
 }

@@ -370,6 +370,9 @@ func (t *translator) targetOperands(l gnolang.Expr) []gnolang.Expr {
 		return []gnolang.Expr{x.X}
 	case *gnolang.StarExpr:
 		return []gnolang.Expr{x.X}
+	case *gnolang.NameExpr: // a variable is found without reading anything
+	default:
+		unlisted(l, kAny) // nothing else is a place to write to
 	}
 	return nil
 }
@@ -417,6 +420,8 @@ func (t *translator) addressOperands(e gnolang.Expr) []gnolang.Expr {
 		return []gnolang.Expr{e}
 	case *gnolang.StarExpr:
 		return []gnolang.Expr{x.X}
+	default:
+		unlisted(e, 0) // read whole and kept, before the right side runs
 	}
 	return []gnolang.Expr{e}
 }
@@ -486,6 +491,9 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 		if len(t.errs) == errs { // the others hold statements: expr checks their heads
 			t.refuseRunTwice(s, out)
 		}
+	case *gnolang.RangeStmt: // its head is an expression, which expr checks
+	default:
+		unlisted(s, kWrites|kHands|kRuns) // what runs no call by itself; statements inside come here too
 	}
 	return out
 }
@@ -1035,6 +1043,8 @@ func isLoop(s gnolang.Stmt) bool {
 	switch s.(type) {
 	case *gnolang.ForStmt, *gnolang.RangeStmt:
 		return true
+	default:
+		unlisted(s, kLoops) // no other statement has a body it repeats
 	}
 	return false
 }
@@ -1186,6 +1196,8 @@ func (t *translator) forAutoInvariants(b *strings.Builder, indent string, x *gno
 						if ne, ok := l.X.(*gnolang.NameExpr); ok {
 							name = string(ne.Name)
 						}
+					default:
+						unlisted(lhs, 0) // no invariant is offered for it, and each one offered is proved
 					}
 					if name == "" || name == "_" {
 						continue
@@ -1371,6 +1383,8 @@ func (t *translator) forAutoInvariants(b *strings.Builder, indent string, x *gno
 					}
 					dir = 2
 				}
+			default:
+				unlisted(cur, 0) // a counter moved unseen gets an invariant that fails its proof
 			}
 			return cur, gnolang.TRANS_CONTINUE
 		})
@@ -1974,6 +1988,12 @@ func funcDeclaresName(fd *gnolang.FuncDecl, target string) bool {
 					}
 				}
 			}
+		case *gnolang.FuncLitExpr:
+			for _, f := range slices.Concat(x.Type.Params, x.Type.Results) {
+				found = found || string(f.Name) == target
+			}
+		default:
+			unlisted(n, kBinds) // only a new name can clash
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -2392,6 +2412,11 @@ func (t *translator) bindSwitchVar(b *strings.Builder, x *gnolang.SwitchStmt,
 	}
 	name := t.fresh(typ)
 	t.rename[gno] = name
+	// What an earlier variable of this name led to says nothing about this one.
+	bound := gnolang.Nx(gno)
+	t.noteBoxAlias(bound, x.X)
+	t.noteRefAlias(bound, x.X)
+	t.noteRealmTaint(gno, x.X)
 	t.locals[name] = true
 	if goTyp != nil {
 		t.noteLocal(name, goTyp, nil)
@@ -2748,6 +2773,8 @@ func (t *translator) gotoRepeatsDefer(x *gnolang.DeferStmt) bool {
 				}
 			case *gnolang.BlockStmt:
 				each(y.Body, f)
+			default:
+				unlisted(s, kLoops|kBranches) // the others hold no statements; a literal's gotos are its own
 			}
 		}
 	}
@@ -2930,6 +2957,8 @@ func (t *translator) argType(a string, e gnolang.Expr) string {
 			return "Ref"
 		}
 		return ""
+	default:
+		unlisted(e, 0) // the type below only declares a copy of a: a wrong one is ill-typed Viper
 	}
 	if types.IsInterface(nonNil(t.ti.at(e.GetSpan()))) {
 		return ""
@@ -3155,6 +3184,8 @@ func namePath(e gnolang.Expr) string {
 		if base := namePath(x.X); base != "" {
 			return base + "." + string(x.Sel)
 		}
+	default:
+		unlisted(e, 0) // "" is no path: as the map walked or changed it counts as any map
 	}
 	return ""
 }
@@ -3243,8 +3274,13 @@ func declaredBy(s ast.Stmt) (names []string) {
 				}
 			case *ast.TypeSpec:
 				names = append(names, v.Name.Name)
+			default:
+				unlisted(v, kAny) // an import, which cannot stand here
 			}
 		}
+	case *ast.RangeStmt, *ast.TypeSwitchStmt: // their names live inside them
+	default:
+		unlisted(s, kBinds) // only what names something declares
 	}
 	return names
 }
@@ -3352,6 +3388,8 @@ func loopHeaderVars(s gnolang.Stmt) map[string]bool {
 				}
 			}
 		}
+	default:
+		unlisted(s, kLoops) // only a loop has a loop's header
 	}
 	return out
 }
@@ -3417,6 +3455,9 @@ func (t *translator) boxLoopInvariants(b *strings.Builder, indent string) []stri
 // assignedIn is what the statement n gives a value; `:=` makes new variables.
 func assignedIn(n gnolang.Node) []gnolang.Expr {
 	switch x := n.(type) {
+	case *gnolang.IncDecStmt:
+		return []gnolang.Expr{x.X}
+	case *gnolang.CallExpr: // writesTo looks at delete; no other call assigns what it names
 	case *gnolang.AssignStmt:
 		if x.Op != gnolang.DEFINE {
 			return x.Lhs
@@ -3425,6 +3466,8 @@ func assignedIn(n gnolang.Node) []gnolang.Expr {
 		if x.Op == gnolang.ASSIGN {
 			return slices.DeleteFunc([]gnolang.Expr{x.Key, x.Value}, func(e gnolang.Expr) bool { return e == nil })
 		}
+	default:
+		unlisted(n, kWrites) // only what writes; the parts are visited
 	}
 	return nil
 }
@@ -3663,6 +3706,8 @@ func (t *translator) carriedRangeUnsafe(body gnolang.Body, subj string) bool {
 						if x.Op != gnolang.DEFINE && t.viperName(string(lx.Name)) == subj {
 							unsafe = true
 						}
+					default:
+						unlisted(l, kAny) // nothing else is a place to write to
 					}
 				}
 			case *gnolang.RangeStmt: // into places: the layer rewrites one into names
@@ -3671,12 +3716,17 @@ func (t *translator) carriedRangeUnsafe(body gnolang.Body, subj string) bool {
 				switch x.X.(type) {
 				case *gnolang.IndexExpr, *gnolang.StarExpr, *gnolang.SelectorExpr:
 					unsafe = true
+				case *gnolang.NameExpr: // a number, so neither the slice nor its memory
+				default:
+					unlisted(x.X, kAny) // nothing else is a place to write to
 				}
 			case *gnolang.CallExpr:
 				if b := t.ti.builtin(x.Func); b == "len" || b == "cap" {
 					return n, gnolang.TRANS_CONTINUE
 				}
 				unsafe = true
+			default:
+				unlisted(n, kWrites|kRuns) // a new name is not the slice; the parts are visited
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -3794,6 +3844,10 @@ func (t *translator) refuseWholeArrayAssign(fd *gnolang.FuncDecl) {
 			if n, ok := x.X.(*gnolang.NameExpr); ok && isArrayType(t.ti.at(x.GetSpan())) {
 				structShared[string(n.Name)] = true
 			}
+		case *gnolang.CallExpr, *gnolang.CompositeLitExpr, *gnolang.KeyValueExpr, *gnolang.FuncLitExpr: // a new value, in no variable
+		case *gnolang.StarExpr, *gnolang.RefExpr, *gnolang.SliceExpr, *gnolang.TypeAssertExpr: // a pointer to an array is refused where it is made
+		default:
+			unlisted(e, kValue) // only a place in a variable can be shared
 		}
 	}
 	type overwrite struct {
@@ -3841,6 +3895,10 @@ func (t *translator) refuseWholeArrayAssign(fd *gnolang.FuncDecl) {
 					}
 				}
 			}
+		case *gnolang.CallExpr: // a method's own &x.f or x.f[:] is refused, or seen by detachesField
+		case *gnolang.IncDecStmt: // a number
+		default:
+			unlisted(n, kWrites|kHands) // only what shares or writes a place; the parts are visited
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -3950,6 +4008,10 @@ func (t *translator) clearRefAliasesWrittenIn(body gnolang.Body, extra ...gnolan
 			case *gnolang.RangeStmt:
 				dropExpr(x.Key)
 				dropExpr(x.Value)
+			case *gnolang.IncDecStmt, *gnolang.CallExpr: // no pointer counts up, and one a call can change has no entry (noteRefAlias)
+			case *gnolang.ValueDecl, *gnolang.SwitchStmt, *gnolang.FuncLitExpr: // seen in its DeclStmt; bindSwitchVar; lifted alone
+			default:
+				unlisted(n, kWrites|kBinds) // only what gives a name a value; the parts are visited
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -4011,6 +4073,9 @@ func rangeBodyWritesName(body gnolang.Body, name string) bool {
 			case *gnolang.RangeStmt:
 				check(x.Key)
 				check(x.Value)
+			case *gnolang.CallExpr: // an i.M() that takes &i gives i a box, which the caller looks at
+			default:
+				unlisted(n, kWrites) // only what writes; the parts are visited
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})

@@ -49,7 +49,9 @@ jobs:
           PART: ${{ matrix.part }}
         run: |
           names=$(go test -tags corpus -list . .) # alone, so that a build error fails here
-          mine=$(printf '%s\n' "$names" | grep '^Test' | awk -v p="$PART" 'NR % 6 == p % 6' | paste -sd'|' -)
+          # The slowest come first, each in another part.
+          slow=$(printf '%s\n' TestWalkerComplete TestEqualCodeTyped TestP34CheckReadmeDetectsDrift TestRefusalsAreStable TestGolden TestUntestedPremises TestEqualSpellings)
+          mine=$( { echo "$slow"; printf '%s\n' "$names" | grep '^Test' | grep -vxF "$slow"; } | awk -v p="$PART" 'NR % 6 == p % 6' | paste -sd'|' -)
           test -n "$mine"
           go test -tags corpus -timeout 45m -run "^($mine)\$" .
           if [ "$PART" = 1 ]; then go test -tags corpus ./cmd/gnoprove-mcp ./prog-gen; fi

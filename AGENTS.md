@@ -330,6 +330,7 @@ Measure before and after; revert anything that only moves the cause.
 | `testdata/bad.gno` | the prover still rejecting what it should |
 | `TestNoNamelessDeclarations` | Viper the backend cannot parse, which loses a whole file |
 | `selfcheck.go`, on every run | a call, field, arity, result or name the file itself contradicts |
+| `brought.go`, on every run | a ticket an exported function asks an outsider for and takes for apart from the package's state or from another parameter, when no printed premise names the parameter |
 | `TestProbesAreWellFormed` | a vacuity probe the backend cannot read, without Docker |
 | `TestUntestedPremises` | an assumption no test runs that is neither explained in `oracle/ALLOW` nor in the backlog `oracle/UNTESTED` |
 | `fp-count.sh -check`, `-vm` | a wrong proof in `fp/LIST` coming back; the ledger page is generated from the list |
@@ -344,6 +345,7 @@ Measure before and after; revert anything that only moves the cause.
 | `check-waves.sh` | an upstream package whose verdict changed; `wave_status.py` writes the counts the READMEs quote |
 | `TestNoNewNameTextComparisons` | code that decides by a name's spelling; `oracle/NAMETEXT` lists the sites left |
 | `TestNoNewTextPatterns` | one more text pattern where a promise should be read with `promise.go`; `oracle/PATTERNS` holds the counts |
+| `TestEveryKindHasAnAnswer` | a new switch over kinds of code without a last answer: end it with `unlisted` (`kinds.go`), which refuses a kind nobody listed |
 | `TestEveryModuleIsExercised` | a library module no file uses, so nothing proves it still works |
 
 `TestEmits` exists because "it did not refuse" is too weak: `case nil:`

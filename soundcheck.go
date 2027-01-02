@@ -28,6 +28,7 @@ func selfCheckWithTranslator(vpr string, t *translator) []string {
 	out := selfCheck(vpr)
 	if t != nil {
 		out = append(out, checkEmittedSoundness(vpr, t)...)
+		out = append(out, unnamedTickets(vpr, t)...)
 	}
 	return out
 }

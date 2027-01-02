@@ -56,6 +56,14 @@ func boxedTypes(ti *typeIndex) []boxed {
 			put(dst(i), e)
 		}
 	}
+	// key gives k its place, for a write to m[k].
+	key := func(l ast.Expr) {
+		if ix, ok := ast.Unparen(l).(*ast.IndexExpr); ok {
+			if m, ok := underlying(info.TypeOf(ix.X)).(*types.Map); ok {
+				put(m.Key(), ix.Index)
+			}
+		}
+	}
 	var walk func(n ast.Node, res *types.Tuple)
 	walk = func(n ast.Node, res *types.Tuple) {
 		ast.Inspect(n, func(m ast.Node) bool {
@@ -72,12 +80,10 @@ func boxedTypes(ti *typeIndex) []boxed {
 			case *ast.AssignStmt:
 				puts(func(i int) types.Type { return typeOfAt(info, x.Lhs, i) }, x.Rhs)
 				for _, l := range x.Lhs {
-					if ix, ok := l.(*ast.IndexExpr); ok {
-						if m, ok := underlying(info.TypeOf(ix.X)).(*types.Map); ok {
-							put(m.Key(), ix.Index)
-						}
-					}
+					key(l)
 				}
+			case *ast.IncDecStmt:
+				key(x.X)
 			case *ast.ValueSpec:
 				if x.Type != nil {
 					loc = in != nil
@@ -88,6 +94,8 @@ func boxedTypes(ti *typeIndex) []boxed {
 				for _, typ := range rangedInto(info, x) {
 					out = append(out, boxed{typ: typ, at: x.X})
 				}
+				key(x.Key)
+				key(x.Value)
 			case *ast.CompositeLit:
 				putElems(info, x, put)
 			case *ast.SelectorExpr: // x.M as a value keeps x, and its call shows nobody that
@@ -134,6 +142,10 @@ func boxedTypes(ti *typeIndex) []boxed {
 					}
 				}
 				arg = false
+			case *ast.KeyValueExpr, *ast.FuncDecl, *ast.TypeSwitchStmt:
+				// its literal puts it; the call puts it; that takes out of an interface
+			default:
+				unlisted(x, kBuilds|kWrites|kBinds|kHands) // the parts are visited
 			}
 			return true
 		})
@@ -174,6 +186,8 @@ func knownPlace(p ast.Node) bool {
 		*ast.ParenExpr, *ast.SelectorExpr, *ast.StarExpr, *ast.UnaryExpr, *ast.BinaryExpr, *ast.IndexExpr, *ast.SliceExpr, *ast.TypeAssertExpr,
 		*ast.ExprStmt, *ast.IncDecStmt, *ast.IfStmt, *ast.ForStmt, *ast.SwitchStmt, *ast.CaseClause, *ast.DeferStmt, *ast.ArrayType:
 		return true
+	default:
+		unlisted(p, 0) // false: a value there counts as handed on
 	}
 	return false
 }
@@ -369,6 +383,10 @@ func (ti *typeIndex) staysGood(b boxed, name string) bool {
 				return true
 			}
 			good = good && ti.fieldOnly(x, up) && (param || x.Pos() < id.Pos() && !ti.runsAgain(up, v))
+		case *ast.BranchStmt: // a line above may run again
+			good = good && (param || x.Tok != token.GOTO)
+		default:
+			unlisted(x, 0) // v is met by its name alone, and the parts are visited
 		}
 		return true
 	})
@@ -422,6 +440,9 @@ func (ti *typeIndex) runsAgain(up []ast.Node, v *types.Var) bool {
 			if n.Pos() > v.Pos() {
 				return true
 			}
+		case *ast.ReturnStmt: // it ends the body
+		default:
+			unlisted(n, kLoops|kJumps) // staysGood looks for a goto
 		}
 	}
 	return false
@@ -484,6 +505,8 @@ func (ti *typeIndex) twinOf(o types.Object) ast.Node {
 				typ = ti.goInfo.TypeOf(x.Name)
 			case *ast.StructType:
 				typ = ti.goInfo.TypeOf(x)
+			default:
+				unlisted(x, 0) // only a struct of this package has the same hidden fields
 			}
 			if out == nil && typ != nil && !types.Identical(typ, o.Type()) && types.IdenticalIgnoreTags(typ.Underlying(), o.Type().Underlying()) {
 				out = n
@@ -558,6 +581,8 @@ func (t *translator) ruleReads(typ types.Type, binder, clause string, calls bool
 			if x.Name == binder && !done[x] {
 				whole(typ)
 			}
+		default:
+			unlisted(x, 0) // a binder in any other use is an Ident left over: all of T
 		}
 		return true
 	})
@@ -633,6 +658,10 @@ func (ti *typeIndex) addressOf(typ types.Type, fields map[*types.Var]bool) ast.N
 				return false
 			}
 			return along(sel.Recv(), part(x.X), sel.Index())
+		case *ast.Ident, *ast.StarExpr, *ast.SliceExpr, *ast.CallExpr, *ast.TypeAssertExpr, *ast.CompositeLit, *ast.UnaryExpr:
+			// a whole value, or what a reference leads to: no field is inline in one of T's
+		default:
+			unlisted(x, kValue) // nothing else is a place
 		}
 		return false
 	}
@@ -655,6 +684,10 @@ func (ti *typeIndex) addressOf(typ types.Type, fields map[*types.Var]bool) ast.N
 					e = x.X
 					promoted = along(sel.Recv(), part(e), sel.Index()[:len(sel.Index())-1])
 				}
+			case *ast.Ident, *ast.IndexExpr, *ast.StarExpr, *ast.ParenExpr, *ast.TypeAssertExpr, *ast.CallExpr:
+				// these read a value or follow a reference; a call's method is its selector
+			default:
+				unlisted(x, kLeads) // the parts are visited
 			}
 			if out == nil && e != nil && (promoted || part(e)) {
 				out = n
@@ -688,14 +721,30 @@ func (ti *typeIndex) keepsReceiver(sel *types.Selection) bool {
 			ast.Inspect(fd.Body, func(n ast.Node) bool {
 				switch x := n.(type) {
 				case *ast.SelectorExpr:
+					s := ti.goInfo.Selections[x]
 					if id, ok := ast.Unparen(x.X).(*ast.Ident); ok {
-						s := ti.goInfo.Selections[x]
 						whole[id] = s != nil && s.Kind() == types.FieldVal
+					} else if s != nil && s.Kind() == types.MethodVal { // of a part, by its address
+						_, ptr := types.Unalias(s.Obj().(*types.Func).Signature().Recv().Type()).(*types.Pointer)
+						kept = kept || ptr && !isPointer(s.Recv())
 					}
 				case *ast.UnaryExpr:
 					kept = kept || x.Op == token.AND
+				case *ast.SliceExpr:
+					_, isArr := underlying(ti.goInfo.TypeOf(x.X)).(*types.Array)
+					kept = kept || isArr
 				case *ast.Ident:
 					kept = kept || ti.goInfo.Uses[x] == recv && !whole[x]
+				case *ast.FuncLit: // it may run later, with what it names
+					ast.Inspect(x.Body, func(n ast.Node) bool {
+						id, ok := n.(*ast.Ident)
+						kept = kept || ok && ti.goInfo.Uses[id] == recv
+						return !kept
+					})
+				case *ast.IndexExpr, *ast.StarExpr, *ast.ParenExpr, *ast.TypeAssertExpr, *ast.CallExpr, *ast.CompositeLit, *ast.KeyValueExpr:
+					// the receiver in one is an Ident, asked on its own
+				default:
+					unlisted(x, kValue) // nothing else can hold the receiver
 				}
 				return true
 			})
@@ -771,6 +820,8 @@ func (t *translator) sharedRead(inv typeInv) string {
 				reads(x.(ast.Expr), bound, false)
 				return false
 			}
+		default:
+			unlisted(x, 0) // the parts are visited, down to the binder's own name
 		}
 		return true
 	})
@@ -811,6 +862,8 @@ func sharedPath(e ast.Expr, binder string, bound map[string]bool, typ types.Type
 			}
 		}
 		return name + "." + x.Sel.Name, at, through || pointsOut(at)
+	default:
+		unlisted(x, 0) // no path: sharedRead goes on into it, and counts a bare binder whole
 	}
 	return "", nil, false
 }

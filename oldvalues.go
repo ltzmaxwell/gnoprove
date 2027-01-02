@@ -76,6 +76,9 @@ func (s *specTrans) movedName(e ast.Expr) string {
 			}
 		}
 		return first(args...)
+	case *ast.StarExpr: // a place in memory: the name says where to look
+	default:
+		unlisted(x, kValue) // only what reads a variable or holds a value of one
 	}
 	return ""
 }
@@ -232,6 +235,9 @@ func (t *translator) setBetween(name, label string) bool {
 					sets = x.Lhs
 				case *ast.IncDecStmt:
 					sets = []ast.Expr{x.X}
+				case *ast.CallExpr: // a callee writes through an address: that variable is in memory, where old is right
+				default:
+					unlisted(n, kWrites) // only what sets a variable
 				}
 				for _, e := range sets {
 					if e == nil {
@@ -260,6 +266,8 @@ func (t *translator) setBetween(name, label string) bool {
 							if _, ends := lastOf(x).(*ast.ReturnStmt); ends && !around(x) && !jumpsBy(x, token.BREAK, token.CONTINUE) {
 								flows = false
 							}
+						default:
+							unlisted(n, kLoops) // flows stays as it is, and only loops come back
 						}
 					}
 					set = set || flows || again

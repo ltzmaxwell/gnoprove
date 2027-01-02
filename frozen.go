@@ -14,6 +14,7 @@ import (
 	"go/token"
 	"go/types"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
@@ -118,6 +119,8 @@ func (t *translator) calleeFunc(call *gnolang.CallExpr) *types.Func {
 		return t.ti.externFuncAt(fn.GetSpan(), string(fn.Name))
 	case *gnolang.SelectorExpr:
 		return t.ti.externFuncAt(fn.GetSpan(), string(fn.Sel))
+	default:
+		unlisted(fn, 0) // nil: a function value, whose code the callers take as unknown, or a type
 	}
 	return nil
 }
@@ -266,6 +269,9 @@ func (t *translator) exprFromPState(e gnolang.Expr) bool {
 				return true
 			}
 		}
+	case *gnolang.FuncLitExpr: // what it captures or returns, keptByOwn follows
+	default:
+		unlisted(x, kValue) // only what leads to a start value or holds one
 	}
 	return false
 }
@@ -389,6 +395,10 @@ func (ti *typeIndex) funcReturnsPStateSlotAST(fn *types.Func, slot int, seen map
 						}
 					}
 				}
+			case *ast.IndexExpr, *ast.SliceExpr, *ast.StarExpr, *ast.ParenExpr, *ast.TypeAssertExpr, *ast.UnaryExpr:
+				// these begin at a name or a call, which is visited
+			default:
+				unlisted(n, kLeads) // only names lead to a package variable, and parts are visited
 			}
 			return true
 		})
@@ -398,45 +408,64 @@ func (ti *typeIndex) funcReturnsPStateSlotAST(fn *types.Func, slot int, seen map
 	// Fixed-point propagate local variables that receive a /p/ package variable
 	// or a reference returned by another /p/ getter. Package vars merely read in
 	// guards or `panic(Err...)` do not taint fresh constructor return values.
-	for changed := true; changed; {
+	given := false // code of its own got such a reference and may keep it anywhere
+	changed := true
+	taint := func(l ast.Expr) { // a number or a text holds no reference
+		if nm := rootIdent(l); nm != "" && nm != "_" && !aliases[nm] && holdsRef(ti.typeOfAST(l)) {
+			aliases[nm] = true
+			changed = true
+		}
+	}
+	for changed {
 		changed = false
 		ast.Inspect(root.Body, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.AssignStmt:
-				if len(x.Rhs) == len(x.Lhs) {
-					for i, l := range x.Lhs {
-						if !exprReachesPStateSlot(x.Rhs[i], 0) {
-							continue
-						}
-						if nm := rootIdent(l); nm != "" && nm != "_" && !aliases[nm] {
-							aliases[nm] = true
-							changed = true
-						}
-					}
-				} else if len(x.Rhs) == 1 && len(x.Lhs) > 1 {
-					for i, l := range x.Lhs {
-						if !exprReachesPStateSlot(x.Rhs[0], i) {
-							continue
-						}
-						if nm := rootIdent(l); nm != "" && nm != "_" && !aliases[nm] {
-							aliases[nm] = true
-							changed = true
-						}
+				for i, l := range x.Lhs {
+					if len(x.Rhs) == len(x.Lhs) && exprReachesPStateSlot(x.Rhs[i], 0) ||
+						len(x.Rhs) < len(x.Lhs) && exprReachesPStateSlot(x.Rhs[0], i) {
+						taint(l)
 					}
 				}
 			case *ast.ValueSpec:
 				for i, nm := range x.Names {
-					if nm == nil || nm.Name == "_" || aliases[nm.Name] {
-						continue
-					}
-					if i < len(x.Values) && exprReachesPStateSlot(x.Values[i], 0) {
-						aliases[nm.Name] = true
-						changed = true
+					if len(x.Values) == len(x.Names) && exprReachesPStateSlot(x.Values[i], 0) ||
+						len(x.Values) == 1 && len(x.Names) > 1 && exprReachesPStateSlot(x.Values[0], i) {
+						taint(nm)
 					}
 				}
+			case *ast.RangeStmt:
+				if exprReachesPStateSlot(x.X, 0) {
+					taint(x.Key)
+					taint(x.Value)
+				}
+			case *ast.CallExpr: // what gets such a reference may keep it, and so may what it is called on
+				if !slices.ContainsFunc(x.Args, exprReachesPState) {
+					break
+				}
+				for _, a := range x.Args {
+					taint(a)
+				}
+				switch f := ast.Unparen(x.Fun).(type) {
+				case *ast.Ident:
+					_, ok := fn.Pkg().Scope().Lookup(f.Name).(*types.Func)
+					given = given || ti.builtinAST(f) == "" && (!ok || sh[f.Name]) // a closure may keep it in any local
+				case *ast.SelectorExpr:
+					taint(f.X)
+				default:
+					unlisted(f, 0) // no name says who runs: given
+					given = true
+				}
+			case *ast.TypeSwitchStmt, *ast.IncDecStmt, *ast.FuncLit:
+				// its assignment is visited; a number; and a closure's parameters are asked at its calls
+			default:
+				unlisted(x, kWrites|kBinds) // only what sets a local; the parts are visited
 			}
 			return true
 		})
+	}
+	if given {
+		return true
 	}
 	var namedResultList []string
 	if root.Type.Results != nil {
@@ -640,6 +669,10 @@ func (ti *typeIndex) rootedAt(e ast.Expr, names map[string]bool, bare bool) bool
 				return true
 			}
 		}
+	case *ast.FuncLit:
+		return true // may name one
+	default:
+		unlisted(x, kValue) // only what leads to a name or holds one
 	}
 	return false
 }

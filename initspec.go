@@ -131,6 +131,8 @@ func generateSidecarSpec(input, specOutPath string, w io.Writer) error {
 					numReturn:  numRet,
 					firstParam: firstParam,
 				})
+			default:
+				unlisted(d, kAny) // no other declaration there is
 			}
 		}
 	}

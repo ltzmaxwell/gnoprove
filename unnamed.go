@@ -74,6 +74,8 @@ func (ti *typeIndex) unnamedFromOutside() []types.Type {
 				if fn := staticCallee(ti.goInfo, x); fn == nil || !own(fn) {
 					note(ti.goInfo.TypeOf(x))
 				}
+			default:
+				unlisted(n, kRuns) // only a call brings a value from other code
 			}
 			return true
 		})

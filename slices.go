@@ -120,6 +120,8 @@ func (t *translator) reslice(x *gnolang.SliceExpr, pre *[]string, indent string)
 		case *gnolang.SelectorExpr:
 			t.errorf(x.GetSpan(), "slicing the array field .%s of a struct used by value is unsupported: every copy of the struct would need its own buffer", n.Sel)
 			return "0"
+		default:
+			unlisted(x.X, 0) // refused just below
 		}
 		t.errorf(x.GetSpan(), "slicing a local array is unsupported: it is a value here, so the slice could not write back to it (an array FIELD the package slices does live on the heap)")
 		return "0"
@@ -947,6 +949,8 @@ func constIndex(e gnolang.Expr) (int, bool) {
 	case *gnolang.ConstExpr:
 		n, err := strconv.ParseInt(strings.TrimSpace(k.Source.String()), 0, 0)
 		return int(n), err == nil
+	default:
+		unlisted(e, 0) // false: the caller refuses it
 	}
 	return 0, false
 }
@@ -1110,13 +1114,14 @@ func (t *translator) copySlice(call *gnolang.CallExpr, pre *[]string, indent str
 		return "0"
 	}
 	if v := t.realmValueIn(call.Args[1]); v != nil {
-		if root := t.localRootName(call.Args[0]); root != "" {
-			t.markRealmTainted(root)
-		}
-		if t.persists(call.Args[0]) || t.persistsRef(call.Args[0]) {
+		t.markRealmTainted(t.localRootName(call.Args[0]))
+		t.markRealmTainted(anyLocal) // another name may hold the same list
+		if t.persists(call.Args[0]) || t.persistsRef(call.Args[0]) || t.realmTainted[keptLocal] {
 			t.errorf(call.GetSpan(), "unsupported: copying the realm value %s into %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(call.Args[0]))
 			return "0"
 		}
+	} else {
+		t.noteFromKept(call.Args[1], t.ti.at(call.Args[1].GetSpan()))
 	}
 	if t.chainCoinsPureActive() && t.ti != nil && isChainCoinsOrCoinSlice(t.ti.at(call.Args[0].GetSpan())) {
 		t.errorf(call.GetSpan(), "mutating an element of chain.Coins via copy is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
@@ -1286,6 +1291,8 @@ func (t *translator) isUnaliasedAppendCoinsLocal(arg gnolang.Expr) bool {
 					if fn, ok := r.Func.(*gnolang.NameExpr); ok && t.ti.isBuiltin(fn.GetSpan()) && (fn.Name == "make" || fn.Name == "append") {
 						return n, gnolang.TRANS_CONTINUE
 					}
+				default:
+					unlisted(p.Rhs[0], 0) // not safe, just below
 				}
 			}
 		case *gnolang.CallExpr:
@@ -1301,6 +1308,8 @@ func (t *translator) isUnaliasedAppendCoinsLocal(arg gnolang.Expr) bool {
 			if fn, ok := p.Func.(*gnolang.NameExpr); ok && t.ti.isBuiltin(fn.GetSpan()) && (fn.Name == "len" || fn.Name == "cap") {
 				return n, gnolang.TRANS_CONTINUE
 			}
+		default:
+			unlisted(parent, 0) // not safe, just below
 		}
 		safe = false
 		return n, gnolang.TRANS_CONTINUE
@@ -1314,9 +1323,10 @@ func (t *translator) isUnaliasedAppendCoinsLocal(arg gnolang.Expr) bool {
 // array. The helper consumes the whole range up to the capacity, so no such
 // slice can exist and the two cases cannot be told apart.
 func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent string) string {
-	if len(call.Args) >= 2 && (t.persists(call.Args[0]) || t.persistsRef(call.Args[0])) {
-		for _, elem := range call.Args[1:] {
-			if v := t.realmValueIn(elem); v != nil {
+	for _, elem := range call.Args[1:] {
+		if v := t.realmValueIn(elem); v != nil {
+			t.markRealmTainted(anyLocal) // another name may hold the same list
+			if t.persists(call.Args[0]) || t.persistsRef(call.Args[0]) || t.realmTainted[keptLocal] {
 				t.errorf(call.GetSpan(), "unsupported: appending the realm value %s into %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(call.Args[0]))
 				return "0"
 			}

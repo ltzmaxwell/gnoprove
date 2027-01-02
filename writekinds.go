@@ -182,6 +182,12 @@ func (s *writeScan) widens() (yes bool) {
 						yes = yes || typ == nil || types.IsInterface(typ)
 					}
 				}
+			case *ast.CallExpr: // print asks for String and Error
+				if b := s.ti.builtinAST(x.Fun); b == "print" || b == "println" {
+					yes = yes || s.anyHolds(x.Args) || s.given.anyHolds(x.Args)
+				}
+			default:
+				unlisted(x, kRuns) // no other kind asks what an interface holds
 			}
 			return !yes
 		})
@@ -258,6 +264,8 @@ func (s *writeScan) written(e ast.Expr) types.Type {
 			return s.written(x.X)
 		}
 		return in
+	default:
+		unlisted(x, 0) // nil: a variable, or a type not known
 	}
 	return nil
 }
@@ -538,6 +546,14 @@ func (s *writeScan) makes(u *codeUnit, k *writeKinds) {
 				case *types.Slice, *types.Map:
 					made(typ)
 				}
+				if b := s.ti.builtinAST(x.Fun); b == "print" || b == "println" { // String and Error run
+					for _, c := range s.ti.printed(x) {
+						cs, _ := s.callees(c)
+						for _, c := range cs {
+							s.reach(c.unit, false)
+						}
+					}
+				}
 				return true
 			}
 			if sig, _ := typeUnder(s.ti.typeOfAST(x.Fun)).(*types.Signature); sig != nil && sig.Variadic() {
@@ -550,6 +566,10 @@ func (s *writeScan) makes(u *codeUnit, k *writeKinds) {
 			if !all {
 				found(typ)
 			}
+		case *ast.FuncLit, *ast.KeyValueExpr:
+			// a closure is no memory a rule can name; a field's literal is asked
+		default:
+			unlisted(x, kBuilds|kRuns) // a variable is an Ident of its own
 		}
 		return true
 	})
@@ -710,6 +730,8 @@ func (t *translator) runsCaught(body *ast.BlockStmt, all bool) {
 				id = f.Sel
 			case *ast.FuncLit:
 				return true
+			default:
+				unlisted(f, 0) // no name: it may recover
 			}
 			fn, _ := t.ti.objectOf(id).(*types.Func)
 			if fn == nil || fn.Pkg() != t.ti.pkg {
@@ -725,10 +747,14 @@ func (t *translator) runsCaught(body *ast.BlockStmt, all bool) {
 				id = f
 			case *ast.SelectorExpr:
 				id = f.Sel
+			default:
+				unlisted(f, 0) // caught has the functions used as values, and the literals are visited
 			}
 			if fn, ok := t.ti.objectOf(id).(*types.Func); ok && all && fn.Pkg() == t.ti.pkg {
 				t.noteCaught(fn)
 			}
+		default:
+			unlisted(x, kRuns) // a deferred call is a node of its own
 		}
 		return true
 	})

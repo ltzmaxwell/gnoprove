@@ -898,6 +898,10 @@ func (t *translator) fnPlace(a gnolang.Expr) (string, string, bool) {
 		if !t.locals[string(v.Name)] && t.ti.isGlobal(v.GetSpan()) {
 			return t.slotGlobals[string(v.Name)], "the package-level " + string(v.Name), true
 		}
+	case *gnolang.IndexExpr, *gnolang.StarExpr: // never a slot, and &slot is refused
+	case *gnolang.CallExpr, *gnolang.FuncLitExpr, *gnolang.TypeAssertExpr: // a value, not a place
+	default:
+		unlisted(a, kValue) // nothing else is a function
 	}
 	return "", "", false
 }
@@ -992,6 +996,8 @@ func (t *translator) fnEscapes(a gnolang.Expr) bool {
 		return exported(string(v.Sel))
 	case *gnolang.NameExpr:
 		return exported(string(v.Name))
+	default:
+		unlisted(a, 0) // false: the caller refuses it
 	}
 	return false
 }
@@ -1011,6 +1017,10 @@ func (t *translator) unslottedValue(what string, rhs gnolang.Expr) bool {
 		} else if t.ti.methodOf(v.GetSpan(), string(v.Sel)) != nil {
 			val = "the method value ." + string(v.Sel)
 		}
+	case *gnolang.FuncLitExpr: // proved on its own, for any caller
+	case *gnolang.CallExpr, *gnolang.IndexExpr, *gnolang.StarExpr, *gnolang.TypeAssertExpr: // from elsewhere: a call of it is opaque
+	default:
+		unlisted(rhs, kValue) // nothing else is a function
 	}
 	if val == "" {
 		return false

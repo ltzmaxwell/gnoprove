@@ -267,6 +267,9 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 				if t, ok := types.Unalias(info.TypeOf(x)).(*types.Named); ok && !turned[x] {
 					note(x, "the comparison %s put where a %s goes is unsupported: the VM leaves it a bool, so write %s(...) around it", types.ExprString(x), t.Obj().Name(), t.Obj().Name())
 				}
+			case *ast.IncDecStmt, *ast.TypeSwitchStmt: // adds a 1 of x's type; keeps the type found
+			default:
+				unlisted(x, kWrites|kBinds|kHands) // gives no value a place; a literal's values are eachPut's
 			}
 			return true
 		}
@@ -302,6 +305,8 @@ func looseResult(e ast.Expr, info *types.Info) bool {
 		if x.Op == token.LAND || x.Op == token.LOR {
 			return info.Types[x].Value != nil && (looseResult(x.X, info) || looseResult(x.Y, info))
 		}
+	default:
+		unlisted(x, 0) // looseConst answers below
 	}
 	return looseConst(e, info)
 }
@@ -324,6 +329,10 @@ func namelessIn(f *ast.File, info *types.Info) func(ast.Expr) bool {
 		case *ast.CallExpr:
 			id, ok := ast.Unparen(x.Fun).(*ast.Ident)
 			return ok && builtinObject(info.Uses[id]) == "append" && len(x.Args) > 0 && is(x.Args[0])
+		case *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr, *ast.TypeAssertExpr, *ast.UnaryExpr:
+			return false // a place and an assertion give their own type, and &x is reported where it stands
+		default:
+			unlisted(x, kLeads) // has the type it names
 		}
 		return false
 	}
@@ -348,6 +357,10 @@ func namelessIn(f *ast.File, info *types.Info) func(ast.Expr) bool {
 						note(x.Names[i], v)
 					}
 				}
+			case *ast.RangeStmt, *ast.TypeSwitchStmt, *ast.FuncLit, *ast.FuncDecl:
+				// an element, or a written type; := is an AssignStmt
+			default:
+				unlisted(x, kBinds) // names nothing
 			}
 			return true
 		})
@@ -385,6 +398,8 @@ func markTurned(e ast.Expr, turned map[ast.Expr]bool) {
 			markTurned(x.X, turned)
 			markTurned(x.Y, turned)
 		}
+	default:
+		unlisted(x, 0) // not marked: reported
 	}
 }
 
@@ -421,6 +436,8 @@ func roundsTwice(e ast.Expr, info *types.Info) bool {
 			return wholeConst(info.Uses[x.Sel])
 		case *ast.Ident:
 			return wholeConst(info.Uses[x])
+		default:
+			unlisted(x, 0) // no constant is made of anything else
 		}
 		return false
 	}
@@ -475,6 +492,8 @@ func looseConst(e ast.Expr, info *types.Info) bool {
 		}
 		b, ok := c.Type().(*types.Basic)
 		return ok && b.Info()&types.IsUntyped != 0
+	default:
+		unlisted(x, 0) // no constant, or one that names its type
 	}
 	return false
 }
@@ -496,6 +515,8 @@ func looseShift(e ast.Expr, info *types.Info) bool {
 		}
 		l, r := looseShift(x.X, info), looseShift(x.Y, info)
 		return l && (r || looseConst(x.Y, info)) || r && looseConst(x.X, info)
+	default:
+		unlisted(x, 0) // only an operator leaves a shifted constant without a type
 	}
 	return false
 }
@@ -515,6 +536,8 @@ func typelessOnVM(e ast.Expr, info *types.Info) bool {
 			return typelessOnVM(x.X, info) || looseResult(x.X, info)
 		}
 		return comparison(x.Op) || typelessOnVM(x.X, info) && looseResult(x.Y, info) || typelessOnVM(x.Y, info) && looseResult(x.X, info)
+	default:
+		unlisted(x, 0) // only an operator leaves a value without a type
 	}
 	return false
 }
@@ -531,6 +554,8 @@ func mixedShift(e ast.Expr, info *types.Info) bool {
 			return mixedShift(x.X, info)
 		}
 		return looseShift(x.X, info) != looseShift(x.Y, info) || mixedShift(x.X, info) || mixedShift(x.Y, info)
+	default:
+		unlisted(x, 0) // joins nothing
 	}
 	return false
 }

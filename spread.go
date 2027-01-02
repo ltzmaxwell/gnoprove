@@ -96,6 +96,8 @@ func spreadArgs(files []*ast.File, info *types.Info, pkg *types.Package) {
 				fun.Type = types.NewSignatureType(nil, nil, nil, nil, sig, false)
 				info.Types[lit] = fun
 				x.Fun, x.Args = lit, nil
+			default:
+				unlisted(n, kRuns) // no other kind holds a list of statements, or is a call
 			}
 			return true
 		})

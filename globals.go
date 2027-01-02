@@ -1199,6 +1199,10 @@ func (t *translator) findWrittenGlobals(files []*gnolang.FileNode, srcs [][]stri
 						if typ := t.ti.at(x.X.GetSpan()); t.pointerReceiver(x) && !isPointer(typ) {
 							t.refuseSharedStart(x.X)
 						}
+					case *gnolang.NameExpr, *gnolang.IndexExpr, *gnolang.StarExpr, *gnolang.TypeAssertExpr, *gnolang.CallExpr:
+						// a value read, whose own place nothing keeps
+					default:
+						unlisted(x, kLeads) // only a second name for a variable's place
 					}
 				}
 			}
@@ -1249,6 +1253,15 @@ func (t *translator) findWrittenGlobals(files []*gnolang.FileNode, srcs [][]stri
 				if n, ok := x.X.(*gnolang.NameExpr); ok && t.ti.isGlobal(n.GetSpan()) {
 					t.globalShare[string(n.Name)] = true
 				}
+			case *gnolang.SliceExpr: // a second name for an array
+				if t.isArrayExpr(x.X) {
+					mark(x.X)
+					addressedName(x.X, addressed)
+				}
+			case *gnolang.NameExpr, *gnolang.IndexExpr, *gnolang.StarExpr, *gnolang.TypeAssertExpr:
+				// a value read, whose own place nothing keeps
+			default:
+				unlisted(n, kWrites|kLeads) // only what writes a variable or keeps its place
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -1398,6 +1411,8 @@ func (t *translator) untranslatedWrites(tis []*typeIndex) {
 					} else if o := ti.goInfo.Defs[x.Name]; o != nil {
 						sibDecl[o] = true
 					}
+				default:
+					unlisted(n, 0) // the writes are writeSites', below
 				}
 				for _, w := range writeSites(n, ti.goInfo) {
 					root(w)
@@ -1482,6 +1497,8 @@ func takesAddress(n ast.Node) bool {
 	switch n.(type) {
 	case *ast.UnaryExpr, *ast.SliceExpr, *ast.SelectorExpr:
 		return true
+	default:
+		unlisted(n, kLeads) // only what keeps a place; a store does not
 	}
 	return false
 }
@@ -1518,6 +1535,11 @@ func goNoAddress(ti *typeIndex, e ast.Expr) types.Object {
 				}
 			}
 			return v
+		case *ast.StarExpr, *ast.CallExpr, *ast.TypeAssertExpr, *ast.SliceExpr:
+			// an object that a pointer or a slice leads to, not a variable's value
+		case *ast.CompositeLit: // a new value
+		default:
+			unlisted(x, kValue) // only what leads on to a variable
 		}
 		return nil
 	}
@@ -1535,6 +1557,9 @@ func storeSites(n ast.Node) []ast.Expr {
 		if x.Tok == token.ASSIGN {
 			return slices.DeleteFunc([]ast.Expr{x.Key, x.Value}, func(e ast.Expr) bool { return e == nil })
 		}
+	case *ast.CallExpr: // append, copy and delete write behind a value: callsBuiltin is asked for those
+	default:
+		unlisted(n, kWrites) // only what stores in a place
 	}
 	return nil
 }
@@ -1565,6 +1590,11 @@ func writeSites(n ast.Node, info *types.Info) []ast.Expr {
 				return []ast.Expr{x.X}
 			}
 		}
+	case *ast.CallExpr: // append, copy and delete write behind a value: callsBuiltin is asked for those
+	case *ast.Ident, *ast.ParenExpr, *ast.IndexExpr, *ast.StarExpr, *ast.TypeAssertExpr:
+		// a value read, whose own place nothing keeps
+	default:
+		unlisted(n, kWrites|kLeads) // only what writes a place or keeps it
 	}
 	return nil
 }
@@ -1681,6 +1711,15 @@ func (t *translator) findNonNil(files []*gnolang.FileNode, tis []*typeIndex) {
 				}
 			case *gnolang.RefExpr:
 				store(x.X, nil)
+			case *gnolang.SelectorExpr: // x.M may set x through its pointer receiver
+				if t.pointerReceiver(x) && !isPointer(t.ti.at(x.X.GetSpan())) {
+					store(x.X, nil)
+				}
+			case *gnolang.NameExpr, *gnolang.IndexExpr, *gnolang.SliceExpr, *gnolang.StarExpr, *gnolang.TypeAssertExpr:
+				// a value read; a slice of an array sets no map and no pointer variable
+			case *gnolang.CallExpr, *gnolang.IncDecStmt: // append, copy, delete and ++ set no variable to nil
+			default:
+				unlisted(n, kWrites|kLeads) // only what sets a variable or keeps its place
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -1727,6 +1766,8 @@ func (t *translator) freshPtr(r gnolang.Expr) bool {
 		return false
 	case *gnolang.NameExpr:
 		return t.ti.isUniverse(r, "nil")
+	default:
+		unlisted(r, 0) // false: another name may hold it
 	}
 	return false
 }
@@ -1742,6 +1783,8 @@ func (t *translator) freshMap(r gnolang.Expr) bool {
 		return ok && t.ti.isUniverse(n, "make")
 	case *gnolang.NameExpr:
 		return t.ti.isUniverse(r, "nil")
+	default:
+		unlisted(r, 0) // false: another name may hold it
 	}
 	return false
 }
@@ -1780,6 +1823,11 @@ func (t *translator) noAddress(e gnolang.Expr) string {
 			if cell := ptrField(t.viperOf(typ)); inArray || !isStructValue(typ) && (cell == "" || cell == "ptr_Ref") {
 				return string(x.Name)
 			}
+		case *gnolang.StarExpr, *gnolang.CallExpr, *gnolang.TypeAssertExpr, *gnolang.SliceExpr, *gnolang.RefExpr:
+			// an object that a pointer or a slice leads to, not a variable's value
+		case *gnolang.CompositeLitExpr: // a new value
+		default:
+			unlisted(x, kValue) // only what leads on to a variable
 		}
 		return ""
 	}

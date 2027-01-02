@@ -218,9 +218,16 @@ func (ti *typeIndex) libWrites(f *ast.File) map[string]bool {
 				ofKey(methodKey(fn))
 			}
 		case *ast.CallExpr:
-			if tv := info.Types[x.Fun]; !tv.IsType() && namedFunc(info, x.Fun) == nil && callsBuiltin(info, x) == "" {
+			switch b := callsBuiltin(info, x); {
+			case b == "copy" || b == "append": // writes the elements
+				if s, ok := info.TypeOf(x.Args[0]).Underlying().(*types.Slice); ok {
+					w[spotType(s.Elem())] = true
+				}
+			case b == "" && !info.Types[x.Fun].IsType() && namedFunc(info, x.Fun) == nil:
 				ofKey(valueKey(info.TypeOf(x.Fun)))
 			}
+		default:
+			unlisted(x, kRuns) // the writes are storeSites'
 		}
 		return true
 	})
@@ -536,6 +543,9 @@ func passedAcross(gofs []*ast.File, info *types.Info, pkg *types.Package) map[st
 						pass(o.Type())
 					}
 				}
+			case *ast.ReturnStmt: // its types are the function's, passed above
+			default:
+				unlisted(x, kHands) // only what leaves the package, or comes from a library, matters
 			}
 			return true
 		})
@@ -585,6 +595,8 @@ func valuesRead(gofs []*ast.File, info *types.Info) map[string]bool {
 						out[ownerOf(r.Type())] = true
 					}
 				}
+			default:
+				unlisted(x, kRuns) // only a method gives a value of unknown type
 			}
 			return true
 		})
@@ -638,6 +650,8 @@ func testedIfaces(n ast.Node, info *types.Info) []types.Type {
 					add(e)
 				}
 			}
+		default:
+			unlisted(x, 0) // nothing else asserts a type
 		}
 		return true
 	})
@@ -687,6 +701,8 @@ func eachPut(n ast.Node, info *types.Info, f func(to, from types.Type, at ast.No
 				return false
 			case *ast.ReturnStmt:
 				several(func(i int) types.Type { return sig.Results().At(i).Type() }, x.Results)
+			default:
+				unlisted(x, 0) // only a return gives a result
 			}
 			return true
 		})
@@ -763,6 +779,10 @@ func eachPut(n ast.Node, info *types.Info, f func(to, from types.Type, at ast.No
 				}
 				return p.At(i).Type()
 			}, x.Args)
+		case *ast.KeyValueExpr, *ast.ReturnStmt: // with the literal and the function above
+		case *ast.IncDecStmt, *ast.TypeSwitchStmt: // what is put there has the place's type
+		default:
+			unlisted(x, kWrites|kBinds|kBuilds|kHands) // puts no value anywhere
 		}
 		return true
 	})

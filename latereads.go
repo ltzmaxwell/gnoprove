@@ -68,6 +68,9 @@ func (t *translator) fileHolds() *holds {
 					defers = true
 				case *ast.ReturnStmt:
 					at = append(at, pos(x.Pos()))
+				case *ast.BranchStmt, *ast.LabeledStmt: // they stay in the function
+				default:
+					unlisted(n, kJumps) // only a defer or a return matters; the parts are visited
 				}
 				return true
 			})
@@ -104,6 +107,9 @@ func (t *translator) fileHolds() *holds {
 					}
 					return true
 				})
+			case *ast.ReturnStmt: // noted by returns, above
+			default:
+				unlisted(n, kHands|kRuns) // nothing else is asked for later; the parts are visited
 			}
 			switch n.(type) {
 			case *ast.UnaryExpr, *ast.SliceExpr, *ast.SelectorExpr:
@@ -112,6 +118,9 @@ func (t *translator) fileHolds() *holds {
 						hold(ti.goInfo.Uses[id], n.Pos())
 					}
 				}
+			case *ast.Ident, *ast.ParenExpr, *ast.IndexExpr, *ast.StarExpr, *ast.TypeAssertExpr, *ast.CallExpr: // take no address
+			default:
+				unlisted(n, kLeads) // only &x, x[:] and x.M take an address; the parts are visited
 			}
 			return true
 		})

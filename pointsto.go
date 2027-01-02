@@ -1267,6 +1267,8 @@ func (w *ptWalk) evalShape(e gnolang.Expr) string {
 		c := p.fresh()
 		p.add(c, extObj)
 		return c
+	default:
+		unlisted(x, 0) // unknown takes it for anything from outside
 	}
 	return w.unknown(e)
 }
@@ -1274,7 +1276,7 @@ func (w *ptWalk) evalShape(e gnolang.Expr) string {
 // unknown: a shape the walker does not handle. Its operands go out, and what
 // it yields is treated as anything from outside.
 func (w *ptWalk) unknown(e gnolang.Expr) (c string) {
-	defer func() { _ = recover() }() // a node Transcribe itself rejects: its value is still ext
+	defer goOn() // a node Transcribe itself rejects: its value is still ext
 	c = w.p.fresh()
 	w.p.add(c, extObj)
 	gnolang.Transcribe(e, func(ns []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node,
@@ -1922,6 +1924,8 @@ func (w *ptWalk) stmts(body gnolang.Body, results string, ft *gnolang.FuncTypeEx
 		case gnolang.Expr:
 			w.eval(x) // a call statement, a condition: its calls are wired
 			return n, gnolang.TRANS_SKIP
+		default:
+			unlisted(n, kAny) // ptStmtKind keeps every other kind from here
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -2232,13 +2236,16 @@ func (w *ptWalk) fieldOf(e gnolang.Expr) (string, string, bool) {
 	case *gnolang.IndexExpr:
 		w.eval(x.Index)
 		return w.eval(x.X), "[*]", true
+	case *gnolang.NameExpr, *gnolang.CompositeLitExpr, *gnolang.StarExpr: // the caller takes the object itself
+	default:
+		unlisted(x, kValue) // only what has an address
 	}
 	return "", "", false
 }
 
 // toTop sends every sub-expression of n out.
 func (w *ptWalk) toTop(n gnolang.Node) {
-	defer func() { _ = recover() }()
+	defer goOn()
 	gnolang.Transcribe(n, func(ns []gnolang.Node, _ gnolang.TransField, _ int, c gnolang.Node,
 		stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
 		if stage != gnolang.TRANS_ENTER || c == n {
@@ -2265,6 +2272,8 @@ func ptStmtKind(n gnolang.Node) string {
 		return "container"
 	case gnolang.Expr:
 		return "modeled"
+	default:
+		unlisted(n, 0) // top: its operands go out
 	}
 	return "top"
 }

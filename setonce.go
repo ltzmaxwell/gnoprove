@@ -45,6 +45,8 @@ func hiddenFields(gofs []*ast.File, info *types.Info) (out []onceField) {
 						}
 					}
 				}
+			default:
+				unlisted(d, kAny) // no other declaration there is
 			}
 		}
 	}
@@ -162,6 +164,8 @@ func noteSet(gofs []*ast.File, info *types.Info, set map[types.Object]bool) {
 						whole(s.Elem())
 					}
 				}
+			default:
+				unlisted(x, kWrites) // no other kind writes a field or takes an address
 			}
 			return true
 		})

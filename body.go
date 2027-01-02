@@ -660,6 +660,9 @@ func (t *translator) assignedValueRoot(l gnolang.Expr) string {
 		if t.ti != nil && isStructValue(t.ti.at(target.X.GetSpan())) {
 			return t.assignedValueRoot(target.X)
 		}
+	case *gnolang.StarExpr: // through a pointer
+	default:
+		unlisted(l, kAny) // nothing else is a place to write to
 	}
 	return ""
 }
@@ -684,6 +687,9 @@ func writeTargets(n gnolang.Node) []gnolang.Expr {
 			}
 			return out
 		}
+	case *gnolang.CallExpr: // delete and copy write behind a reference; &x, x[:] and x.M() give x a cell
+	default:
+		unlisted(n, kWrites) // nothing else writes
 	}
 	return nil
 }
@@ -851,6 +857,8 @@ func (t *translator) noteBoxAlias(lhs, rhs gnolang.Expr) {
 			t.boxAlias[name] = box
 			return
 		}
+	default:
+		unlisted(rhs, 0) // forgotten: a closure that holds the fields stays shut, and the proof fails
 	}
 	delete(t.boxAlias, name)
 }
@@ -1433,6 +1441,10 @@ func (t *translator) litCaptures(x *gnolang.FuncLitExpr, nested bool) (reads, as
 			}
 			seenRead[nm] = true
 			reads = append(reads, nm)
+		case *gnolang.CallExpr: // delete and copy write behind a reference; &x, x[:] and x.M() give x a cell
+		case *gnolang.ValueDecl, *gnolang.SwitchStmt: // isOwn knows their names from the type checker
+		default:
+			unlisted(n, kWrites|kBinds) // only what writes or names matters; the parts are visited
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})

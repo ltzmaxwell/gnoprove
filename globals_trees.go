@@ -244,6 +244,19 @@ func isPtrTree(typ types.Type) bool {
 // fresh tree, and a *avl.Tree parameter or result it can enter through.
 func (t *translator) ptrTreeWrites(fn *gnolang.FileNode, ti *typeIndex, structName, field string, st *types.Struct, avlNames map[string]bool) string {
 	var bad string
+	copied := func(e gnolang.Expr) { // a second S, and its tree has two holders
+		if e == nil || bad != "" {
+			return
+		}
+		typ := ti.at(e.GetSpan())
+		if s, ok := typeUnder(typ).(*types.Slice); ok { // append, copy: the elements
+			typ = s.Elem()
+		}
+		_, ptr := typeUnder(typ).(*types.Pointer)
+		if _, lit := e.(*gnolang.CompositeLitExpr); !lit && !ptr && isStructTypeNamed(typ, structName, pkgOf(ti)) {
+			bad = fmt.Sprintf("line %d copies a whole %s, and with it %s", e.GetSpan().Pos.Line, structName, field)
+		}
+	}
 	gnolang.Transcribe(fn, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
 		if stage != gnolang.TRANS_ENTER || bad != "" {
 			return n, gnolang.TRANS_CONTINUE
@@ -272,8 +285,39 @@ func (t *translator) ptrTreeWrites(fn *gnolang.FileNode, ti *typeIndex, structNa
 					}
 				}
 			}
+		case *gnolang.RangeStmt:
+			for _, l := range []gnolang.Expr{x.Key, x.Value} {
+				if copied(l); l != nil && t.ptrTreeField(l, ti, structName, field) {
+					bad = fmt.Sprintf("the loop on line %d gives it a value that may alias", l.GetSpan().Pos.Line)
+				}
+			}
+		case *gnolang.ValueDecl:
+			for _, v := range x.Values {
+				copied(v)
+			}
+		case *gnolang.CallExpr:
+			if b := ti.builtin(x.Func); b != "len" && b != "cap" {
+				for _, a := range x.Args {
+					copied(a)
+				}
+			}
+		case *gnolang.RefExpr:
+			if t.ptrTreeField(x.X, ti, structName, field) {
+				bad = fmt.Sprintf("line %d takes its address", x.GetSpan().Pos.Line)
+			}
+		case *gnolang.SwitchStmt:
+			for _, c := range x.Clauses {
+				for _, typ := range c.Cases {
+					if x.VarName != "" {
+						copied(typ)
+					}
+				}
+			}
 		case *gnolang.CompositeLitExpr:
 			if !isStructTypeNamed(ti.at(x.GetSpan()), structName, pkgOf(ti)) {
+				for _, e := range x.Elts {
+					copied(e.Value)
+				}
 				break
 			}
 			if x.IsKeyed() {
@@ -285,6 +329,11 @@ func (t *translator) ptrTreeWrites(fn *gnolang.FileNode, ti *typeIndex, structNa
 			} else if idx := fieldIndex(st, field); idx >= 0 && idx < len(x.Elts) && !freshTreeRhs(x.Elts[idx].Value, avlNames, ti) {
 				bad = fmt.Sprintf("the literal on line %d fills %s with a value that may alias", x.GetSpan().Pos.Line, field)
 			}
+		case *gnolang.FuncDecl, *gnolang.KeyValueExpr: // signatures were asked before, and a pair is part of its literal
+		case *gnolang.ReturnStmt: // a copy that is returned is seen where the call is used
+		case *gnolang.IncDecStmt: // numbers only
+		default:
+			unlisted(n, kWrites|kBinds|kBuilds|kHands) // only what copies the pointer or a struct with it
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -628,6 +677,8 @@ func (t *translator) markObjectWrites(fd *gnolang.FuncDecl, method string) {
 			}
 		case *gnolang.IncDecStmt:
 			check(a.X)
+		default:
+			unlisted(n, 0) // a write not seen: the method asks for less of the tree, and the write does not prove
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})

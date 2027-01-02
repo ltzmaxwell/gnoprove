@@ -56,6 +56,8 @@ func noteHeldRuns(gofs []*ast.File, info *types.Info, out map[string]bool) {
 				case *ast.SelectorExpr:
 					f, declared := info.Uses[e.Sel].(*types.Func)
 					return !declared || openMethod(f) && f.Exported()
+				default:
+					unlisted(e, 0) // held: no name says what it is
 				}
 				return true
 			}
@@ -75,7 +77,11 @@ func noteHeldRuns(gofs []*ast.File, info *types.Info, out map[string]bool) {
 						if f, ok := info.Uses[fun.Sel].(*types.Func); ok {
 							calls[name] = append(calls[name], f.FullName(), ownMethods(f))
 						}
+					default:
+						unlisted(fun, 0) // held has counted it, and a literal's body is read here
 					}
+				default:
+					unlisted(n, kRuns) // only a call runs code
 				}
 				return true
 			})
@@ -128,6 +134,16 @@ func setVars(body ast.Node, info *types.Info) map[types.Object]bool {
 			if x.Op == token.AND {
 				set(x.X)
 			}
+		case *ast.SelectorExpr: // a method on a pointer takes the address
+			if f, ok := info.Uses[x.Sel].(*types.Func); ok && f.Signature().Recv() != nil && isPointerType(f.Signature().Recv().Type()) {
+				set(x.X)
+			}
+		case *ast.IncDecStmt:
+			set(x.X)
+		case *ast.CallExpr:
+			// it changes a variable here only through its address
+		default:
+			unlisted(x, kWrites) // a new name is another variable
 		}
 		return true
 	})

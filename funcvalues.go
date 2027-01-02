@@ -5,7 +5,9 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"slices"
+	"strconv"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 )
@@ -63,6 +65,8 @@ func (ix *codeIndex) keptLits(ti *typeIndex) map[ast.Node]bool {
 						in = x
 					case *ast.CallExpr:
 						ix.usedOnSpot(ti, x, spot)
+					default:
+						unlisted(x, 0) // kept: nothing says the literal runs on the spot
 					}
 					return true
 				}
@@ -184,6 +188,8 @@ func (t *translator) launderValueCall(call *gnolang.CallExpr, args []string, arg
 		if _, static := t.ti.objectOf(fun.Sel).(*types.Func); static {
 			return
 		}
+	default:
+		unlisted(fun, 0) // no name to ask, so it is checked as a function value
 	}
 	ix := t.ti.codeIndexOf()
 	cs, _ := newWriteScan(t.ti, ix, false, true).callees(x)
@@ -195,6 +201,7 @@ func (t *translator) launderValueCall(call *gnolang.CallExpr, args []string, arg
 			return
 		}
 		kinds := &writeKinds{}
+		there := map[string]*writeKinds{} // what code of another realm writes, which runs as that realm
 		for _, c := range cs {
 			if c.unit == nil {
 				kinds.add(nil)
@@ -215,10 +222,22 @@ func (t *translator) launderValueCall(call *gnolang.CallExpr, args []string, arg
 			if t.refuseGiven(call, callee, what, objs, typ, func(how int) *writeKinds { return t.unitKindsVia(c.unit, at, c.expr, how) }, false) {
 				return
 			}
-			kinds.any = kinds.any || k.any
+			into := kinds
+			if r := foreignCode(t, c.pkg()); r != "" {
+				if there[r] == nil {
+					there[r] = &writeKinds{}
+				}
+				into = there[r]
+			}
+			into.any = into.any || k.any
 			owners.join(i, k)
 			for _, w := range k.list {
-				kinds.add(w)
+				into.add(w)
+			}
+		}
+		for _, r := range slices.Sorted(maps.Keys(there)) {
+			if k := there[r]; !k.none() {
+				t.launderCheckValue(arg, typ, objs, e, callee, what, strconv.Itoa(t.rlmTag(r)), true, false, true, k, pre, indent, 0)
 			}
 		}
 		if !kinds.none() {

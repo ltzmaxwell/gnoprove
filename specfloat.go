@@ -38,6 +38,8 @@ func (s *specTrans) specConst(e ast.Expr) (constant.Value, types.Type) {
 		}
 	case *ast.BinaryExpr:
 		return s.specConstOp(x)
+	default:
+		unlisted(e, 0) // nil: written out part by part, like any other value
 	}
 	return nil, nil
 }

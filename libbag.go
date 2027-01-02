@@ -250,6 +250,8 @@ func (t *translator) runsOurs(fn *types.Func) *ourRuns {
 			obj = s.ti.objectOf(f)
 		case *ast.SelectorExpr:
 			obj = s.ti.objectOf(f.Sel)
+		default:
+			unlisted(f, 0) // no name: its type says what it may be
 		}
 		switch obj.(type) {
 		case *types.Builtin, *types.Func:
@@ -382,6 +384,10 @@ func (t *translator) libMayDo(u *codeUnit, byExpr bool) *libMay {
 					}
 				}
 			}
+		case *ast.Ident, *ast.IndexExpr, *ast.SliceExpr, *ast.StarExpr, *ast.ParenExpr, *ast.UnaryExpr:
+			// steps that from lets any code take
+		default:
+			unlisted(x, kLeads|kRuns) // only a step through an object, or a call
 		}
 	})
 	s.asCaller[u.node] = s.asCaller[u.node] || byExpr
@@ -641,6 +647,8 @@ func (s *writeScan) noteWrites(n ast.Node, add func(typ types.Type, place ast.Ex
 				}
 			}
 		}
+	default:
+		unlisted(x, kWrites) // the parts are nodes of their own
 	}
 }
 
@@ -669,6 +677,8 @@ func insideExpr(ti *typeIndex, l ast.Expr) ast.Expr {
 		if !ti.throughPointer(typ, obj) {
 			return insideExpr(ti, x.X)
 		}
+	default:
+		unlisted(x, 0) // nil: madeHere does not claim it
 	}
 	return nil
 }
@@ -711,6 +721,8 @@ func (s *writeScan) fresh(e ast.Expr, v *types.Var) bool {
 		case "append":
 			return s.fresh(x.Args[0], v)
 		}
+	default:
+		unlisted(x, 0) // false: it may be memory of others
 	}
 	return false
 }
@@ -767,6 +779,8 @@ func (s *writeScan) staysIn(id *ast.Ident, v *types.Var, up []ast.Node) bool {
 			}
 			at, inner = x, true
 			continue
+		default:
+			unlisted(x, 0) // the end of the place: what follows is asked below
 		}
 		break
 	}
@@ -779,6 +793,10 @@ func (s *writeScan) staysIn(id *ast.Ident, v *types.Var, up []ast.Node) bool {
 			return x.Op != token.AND
 		case *ast.SliceExpr:
 			return x.X != at
+		case *ast.CallExpr, *ast.TypeAssertExpr:
+			// they get the value
+		default:
+			unlisted(x, kLeads) // only & and a slice give the place itself
 		}
 		return true
 	}
@@ -806,6 +824,8 @@ func (s *writeScan) staysIn(id *ast.Ident, v *types.Var, up []ast.Node) bool {
 				}
 			}
 		}
+	default:
+		unlisted(x, 0) // false: it may go to others
 	}
 	return false
 }
@@ -828,7 +848,17 @@ func (t *translator) libStores(fn *types.Func) bool {
 	for i := range res.Len() {
 		on = on || refType(res.At(i).Type())
 	}
+	called := map[ast.Expr]bool{}
 	t.libCode(u, func(s *writeScan, _ *codeUnit, n ast.Node) {
+		switch x := n.(type) {
+		case *ast.CallExpr:
+			called[ast.Unparen(x.Fun)] = true
+		case *ast.SelectorExpr: // x.M as a value holds x
+			fn := s.funcOf(x)
+			made = made || !called[x] && fn != nil && fn.Signature().Recv() != nil && !s.ti.isTypeAST(x.X) && s.isRef(x.X)
+		default:
+			unlisted(x, kRuns) // the rest is asked below
+		}
 		out, made, on = out || s.storesRef(n), made || s.makesHolder(n), on || s.handsOn(n)
 	})
 	ix.answers[key] = out || made && on
@@ -860,6 +890,8 @@ func (s *writeScan) storesRef(n ast.Node) bool {
 			if m, ok := typeUnder(s.ti.typeOfAST(x.X)).(*types.Map); ok && refType(m.Key()) {
 				return true
 			}
+		default:
+			unlisted(x, 0) // a place in memory: its type decides
 		}
 		return s.isRef(l)
 	}
@@ -876,6 +908,10 @@ func (s *writeScan) storesRef(n ast.Node) bool {
 		if name := s.builtinCall(x); (name == "append" || name == "copy") && len(x.Args) > 0 {
 			return refType(insideOf(s.ti.typeOfAST(x.Args[0])))
 		}
+	case *ast.IncDecStmt, *ast.ValueSpec, *ast.TypeSwitchStmt, *ast.FuncLit:
+		// a number; and new variables: makesHolder has those that others may see
+	default:
+		unlisted(x, kWrites|kBinds) // only what sets a place; the parts are visited
 	}
 	return false
 }
@@ -895,6 +931,13 @@ func (s *writeScan) makesHolder(n ast.Node) bool {
 			}
 			return s.isRef(e)
 		})
+	case *ast.Ident: // a variable whose address is taken is such a value
+		v, ok := s.ti.objectOf(x).(*types.Var)
+		return ok && !v.IsField() && s.ix.pointed[v] && s.isRef(x)
+	case *ast.KeyValueExpr:
+		// its literal is asked
+	default:
+		unlisted(x, kBuilds) // storesRef has the lists that append and copy fill
 	}
 	return false
 }

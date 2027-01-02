@@ -178,8 +178,12 @@ func withoutClashes(c *packageCheck) *packageCheck {
 						for _, n := range s.Names {
 							names = append(names, n.Name)
 						}
+					default:
+						unlisted(s, kAny) // an import
 					}
 				}
+			default:
+				unlisted(d, kAny) // no other declaration there is
 			}
 		}
 		return slices.DeleteFunc(names, func(n string) bool { return n == "_" })
@@ -411,6 +415,8 @@ func (r *ranger) general(d *ast.GenDecl, h *holders) {
 				r.h.finish()
 				r.h = nil
 			}
+		default:
+			unlisted(s, kAny) // no other there is
 		}
 	}
 }
@@ -698,6 +704,8 @@ func (r *ranger) call(x *ast.CallExpr) {
 		if len(s.Index()) > 1 {
 			r.out(outNested, x.Pos())
 		}
+	default:
+		unlisted(f, 0) // fn is nil: reported as a function value
 	}
 	if fn == nil {
 		r.out(outFuncValue, x.Pos())
@@ -1057,6 +1065,8 @@ func (h *holders) rewritten(l ast.Expr, s ast.Stmt) (found bool) {
 			default:
 				read = append(read, t)
 			}
+		default:
+			unlisted(x, 0) // reads no place; its parts are visited, and writes below answers for built-ins
 		}
 		return true
 	})
@@ -1105,6 +1115,8 @@ func (h *holders) steady(l ast.Expr) bool {
 		return fixed(x.X)
 	case *ast.IndexExpr:
 		return fixed(x.X) && fixed(x.Index)
+	default:
+		unlisted(x, 0) // false: it may be another place the next time
 	}
 	return false
 }
@@ -1137,6 +1149,8 @@ func pointedIn(body *ast.BlockStmt, info *types.Info) map[types.Object]bool {
 			if s := info.Selections[x]; s != nil && s.Kind() != types.FieldVal && isPointer(s.Obj().(*types.Func).Signature().Recv().Type()) && !isPointer(info.TypeOf(x.X)) {
 				note(x.X)
 			}
+		default:
+			unlisted(x, 0) // only & and a method take an address
 		}
 		return true
 	})
@@ -1183,6 +1197,8 @@ func (h *holders) copied(x ast.Expr) {
 			h.copied(e.Args[0])
 		}
 		return
+	default:
+		unlisted(e, 0) // the copy is reported below
 	}
 	if h.copies(x) {
 		h.r.out(outHolders, x.Pos())
@@ -1339,6 +1355,8 @@ func (h *holders) stays(x, into ast.Expr) bool {
 		return placeAgain(e.X, into)
 	case *ast.CallExpr:
 		return h.appends(e) && placeAgain(e.Args[0], into)
+	default:
+		unlisted(e, 0) // false: then it is counted
 	}
 	return false
 }
@@ -1378,6 +1396,10 @@ func (h *holders) roots(x ast.Expr) []types.Object {
 			l = append(l, h.roots(a)...)
 		}
 		return l
+	case *ast.SelectorExpr, *ast.IndexExpr, *ast.TypeAssertExpr: // what a place holds: originIn says held
+	case *ast.CompositeLit, *ast.FuncLit: // counted where it stands; a function value is outside
+	default:
+		unlisted(x, kValue) // leads to no object
 	}
 	return nil
 }
@@ -1516,6 +1538,8 @@ func (h *holders) originIn(x, into ast.Expr, seen map[types.Object]bool) origin 
 			worst = max(worst, h.originIn(a, nil, seen))
 		}
 		return worst
+	default:
+		unlisted(x, 0) // held: something else may hold it too
 	}
 	return originHeld
 }

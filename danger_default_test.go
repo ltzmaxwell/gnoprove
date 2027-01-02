@@ -34,7 +34,7 @@ func TestForgetsWithoutAReason(t *testing.T) {
 }
 
 func TestUnknownPlaceKeepsAValue(t *testing.T) {
-	if knownPlace(&ast.SendStmt{}) || !knownPlace(&ast.ReturnStmt{}) {
+	if knownPlace(&ast.LabeledStmt{}) || !knownPlace(&ast.ReturnStmt{}) {
 		t.Error("a statement boxedTypes does not read must count as one that keeps the value")
 	}
 }

@@ -43,7 +43,16 @@ type ScanReport struct {
 
 // scanTarget runs zero-spec Gno smart-contract security & DoS checks over a
 // single .gno file or package directory (pure AST, sub-50ms, no Docker needed).
-func scanTarget(target string) (*ScanReport, error) {
+func scanTarget(target string) (_ *ScanReport, err error) {
+	defer func() {
+		switch r := recover().(type) {
+		case nil:
+		case unlistedKind:
+			err = r
+		default:
+			panic(r)
+		}
+	}()
 	info, err := os.Stat(target)
 	if err != nil {
 		return nil, fmt.Errorf("scan stat %s: %w", target, err)
@@ -155,6 +164,12 @@ func scanTarget(target string) (*ScanReport, error) {
 			nilMaps := map[string]bool{}
 			writesPkgVar := false
 			firstPkgWritePos := token.NoPos
+			wrote := func(e ast.Expr) { // e, or an element or a field of it
+				if id := rootIdent(e); id != "" && pkgVars[id] && !writesPkgVar {
+					writesPkgVar = true
+					firstPkgWritePos = e.Pos()
+				}
+			}
 
 			ast.Inspect(fd.Body, func(n ast.Node) bool {
 				switch x := n.(type) {
@@ -165,13 +180,10 @@ func scanTarget(target string) (*ScanReport, error) {
 						}
 					}
 					for _, lhs := range x.Lhs {
+						wrote(lhs)
 						if id, ok := lhs.(*ast.Ident); ok {
 							if nilMaps[id.Name] {
 								delete(nilMaps, id.Name)
-							}
-							if pkgVars[id.Name] && !writesPkgVar {
-								writesPkgVar = true
-								firstPkgWritePos = lhs.Pos()
 							}
 						}
 						if idx, ok := lhs.(*ast.IndexExpr); ok {
@@ -187,10 +199,6 @@ func scanTarget(target string) (*ScanReport, error) {
 									Message:  fmt.Sprintf("possible write to nil local map %q declared without make()", id.Name),
 									Hint:     "Initialize the map with make(map[...]) before writing keys.",
 								})
-							}
-							if id, ok := idx.X.(*ast.Ident); ok && pkgVars[id.Name] && !writesPkgVar {
-								writesPkgVar = true
-								firstPkgWritePos = idx.Pos()
 							}
 						}
 					}
@@ -252,7 +260,13 @@ func scanTarget(target string) (*ScanReport, error) {
 						})
 					}
 
+				case *ast.IncDecStmt:
+					wrote(x.X)
+
 				case *ast.CallExpr:
+					if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "delete" || id.Name == "copy") && len(x.Args) > 0 {
+						wrote(x.Args[0])
+					}
 					// Track tree/mutator calls on package-level storage variables.
 					if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
 						if recvID, ok := sel.X.(*ast.Ident); ok && pkgVars[recvID.Name] {
@@ -280,6 +294,9 @@ func scanTarget(target string) (*ScanReport, error) {
 					}
 
 				case *ast.RangeStmt:
+					for _, e := range storeSites(x) {
+						wrote(e)
+					}
 					// Rule 2b: unbounded `for range` over a package-level slice/map in an exported entry.
 					if isExported {
 						if id, ok := x.X.(*ast.Ident); ok && pkgMapOrSliceVars[id.Name] && !blockHasEarlyExit(x.Body) {
@@ -312,6 +329,10 @@ func scanTarget(target string) (*ScanReport, error) {
 							Hint:     "Guard divisor != 0 before dividing or verify with `gnoprove -verify -vacuity` + `// @ nopanic`.",
 						})
 					}
+
+				case *ast.ForStmt: // its condition may be the page limit: no rule looks at it
+				default:
+					unlisted(n, kWrites|kLoops) // only what a rule above asks about; the parts are visited
 				}
 				return true
 			})
@@ -356,11 +377,15 @@ func isMapOrSliceExprOrType(typ ast.Expr, val ast.Expr) bool {
 	switch typ.(type) {
 	case *ast.MapType, *ast.ArrayType:
 		return true
+	default:
+		unlisted(typ, 0) // the value may say it; -scan only gives hints
 	}
 	if cl, ok := val.(*ast.CompositeLit); ok {
 		switch cl.Type.(type) {
 		case *ast.MapType, *ast.ArrayType:
 			return true
+		default:
+			unlisted(cl.Type, 0) // as above
 		}
 	}
 	if call, ok := val.(*ast.CallExpr); ok {
@@ -368,6 +393,8 @@ func isMapOrSliceExprOrType(typ ast.Expr, val ast.Expr) bool {
 			switch call.Args[0].(type) {
 			case *ast.MapType, *ast.ArrayType:
 				return true
+			default:
+				unlisted(call.Args[0], 0) // as above
 			}
 		}
 	}
@@ -419,6 +446,8 @@ func exprPassesIdent(e ast.Expr, name string) bool {
 				return true
 			}
 		}
+	default:
+		unlisted(x, 0) // false: no check is seen, so the warning stays
 	}
 	return false
 }
@@ -459,6 +488,8 @@ func bodyHasAuthCheck(body *ast.BlockStmt, curParam string, pkgFuncs map[string]
 				found = true
 				return false
 			}
+		default:
+			unlisted(n, 0) // no check is seen, so the warning stays; the parts are visited
 		}
 		return true
 	})
@@ -656,6 +687,8 @@ func blockHasEarlyExit(body *ast.BlockStmt) bool {
 		case *ast.ReturnStmt:
 			found = true
 			return false
+		default:
+			unlisted(n, 0) // no way out is seen, so the warning stays; the parts are visited
 		}
 		return true
 	})
@@ -671,11 +704,14 @@ func isMutatingMethod(name string) bool {
 }
 
 func scanCallName(call *ast.CallExpr) string {
-	switch f := call.Fun.(type) {
+	switch f := ast.Unparen(call.Fun).(type) {
 	case *ast.Ident:
 		return f.Name
 	case *ast.SelectorExpr:
 		return f.Sel.Name
+	case *ast.FuncLit, *ast.CallExpr, *ast.IndexExpr, *ast.StarExpr, *ast.TypeAssertExpr: // a function value has no name
+	default:
+		unlisted(f, kValue) // only what has a name
 	}
 	return ""
 }

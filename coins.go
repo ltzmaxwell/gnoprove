@@ -187,6 +187,12 @@ func (t *translator) returnsBankCoins(call *gnolang.CallExpr) bool {
 		case *ast.ReturnStmt:
 			found = true
 			all = all && len(x.Results) == 1 && t.ti.stdlibCallAST(x.Results[0])
+		case *ast.DeferStmt: // it may set a named result after the return
+			all = all && f.Signature().Results().Len() == 1 && f.Signature().Results().At(0).Name() == ""
+		case *ast.BranchStmt, *ast.LabeledStmt:
+			// where it goes on, a return is met
+		default:
+			unlisted(x, kJumps) // nothing else ends the function or runs after its return
 		}
 		return true
 	})
@@ -286,6 +292,8 @@ func (t *translator) coinsOfOthers(fd *gnolang.FuncDecl) string {
 				return true
 			}
 			return t.stdlibCall(x) || t.returnsBankCoins(x)
+		default:
+			unlisted(x, 0) // false: it may be someone else's
 		}
 		return false
 	}
@@ -337,7 +345,12 @@ func (t *translator) coinsOfOthers(fd *gnolang.FuncDecl) string {
 			if made(x, "") || t.ti.denotesType(x.Func.GetSpan()) {
 				return
 			}
+		case *gnolang.TypeAssertExpr: // what it takes them out of shows no coins
+		case *gnolang.IndexExpr, *gnolang.SliceExpr, *gnolang.StarExpr, *gnolang.RefExpr, *gnolang.CompositeLitExpr,
+			*gnolang.KeyValueExpr, *gnolang.FuncLitExpr:
+			return // the part it takes them from is asked
 		default:
+			unlisted(x, kValue|kRuns) // nothing else gives coins
 			return
 		}
 		if reachesCoins(t.ti.at(e.GetSpan())) {

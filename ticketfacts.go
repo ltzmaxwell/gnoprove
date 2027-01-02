@@ -38,6 +38,7 @@ func (t *translator) noteTicketFacts(fd *gnolang.FuncDecl, contract, author []st
 		}
 	}
 	delete(names, "")
+	t.noteEntryHead(fd, names)
 	said := map[string]bool{}
 	silent := len(t.tinv.invs) == 0 && len(t.entryRules) == 0
 	for _, c := range author {
@@ -471,6 +472,8 @@ func (w *firstUse) truth(cond ast.Expr) (val, known bool) {
 				return false, true
 			}
 		}
+	default:
+		unlisted(x, 0) // not known
 	}
 	return false, false
 }
@@ -607,6 +610,8 @@ func (w *firstUse) expr(e ast.Expr) useEnd {
 			return useNone // the VM's own: reads only
 		}
 		return w.helper(x)
+	default:
+		unlisted(x, 0) // stop: nothing is said of what follows
 	}
 	return useStop
 }
@@ -754,6 +759,8 @@ func (w *firstUse) stmt(s ast.Stmt) useEnd {
 			}
 			return w.maybe(w.stmts(x.Body.List))
 		})
+	default:
+		unlisted(x, 0) // stop: nothing is said of what follows
 	}
 	return useStop
 }
@@ -776,6 +783,9 @@ func (w *firstUse) assign(lhs, rhs []ast.Expr) useEnd {
 				return end
 			}
 			l = x.X
+		case *ast.Ident: // writing a name uses no ticket
+		default:
+			unlisted(x, kLeads) // nothing else stands left of =
 		}
 		if end := w.expr(l); end != useNone {
 			return end

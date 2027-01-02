@@ -277,6 +277,8 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 							claimed[ln] = true
 						}
 					}
+				default:
+					unlisted(n, kLoops) // only loops have rules above them
 				}
 				return true
 			})
@@ -441,6 +443,9 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 					}
 				}
 				continue
+			case *gnolang.FuncDecl: // below
+			default:
+				unlisted(x, kAny) // an import
 			}
 			fd, ok := d.(*gnolang.FuncDecl)
 			if !ok {
@@ -468,6 +473,8 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 						if lno >= 1 && lno-1 < len(srcs[i]) {
 							loops = append(loops, &srcs[i][lno-1])
 						}
+					default:
+						unlisted(n, kLoops) // only loops have rules above them
 					}
 					return n, gnolang.TRANS_CONTINUE
 				})
@@ -709,6 +716,8 @@ func (d declTexts) add(af *ast.File) {
 			d.funcs[key] = x
 		case *ast.GenDecl:
 			d.addGroup(x)
+		default:
+			unlisted(x, kAny) // no other declaration there is
 		}
 	}
 }
@@ -764,6 +773,8 @@ func (d declTexts) addGroup(g *ast.GenDecl) {
 				}
 				d.names[n.Name] = text
 			}
+		default:
+			unlisted(s, kAny) // an import
 		}
 	}
 }

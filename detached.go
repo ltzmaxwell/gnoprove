@@ -244,6 +244,8 @@ func crowded(src string) (out []string) {
 				switch n.(type) {
 				case *ast.ForStmt, *ast.RangeStmt:
 					loop = loop || at(n.Pos()) == at(x.Body.Lbrace)
+				default:
+					unlisted(n, kLoops) // only a loop matters
 				}
 				return true
 			})
@@ -259,6 +261,8 @@ func crowded(src string) (out []string) {
 			list(x.Body)
 		case *ast.ForStmt, *ast.RangeStmt:
 			loops[at(x.Pos())]++
+		default:
+			unlisted(x, kLoops) // holds no list of statements and begins no loop
 		}
 		return true
 	})
@@ -356,6 +360,8 @@ func detachedSpecs(src string) []string {
 			block(x.Body, 0)
 		case *ast.GenDecl:
 			inFunc = inFunc && x.Pos() > f.Decls[declAt(f, x.Pos())].Pos()
+		default:
+			unlisted(x, 0) // no list of statements, so no line a rule can stand above
 		}
 		return true
 	})
@@ -590,6 +596,8 @@ func slotPlaces(f *ast.File) []ast.Node {
 						out = append(out, fl)
 					}
 				}
+			default:
+				unlisted(x, kAny) // an import
 			}
 		}
 	}

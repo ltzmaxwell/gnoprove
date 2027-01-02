@@ -1103,6 +1103,8 @@ func buildLocalRenames(gofs []*ast.File, fset *token.FileSet, info *types.Info, 
 				addFields(f.Type.Params)
 				addFields(f.Type.Results)
 			}
+		default:
+			unlisted(f, kAny) // called with these two only
 		}
 		ast.Inspect(fn, func(n ast.Node) bool {
 			if n != fn {
@@ -1163,6 +1165,8 @@ func buildLocalRenames(gofs []*ast.File, fset *token.FileSet, info *types.Info, 
 		switch n.(type) {
 		case *ast.FuncDecl, *ast.FuncLit:
 			processFunc(n)
+		default:
+			unlisted(n, 0) // no function
 		}
 		return true
 	})
@@ -1256,6 +1260,9 @@ func (ti *typeIndex) pStateMarks(gofs []*ast.File, fset *token.FileSet, info *ty
 			}
 		case *ast.Ident:
 			return stateObjs[info.Uses[x]]
+		case *ast.CompositeLit, *ast.FuncLit: // new: keptByOwn (whowrites.go) follows what is put in it
+		default:
+			unlisted(x, kValue) // leads to no object
 		}
 		return false
 	}
@@ -1294,6 +1301,10 @@ func (ti *typeIndex) pStateMarks(gofs []*ast.File, fset *token.FileSet, info *ty
 							}
 						}
 					}
+				case *ast.RangeStmt, *ast.IncDecStmt, *ast.TypeSwitchStmt, *ast.FuncLit, *ast.FuncDecl, *ast.CallExpr:
+					// keptByOwn (whowrites.go) follows what goes round through them
+				default:
+					unlisted(x, kBinds|kWrites) // gives no name a value
 				}
 				return true
 			})
@@ -2124,6 +2135,8 @@ func selectedName(e ast.Expr) string {
 		return x.Name
 	case *ast.CallExpr:
 		return selectedName(x.Fun)
+	default:
+		unlisted(x, 0) // "": the caller then finds no one signature there
 	}
 	return ""
 }
@@ -2153,6 +2166,8 @@ func funcValuesIn(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *
 				callee[ast.Unparen(x.Fun)] = true
 			case *ast.SelectorExpr:
 				sel[x.Sel] = true
+			default:
+				unlisted(x, 0) // only a call and a selector name a function without using it as a value
 			}
 			return true
 		})
@@ -2171,6 +2186,8 @@ func funcValuesIn(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *
 				if fn, ok := s.Obj().(*types.Func); ok && !types.IsInterface(fn.Type().(*types.Signature).Recv().Type()) {
 					add(fn)
 				}
+			default:
+				unlisted(x, 0) // only a name or a selector is a function or method
 			}
 			return true
 		})
@@ -2252,6 +2269,8 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 			if fn, ok := info.Uses[f.Sel].(*types.Func); ok {
 				return fn.Pkg(), sig
 			}
+		default:
+			unlisted(f, 0) // a function value: a library's own is no value here (refused), ours keeps nothing
 		}
 		return nil, sig
 	}
@@ -2280,6 +2299,29 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 			return n.Obj().Pkg()
 		}
 		return nil
+	}
+	// holder is the package of the type whose value the place l is a part of.
+	var holder func(l ast.Expr) *types.Package
+	holder = func(l ast.Expr) *types.Package {
+		var of ast.Expr
+		switch lv := ast.Unparen(l).(type) {
+		case *ast.SelectorExpr:
+			if sel := info.Selections[lv]; sel != nil && sel.Obj().Pkg() != pkg {
+				return sel.Obj().Pkg()
+			}
+			of = lv.X
+		case *ast.IndexExpr:
+			of = lv.X
+		case *ast.StarExpr:
+			of = lv.X
+		default:
+			unlisted(lv, 0) // a variable, a part of nothing
+			return nil
+		}
+		if p := foreignOf(info.TypeOf(of)); p != nil && p != pkg {
+			return p
+		}
+		return holder(of)
 	}
 	for _, f := range gofs {
 		var stack []ast.Node
@@ -2335,16 +2377,7 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 					}
 					r := x.Rhs[i]
 					toIface(r, info.TypeOf(l))
-					var owner *types.Package
-					switch lv := l.(type) {
-					case *ast.SelectorExpr:
-						if sel := info.Selections[lv]; sel != nil {
-							owner = sel.Obj().Pkg()
-						}
-					case *ast.IndexExpr:
-						owner = foreignOf(info.TypeOf(lv.X))
-					}
-					if owner != nil && reaches(r, info.TypeOf(l), owner) {
+					if owner := holder(l); owner != nil && reaches(r, info.TypeOf(l), owner) {
 						mark(owner, r)
 					}
 				}
@@ -2366,6 +2399,8 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 						if o, ok := info.Defs[fn.Name].(*types.Func); ok {
 							sig, _ = o.Type().(*types.Signature)
 						}
+					default:
+						unlisted(fn, 0) // not the function the return is in
 					}
 				}
 				if sig != nil && len(x.Results) == sig.Results().Len() {
@@ -2416,6 +2451,10 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 						mark(owner, v)
 					}
 				}
+			case *ast.RangeStmt: // refused where it puts a function in an interface or a field
+			case *ast.IncDecStmt, *ast.TypeSwitchStmt, *ast.FuncLit, *ast.FuncDecl, *ast.KeyValueExpr: // no value of another type
+			default:
+				unlisted(x, kWrites|kBinds|kBuilds|kHands) // gives nothing away
 			}
 			return true
 		})
@@ -2688,6 +2727,8 @@ func badLenLines(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 				if p, err := strconv.Unquote(x.Path.Value); err == nil && imp.badLenPkg[p] {
 					out = append(out, fset.Position(x.Pos()).Line)
 				}
+			default:
+				unlisted(x, 0) // only an array type has a length, only an import brings one
 			}
 			return true
 		})

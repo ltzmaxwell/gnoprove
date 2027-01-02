@@ -213,6 +213,8 @@ func generateMutants(filename string, src []byte) ([]Mutant, error) {
 					flipped = "++"
 				}
 				add(fnName, opPos, opPos+len(opStr), "arith_op", nodeSnippet(fset, src, x), strings.Replace(nodeSnippet(fset, src, x), opStr, flipped, 1), flipped)
+			default:
+				unlisted(n, 0) // no mutant of it; parts are visited
 			}
 			return true
 		})
@@ -274,6 +276,8 @@ func isGuardBody(body *ast.BlockStmt) bool {
 				return true
 			}
 		}
+	default:
+		unlisted(s, 0) // false: no mutant drops this if
 	}
 	return false
 }

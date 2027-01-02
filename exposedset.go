@@ -103,6 +103,11 @@ func (t *translator) handsOver(call *gnolang.CallExpr) string {
 				}
 			}
 		}
+	case *gnolang.IndexExpr, *gnolang.CallExpr, *gnolang.StarExpr, *gnolang.TypeAssertExpr:
+		return callText(f) + ", a function value"
+	case *gnolang.FuncLitExpr: // its body is this package's
+	default:
+		unlisted(f, kLeads) // only what gives a function
 	}
 	return ""
 }
@@ -179,6 +184,16 @@ func (t *translator) eachRead(clause string, binder map[string]string, typs map[
 	}
 	err := visitPromise(src, func(n ast.Node, bound map[string]bool) bool {
 		at := func(e ast.Expr) []string { return r.paths(e, bound) }
+		whole := func(e ast.Expr) { // a struct or array used as a value is read whole
+			switch typeUnder(r.types.typeOfSpec(e)).(type) {
+			case nil:
+				if _, call := ast.Unparen(e).(*ast.CallExpr); !call { // what a call reads is asked below
+					read(at(e), e)
+				}
+			case *types.Struct, *types.Array:
+				read(at(e), e)
+			}
+		}
 		switch x := n.(type) {
 		case *ast.SelectorExpr:
 			paths := at(x.X)
@@ -199,7 +214,12 @@ func (t *translator) eachRead(clause string, binder map[string]string, typs map[
 				name = id.Name
 			}
 			switch name {
-			case "owns", "reads", "acc", "cap", "old", "oldAt", "implies", "ite", "same", "unchanged", "unfolding":
+			case "same", "unchanged":
+				for _, a := range x.Args {
+					whole(a)
+				}
+				return true
+			case "owns", "reads", "acc", "cap", "old", "oldAt", "implies", "ite", "unfolding":
 				return true
 			}
 			for _, a := range x.Args {
@@ -213,6 +233,22 @@ func (t *translator) eachRead(clause string, binder map[string]string, typs map[
 				}
 			}
 			r.open(name, x, at, found)
+		case *ast.BinaryExpr:
+			if x.Op == token.EQL || x.Op == token.NEQ {
+				whole(x.X)
+				whole(x.Y)
+			}
+		case *ast.CompositeLit:
+			for _, e := range x.Elts {
+				if _, pair := e.(*ast.KeyValueExpr); !pair { // a pair is visited by itself
+					whole(e)
+				}
+			}
+		case *ast.KeyValueExpr:
+			whole(x.Value)
+		case *ast.Ident, *ast.ParenExpr, *ast.UnaryExpr, *ast.TypeAssertExpr: // what reads behind them is asked above
+		default:
+			unlisted(n, kValue) // only what reads an object
 		}
 		return true
 	})
@@ -372,6 +408,9 @@ func (r *clauseReads) paths(e ast.Expr, bound map[string]bool) []string {
 			return out
 		}
 		return r.anyOf(e)
+	case *ast.CompositeLit, *ast.UnaryExpr: // a new value; & is no word of a rule
+	default:
+		unlisted(x, kValue) // only what leads to an object
 	}
 	return nil
 }
@@ -601,6 +640,8 @@ func (t *translator) exposedObjects(files []*gnolang.FileNode, srcs [][]string, 
 					decls = append(decls, fn{nil, srcs[i], tis[i]})
 					vds = append(vds, x)
 				}
+			default:
+				unlisted(x, kAny&^kSpells) // a type, an import: no code
 			}
 		}
 	}

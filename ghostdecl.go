@@ -1708,6 +1708,18 @@ func testCalls(lines []string, j int, name string) bool {
 					}
 				}
 			}
+		case *ast.RangeStmt:
+			if s.Tok == token.DEFINE {
+				for _, e := range []ast.Expr{s.Key, s.Value} {
+					if id, ok := e.(*ast.Ident); ok {
+						local[id.Name] = true
+					}
+				}
+			}
+		case *ast.FuncLit, *ast.TypeSwitchStmt: // a call inside one does not count; its := is an AssignStmt
+		case *ast.FuncDecl, *ast.ValueSpec: // fd itself; in a GenDecl
+		default:
+			unlisted(s, kBinds) // declares no name
 		}
 		return true
 	})
@@ -1763,6 +1775,8 @@ func testCalls(lines []string, j int, name string) bool {
 				if child != s.List[0] {
 					return true
 				}
+			default:
+				unlisted(s, kLoops|kBranches) // only these run a part of theirs some of the time
 			}
 		}
 		found = true

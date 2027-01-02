@@ -75,8 +75,17 @@ func translatePackageDo(paths []string, safety bool) (string, *translator, error
 
 // translateWithout translates the package as if the invariants in drop, which
 // an earlier translation refused, were not written.
-func translateWithout(paths []string, safety bool, drop map[string]bool) (string, *translator, error) {
+func translateWithout(paths []string, safety bool, drop map[string]bool) (_ string, _ *translator, err error) {
 	var files []*gnolang.FileNode
+	defer func() {
+		switch r := recover().(type) {
+		case nil:
+		case unlistedKind:
+			err = fmt.Errorf("%s%w", r.at(files, paths), r)
+		default:
+			panic(r)
+		}
+	}()
 	var names []string
 	var srcs [][]string
 	var raws [][]byte
@@ -329,6 +338,8 @@ func checkGenericsAST(fset *token.FileSet, path string, f *ast.File) error {
 						path, fset.Position(ts.Pos()).Line, ts.Name.Name)
 				}
 			}
+		default:
+			unlisted(x, kAny) // no other declaration there is
 		}
 	}
 	return nil

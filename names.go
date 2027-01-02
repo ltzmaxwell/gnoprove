@@ -93,6 +93,9 @@ func (ti *typeIndex) ownWord(fd *gnolang.FuncDecl) string {
 			if word(x.Name) && ti.builtin(x) == "" && !ti.fieldKey(x, ftype) {
 				own = string(x.Name)
 			}
+		case *gnolang.AssignStmt, *gnolang.RangeStmt: // their names are visited as names
+		default:
+			unlisted(n, kBinds) // only what gives a name matters; the parts are visited
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
