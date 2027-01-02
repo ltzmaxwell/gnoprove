@@ -421,6 +421,13 @@ func substIdent(e ast.Expr, from, to string) ast.Expr {
 		return &ast.SelectorExpr{X: substIdent(x.X, from, to), Sel: x.Sel}
 	case *ast.IndexExpr:
 		return &ast.IndexExpr{X: substIdent(x.X, from, to), Index: substIdent(x.Index, from, to)}
+	case *ast.StarExpr:
+		return &ast.StarExpr{X: substIdent(x.X, from, to)}
+	case *ast.TypeAssertExpr:
+		return &ast.TypeAssertExpr{X: substIdent(x.X, from, to), Type: x.Type}
+	case *ast.SliceExpr:
+		return &ast.SliceExpr{X: substIdent(x.X, from, to), Low: substIdent(x.Low, from, to),
+			High: substIdent(x.High, from, to), Max: substIdent(x.Max, from, to), Slice3: x.Slice3}
 	case *ast.CallExpr:
 		c := *x
 		c.Fun = substIdent(x.Fun, from, to)
@@ -429,6 +436,8 @@ func substIdent(e ast.Expr, from, to string) ast.Expr {
 			c.Args[i] = substIdent(a, from, to)
 		}
 		return &c
+	default:
+		unlisted(x, 0) // unchanged: only literals are left, and expressible refuses those
 	}
 	return e
 }
@@ -533,6 +542,8 @@ func (p *ogenPkg) calleePure(c *ast.CallExpr) bool {
 		// By name: every method of this name in the package must be pure.
 		mp := p.methodPure[f.Sel.Name]
 		return mp == "pure" || mp == "shipped"
+	default:
+		unlisted(f, 0) // false: the contract is not restated
 	}
 	return false
 }
@@ -1065,6 +1076,8 @@ func (p *ogenPkg) expressible(e ast.Expr, locals map[string]bool, post bool) str
 			}
 		case *ast.CompositeLit, *ast.FuncLit:
 			why = "a literal the oracle does not restate"
+		default:
+			unlisted(n, kBuilds) // only names and literals may have no form in a test; parts are visited
 		}
 		return why == ""
 	})
@@ -1129,6 +1142,8 @@ func (p *ogenPkg) rewriteOld(e ast.Expr, fd *ast.FuncDecl, pre *[]string, base i
 			return &ast.SelectorExpr{X: walk(x.X), Sel: x.Sel}
 		case *ast.IndexExpr:
 			return &ast.IndexExpr{X: walk(x.X), Index: walk(x.Index)}
+		default:
+			unlisted(x, 0) // unchanged: an old or implies left inside is refused by expressible
 		}
 		return e
 	}
