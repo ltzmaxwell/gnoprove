@@ -382,6 +382,8 @@ func (r *rpRewriter) walk(e ast.Expr, inOld bool) ast.Expr {
 			c.Args = append(c.Args, r.walk(a, inOld))
 		}
 		return c
+	default:
+		unlisted(e, 0) // not restated, and the line says so
 	}
 	return r.fail("%T is not restated", e)
 }
@@ -468,8 +470,10 @@ func rpMatch(pat, e ast.Expr, holes []string) (map[string]ast.Expr, bool) {
 				}
 			}
 			return true
+		default:
+			unlisted(x, 0) // compared as written, so with no hole inside
 		}
-		return rpText(a) == rpText(b)
+		return rpText(a) == rpText(b) && !usesAnyIdent(rpText(a), holes)
 	}
 	return bind, match(pat, e)
 }
