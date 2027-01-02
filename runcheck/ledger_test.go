@@ -361,6 +361,10 @@ func TestPrograms(t *testing.T) {
 			case r.Refused != "":
 				n["REFUSED"]++
 				refused = a.Fn + " " + r.Refused
+				if strings.Contains(string(src), "\nfunc r"+id+"(") { // prog-gen -rules: each rule there is true
+					found = append(found, refused)
+					refused = ""
+				}
 			case strings.HasPrefix(r.Unknown, "no body"): // a literal, read where it stands
 				n["nobody"]++
 			case r.Unknown != "":

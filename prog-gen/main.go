@@ -62,6 +62,7 @@ var (
 	alone    = flag.Bool("twists", false, "write each twist of twists.go by itself, in every place; all inside the tested range")
 	starting = flag.Bool("starts", false, "write each package start of starts.go by itself, in every layout of files")
 	after    = flag.Bool("after", false, "with -starts: P runs the init functions, so a library changes after its start")
+	ruled    = flag.Bool("rules", false, "write functions that compute what their rule says, for -bare: is the rule read as it is written?")
 	writeOut = flag.Bool("write", false, "write each program to OUT/ID/pg.gno and stop")
 	bare     = flag.Bool("bare", false, "translate without the false promise, for the run check; stops before the prover")
 )
@@ -77,6 +78,9 @@ func main() {
 		write = startProgram
 		*count = min(*count, len(starts)*startLayouts*startInits)
 		*inside = true
+	} else if *ruled {
+		write = ruleProgram
+		*inside = true
 	} else if *alone {
 		write = twistProgram
 		*count = min(*count, len(allTwists)*twistPlaces)
@@ -85,7 +89,7 @@ func main() {
 	} else if *realm {
 		write = realmProgram
 	}
-	if *realm || *starting {
+	if *realm || *starting || *ruled {
 		// A neighbour's closure, type or kept object makes the model forget more
 		// here, and would hide a wrong proof that this program has alone.
 		*batch = 1
@@ -139,7 +143,7 @@ func main() {
 		return
 	}
 	typed := len(ps)
-	if !*starting || !*bare { // the run check asks the VM itself, and these need one run each
+	if !*starting && !*ruled || !*bare { // the run check asks the VM itself, and these need one run each
 		ps = runVM(ps, why)
 	}
 	ran := len(ps)
