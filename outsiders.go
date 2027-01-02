@@ -139,6 +139,8 @@ func (t *translator) importedRetype() (name, who string) {
 				} else if fn, ok := o.(*types.Func); ok && isInterfaceMethod(fn) && badMethod[x.Name] != "" {
 					name, who = x.Name, badMethod[x.Name]
 				}
+			default:
+				unlisted(x, kRuns) // a conversion is a call, and other code is reached by name
 			}
 			return who == ""
 		})
@@ -254,6 +256,8 @@ func (t *translator) outsideLits(n ast.Node, file string, al *aliasing) {
 			}
 			t.noteOutside(x.Body, fmt.Sprintf("the function literal at %s:%d", file, t.ti.goFset.Position(x.Pos()).Line), al, &t.outside)
 			return false
+		default:
+			unlisted(x, kRuns) // no other kind is code without a name
 		}
 		return true
 	})
@@ -362,6 +366,10 @@ func (t *translator) noteOutside(body ast.Node, who string, al *aliasing, out *o
 			if !isPointerType(info.TypeOf(x.X)) {
 				parts(x.X)
 			}
+		case *ast.Ident, *ast.StarExpr, *ast.SliceExpr, *ast.CallExpr, *ast.TypeAssertExpr, *ast.UnaryExpr, *ast.CompositeLit:
+			// no field is on the way: al.through has what a reference leads to
+		default:
+			unlisted(x, kValue) // nothing else is a place with a field on the way
 		}
 	}
 	write := func(e ast.Expr) {
@@ -411,8 +419,8 @@ func (t *translator) noteOutside(body ast.Node, who string, al *aliasing, out *o
 			}
 		case *ast.SelectorExpr:
 			s := info.Selections[fn]
-			if s == nil || s.Kind() != types.MethodVal {
-				break
+			if s == nil || s.Kind() == types.FieldVal {
+				break // T.M(x) runs the method too
 			}
 			name := methodName(t.typeNameOf(s.Recv()), fn.Sel.Name)
 			if s.Obj().Pkg() == pkg {
@@ -421,6 +429,8 @@ func (t *translator) noteOutside(body ast.Node, who string, al *aliasing, out *o
 				note(out.globals, global(fn.X))
 				through(fn.X)
 			}
+		default:
+			unlisted(fn, 0) // no name: it may write what it is handed
 		}
 		if !readOnly {
 			for _, a := range call.Args {
@@ -496,6 +506,8 @@ func takenTypes(ti *typeIndex, pkgName string) []types.Type {
 				if !keepsNothing(x, ti) {
 					seen[ti.goInfo.TypeOf(x)] = true
 				}
+			default:
+				unlisted(x, kRuns) // a package that can name a realm's variable is a realm, and not asked here
 			}
 			return true
 		})
@@ -564,6 +576,8 @@ func keepsNothing(call *ast.CallExpr, ti *typeIndex) bool {
 			return false
 		}
 		o = ti.goInfo.Uses[x.Sel]
+	default:
+		unlisted(x, 0) // false: no name says whose it is
 	}
 	f, ok := o.(*types.Func)
 	return ok && (f.Pkg() == nil || f.Pkg() == ti.pkg || !isRealmPath(f.Pkg().Path()))

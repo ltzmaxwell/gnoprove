@@ -210,6 +210,8 @@ func (m *midway) calm(e gnolang.Expr) bool {
 				return m.calm(x.X)
 			}
 		}
+	default:
+		unlisted(x, 0) // false: it may panic
 	}
 	return false
 }
