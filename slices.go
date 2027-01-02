@@ -1114,14 +1114,14 @@ func (t *translator) copySlice(call *gnolang.CallExpr, pre *[]string, indent str
 		return "0"
 	}
 	if v := t.realmValueIn(call.Args[1]); v != nil {
-		if root := t.localRootName(call.Args[0]); root != "" {
-			t.markRealmTainted(root)
-		}
-		if t.persists(call.Args[0]) || t.persistsRef(call.Args[0]) {
+		t.markRealmTainted(t.localRootName(call.Args[0]))
+		t.markRealmTainted(anyLocal) // another name may hold the same list
+		if t.persists(call.Args[0]) || t.persistsRef(call.Args[0]) || t.realmTainted[keptLocal] {
 			t.errorf(call.GetSpan(), "unsupported: copying the realm value %s into %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(call.Args[0]))
 			return "0"
 		}
 	}
+	t.noteFromKept(call.Args[1], t.ti.at(call.Args[1].GetSpan()))
 	if t.chainCoinsPureActive() && t.ti != nil && isChainCoinsOrCoinSlice(t.ti.at(call.Args[0].GetSpan())) {
 		t.errorf(call.GetSpan(), "mutating an element of chain.Coins via copy is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
 		return "0"
@@ -1322,9 +1322,10 @@ func (t *translator) isUnaliasedAppendCoinsLocal(arg gnolang.Expr) bool {
 // array. The helper consumes the whole range up to the capacity, so no such
 // slice can exist and the two cases cannot be told apart.
 func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent string) string {
-	if len(call.Args) >= 2 && (t.persists(call.Args[0]) || t.persistsRef(call.Args[0])) {
-		for _, elem := range call.Args[1:] {
-			if v := t.realmValueIn(elem); v != nil {
+	for _, elem := range call.Args[1:] {
+		if v := t.realmValueIn(elem); v != nil {
+			t.markRealmTainted(anyLocal) // another name may hold the same list
+			if t.persists(call.Args[0]) || t.persistsRef(call.Args[0]) || t.realmTainted[keptLocal] {
 				t.errorf(call.GetSpan(), "unsupported: appending the realm value %s into %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(call.Args[0]))
 				return "0"
 			}

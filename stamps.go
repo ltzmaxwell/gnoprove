@@ -489,15 +489,17 @@ func (t *translator) persistsRef(e gnolang.Expr) bool {
 			case "new", "make":
 				return false
 			case "append":
-				if len(x.Args) > 0 {
-					return t.persistsRef(x.Args[0])
-				}
-				return false
+				return slices.ContainsFunc(x.Args, func(a gnolang.Expr) bool {
+					typ := t.ti.at(a.GetSpan())
+					return (typ == nil || reachesHeap(typ, map[types.Type]bool{})) && t.persistsRef(a)
+				})
 			}
 		}
 		return true
 	case *gnolang.CompositeLitExpr:
 		return t.holdsIn(x, t.persistsRef)
+	case *gnolang.FuncLitExpr:
+		return true // as above, where its type is not known
 	default:
 		unlisted(x, kValue) // the rest refers to nothing
 	}
@@ -1569,6 +1571,44 @@ func (t *translator) realmSpreads(ti *typeIndex, call *gnolang.CallExpr, has fun
 	return given >= 0 && held >= 0
 }
 
+// keptLocal in realmTainted: what a local names may have been put in package
+// state, so a later write through any reference may land there.
+const keptLocal = "kept"
+
+// keeps: a write to l may land in state that outlives the frame, by what this
+// function did before as well.
+func (t *translator) keeps(l gnolang.Expr) bool {
+	if t.persists(l) {
+		return true
+	}
+	if !t.realmTainted[keptLocal] {
+		return false
+	}
+	root := t.localRootName(l)
+	_, arr := t.boxedArr[root]
+	return arr || t.boxed[root] != "" || t.boxedStruct[root] != "" || throughReference(t.ti, l)
+}
+
+// noteKept notes that e's value goes where it may outlive the frame.
+func (t *translator) noteKept(e gnolang.Expr) {
+	if typ := t.ti.at(e.GetSpan()); typ == nil || reachesHeap(typ, map[types.Type]bool{}) && typeCanHoldRealm(typ, map[types.Type]bool{}) {
+		t.markRealmTainted(keptLocal)
+	}
+}
+
+// noteFromKept: a local of type typ gets what e names, which may be package state:
+// a write through a local may land there from now on, and in a loop before.
+func (t *translator) noteFromKept(e gnolang.Expr, typ types.Type) {
+	if typ != nil && !(reachesHeap(typ, map[types.Type]bool{}) && typeCanHoldRealm(typ, map[types.Type]bool{})) || isRealmValueType(typ) || !t.persistsRef(e) {
+		return
+	}
+	if t.realmTainted[anyLocal] {
+		t.errorf(e.GetSpan(), "unsupported: %s may name package state, and this function writes a realm value through a reference: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(e))
+		return
+	}
+	t.markRealmTainted(keptLocal)
+}
+
 // taintRoot marks the local l is a place of, and every local when l is behind
 // a reference.
 func (t *translator) taintRoot(l gnolang.Expr) {
@@ -1686,6 +1726,8 @@ func (t *translator) noteRealmTaint(lhsName string, rhs gnolang.Expr) {
 	}
 	if t.realmValueIn(rhs) != nil {
 		t.markRealmTainted(lhsName)
+	} else {
+		t.noteFromKept(rhs, t.ti.at(rhs.GetSpan()))
 	}
 	if t.realmClosedOver(rhs) != nil {
 		t.markRealmTainted(givesRealm + lhsName)
@@ -1737,7 +1779,7 @@ func (t *translator) refusePersistStore(x *gnolang.AssignStmt) bool {
 		if ix, ok := l.(*gnolang.IndexExpr); ok && t.ti != nil && isMapType(t.ti.at(ix.X.GetSpan())) {
 			if v := t.realmValueIn(ix.Index); v != nil {
 				t.taintRoot(l)
-				if t.persists(l) {
+				if t.keeps(l) {
 					t.errorf(ix.Index.GetSpan(), "unsupported: storing the realm value %s as a map key in %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(l))
 					bad = true
 				}
@@ -1766,10 +1808,15 @@ func (t *translator) refusePersistStore(x *gnolang.AssignStmt) bool {
 				unlisted(r, kAny) // Go lets nothing else give two values
 			}
 			if v == nil {
+				if t.persists(l) {
+					t.noteKept(l)
+				} else {
+					t.noteFromKept(rhs, t.ti.at(l.GetSpan()))
+				}
 				continue
 			}
 			t.taintRoot(l)
-			if t.persists(l) {
+			if t.keeps(l) {
 				t.errorf(rhs.GetSpan(), "unsupported: storing the realm value %s in %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(l))
 				bad = true
 			}
@@ -1782,10 +1829,12 @@ func (t *translator) refusePersistStore(x *gnolang.AssignStmt) bool {
 			t.taintRoot(l)
 		}
 		t.noteRealmTaint(t.localRootName(l), x.Rhs[i])
-		if !t.persists(l) {
-			continue
+		if v == nil && t.persists(l) {
+			t.noteKept(x.Rhs[i])
+		} else if v == nil {
+			t.noteFromKept(x.Rhs[i], t.ti.at(x.Rhs[i].GetSpan()))
 		}
-		if v != nil {
+		if v != nil && t.keeps(l) {
 			t.errorf(x.Rhs[i].GetSpan(), "unsupported: storing the realm value %s in %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(l))
 			bad = true
 		}
@@ -1802,6 +1851,7 @@ func (t *translator) refusePersistRange(x *gnolang.RangeStmt) bool {
 	}
 	v := t.realmValueIn(x.X)
 	if v == nil {
+		t.noteFromKept(x.X, t.ti.at(x.X.GetSpan()))
 		return false
 	}
 	bad := false
@@ -1823,7 +1873,7 @@ func (t *translator) refusePersistRange(x *gnolang.RangeStmt) bool {
 			}
 		}
 		t.taintRoot(tgt)
-		if t.persists(tgt) {
+		if t.keeps(tgt) {
 			t.errorf(x.GetSpan(), "unsupported: storing the realm value %s in %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(tgt))
 			bad = true
 		}
@@ -1852,6 +1902,14 @@ func (t *translator) refusePersistCallArgs(call *gnolang.CallExpr) bool {
 	if len(call.Args) == 0 && recvExpr == nil {
 		return false
 	}
+	defer func() { // what the call is handed it may keep
+		if recvExpr != nil {
+			t.noteKept(recvExpr)
+		}
+		for _, a := range call.Args {
+			t.noteKept(a)
+		}
+	}()
 	// Find any realm-tainted receiver or argument bound to a non-realm slot.
 	var badArg gnolang.Expr
 	if recvExpr != nil {
@@ -1907,7 +1965,7 @@ func (t *translator) refusePersistCallArgs(call *gnolang.CallExpr) bool {
 			return
 		}
 		_, isRef := a.(*gnolang.RefExpr)
-		if (isRef || (at != nil && reachesHeap(at, map[types.Type]bool{}))) && t.persistsRef(a) {
+		if (isRef || (at != nil && reachesHeap(at, map[types.Type]bool{}))) && (t.realmTainted[keptLocal] || t.persistsRef(a)) {
 			hasPersistRefArg = true
 		}
 	}
