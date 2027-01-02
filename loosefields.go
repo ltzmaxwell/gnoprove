@@ -301,7 +301,8 @@ func (w *ptWalk) give(ref string, e gnolang.Expr) {
 			if w.t.ti.isGlobal(x.GetSpan()) {
 				w.p.give(ref, givenPart{nil, string(x.Name), typ, string(x.Name)})
 			}
-		case *gnolang.StarExpr: // the address is the pointer's own, noted where that was made
+		case *gnolang.StarExpr, *gnolang.CallExpr, *gnolang.TypeAssertExpr, *gnolang.CompositeLitExpr:
+			// the address is a pointer's own, noted where that was made
 		default:
 			unlisted(x, kValue) // only what has an address
 		}
