@@ -141,6 +141,8 @@ func writePrints(files []*ast.File, info *types.Info, pkg *types.Package) {
 				print(x.Call, true)
 			case *ast.CallExpr:
 				print(x, false)
+			default:
+				unlisted(n, kRuns) // only a call prints
 			}
 			return true
 		})

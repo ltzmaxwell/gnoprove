@@ -1763,6 +1763,8 @@ func testCalls(lines []string, j int, name string) bool {
 				if child != s.List[0] {
 					return true
 				}
+			default:
+				unlisted(s, kLoops|kBranches) // only these run a part of theirs some of the time
 			}
 		}
 		found = true
