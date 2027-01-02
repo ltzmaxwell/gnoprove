@@ -75,6 +75,8 @@ func placeOf(e ast.Expr, info *types.Info) place {
 			p.field = false
 			return p.step(step, nonNil(info.TypeOf(e)))
 		}
+	default:
+		unlisted(x, 0) // somewhere, in no variable it can name
 	}
 	return at()
 }
@@ -211,6 +213,8 @@ func (t *translator) copiedLate(x *gnolang.AssignStmt, as *ast.AssignStmt, i int
 		case *ast.CallExpr:
 			s := newWriteScan(t.ti, t.ti.codeIndexOf(), false, true)
 			return !s.freshCall(c, map[ast.Node]bool{})
+		default:
+			unlisted(e, 0) // true: the caller refuses it
 		}
 		return true
 	}

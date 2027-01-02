@@ -78,7 +78,7 @@ func inlineFile(set inlineSet, file int, fn *gnolang.FileNode, ti *typeIndex) {
 		for _, p := range fd.Type.Params {
 			f.params = append(f.params, p.Name)
 		}
-		if t := sig.Params(); addressesParam(ret.Results[0], func(n gnolang.Name) bool {
+		if t := sig.Params(); addressesParam(ret.Results[0], ti, func(n gnolang.Name) bool {
 			i := slices.Index(f.params, n)
 			return i >= 0 && !isPointer(t.At(i).Type())
 		}) {
@@ -96,8 +96,8 @@ func inlineFile(set inlineSet, file int, fn *gnolang.FileNode, ti *typeIndex) {
 }
 
 // addressesParam: e takes the address of a parameter, or of a part of one: by
-// &, by slicing an array, or by calling a method on it.
-func addressesParam(e gnolang.Expr, param func(gnolang.Name) bool) bool {
+// &, by slicing an array, or by naming a method of it.
+func addressesParam(e gnolang.Expr, ti *typeIndex, param func(gnolang.Name) bool) bool {
 	found := false
 	gnolang.Transcribe(cloneExpr(e), func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, _ gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
 		var at gnolang.Expr
@@ -110,6 +110,13 @@ func addressesParam(e gnolang.Expr, param func(gnolang.Name) bool) bool {
 			if sel, ok := x.Func.(*gnolang.SelectorExpr); ok {
 				at = sel.X
 			}
+		case *gnolang.SelectorExpr: // p.M, not called, keeps &p
+			if ti.methodOf(x.GetSpan(), string(x.Sel)) != nil {
+				at = x.X
+			}
+		case *gnolang.NameExpr, *gnolang.IndexExpr, *gnolang.StarExpr, *gnolang.TypeAssertExpr: // a read
+		default:
+			unlisted(n, kLeads|kBinds) // only what takes an address matters; the parts are visited
 		}
 		for at != nil {
 			switch x := at.(type) {
@@ -144,6 +151,8 @@ func exprMayAllocate(e gnolang.Expr) bool {
 		case *gnolang.RefExpr, *gnolang.CompositeLitExpr, *gnolang.FuncLitExpr, *gnolang.CallExpr:
 			alloc = true
 			return n, gnolang.TRANS_SKIP
+		default:
+			unlisted(n, kBuilds|kRuns) // nothing else makes a new thing or runs code; the parts are visited
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})

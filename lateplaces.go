@@ -76,6 +76,10 @@ func (t *translator) sharesPlace(op gnolang.Expr) bool {
 		return !s.freshCall(call, map[ast.Node]bool{})
 	case *gnolang.NameExpr, *gnolang.SelectorExpr, *gnolang.IndexExpr, *gnolang.StarExpr:
 		return isPlainPlace(typ) && !t.unheldLocal(place)
+	case *gnolang.CompositeLitExpr, *gnolang.FuncLitExpr: // new
+	case *gnolang.RefExpr, *gnolang.SliceExpr: // no struct or array: what it leads to is not copied
+	default:
+		unlisted(place, kValue) // a number, a string or a bool
 	}
 	return false
 }
@@ -125,6 +129,9 @@ func (s *writeScan) freshResults(u *codeUnit, seen map[ast.Node]bool) bool {
 					fresh = fresh && (o == nil || !isPlainPlace(o.Type()) || s.ix.alone(s.ti, o))
 				}
 			}
+		case *ast.CallExpr: // hands to what it calls, not to this function's caller
+		default:
+			unlisted(n, kHands) // only a return hands something back
 		}
 		return fresh
 	})
@@ -148,6 +155,8 @@ func (s *writeScan) freshExpr(e ast.Expr, seen map[ast.Node]bool) bool {
 			return true
 		}
 		return s.freshCall(x, seen)
+	default:
+		unlisted(e, 0) // new, just below, only when it is no struct or array or the function's own
 	}
 	return typ != nil && !isPlainPlace(typ) || s.ix.alone(s.ti, s.ti.direct(e))
 }
@@ -203,6 +212,9 @@ func (t *translator) refuseStaleTarget(x *gnolang.AssignStmt) bool {
 			}
 		case *ast.IndexExpr:
 			in = l.X
+		case *ast.Ident, *ast.StarExpr: // a whole place, not a part of one
+		default:
+			unlisted(l, kAny) // nothing else is a place to write to
 		}
 		if in == nil || !isPlainPlace(t.ti.typeOfAST(in)) || ix.alone(t.ti, t.ti.direct(in)) {
 			continue
@@ -306,6 +318,9 @@ func (s *writeScan) unitReplaces(u *codeUnit, typ types.Type, seen map[ast.Node]
 			}
 		case *ast.CallExpr:
 			found = found || s.callReplaces(x, typ, seen)
+		case *ast.IncDecStmt: // a number, never a struct or an array
+		default:
+			unlisted(n, kWrites) // only what writes over a place matters; the parts are visited
 		}
 		return !found
 	})
