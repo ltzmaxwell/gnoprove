@@ -117,7 +117,7 @@ func ticketsThrough(head string, preds map[string]bool) map[string]asking {
 			i++
 			name := toks[i].lit
 			global := strings.HasPrefix(name, "glob_")
-			own := i == from+6 && toks[i+1].tok != token.PERIOD // acc(globals().glob_g)
+			own := i == from+6 && i+1 < len(toks) && toks[i+1].tok != token.PERIOD // acc(globals().glob_g)
 			if global && !own || !global && bareAt(toks, i) {
 				out[name] = asking{text, max(halves, out[name].halves)}
 			}

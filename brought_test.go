@@ -39,3 +39,22 @@ func TestBroughtTicketsAreNamed(t *testing.T) {
 		}
 	}
 }
+
+func TestTicketsThroughAName(t *testing.T) {
+	preds := map[string]bool{"acc": true, "Tree": true}
+	for _, c := range []struct {
+		requires, name string
+		want           bool
+	}{
+		{"acc(Tree(t))", "t", true},
+		{"t != null && Tree(t)\n  ensures Tree(u)", "t", true},
+		{"t != null && Tree(t)\n  ensures Tree(u)", "u", false},
+		{"acc(globals().glob_g)", "glob_g", false},
+		{"acc(globals().glob_g) && acc(globals().glob_g.T_n)", "glob_g", true},
+		{"forall i: Int :: acc(aloc(p.slice_arr, i).elem_Int)", "p", true},
+	} {
+		if _, got := ticketsThrough("method F()\n  requires "+c.requires, preds)[c.name]; got != c.want {
+			t.Errorf("requires %s: asked through %s is %v, want %v", c.requires, c.name, got, c.want)
+		}
+	}
+}
