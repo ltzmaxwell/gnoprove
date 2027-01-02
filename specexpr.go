@@ -89,10 +89,16 @@ func (s *specTrans) ident(x *ast.Ident) string {
 	if !s.inBody && s.sc.inRequires && s.sc.resultVars[x.Name] {
 		return s.fail("return value `%s` cannot be used in a precondition", x.Name)
 	}
+	if why := s.t.unseen(x.Name); why != "" && s.inBody {
+		return s.fail("%s, which is unsupported: name what the rule can read", why)
+	}
 	if s.twoTypes(x.Name) {
 		return s.fail("this function declares %s with more than one type, so which one it means is not known, which is unsupported: rename one", x.Name)
 	}
 	if local, ok := s.t.loopNames[x.Name]; ok && s.inBody {
+		if field, ok := s.t.boxed[local]; ok {
+			return s.t.cellName(local) + "." + field
+		}
 		return cmp.Or(s.t.rename[local], ident(local))
 	}
 	gnoName := x.Name

@@ -381,9 +381,9 @@ func (t *translator) panicsFirst(fd *ast.FuncDecl, f ticketFact) bool {
 	if fd == nil || fd.Body == nil || f.always {
 		return false
 	}
-	w := &firstUse{ti: t.ti, fact: f, silent: t.silent[astDisplayName(fd)], deep: 4}
+	w := &firstUse{ti: t.ti, fact: f, silent: t.silent[astDisplayName(fd)], deep: 4, rules: t.ti.rulesIn(fd.Body)}
 	end := w.stmts(fd.Body.List)
-	return end == useHit || end == useNone && w.silent
+	return end == useHit || end == useNone && w.silent && len(w.rules) == 0
 }
 
 type useEnd int
@@ -397,8 +397,9 @@ const (
 type firstUse struct {
 	ti     *typeIndex
 	fact   ticketFact
-	silent bool // the function promises nothing that a run writing nothing breaks
-	deep   int  // how many more bodies of helpers may be read
+	silent bool        // the function promises nothing that a run writing nothing breaks
+	deep   int         // how many more bodies of helpers may be read
+	rules  []token.Pos // where the body states something, in order
 }
 
 // then is a, or b where nothing has happened yet.
@@ -510,7 +511,7 @@ func (w *firstUse) helper(call *ast.CallExpr) useEnd {
 	if name == "" || name == "_" {
 		return useStop
 	}
-	in := &firstUse{ti: w.ti, fact: ticketFact{path: name, through: true}, deep: w.deep - 1}
+	in := &firstUse{ti: w.ti, fact: ticketFact{path: name, through: true}, deep: w.deep - 1, rules: w.ti.rulesIn(u.body)}
 	if in.stmts(u.body.List) == useHit {
 		return useHit
 	}
@@ -643,6 +644,9 @@ func (w *firstUse) local(e ast.Expr) bool {
 
 func (w *firstUse) stmts(list []ast.Stmt) useEnd {
 	for _, s := range list {
+		if len(w.rules) > 0 && w.rules[0] < s.Pos() {
+			return useStop // what it says is claimed before any panic
+		}
 		if end := w.stmt(s); end != useNone {
 			return end
 		}

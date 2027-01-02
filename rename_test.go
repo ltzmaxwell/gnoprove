@@ -23,6 +23,8 @@ var (
 func TestTypeNameWithUnderscore(t *testing.T) {
 	// Text that names the generated file's own words, or a type called t, cannot follow.
 	raw := []string{"blank_after_a_dot", "blank_before_a_bracket", "share_that_reads_a_field", "type_named_old", "type_rule_pointer_handed_out"}
+	// An oddly written receiver refuses the whole file.
+	raw = append(raw, "receiver_in_brackets", "receiver_in_brackets_library", "receiver_by_a_second_name", "receiver_name_finds_another")
 	files, _ := filepath.Glob("fp/*/witness.gno")
 	realms, _ := filepath.Glob("fp/*/realms/witness.gno")
 	tried := 0

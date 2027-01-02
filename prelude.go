@@ -635,6 +635,9 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 		ftype.Results = rs
 	}
 	fd := &gnolang.FuncDecl{Type: ftype}
+	if sig, ok := typeUnder(t.ti.at(x.GetSpan())).(*types.Signature); ok {
+		fd.SetAttribute(litSigAttr, sig)
+	}
 	// Spanned as the literal, so a body on its opening line takes no ghost
 	// lines from above it: those belong to the enclosing declaration.
 	fd.SetSpan(x.GetSpan())

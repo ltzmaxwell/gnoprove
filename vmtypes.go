@@ -33,7 +33,8 @@ type lineMsg struct {
 //     a switch on a < b: neither is equal to a bool;
 //   - any(nil) and any(1) beside an == or in a switch: the VM drops the any, and
 //     nil takes the type of the other side, the constant keeps none;
-//   - a whole constant goes into a float32 through a float64: it rounds twice.
+//   - a whole constant goes into a float32 through a float64: it rounds twice;
+//   - a name is a loop's variable to one of them only (loopNames).
 func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *types.Package, self string) []lineMsg {
 	var out []lineMsg
 	for _, f := range gofs {
@@ -50,6 +51,9 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 			short := types.RelativeTo(pkg)
 			note(n, "a %s taken from several values at once and put where a %s goes is unsupported: the VM leaves its type as it is, so name the value first and assign it alone", types.TypeString(types.Default(from), short), types.TypeString(to, short))
 		}
+		loopNames(f, info, func(id *ast.Ident) {
+			note(id, "%s is unsupported here: a loop around it declares a %s too, and the VM takes the other one than Go, so rename one", id.Name, id.Name)
+		})
 		nameless := namelessIn(f, info)
 		untyped := func(e ast.Expr) { // e goes where nothing gives it a type
 			if looseShift(e, info) && mixedShift(e, info) {

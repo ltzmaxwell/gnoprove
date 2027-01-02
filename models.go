@@ -700,7 +700,12 @@ func eachPut(n ast.Node, info *types.Info, f func(to, from types.Type, at ast.No
 			case *ast.FuncLit:
 				return false
 			case *ast.ReturnStmt:
-				several(func(i int) types.Type { return sig.Results().At(i).Type() }, x.Results)
+				several(func(i int) types.Type {
+					if i >= sig.Results().Len() {
+						return nil // not Go: more results than declared
+					}
+					return sig.Results().At(i).Type()
+				}, x.Results)
 			default:
 				unlisted(x, 0) // only a return gives a result
 			}
@@ -716,7 +721,12 @@ func eachPut(n ast.Node, info *types.Info, f func(to, from types.Type, at ast.No
 		case *ast.FuncLit:
 			results(info.TypeOf(x), x.Body)
 		case *ast.AssignStmt:
-			several(func(i int) types.Type { return info.TypeOf(x.Lhs[i]) }, x.Rhs)
+			several(func(i int) types.Type {
+				if i >= len(x.Lhs) {
+					return nil // not Go: more values than names
+				}
+				return info.TypeOf(x.Lhs[i])
+			}, x.Rhs)
 		case *ast.ValueSpec:
 			if x.Type != nil {
 				several(func(int) types.Type { return info.TypeOf(x.Type) }, x.Values)
@@ -744,14 +754,16 @@ func eachPut(n ast.Node, info *types.Info, f func(to, from types.Type, at ast.No
 				switch u := typeUnder(litType(info.TypeOf(x))).(type) {
 				case *types.Struct:
 					if keyed {
-						if o := info.Uses[kv.Key.(*ast.Ident)]; o != nil {
-							give(o.Type(), info.TypeOf(e), e)
+						if id, ok := kv.Key.(*ast.Ident); ok && info.Uses[id] != nil {
+							give(info.Uses[id].Type(), info.TypeOf(e), e)
 						}
 					} else if i < u.NumFields() {
 						give(u.Field(i).Type(), info.TypeOf(e), e)
 					}
 				case *types.Map:
-					give(u.Key(), info.TypeOf(kv.Key), kv.Key)
+					if keyed {
+						give(u.Key(), info.TypeOf(kv.Key), kv.Key)
+					}
 					give(u.Elem(), info.TypeOf(e), e)
 				case interface{ Elem() types.Type }:
 					give(u.Elem(), info.TypeOf(e), e)

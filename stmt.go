@@ -254,6 +254,10 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 		// is translated before forStmt runs Init (T199 fix 6).
 		savedVars, inner := t.loopVars, t.loopNames
 		wholes := rawWholes(ghosts)
+		var place *rulePlace
+		if len(ghosts) > 0 {
+			place = t.above(s)
+		}
 		for i := range ghosts {
 			t.loopVars, t.loopNames = savedVars, inner
 			if isLoop(s) && (strings.HasPrefix(ghosts[i], "invariant ") || strings.HasPrefix(ghosts[i], "decreases")) {
@@ -262,8 +266,12 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 				t.loopNames = outer // any other rule runs before the loop
 			}
 			t.aboveLoop, t.rawWhole, t.ruleLine = isLoop(s), wholes[i], s.GetSpan().Pos.Line
+			t.rulePlace = place
+			if isLoop(s) && !strings.HasPrefix(ghosts[i], "invariant ") && !strings.HasPrefix(ghosts[i], "decreases") {
+				t.rulePlace = t.placeAt(s.GetSpan().Pos.Line, s.GetSpan().Pos.Column)
+			}
 			ghosts[i] = t.ghostStmt(ghosts[i], fd)
-			t.aboveLoop, t.rawWhole = false, nil
+			t.aboveLoop, t.rawWhole, t.rulePlace = false, nil, nil
 		}
 		t.loopVars, t.loopNames = savedVars, inner
 		if isLoop(s) {
@@ -344,8 +352,9 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 			}
 			t.rawWhole = wholes[i]
 			t.ruleLine = endLine
+			t.rulePlace = t.placeEnd(stmts, endLine)
 			ghost = t.ghostStmt(ghost, fd)
-			t.rawWhole = nil
+			t.rawWhole, t.rulePlace = nil, nil
 			fmt.Fprintf(&b, "%s%s\n", indent, ghost)
 		}
 		t.loopNames = saved
@@ -1657,7 +1666,7 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 			// variable, keep a separate hidden counter so `i = 100` cannot
 			// corrupt iteration count (Go binds a fresh `i` each turn).
 			// One the layer below made is no name to state a promise with.
-			if rangeBodyWritesName(x.Body, kname) || t.boxed[kname] != "" || t.ti.stands[kname] != "" {
+			if !t.keyCounts(x) {
 				mutatedKey = kname
 			} else {
 				index = ident(kname)

@@ -19,10 +19,13 @@ func (c *packageCheck) otherType(gs gnolang.Store, home string) (first string) {
 	if pn == nil || pn.FileSet == nil {
 		return "no record of the package"
 	}
+	if isFileTest(c.given[0].Name) {
+		return "a file test, whose names go/types is not asked about"
+	}
 	at := func(file string, p gnolang.Pos) string { return fmt.Sprintf("%s:%d:%d", file, p.Line, p.Column) }
 	here := func(n ast.Node) string {
-		p := c.gofset.Position(n.Pos())
-		return at(filepath.Base(p.Filename), gnolang.Pos{Line: p.Line, Column: p.Column})
+		p, in := c.gofset.Position(n.Pos()), c.gofset.PositionFor(n.Pos(), false) // a //line changes the line, not the file
+		return at(filepath.Base(in.Filename), gnolang.Pos{Line: p.Line, Column: p.Column})
 	}
 	names, tags := map[string]types.Object{}, map[string]types.Type{}
 	for id, o := range c.info.Defs {
@@ -54,6 +57,9 @@ func (c *packageCheck) otherType(gs gnolang.Store, home string) (first string) {
 	}
 	for _, f := range pn.FileSet.Files {
 		file := strings.TrimPrefix(string(f.FileName), "./")
+		c.otherThings(gs, f, file, names, at, here, func(line int, name string) {
+			first = cmp.Or(first, fmt.Sprintf("%s:%d: %s is another variable to the VM than in Go", file, line, name))
+		})
 		gnolang.Transcribe(f, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
 			b, ok := n.(gnolang.BlockNode)
 			if !ok || stage != gnolang.TRANS_ENTER {

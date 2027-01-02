@@ -10,6 +10,7 @@ import (
 	"maps"
 	"math/big"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -169,6 +170,10 @@ func (t *translator) scopeFor(fd *gnolang.FuncDecl) *specScope {
 // noName: no Gno code can say v.
 func noName(v *types.Var) bool { return v.Name() == "" || v.Name() == "_" }
 
+// litSigAttr holds the signature of a function literal on the declaration its
+// body is translated as, which has no name to look up.
+const litSigAttr gnolang.GnoAttribute = "gnoprove:litSig"
+
 // signatureOf finds the go/types signature of a declared function, looking
 // through the package scope for a function and through the receiver's method
 // set for a method.
@@ -177,11 +182,16 @@ func (t *translator) signatureOf(fd *gnolang.FuncDecl) *types.Signature {
 	if pkg == nil {
 		return nil
 	}
+	if sig, ok := fd.GetAttribute(litSigAttr).(*types.Signature); ok {
+		return sig
+	}
 	if !fd.IsMethod {
 		obj := pkg.Scope().Lookup(string(fd.Name))
 		fn, ok := obj.(*types.Func)
-		if !ok {
+		if name := string(fd.Name); !ok && (name == "init" || name == "_") {
 			return nil
+		} else if !ok {
+			return t.noSignature(fd)
 		}
 		sig, _ := fn.Type().(*types.Signature)
 		return sig
@@ -190,11 +200,11 @@ func (t *translator) signatureOf(fd *gnolang.FuncDecl) *types.Signature {
 	obj := pkg.Scope().Lookup(recv)
 	named, ok := obj.(*types.TypeName)
 	if !ok {
-		return nil
+		return t.noSignature(fd)
 	}
 	n, ok := named.Type().(*types.Named)
 	if !ok {
-		return nil
+		return t.noSignature(fd)
 	}
 	for i := 0; i < n.NumMethods(); i++ {
 		m := n.Method(i)
@@ -202,6 +212,17 @@ func (t *translator) signatureOf(fd *gnolang.FuncDecl) *types.Signature {
 			sig, _ := m.Type().(*types.Signature)
 			return sig
 		}
+	}
+	return t.noSignature(fd)
+}
+
+// noSignature: fd was not found, which only a file go/types did not read, a
+// test file, explains.
+func (t *translator) noSignature(fd *gnolang.FuncDecl) *types.Signature {
+	if slices.ContainsFunc(t.ti.goFiles, func(f *ast.File) bool {
+		return filepath.Base(t.ti.goFset.Position(f.Package).Filename) == t.ti.self
+	}) {
+		panic(unlistedKind{check: "signatureOf", n: fd})
 	}
 	return nil
 }

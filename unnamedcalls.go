@@ -68,36 +68,7 @@ func (t *translator) refuseOwedStarts(paths []string) {
 	if t.ti == nil || t.ti.goInfo == nil {
 		return
 	}
-	owes := map[string]string{}
-	for _, path := range append(slices.Clone(paths), splitSpecList(sidecarSpecFlag)...) {
-		src, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
-		src = normalizeSpecCommentPrefix(src)
-		fset := token.NewFileSet()
-		f, err := parser.ParseFile(fset, path, src, parser.SkipObjectResolution)
-		if err != nil {
-			continue
-		}
-		lines := strings.Split(string(src), "\n")
-		for _, d := range f.Decls {
-			fd, ok := d.(*ast.FuncDecl)
-			if !ok {
-				continue
-			}
-			for _, c := range authorClauses(lines, fset.Position(fd.Pos()).Line) {
-				if raw, ok := cutSpecKW(c, "raw"); ok {
-					c = raw
-				}
-				for _, kw := range []string{"requires", "preserves"} {
-					if r, ok := cutSpecKW(c, kw); ok {
-						owes[astDisplayName(fd)] = r
-					}
-				}
-			}
-		}
-	}
+	owes := owedClauses(paths)
 	ix := t.ti.codeIndexOf()
 	for _, f := range t.ti.goFiles {
 		if !slices.ContainsFunc(paths, func(p string) bool {
@@ -137,13 +108,48 @@ func (t *translator) refuseOwedStarts(paths []string) {
 	}
 }
 
+// owedClauses is a requires of each function the files at paths give one.
+func owedClauses(paths []string) map[string]string {
+	owes := map[string]string{}
+	for _, path := range append(slices.Clone(paths), splitSpecList(sidecarSpecFlag)...) {
+		src, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		src = normalizeSpecCommentPrefix(src)
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, path, src, parser.SkipObjectResolution)
+		if err != nil {
+			continue
+		}
+		lines := strings.Split(string(src), "\n")
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			for _, c := range authorClauses(lines, fset.Position(fd.Pos()).Line) {
+				if raw, ok := cutSpecKW(c, "raw"); ok {
+					c = raw
+				}
+				for _, kw := range []string{"requires", "preserves"} {
+					if r, ok := cutSpecKW(c, kw); ok {
+						owes[astDisplayName(fd)] = r
+					}
+				}
+			}
+		}
+	}
+	return owes
+}
+
 // refuseRuledStarts refuses a package variable's first value that runs, or hands
 // a library, code of ours that takes a rule as given: init() makes it true later.
 func (t *translator) refuseRuledStarts(paths []string) {
 	if t.ti == nil || t.ti.goInfo == nil || len(t.takesRule) == 0 {
 		return
 	}
-	r := startRun{t, t.ti.goInfo, t.ti.codeIndexOf()}
+	r := startRun{t, t.ti.goInfo, t.ti.codeIndexOf(), owedClauses(paths)}
 	info := r.info
 	for _, f := range t.ti.goFiles {
 		if !slices.ContainsFunc(paths, func(p string) bool {
@@ -180,6 +186,7 @@ type startRun struct {
 	t    *translator
 	info *types.Info
 	ix   *codeIndex
+	owes map[string]string // what a function of ours requires
 }
 
 // ruled: fn is ours and may take a rule as given. One that promises nothing and
@@ -216,14 +223,15 @@ func (r startRun) gives(call *ast.CallExpr, seen map[*ast.FuncDecl]bool) bool {
 	})
 }
 
-// sealed: fd names no package variable and runs only builtins, library code
-// that gets nothing of ours to run, and functions like itself.
+// sealed: fd names no package variable, states nothing in its body, and runs
+// only builtins, library code that gets nothing of ours to run, and functions
+// like itself that require nothing: a rule could be what shows a requires.
 func (r startRun) sealed(fd *ast.FuncDecl, seen map[*ast.FuncDecl]bool) bool {
 	if seen[fd] {
 		return true
 	}
 	seen[fd] = true
-	if promises := r.t.takesRule[astDisplayName(fd)]; promises || fd.Body == nil {
+	if promises := r.t.takesRule[astDisplayName(fd)]; promises || fd.Body == nil || len(r.t.ti.rulesIn(fd.Body)) > 0 {
 		return false
 	}
 	ok := true
@@ -245,7 +253,7 @@ func (r startRun) sealed(fd *ast.FuncDecl, seen map[*ast.FuncDecl]bool) bool {
 				ok = !r.gives(x, seen)
 			default:
 				at := r.ix.decls[fn.Origin()]
-				ok = at != nil && r.sealed(at.node.(*ast.FuncDecl), seen)
+				ok = at != nil && r.owes[astDisplayName(at.node.(*ast.FuncDecl))] == "" && r.sealed(at.node.(*ast.FuncDecl), seen)
 			}
 		default:
 			unlisted(n, kRuns) // only a call runs code, only a name reads a variable

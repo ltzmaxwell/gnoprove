@@ -81,6 +81,7 @@
 | **FP-56** | **A library writes its own fixed state unseen** | A `/p/` package's variables are fixed once it is deployed, and the VM panics on a write. The scan that refuses such calls matched a few written forms: a write through a helper's result, a field, a map, a method value or a callback was missed, and so was a fixed reference the realm kept in a local or a field before handing it back, or a function a caller hands over inside a struct. With no `nopanic` promise the call was proved. | `mayWrite` (`whowrites.go`) follows every body the call may run, by object and not by spelling, and refuses what it cannot follow. The check on another realm's object handed to a library now asks it too. | [`TestWhoWritesFixedState`](../whowrites_test.go), [`TestUnknownCallbackWritesFixedState`](../whowrites_test.go), [`TestForeignRealmRunsUnknownCallback`](../whowrites_test.go), [`TestForeignRealmWritesAsOwner`](../whowrites_test.go); [`library_state_by_return`](../fp/library_state_by_return), [`library_state_by_local`](../fp/library_state_by_local), [`library_state_by_callback`](../fp/library_state_by_callback) | **Closed** |
 | **FP-57** | **Another realm's object held inside mine** | A library method runs as the owner of its receiver, and the VM panics when it writes an object of another realm held inside. The check on held objects was skipped when nothing else in the file used the struct, when the receiver was a local struct or might itself be another realm's, and it passed when the contents could not be read. | `writeKindsOf` (`writekinds.go`) lists the kinds of object the method may write; `launderCheckValue` (`writes.go`) asks who owns each one held inside, and fails on what it cannot read. `refuseMissing` (`prelude.go`) reports a missing package used by a package variable's initial value. | [`TestLibraryMethodMixedOwners`](../whowrites_test.go), [`TestMissingImportInPackageVariable`](../whowrites_test.go); [`library_method_mixed_owners`](../fp/library_method_mixed_owners) | **Closed** |
 | **FP-391** | **The output file of two runs at once** | The generated file was written to the `-o` path and read back for the proof. Another run with the same path could replace it in between, or have it half written, and `verified` was then said of a program that was never proved. | `backendRun` (`main.go`) gives the prover the text this run wrote (`wroteVpr`), for the proof, the vacuity probes and the certificate alike; the file on disk is only for reading. | [`TestProvesTheTextItWrote`](../attack27_test.go) | **Closed** |
+| **FP-425** | **What a ticket says of its place not printed for a rule in the body** | `requires owns(m)` also says `m != nil`, which the output prints for callers unless the function claims nothing. A loop rule or an `assert` in the body was not counted as a claim: `invariant n == 0` was proved where `F(nil)` sets `n` to -7, with no word about nil. | `panicsFirst` (`ticketfacts.go`) ends at the first rule in the body, in helpers too: the fact is left out only when every run stops before it. | [`TestRuleInTheBodyPrintsWhatATicketSays`](../ticketfacts_test.go) | **Closed** |
 
 ## Re-run Cases
 
@@ -96,7 +97,7 @@ also shared the inner structs and arrays of a value read from storage with its c
 copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tests at 18 places.
 
 <!-- fp-list:begin -->
-**638 of 648 closed, 10 open.**
+**650 of 660 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -748,6 +749,18 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`part_by_a_promoted_method`](../fp/part_by_a_promoted_method) | Closed | `REFUSED` | Kept is &p.E, given out by a library's p.Self(); an outsider's Kept.SetN(5) breaks the rule g.E.N == 0; VM Read() is 5 |
 | [`part_by_a_wrapped_pointer`](../fp/part_by_a_wrapped_pointer) | Closed | `REFUSED` | Kept is &p.E, given out by w.Self() of a W{p}; an outsider's Kept.SetN(5) breaks the rule g.E.N == 0; VM Read() is 5 |
 | [`part_by_an_interfaces_method`](../fp/part_by_an_interfaces_method) | Closed | `REFUSED` | Kept is &p.E, given out by i.Self() of an interface value that holds p; an outsider's Kept.SetN(5) breaks the rule g.E.N == 0; VM Read() is 5 |
+| [`receiver_in_brackets`](../fp/receiver_in_brackets) | Closed | `REFUSED` | func (t *(T)) Get() was not known for the method the start value of v calls, so the standing rule late == 5 was taken as given there; VM Show() is 0 |
+| [`receiver_in_brackets_library`](../fp/receiver_in_brackets_library) | Closed | `REFUSED` | a write of a /p/ package's own variable in func (t *(T)) Bad() was not seen; result == 99 is asserted, the VM stops every run at the write |
+| [`receiver_by_a_second_name`](../fp/receiver_by_a_second_name) | Closed | `REFUSED` | func (k *L) Mk(), L a second name of K, was not asked for the rule of the T it gives out; VM Mk().Get() is -7, not >= 0 |
+| [`receiver_name_finds_another`](../fp/receiver_name_finds_another) | Closed | `REFUSED` | N(3).Get(), declared on L, a second name of N, was taken for a call of the function N_Get; VM F() is 1, not 5 |
+| [`loop_name_set_in_package`](../fp/loop_name_set_in_package) | Closed | `REFUSED` | for total = range a in a loop that declares a total sets the package's total on the VM, not the loop's; the rule total == 0 is asserted, VM 2 |
+| [`loop_name_set_by_a_range`](../fp/loop_name_set_by_a_range) | Closed | `REFUSED` | for x = range a in a loop that declares an x sets the x outside the loop on the VM; result == 0 is asserted, VM 1 |
+| [`loop_name_started_from`](../fp/loop_name_started_from) | Closed | `REFUSED` | for x := x after x := 5 begins with the x of the loop around on the VM; result == 5 is asserted, VM 0 |
+| [`loop_name_ranged_over`](../fp/loop_name_ranged_over) | Closed | `REFUSED` | for x := range l[x:] in a loop that declares an x reads the parameter x on the VM; result == 1 is asserted, VM 0 |
+| [`loop_rule_names_the_value`](../fp/loop_rule_names_the_value) | Closed | `REFUSED` | x in the rule of for _, x := range l was the value of the round before; VM two of three rounds begin with the rule broken |
+| [`loop_rule_names_a_key_that_is_set`](../fp/loop_rule_names_a_key_that_is_set) | Closed | `REFUSED` | i in the rule of for i := range l, whose body sets i, was what an earlier loop left in its own i; VM all three rounds begin with the rule broken |
+| [`start_value_rule_in_the_body`](../fp/start_value_rule_in_the_body) | Closed | `REFUSED` | a start value calls a method with a loop rule in its body, which was proved from the type's rule t.x >= 0 that T{-7} breaks; VM Show() is -7 |
+| [`start_value_under_a_requires`](../fp/start_value_under_a_requires) | Closed | `REFUSED` | a start value calls a method that calls g, whose requires was proved from the type's rule t.x >= 0 that T{-7} breaks; VM Show() is -7, not >= 0 |
 <!-- fp-list:end -->
 
 ---
