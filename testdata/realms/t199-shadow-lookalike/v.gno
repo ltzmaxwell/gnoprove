@@ -7,7 +7,7 @@ import "chain/runtime/unsafe"
 
 // @ use "std/realm"
 
-// only a comment: /*@raw function originCaller(): Seq[Int] { Seq[Int]() } @*/
+// only a comment: `/*@raw function originCaller(): Seq[Int] { Seq[Int]() } @*/`
 var s = "/*@raw function originCaller(): Seq[Int] { Seq[Int]() } @*/"
 
 func Check(cur realm) {

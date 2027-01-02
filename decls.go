@@ -4225,6 +4225,8 @@ func (t *translator) permissionPremises(fd *gnolang.FuncDecl, contract []string,
 			if authorNames(norm, v.Name()) {
 				held = append(held, v.Name())
 			}
+		} else if v.Name() != "" && authorNames(norm, v.Name()) && t.mayBePart(v.Type(), sig) {
+			held = append(held, v.Name())
 		}
 	}
 	if sig.Recv() != nil {
@@ -4237,6 +4239,9 @@ func (t *translator) permissionPremises(fd *gnolang.FuncDecl, contract []string,
 	// none of the package's own objects and none of its other locations.
 	if len(held) > 0 {
 		t.premises = append(t.premises, fmt.Sprintf("separation: %s assumed disjoint from package state and from the other permissions of %s", strings.Join(held, ", "), who))
+	}
+	if kept := t.keptParts(norm, sig); len(kept) > 0 {
+		t.premises = append(t.premises, fmt.Sprintf("separation: what outsiders left in %s assumed to be no part of the package's other variables by %s", strings.Join(kept, ", "), who))
 	}
 	type term struct {
 		name, field, text string

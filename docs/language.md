@@ -831,6 +831,11 @@ sugar       = "owns" "(" loc {"," loc} ")" | "reads" "(" loc {"," loc} ["," perm
   permissions of F`; and where the author writes a full share on one field of
   two pointers of one type, `separation: a != b assumed by F (...)`: a caller
   from another realm may pass the realm's own object, or one pointer twice.
+  The first is also printed for a list, map, struct or callback `p` whose type a
+  caller can build from a part of a value kept elsewhere (`A[:]` of an exported
+  array, `&X.N` of a struct), and, for a package variable with such a type that
+  outsiders may have filled, as `separation: what outsiders left in l assumed to
+  be no part of the package's other variables by F`.
   Any entry (exported or escaping) whose requires grants one field through two
   parameter-rooted receivers with shares summing past whole prints the same
   premise naming them (`s.p != s.q`, `p != p.next`, `s[i] != s[j]`, three or more

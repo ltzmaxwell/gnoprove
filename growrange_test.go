@@ -102,6 +102,22 @@ func count(l []*N) int { return len(l) }
 	t.Logf("%d programs", n)
 }
 
+// A list inside a struct or array that is given by value is still the caller's.
+func TestGrownListOfTheCaller(t *testing.T) {
+	const decls = "type N struct{ n int }\ntype S struct{ l []*N }\n"
+	for name, body := range map[string]string{
+		"itself":      "func F(l []*N) { l = append(l, &N{}) }",
+		"in a struct": "func F(s S) { s.l = append(s.l, &N{}) }",
+		"receiver":    "func (s S) F() { s.l = append(s.l, &N{}) }",
+		"brackets":    "func F(s S) { (s).l = append((s).l, &N{}) }",
+		"in an array": "func F(a [2][]*N) { a[0] = append(a[0], &N{}) }",
+	} {
+		if out := rangeNames(outsideOf(t, rangeSource(decls+body+"\n"))); !slices.Contains(out, outHolders) {
+			t.Errorf("%s: %q", name, out)
+		}
+	}
+}
+
 // What one name may do with a list that grows.
 func TestGrownListInside(t *testing.T) {
 	const decls = "type N struct{ n int }\ntype B struct{ l []*N; m map[string][]*N; rows [][]*N }\nvar gl []*N\nvar gb = &B{}\n" +

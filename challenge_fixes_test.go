@@ -98,6 +98,7 @@ func TestDetachedContractRefused(t *testing.T) {
 		"a package rule in a string":  "var x = 1\nvar s = `\n// @ invariant x >= 0\n`\n\n" + f,
 		"a rule in a string, spaced":  "var s = `\n\t//  @ensures false`\n\n" + f,
 		"package rule in a comment":   "/*\n * @ invariant x >= 0\n */\nvar x = 1\n\n" + f,
+		"a block behind slashes":      "// /*@ raw function g(): Int { 1 } @*/\n\n" + f,
 		"above a case":                "func F(n int) int {\n\tswitch n {\n\t// @ assert n == 7\n\tcase 1:\n\t\treturn 2\n\t}\n\treturn n\n}\n",
 	} {
 		_, refused := translateSrc(t, "package p\n\n"+src)
@@ -112,6 +113,7 @@ func TestDetachedContractRefused(t *testing.T) {
 		"text in strings":  "func F(n int) int {\n\ts := `a\n- // @ assume n == 7\n`\n\t_ = s + \"// @ assume n == 8\"\n\treturn n\n}\n",
 		"notes on a rule":  "// @ requires n /* ensures a */ > 0 // it ensures that n is positive\n" + f,
 		"a name on code":   "var x = 1 // @alice\n\n" + f,
+		"a block's shape":  "// Blocks /*@ ... @*/ are read.\n\n" + f,
 		"a sign as a line": "// @\n// F ensures nothing\n" + f,
 		"a doc comment":    "/**\n * @param n the number, see a@b.c\n * @return n\n */\n" + f,
 		"a raw string":     "var s = `\n// @ x, a mention\n see // @ ensures false\n// F ensures it\n`\n\n" + f,

@@ -86,7 +86,7 @@ func buriedSpec(text string) string {
 			if before, _ := utf8.DecodeLastRuneInString(text[:i]); before == '\'' || unicode.IsLetter(before) || unicode.IsDigit(before) {
 				continue // '@', or an address
 			}
-			marked := strings.HasSuffix(text[:i], "// ") || strings.HasSuffix(text[:i], "//") || strings.HasSuffix(text[:i], "/*")
+			marked := strings.HasSuffix(text[:i], "// ") || strings.HasSuffix(text[:i], "//") || strings.HasSuffix(text[:i], "/*") && strings.Trim(text[:i], "/* ") != "" && !strings.HasPrefix(clause, "...")
 			if saysContract(word) || saysContract(word+"s") || slices.Contains([]string{"nopanic", "assert", "assume"}, word) ||
 				marked && (!mention("// @"+text[i+1:]) && clause != "" && !unicode.IsLetter(rune(clause[0])) || opensAny(clause, firstWords) || reGhostSet.MatchString(clause)) {
 				return clause
