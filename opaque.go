@@ -334,6 +334,8 @@ func (t *translator) candidateDef(o occ, v *types.Var, fs *fnScope) (basic, ok b
 		}
 		_, b := fs.scope.Innermost(tokenPos(p)).LookupParent("new", tokenPos(p))
 		return false, b == types.Universe.Lookup("new")
+	default:
+		unlisted(r, 0) // false: no candidate, so a call may change it
 	}
 	return false, false
 }
@@ -360,6 +362,10 @@ func (t *translator) allowedUse(o occ, obj types.Object, basic bool, fieldOf map
 		switch parent.(type) {
 		case *gnolang.RefExpr, *gnolang.SelectorExpr, *gnolang.FuncLitExpr:
 			return false
+		case *gnolang.CallExpr, *gnolang.IndexExpr, *gnolang.SliceExpr, *gnolang.StarExpr, *gnolang.TypeAssertExpr:
+			// take a copy of the value
+		default:
+			unlisted(parent, kLeads) // only what keeps the variable itself
 		}
 		return true
 	}
@@ -381,6 +387,8 @@ func (t *translator) allowedUse(o occ, obj types.Object, basic bool, fieldOf map
 			return false
 		}
 		return wholePathUse(o.ns[len(o.ns)-2], fieldOf[p])
+	default:
+		unlisted(p, 0) // false: it may have a second holder, so a call may change it
 	}
 	return false
 }
@@ -472,6 +480,8 @@ func wholePathUse(gp gnolang.Node, f gnolang.TransField) bool {
 		return f == gnolang.TRANS_INDEX_INDEX
 	case *gnolang.SliceExpr:
 		return f == gnolang.TRANS_SLICE_LOW || f == gnolang.TRANS_SLICE_HIGH || f == gnolang.TRANS_SLICE_MAX
+	default:
+		unlisted(g, 0) // false: the object is not held private
 	}
 	return false
 }
@@ -882,6 +892,8 @@ func (t *translator) opaqueReach(files []*gnolang.FileNode, tis []*typeIndex) ma
 					if callee != "" {
 						edge(owner, callee)
 					}
+				default:
+					unlisted(n, kRuns) // only what runs code; the parts are visited
 				}
 				return n, gnolang.TRANS_CONTINUE
 			})
@@ -969,6 +981,8 @@ func (t *translator) classifyCall(call *gnolang.CallExpr, own map[string]string,
 		} else {
 			obj = t.ti.methodOf(f.GetSpan(), string(f.Sel))
 		}
+	default:
+		unlisted(f, 0) // no object: taken for a function value, which may do anything
 	}
 	text := callText(call.Func)
 	if obj == nil {
@@ -1047,6 +1061,10 @@ func (t *translator) callObject(call *gnolang.CallExpr) *types.Func {
 			return t.ti.externFuncAt(f.GetSpan(), string(f.Sel))
 		}
 		return t.ti.methodOf(f.GetSpan(), string(f.Sel))
+	case *gnolang.FuncLitExpr, *gnolang.CallExpr, *gnolang.IndexExpr, *gnolang.StarExpr, *gnolang.TypeAssertExpr:
+		// a function value, or a type: no declared name that two could share
+	default:
+		unlisted(f, kValue) // only what names a declared function
 	}
 	return nil
 }
