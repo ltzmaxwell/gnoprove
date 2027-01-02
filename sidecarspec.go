@@ -277,6 +277,8 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 							claimed[ln] = true
 						}
 					}
+				default:
+					unlisted(n, kLoops) // only loops have rules above them
 				}
 				return true
 			})
@@ -468,6 +470,8 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 						if lno >= 1 && lno-1 < len(srcs[i]) {
 							loops = append(loops, &srcs[i][lno-1])
 						}
+					default:
+						unlisted(n, kLoops) // only loops have rules above them
 					}
 					return n, gnolang.TRANS_CONTINUE
 				})
