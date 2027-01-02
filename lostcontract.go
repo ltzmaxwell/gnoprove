@@ -263,6 +263,8 @@ func (t *translator) keepsContract(above []ast.Node, bound map[*types.Var]string
 				}
 			}
 		}
+	default:
+		unlisted(x, 0) // false: the use is refused
 	}
 	return false
 }
