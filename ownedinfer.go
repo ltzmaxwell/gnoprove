@@ -73,6 +73,9 @@ func (t *translator) planOwned(files []*gnolang.FileNode, srcs [][]string, tis [
 					pl.gno[t.declName(x)] = gnoDisplayName(x)
 					pl.files[x] = t.ti
 				}
+			case *gnolang.KeyValueExpr, *gnolang.FuncLitExpr: // neither an object of a struct, list or map nor a call
+			default:
+				unlisted(n, kBuilds|kRuns) // only what makes an object or calls; parts are visited
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -213,6 +216,8 @@ func (t *translator) writtenThrough(fd *gnolang.FuncDecl) (written, reassigned m
 			}
 		case *gnolang.IncDecStmt:
 			add(x.X)
+		default:
+			unlisted(n, 0) // a write not seen infers no clause, and a clause is asserted at every call
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
@@ -532,6 +537,8 @@ func (t *translator) ownedLoopInvariants(body gnolang.Body, fd *gnolang.FuncDecl
 						written[string(nm.Name)] = true
 					}
 				}
+			default:
+				unlisted(n, 0) // a write not seen infers no invariant, and the prover checks each one
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
