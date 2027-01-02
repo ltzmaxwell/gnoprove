@@ -796,6 +796,10 @@ func (t *translator) scanStructFieldWrites(files []*gnolang.FileNode, tis []*typ
 						}
 					}
 				}
+			case *gnolang.CallExpr, *gnolang.SliceExpr: // copy, append and a[:] reach elements, which have no address here
+			case *gnolang.NameExpr, *gnolang.IndexExpr, *gnolang.StarExpr, *gnolang.TypeAssertExpr: // a value read
+			default:
+				unlisted(n, kWrites|kLeads) // only what writes a field or keeps its address
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
@@ -2908,6 +2912,11 @@ func (t *translator) findInitEscapes(files []*gnolang.FileNode, srcs [][]string,
 						if m := t.valueMethod(x); m != nil {
 							g = t.ownMethod(m)
 						}
+					case *gnolang.CallExpr, *gnolang.IndexExpr, *gnolang.SliceExpr, *gnolang.StarExpr, *gnolang.RefExpr,
+						*gnolang.TypeAssertExpr, *gnolang.CompositeLitExpr:
+						// a function gets in there by its name or as a literal, and that is asked where it stands
+					default:
+						unlisted(n, kValue) // only what is a function of ours
 					}
 					if g == "" {
 						return n, gnolang.TRANS_CONTINUE
@@ -2966,6 +2975,14 @@ func (t *translator) passesOwnFunc(call *gnolang.CallExpr) bool {
 			if m := t.valueMethod(v); m != nil && t.ownMethod(m) != "" {
 				return true
 			}
+		case *gnolang.FuncLitExpr: // a tree's walk proves it itself, escapesInto counts the rest
+		case *gnolang.CallExpr, *gnolang.IndexExpr, *gnolang.SliceExpr, *gnolang.StarExpr, *gnolang.RefExpr,
+			*gnolang.TypeAssertExpr, *gnolang.CompositeLitExpr: // may hold one of ours
+			if _, fn := nonNil(t.ti.at(v.GetSpan())).(*types.Signature); fn {
+				return true
+			}
+		default:
+			unlisted(v, kValue) // only what is a function of ours
 		}
 	}
 	return false
@@ -3514,6 +3531,8 @@ func (t *translator) staticFuncValue(e gnolang.Expr) bool {
 			n := t.ownMethodValue(x, m)
 			return n != "" && t.ownBodies[n] && !t.opaqueBody(n)
 		}
+	default:
+		unlisted(x, 0) // false: the caller refuses it
 	}
 	return false
 }
