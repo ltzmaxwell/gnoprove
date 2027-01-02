@@ -38,6 +38,7 @@ func (t *translator) noteTicketFacts(fd *gnolang.FuncDecl, contract, author []st
 		}
 	}
 	delete(names, "")
+	t.noteEntryHead(fd, names)
 	said := map[string]bool{}
 	silent := len(t.tinv.invs) == 0 && len(t.entryRules) == 0
 	for _, c := range author {

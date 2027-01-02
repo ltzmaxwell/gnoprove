@@ -15,6 +15,7 @@ import (
 // sharing is what a value of some type brings along.
 type sharing struct {
 	ptrs, lists    []types.Type // what its pointers and lists lead to
+	maps           []types.Type // its maps
 	places, arrays []types.Type // values inside it that & can name, element types of arrays that can be cut
 	unknown        bool         // an interface or function value may bring anything
 	seen           [3][]types.Type
@@ -53,6 +54,7 @@ func (s *sharing) add(t types.Type, how int) {
 		s.lists = append(s.lists, u.Elem())
 		s.add(u.Elem(), asPart)
 	case *types.Map:
+		s.maps = append(s.maps, u)
 		s.add(u.Key(), asCopy)
 		s.add(u.Elem(), asCopy)
 	case *types.Array:
@@ -72,18 +74,25 @@ func (s *sharing) add(t types.Type, how int) {
 // meets: one place may be seen through a pointer or list of s and as a part of
 // a value of o, or the other way round.
 func (s *sharing) meets(o *sharing) bool {
-	same := func(as, bs []types.Type) bool {
-		for _, a := range as {
-			for _, b := range bs {
-				if types.Identical(a.Underlying(), b.Underlying()) {
-					return true
-				}
+	return s.unknown || o.unknown ||
+		sameIn(s.ptrs, o.places) || sameIn(s.lists, o.arrays) || sameIn(o.ptrs, s.places) || sameIn(o.lists, s.arrays)
+}
+
+// leadsWith: s and o may lead to one object, or meet.
+func (s *sharing) leadsWith(o *sharing) bool {
+	return s.meets(o) || sameIn(s.ptrs, o.ptrs) || sameIn(s.lists, o.lists) || sameIn(s.maps, o.maps)
+}
+
+// sameIn: a type of as is one of bs, whatever their names.
+func sameIn(as, bs []types.Type) bool {
+	for _, a := range as {
+		for _, b := range bs {
+			if types.Identical(a.Underlying(), b.Underlying()) {
+				return true
 			}
 		}
-		return false
 	}
-	return s.unknown || o.unknown ||
-		same(s.ptrs, o.places) || same(s.lists, o.arrays) || same(o.ptrs, s.places) || same(o.lists, s.arrays)
+	return false
 }
 
 // mayBePart: what a value of type typ leads to may be a part of a value in the

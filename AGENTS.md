@@ -330,6 +330,7 @@ Measure before and after; revert anything that only moves the cause.
 | `testdata/bad.gno` | the prover still rejecting what it should |
 | `TestNoNamelessDeclarations` | Viper the backend cannot parse, which loses a whole file |
 | `selfcheck.go`, on every run | a call, field, arity, result or name the file itself contradicts |
+| `brought.go`, on every run | a ticket an exported function asks an outsider for and takes for apart from the package's state or from another parameter, when no printed premise names the parameter |
 | `TestProbesAreWellFormed` | a vacuity probe the backend cannot read, without Docker |
 | `TestUntestedPremises` | an assumption no test runs that is neither explained in `oracle/ALLOW` nor in the backlog `oracle/UNTESTED` |
 | `fp-count.sh -check`, `-vm` | a wrong proof in `fp/LIST` coming back; the ledger page is generated from the list |

@@ -387,6 +387,7 @@ type translator struct {
 	gnoLine         map[string]int      // Viper name -> line of that declaration
 	preds           map[string]bool     // predicates the ghost declarations declare
 	factReqs        map[string][]ticketFact // what each entry's tickets say beside themselves
+	entries         map[string]entryHead    // each entry's parameters, by their Viper names
 	silent          map[string]bool         // entries that promise nothing a run writing nothing breaks
 	predAcc         map[string]predAccs // a bodied predicate's formals and acc terms
 	ticketPredSet   map[string]bool     // the predicates ticketsOnly knows, out of so many
