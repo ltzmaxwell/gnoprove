@@ -232,6 +232,8 @@ func (o *typeOut) harmless(v *types.Var, id *ast.Ident, up []ast.Node, region []
 				}
 			}
 		}
+	default:
+		unlisted(x, 0) // false: the variable is not confined
 	}
 	return false
 }
@@ -264,6 +266,8 @@ func (o *typeOut) onlyRead(e ast.Expr, up []ast.Node) bool {
 			}
 			e = x
 			continue
+		default:
+			unlisted(x, 0) // true: it reads or writes e's value; only & and a method take an address
 		}
 		return true
 	}
@@ -308,12 +312,16 @@ func (o *typeOut) fresh(v *types.Var, region []types.Type, e ast.Expr) bool {
 			fn, _ = o.ti.objectOf(f).(*types.Func)
 		case *ast.SelectorExpr:
 			fn, _ = o.ti.objectOf(f.Sel).(*types.Func)
+		default:
+			unlisted(f, 0) // no function known: not fresh
 		}
 		if !o.libFunc(fn) {
 			return false
 		}
 		sig := fn.Type().(*types.Signature)
 		return sig.Recv() == nil && sig.Results().Len() == 1 && !o.leaks(v, region, fn, false)
+	default:
+		unlisted(x, 0) // false: something else may hold it
 	}
 	return false
 }

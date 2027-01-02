@@ -139,6 +139,8 @@ func (s *specTrans) value(e ast.Expr, text string) string {
 			}
 			return s.fail("`%s` is not supported as a value: its elements are held as objects", exprText(e))
 		}
+	default:
+		unlisted(x, 0) // its text is the value: *p reads every field, xs[i] is one
 	}
 	if !isStructValue(typ) || !s.heldStruct(e) {
 		return text
@@ -164,6 +166,8 @@ func (s *specTrans) heldStruct(e ast.Expr) bool {
 		}
 	case *ast.SelectorExpr:
 		return s.refStructOf(x) != ""
+	default:
+		unlisted(x, 0) // false: its text is the value, as above
 	}
 	return false
 }

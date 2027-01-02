@@ -557,6 +557,8 @@ func (p *plain) simple(s ast.Stmt) {
 				}
 			}
 		}
+	default:
+		unlisted(s, kWrites|kBinds|kHands|kRuns) // evaluates nothing; a block's lines are made plain by themselves
 	}
 }
 
@@ -651,6 +653,8 @@ func (p *plain) shares(e ast.Expr) bool {
 			return !newWriteScan(p.ti, p.ti.codeIndexOf(), false, true).freshCall(x, map[ast.Node]bool{})
 		case *ast.CompositeLit:
 			return false
+		default:
+			unlisted(x, 0) // a struct or array read from a place may be shared; an interface got its copy when it was stored
 		}
 		return isPlainPlace(p.info.TypeOf(e))
 	}
@@ -725,6 +729,8 @@ func (p *plain) untyped(e ast.Expr) bool {
 		return p.untyped(x.X) && p.untyped(x.Y)
 	case *ast.UnaryExpr:
 		return p.untyped(x.X)
+	default:
+		unlisted(x, 0) // only an operator or a constant gives a value without a type
 	}
 	return p.info.Types[e].Value != nil
 }
@@ -883,6 +889,8 @@ func (p *plain) slot(fun ast.Expr) bool {
 		return v
 	case *ast.IndexExpr:
 		return !p.info.Types[x].IsType()
+	default:
+		unlisted(x, 0) // false: callee gives the function a name, and a literal reads nothing
 	}
 	return false
 }
@@ -972,6 +980,8 @@ func (p *plain) place(e ast.Expr) []ast.Expr {
 			return append(p.place(x.X), x.Index)
 		}
 		return append(p.root(x.X), x.Index)
+	default:
+		unlisted(x, 0) // read whole, under a name
 	}
 	return p.root(e)
 }
@@ -1089,6 +1099,8 @@ func (p *plain) stable(e ast.Expr) bool {
 			return realmFrameMethod[sel.Sel.Name] && p.stable(sel.X)
 		}
 		return ok && slices.Contains([]string{"OriginCaller", "CurrentRealm", "PreviousRealm"}, sel.Sel.Name)
+	default:
+		unlisted(x, 0) // false: it gets a name before the next call
 	}
 	return false
 }

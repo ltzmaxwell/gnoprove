@@ -102,6 +102,8 @@ func (g *growing) fresh(e ast.Expr) bool {
 			return len(x.Args) == 1 && g.fresh(x.Args[0])
 		}
 		return g.builtin(x) == "make" || g.appends(x) && len(x.Args) > 0 && g.fresh(x.Args[0])
+	default:
+		unlisted(x, 0) // false: counted as growing what something else holds
 	}
 	return false
 }
@@ -114,6 +116,8 @@ func (g *growing) callee(x *ast.CallExpr) *types.Func {
 		o = g.r.c.info.Uses[f]
 	case *ast.SelectorExpr:
 		o = g.r.c.info.Uses[f.Sel]
+	default:
+		unlisted(f, 0) // a conversion, or a function value, which call puts outside
 	}
 	if fn, ok := o.(*types.Func); ok && fn.Pkg() == g.r.c.pkg && builtinObject(fn) == "" {
 		return fn
@@ -169,6 +173,8 @@ func (g *growing) declaration(d ast.Decl) {
 			if g.place(x) && !g.use(x) {
 				g.r.out(outHolders, x.Pos())
 			}
+		default:
+			unlisted(x, 0) // a statement reads a list only through its expressions
 		}
 		return true
 	})
@@ -385,6 +391,10 @@ func (g *growing) moved(e ast.Expr) bool {
 			if in == ast.Node(g.body) && (v.Pos() < s.Pos() || v.Pos() > s.End()) {
 				return false
 			}
+		case *ast.FuncLit, *ast.LabeledStmt, *ast.DeferStmt:
+			return false // may run again, or later
+		default:
+			unlisted(s, kLoops|kJumps) // runs at most once, in the order of the lines
 		}
 		up = g.parents[up]
 	}

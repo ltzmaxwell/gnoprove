@@ -70,6 +70,8 @@ func (m *mixedRune) kind(e ast.Expr) int {
 				return untypedRune
 			}
 		}
+	default:
+		unlisted(x, 0) // anything else has a type
 	}
 	return notUntyped
 }

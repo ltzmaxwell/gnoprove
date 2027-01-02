@@ -302,6 +302,8 @@ func (o *typeOut) typ(e ast.Expr) types.Type {
 		if x.Name == "_" {
 			return nil
 		}
+	default:
+		unlisted(x, 0) // unknown is noted: every type may be out
 	}
 	if o.unknown == "" {
 		o.unknown = "an expression of unknown type (" + types.ExprString(e) + " at " + o.ti.goFset.Position(e.Pos()).String() + ")"
@@ -454,6 +456,9 @@ func (o *typeOut) body(u *codeUnit, calls func(*types.Func)) {
 			}
 		case *ast.CallExpr:
 			o.call(x)
+		case *ast.IndexExpr, *ast.StarExpr, *ast.ParenExpr, *ast.KeyValueExpr, *ast.IncDecStmt: // read a place or change a number; boxLit takes the pairs
+		default:
+			unlisted(x, kWrites|kBinds|kValue|kHands|kRuns) // moves no value
 		}
 		return true
 	})
@@ -568,6 +573,8 @@ func (o *typeOut) innerAddr(e ast.Expr, ref types.Type) {
 			in.typ = typ
 		case *ast.Ident:
 			in.v, _ = o.ti.objectOf(x).(*types.Var)
+		default:
+			unlisted(x, kValue) // nothing else is a place with an address
 		}
 		break
 	}
@@ -637,6 +644,8 @@ func (o *typeOut) call(x *ast.CallExpr) {
 		id = f
 	case *ast.SelectorExpr:
 		id = f.Sel
+	default:
+		unlisted(f, 0) // no function known: any code may run
 	}
 	if id != nil {
 		switch b := o.ti.objectOf(id).(type) {

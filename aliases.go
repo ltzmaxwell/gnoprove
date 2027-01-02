@@ -123,6 +123,8 @@ func (a *aliasing) ownUse(id *ast.Ident, up []ast.Node) bool {
 				return len(x.Lhs) == len(x.Rhs) && a.fresh(x.Rhs[k], id.Name)
 			}
 		}
+	default:
+		unlisted(x, 0) // false: the object may have a second name
 	}
 	return false
 }
@@ -157,6 +159,8 @@ func (a *aliasing) fresh(e ast.Expr, name string) bool {
 		}
 		fn := a.builtin(x)
 		return fn == "make" || fn == "new" || fn == "append" && (is2(x.Args[0], name) || a.fresh(x.Args[0], name))
+	default:
+		unlisted(x, 0) // false: another name may hold it
 	}
 	return false
 }
