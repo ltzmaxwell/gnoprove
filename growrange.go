@@ -309,10 +309,33 @@ func (g *growing) back(e, x ast.Expr) bool {
 	if !ok || len(s.Lhs) != len(s.Rhs) || s.Tok != token.ASSIGN {
 		return false
 	}
-	if id, ok := e.(*ast.Ident); ok && g.params[g.r.c.info.Uses[id]] {
+	if g.given(e) {
 		return false
 	}
 	return g.samePlace(e, s.Lhs[slices.Index(s.Rhs, x)])
+}
+
+// given: the place e is a parameter, or inside one that is a struct or an array:
+// the caller still has the list.
+func (g *growing) given(e ast.Expr) bool {
+	for {
+		switch x := ast.Unparen(e).(type) {
+		case *ast.Ident:
+			return g.params[g.r.c.info.Uses[x]]
+		case *ast.SelectorExpr:
+			if s := g.r.c.info.Selections[x]; s == nil || s.Indirect() {
+				return false
+			}
+			e = x.X
+		case *ast.IndexExpr:
+			if _, ok := g.r.c.info.TypeOf(x.X).Underlying().(*types.Array); !ok {
+				return false
+			}
+			e = x.X
+		default:
+			return false
+		}
+	}
 }
 
 func (g *growing) dropped(s *ast.AssignStmt, n ast.Node) bool {

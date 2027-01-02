@@ -292,7 +292,7 @@ var twists = []string{
 	"$l := [][]string{{\"a\", \"b\"}, {}}\n$l = append($l, []string{\"c\"})\n$l[1] = append($l[1], \"d\", \"e\")\nfor _, $x := range $l {\n\tzz = zz*10 + len($x)\n}\nzz += len($l[2][0])",
 	"$b := rawOf(\"abc\", 5)\n$b[1] = $b[0]\n$c := $b[1:3]\n$c[1]++\nzz += int($b[2])*10 + len($c) + cap($b)*1000",
 	"$b := make([]byte, 0, 4)\n$b = append($b, 'a', #)\n$b = append($b, \"xy\"...)\n$c := append($b, 1)\n$b[0] = ##\nzz += int($c[0])*10 + len($c)*1000 + int($b[3])",
-	"$a := arr4(##)\n$b := $a[:]\n$b[0] = 3\n$c := $a[1:3]\n$c[1] = #\nzz += int($a[0]) + int($a[1])*10 + int($a[2])*1000",
+	"$a := arr4(##)\n$c := $a[1:3]\n$c[1] = #\nzz += int($a[0]) + int($a[1])*10 + int($a[2])*1000",
 	"var $a [4]byte\ncopy($a[:], \"xyz\")\ncopy($a[1:], $a[:2])\nzz += int($a[0]) + int($a[1])*10 + int($a[2])*100 + int($a[3])*1000",
 	"$a := arr4(#)\nif $a == arr4(5) {\n\tzz += 100\n}\n$b := $a\n$b[3] = 1\nif $a != $b {\n\tzz += 200\n}\nzz += len($a) + cap($a[:2])",
 	"$l := strings.Split(\"a,bc,\", \",\")\n$s := strings.Join($l, \"-\")\nzz += len($l)*100 + len($s)\nif $s == \"a-bc-\" {\n\tzz += 1000\n}",
@@ -580,6 +580,7 @@ var sharedTwists = []string{
 	"$l := []*R{{#, #}, {#, #}}\n$p, $e := findR($l, $l[1].X)\nif $e == nil {\n\t$p.X = ##\n}\nif _, $f := findR($l, 999); $f != nil {\n\tzz += 10000\n}\nzz += $l[0].X*100 + $l[1].X",
 	"$h := &KQ{q: &Q{x: #}}\n$h.q.cnt = 5\n$a := $h.q.Add(#)\n$h.part().x = ##\nzz += $a*100 + $h.q.x",
 	"$h := &KQ{q: &Q{x: #}}\n$q := $h.part()\n$h.q = &Q{x: ##}\n$q.x++\nzz += $h.q.x*100 + $q.x",
+	"$a := arr4(##)\n$b := $a[:]\n$b[0] = 3\n$c := $a[1:3]\n$c[1] = #\nzz += int($a[0]) + int($a[1])*10 + int($a[2])*1000",
 }
 
 var allTwists = slices.Concat(twists, sharedTwists)

@@ -86,7 +86,9 @@ func buriedSpec(text string) string {
 			if before, _ := utf8.DecodeLastRuneInString(text[:i]); before == '\'' || unicode.IsLetter(before) || unicode.IsDigit(before) {
 				continue // '@', or an address
 			}
-			if saysContract(word) || saysContract(word+"s") || slices.Contains([]string{"nopanic", "assert", "assume"}, word) {
+			marked := strings.HasSuffix(text[:i], "// ") || strings.HasSuffix(text[:i], "//") || strings.HasSuffix(text[:i], "/*") && strings.Trim(text[:i], "/* ") != "" && !strings.HasPrefix(clause, "...")
+			if saysContract(word) || saysContract(word+"s") || slices.Contains([]string{"nopanic", "assert", "assume"}, word) ||
+				marked && (!mention("// @"+text[i+1:]) && clause != "" && !unicode.IsLetter(rune(clause[0])) || opensAny(clause, firstWords) || reGhostSet.MatchString(clause)) {
 				return clause
 			}
 		}
@@ -170,10 +172,25 @@ func unknownFirst(lines []string, i int) string {
 	if opensAny(clause, firstWords) || reGhostSet.MatchString(clause) || len(annotationLines(lines, i+1)) > 0 {
 		return ""
 	}
-	if !strings.HasPrefix(text, "// @ ") && !strings.HasPrefix(text, "// @\t") && !meantAsClause(clause, firstWords) {
+	if mention(text) && !meantAsClause(clause, firstWords) {
 		return ""
 	}
 	return fmt.Sprintf("unsupported: the contract line `%s` is not read: no contract line begins with `%s`", clause, strings.Fields(clause + " ")[0])
+}
+
+// mention: the text of a comment that begins with an @ names somebody,
+// `// @alice`, or is a line of a patch, `// @@ -2,9 +2,9 @@`.
+func mention(text string) bool {
+	r, n := utf8.DecodeRuneInString(strings.TrimPrefix(text, "// @"))
+	return n == 0 || r == '@' || r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+// restOfRule: a comment line with no @ that begins with a sign between two rules,
+// so that it reads as the rest of the contract line above it.
+func restOfRule(text string) bool {
+	text, ok := strings.CutPrefix(text, "//")
+	text = strings.TrimSpace(text)
+	return ok && slices.ContainsFunc([]string{"&&", "||", "==>", "<==>"}, func(sign string) bool { return strings.HasPrefix(text, sign) })
 }
 
 // opensAny: clause opens a contract line, or begins with one of also.
@@ -382,6 +399,8 @@ func detachedSpecs(src string) []string {
 			if !strings.HasPrefix(c.Text, "// @") {
 				if buried != "" {
 					out = append(out, buried)
+				} else if line >= 2 && restOfRule(strings.TrimSpace(lines[line-1])) && strings.HasPrefix(strings.TrimSpace(lines[line-2]), "// @") {
+					out = append(out, fmt.Sprintf("%d: unsupported: the line `%s` is not read as part of the contract above it: write `// @ ` before it", line, strings.TrimSpace(c.Text)))
 				}
 				continue
 			}
@@ -404,7 +423,7 @@ func detachedSpecs(src string) []string {
 			// A mention (`// @alice`) is prose, unless it continues a clause.
 			own := strings.HasPrefix(strings.TrimSpace(text), "// @")
 			above := own && line >= 2 && strings.HasPrefix(strings.TrimSpace(lines[line-2]), "// @")
-			if !opensClause(clause) && !fileKeyword(clause) && !above {
+			if !opensAny(clause, firstWords) && !reGhostSet.MatchString(clause) && !above && (own || mention(c.Text)) {
 				continue
 			}
 			if !own {

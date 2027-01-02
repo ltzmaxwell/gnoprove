@@ -971,13 +971,15 @@ func (r *run) method(m *Func, args []RV) []RV {
 	}
 	if k != nil {
 		for n, v := range k.After.Locals {
-			vn := n // a parameter that is written to lives on under another name
-			if r.typeOfVar(n+"_l") != nil {
-				vn = n + "_l"
+			// A parameter that is written to lives on under another name, x_l, and
+			// one named like a word of Viper's under a third.
+			vn := n
+			for r.typeOfVar(vn+"_l") != nil {
+				vn += "_l"
 			}
 			vt := r.typeOfVar(vn)
 			w, ok := r.env[vn]
-			if r.typeOfVar(n+"_c") != nil { // moved into a cell of its own
+			if r.typeOfVar(n+"_c") != nil || r.typeOfVar(vn+"_c") != nil { // moved into a cell of its own
 				continue
 			}
 			if v.K == KNil && v.T == nil { // not declared yet: w is of an earlier x

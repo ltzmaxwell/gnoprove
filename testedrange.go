@@ -51,8 +51,9 @@ const (
 type ranger struct {
 	c     *packageCheck
 	seen  map[string]bool
-	notes []string // "what (file:line)"
-	h     *holders // of the function being read; nil outside one
+	notes []string              // "what (file:line)"
+	h     *holders              // of the function being read; nil outside one
+	backs map[types.Object]bool // does this function of ours give back what it was given
 }
 
 func (r *ranger) out(what string, at token.Pos) {
@@ -893,6 +894,67 @@ func (h *holders) local(e ast.Expr) types.Object {
 	return nil
 }
 
+// names are the locals whose object x is, also behind a conversion, a cut or a
+// function of ours that gives back an argument.
+func (h *holders) names(x ast.Expr) []types.Object {
+	for {
+		switch e := ast.Unparen(x).(type) {
+		case *ast.CallExpr:
+			if len(e.Args) == 1 && h.r.c.info.Types[ast.Unparen(e.Fun)].IsType() {
+				x = e.Args[0]
+				continue
+			}
+			if h.r.givesBack(staticCallee(h.r.c.info, e)) {
+				return h.roots(e)
+			}
+			return nil
+		case *ast.SliceExpr:
+			x = e.X
+		default:
+			if o := h.local(x); o != nil {
+				return []types.Object{o}
+			}
+			return nil
+		}
+	}
+}
+
+// givesBack: fn, a function of ours, may return what it was given. It reads
+// fn's body like function does, and keeps none of its notes.
+func (r *ranger) givesBack(fn *types.Func) bool {
+	if fn == nil {
+		return false
+	}
+	back, known := r.backs[fn]
+	if known {
+		return back
+	}
+	if r.backs == nil {
+		r.backs = map[types.Object]bool{}
+	}
+	r.backs[fn] = false // while its own calls are read
+	for _, f := range r.c.gofs {
+		for _, d := range f.Decls {
+			d, ok := d.(*ast.FuncDecl)
+			if !ok || r.c.info.Defs[d.Name] != fn || d.Body == nil {
+				continue
+			}
+			quiet := &ranger{c: r.c, seen: map[string]bool{}, backs: r.backs}
+			quiet.h = newHolders(quiet, fn.Signature())
+			quiet.h.pointed = pointedIn(d.Body, r.c.info)
+			quiet.stmts(d.Body.List, quiet.h)
+			for _, o := range quiet.h.results {
+				back = back || isShared(o.Type()) && quiet.h.ofLocal(o, map[types.Object]bool{}) != originNew
+			}
+			for _, l := range quiet.h.gives {
+				back = back || slices.ContainsFunc(l, func(x ast.Expr) bool { return quiet.h.shared(x) && quiet.h.origin(x, nil) != originNew })
+			}
+		}
+	}
+	r.backs[fn] = back
+	return back
+}
+
 func (h *holders) assign(s *ast.AssignStmt) {
 	calls := h.callsOwn(s)
 	for i, l := range s.Lhs {
@@ -1050,8 +1112,10 @@ func (h *holders) put(l, x ast.Expr, moves bool) {
 	h.copied(x)
 	if o := h.local(l); o != nil {
 		h.from[o] = append(h.from[o], x)
-		if from := h.local(x); from != nil && from != o {
-			h.keep(x, nil) // two names, one object
+		if slices.ContainsFunc(h.names(x), func(from types.Object) bool { return from != o }) {
+			h.keep(x, nil)                          // two names, one object
+			loops := &h.keeps[len(h.keeps)-1].loops // a name made in a loop ends with its round
+			*loops = slices.DeleteFunc(*loops, func(b *ast.BlockStmt) bool { return b.Pos() < o.Pos() && o.Pos() < b.End() })
 		}
 		return
 	}
@@ -1326,7 +1390,7 @@ func (h *holders) originIn(x, into ast.Expr, seen map[types.Object]bool) origin 
 			if kv, ok := e.(*ast.KeyValueExpr); ok {
 				e = kv.Value
 			}
-			if h.shared(e) && (h.originIn(e, nil, seen) != originNew || h.local(e) != nil) {
+			if h.shared(e) && (h.originIn(e, nil, seen) != originNew || len(h.names(e)) > 0) {
 				return originHeld
 			}
 		}
