@@ -96,7 +96,7 @@ also shared the inner structs and arrays of a value read from storage with its c
 copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tests at 18 places.
 
 <!-- fp-list:begin -->
-**636 of 646 closed, 10 open.**
+**638 of 648 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -739,13 +739,15 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`realm_written_after_it_is_kept`](../fp/realm_written_after_it_is_kept) | Closed | `REFUSED` | cur written into an object already kept: it stays in package state and the VM stops every run, but n == 5 was proved |
 | [`coins_out_of_an_any`](../fp/coins_out_of_an_any) | Closed | `REFUSED` | Coins read out of an any were held equal across cb(), whose code holds the same list; VM F gives 4, not 0 |
 | [`deferred_function_handed_in`](../fp/deferred_function_handed_in) | Closed | `REFUSED` | defer g() of a parameter that is also set here was not taken for code of others, which may recover; result == 5 is asserted, VM 1 |
-| [`foreign_write_by_a_field`](../fp/foreign_write_by_a_field) | Closed | `FAILS` | oth's code, called through f := h.Do, writes our &g; the VM stops every run, but n == 5 was proved |
 | [`foreign_write_by_a_given_function`](../fp/foreign_write_by_a_given_function) | Closed | `FAILS` | oth's code, called through f := oth.Handler(), writes our &g; the VM stops every run, but n == 5 was proved |
 | [`foreign_write_by_an_interface`](../fp/foreign_write_by_an_interface) | Closed | `FAILS` | oth's code, called through an interface value of ours, writes our &g; the VM stops every run, but n == 5 was proved |
 | [`foreign_write_to_an_interfaces_receiver`](../fp/foreign_write_to_an_interfaces_receiver) | Closed | `FAILS` | p.Put() of an interface value writes our g in oth's code; the VM stops every run, but n == 5 was proved |
 | [`rule_variable_named_in_a_literal`](../fp/rule_variable_named_in_a_literal) | Closed | `REFUSED` | other names the object of cfg in a function literal, and Poke writes cfg.n through it against the rule; VM cfg.n is 999 |
 | [`rule_variable_from_a_literals_result`](../fp/rule_variable_from_a_literals_result) | Closed | `REFUSED` | other names the object of cfg by the result of a function literal, and Poke writes cfg.n through it against the rule; VM cfg.n is 999 |
 | [`rule_variable_named_by_a_switch`](../fp/rule_variable_named_by_a_switch) | Closed | `REFUSED` | other names the object of cfg by a type switch, and Poke writes cfg.n through it against the rule; VM cfg.n is 999 |
+| [`part_by_a_promoted_method`](../fp/part_by_a_promoted_method) | Closed | `REFUSED` | Kept is &p.E, given out by a library's p.Self(); an outsider's Kept.SetN(5) breaks the rule g.E.N == 0; VM Read() is 5 |
+| [`part_by_a_wrapped_pointer`](../fp/part_by_a_wrapped_pointer) | Closed | `REFUSED` | Kept is &p.E, given out by w.Self() of a W{p}; an outsider's Kept.SetN(5) breaks the rule g.E.N == 0; VM Read() is 5 |
+| [`part_by_an_interfaces_method`](../fp/part_by_an_interfaces_method) | Closed | `REFUSED` | Kept is &p.E, given out by i.Self() of an interface value that holds p; an outsider's Kept.SetN(5) breaks the rule g.E.N == 0; VM Read() is 5 |
 <!-- fp-list:end -->
 
 ---

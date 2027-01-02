@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
+	"math/big"
 	"slices"
 	"strings"
 
@@ -69,7 +70,7 @@ func unnamedTickets(vpr string, t *translator) []string {
 			if p == nil || e.split == p.Name() {
 				continue
 			}
-			if why := t.takenApart(p, asked[viper], e, asked); why != "" && !t.saidApart(who, p.Name(), why == inState) {
+			if why := t.takenApart(who, p, asked[viper], e, asked); why != "" && !t.saidApart(who, p.Name(), why == inState) {
 				faults = append(faults, "who calls "+who+" brings "+asked[viper].text+", taken for no part of "+why+", and no premise names "+p.Name())
 			}
 		}
@@ -81,10 +82,10 @@ func unnamedTickets(vpr string, t *translator) []string {
 const inState = "the package's state"
 
 // asking is what a method head asks for through one name: a ticket's text, and
-// the shares in halves, two for a whole ticket.
+// the largest share it asks of one place.
 type asking struct {
-	text   string
-	halves int
+	text  string
+	share *big.Rat
 }
 
 // ticketsThrough is what the method head asks for through each name; a package
@@ -104,13 +105,12 @@ func ticketsThrough(head string, preds map[string]bool) map[string]asking {
 			continue
 		}
 		text := head[toks[i].pos:closeParen(head, toks[i+1].end)]
-		end, halves := toks[i].pos+len(text), 2
+		end, share := toks[i].pos+len(text), big.NewRat(1, 1)
 		if args := splitViperList(text[strings.IndexByte(text, '(')+1 : len(text)-1]); toks[i].lit == "acc" && len(args) == 2 {
-			switch strings.TrimSpace(args[1]) {
-			case "1/2":
-				halves = 1
-			case "wildcard":
-				halves = 0
+			if by := strings.TrimSpace(args[1]); by == "wildcard" {
+				share = new(big.Rat)
+			} else if r, ok := new(big.Rat).SetString(by); ok {
+				share = r
 			}
 		}
 		for from := i; i+1 < len(toks) && toks[i+1].end <= end; {
@@ -119,7 +119,9 @@ func ticketsThrough(head string, preds map[string]bool) map[string]asking {
 			global := strings.HasPrefix(name, "glob_")
 			own := i == from+6 && i+1 < len(toks) && toks[i+1].tok != token.PERIOD // acc(globals().glob_g)
 			if global && !own || !global && bareAt(toks, i) {
-				out[name] = asking{text, max(halves, out[name].halves)}
+				if was := out[name].share; was == nil || was.Cmp(share) <= 0 {
+					out[name] = asking{text, share}
+				}
 			}
 		}
 	}
@@ -128,38 +130,42 @@ func ticketsThrough(head string, preds map[string]bool) map[string]asking {
 
 // takenApart says what the proof takes p for apart from, "" for nothing: a
 // value the package or another parameter holds whole may have p's place in it,
-// and shares of one place summing above whole contradict each other.
-func (t *translator) takenApart(p *types.Var, by asking, e entryHead, asked map[string]asking) string {
+// and shares of one place summing above whole contradict each other. A
+// parameter that a premise already sets apart from all else does not count.
+func (t *translator) takenApart(who string, p *types.Var, by asking, e entryHead, asked map[string]asking) string {
 	var own sharing
 	own.add(p.Type(), asCopy)
-	sum, state := by.halves, false
+	if len(own.ptrs)+len(own.lists)+len(own.maps) == 0 && !own.unknown {
+		return "" // a number or a text leads nowhere: what it picks out is another name's
+	}
+	sum, state := new(big.Rat).Set(by.share), false
 	for _, name := range t.ti.pkg.Scope().Names() {
 		if g, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var); ok {
 			var held sharing
 			if held.add(g.Type(), asPart); own.meets(&held) {
 				return inState
 			}
-			if a, ok := asked[globalField(name)]; ok && own.leadsWith(&held) {
-				sum, state = sum+a.halves, true
+			if a, ok := asked[globalField(name)]; ok && own.leadsWith(&held) && !t.confinedGlobal(name) {
+				sum, state = sum.Add(sum, a.share), true
 			}
 		}
 	}
 	beside := false
 	for viper, q := range e.params {
-		if q == p {
+		if q == p || t.saidApart(who, q.Name(), true) {
 			continue
 		}
 		var held sharing
 		held.add(q.Type(), asCopy)
 		if a, ok := asked[viper]; ok && own.leadsWith(&held) {
-			sum += a.halves
+			sum.Add(sum, a.share)
 			beside = beside || own.meets(&held)
 		}
 	}
-	switch {
-	case sum > 2 && state:
+	switch over := sum.Cmp(big.NewRat(1, 1)) > 0; {
+	case over && state:
 		return inState
-	case sum > 2 || beside:
+	case over || beside:
 		return "another parameter"
 	}
 	return ""
