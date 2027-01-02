@@ -2789,6 +2789,20 @@ type Flag bool
 func Big(x int) Flag { return x > 2 }
 ```
 
+<!-- gnoprove: refuses "the VM gives it no type" -->
+```go
+package clauses
+
+func Small(a, b int) int {
+	x := !(a > b) // write: var x bool = !(a > b)
+	switch x {
+	case true: // on the VM this case is never taken
+		return 1
+	}
+	return 2
+}
+```
+
 <!-- gnoprove: refuses "the VM shifts the constant as a number of any size" -->
 ```go
 package clauses
@@ -3202,6 +3216,7 @@ reason about.
 | `unsupported%s: for each over %s, a map: there is no map form; write forall k K :: {...} has(%s, k) ==> ...` | write the forall over has(m, k) the message gives |
 | `unsupported%s: for each over %s, which is not an avl tree, a bptree, a slice or an array` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s and a method it calls on %s may run as two realms, and one may write what the other made: the VM rejects that write` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: %s gets a new value inside the loop that ranges over it, and the VM keeps walking the old map: range over a copy of the variable (old := %[1]s)` | range over a copy of the variable, as the message says |
 | ``unsupported: %s has the fields of %s, whose %s is bound to %s, and a value of the one can become the other, where nobody checks a call of %s against %s: write `// @ slot %s` above that field too, or let the types differ`` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `unsupported: %s is a hidden field of %s, which its own package may change at any call` | rewrite the Gno so the construct is expressible; the message names the model's limit |

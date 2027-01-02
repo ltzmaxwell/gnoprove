@@ -44,7 +44,8 @@ func (c *packageCheck) moduleFile() *std.MemFile {
 
 // refusedByVM is why the VM does not take c, "" when it does: the chain's type
 // check, its loader and the package's start, under the limits of a transaction.
-func (c *packageCheck) refusedByVM() (why string) {
+// When it takes c, typed is what otherType finds.
+func (c *packageCheck) refusedByVM() (why, typed string) {
 	home := c.home
 	if home == "" {
 		home = "gno.land/r/gnoprove/" + c.pkg.Name()
@@ -81,14 +82,14 @@ func (c *packageCheck) refusedByVM() (why string) {
 		}
 	}()
 	if err := vmtest.LoadImports(gs, mpkg, true); err != nil {
-		return noteLine(err.Error())
+		return noteLine(err.Error()), ""
 	}
 	opts := gnolang.TypeCheckOptions{Getter: gs, TestGetter: gs, Mode: gnolang.TCGenesisStrict, ProdOnly: true, Fset: token.NewFileSet()}
 	if _, err := gnolang.TypeCheckMemPackage(mpkg, opts); err != nil {
-		return noteLine(err.Error())
+		return noteLine(err.Error()), ""
 	}
 	m.RunMemPackage(mpkg, true)
-	return ""
+	return "", c.otherType(gs, home)
 }
 
 // noteLine is the first line of a message, cut to what fits in a note.

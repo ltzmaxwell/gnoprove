@@ -29,6 +29,8 @@ type lineMsg struct {
 //     turns the value, which still has the name, into an unnamed one;
 //   - a comparison converted straight to an interface has no type at all, nor
 //     has a constant with no type whose name its block declares again later;
+//   - a name that begins as !(a < b), or true && a < b, has no type, and so has
+//     a switch on a < b: neither is equal to a bool;
 //   - any(nil) and any(1) beside an == or in a switch: the VM drops the any, and
 //     nil takes the type of the other side, the constant keeps none;
 //   - a whole constant goes into a float32 through a float64: it rounds twice.
@@ -52,6 +54,21 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 		untyped := func(e ast.Expr) { // e goes where nothing gives it a type
 			if looseShift(e, info) && mixedShift(e, info) {
 				note(e, "%s where no type is given is unsupported: the VM may stop on it, so write int(...) around the shift", types.ExprString(e))
+			}
+		}
+		begins := func(e ast.Expr) { // e is the first value of a name declared with no type
+			untyped(e)
+			switch x := ast.Unparen(e).(type) {
+			case *ast.BinaryExpr:
+				if x.Op == token.SHL || x.Op == token.SHR || comparison(x.Op) {
+					return
+				}
+			case *ast.UnaryExpr:
+			default:
+				return
+			}
+			if typelessOnVM(e, info) {
+				note(e, "a name that begins as %s is unsupported: the VM gives it no type, so declare the name with its type", types.ExprString(e))
 			}
 		}
 		amount := func(e ast.Expr) {
@@ -132,7 +149,7 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 			case *ast.ValueSpec:
 				if x.Type == nil {
 					for _, v := range x.Values {
-						untyped(v)
+						begins(v)
 					}
 				}
 				if x.Type != nil && !types.IsInterface(info.TypeOf(x.Type)) {
@@ -174,7 +191,9 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 					amount(x.Rhs[0])
 				}
 				for i, v := range x.Rhs {
-					if len(x.Lhs) == len(x.Rhs) && placeType(info, x.Lhs[i]) == nil {
+					if x.Tok == token.DEFINE && len(x.Lhs) == len(x.Rhs) {
+						begins(v)
+					} else if len(x.Lhs) == len(x.Rhs) && placeType(info, x.Lhs[i]) == nil {
 						untyped(v)
 					}
 				}
@@ -199,6 +218,9 @@ func otherOnVM(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *typ
 					for _, c := range x.Body.List {
 						for _, v := range c.(*ast.CaseClause).List {
 							bare(x.Tag, v, false)
+							if info.Types[v].Value == nil && typelessOnVM(x.Tag, info) {
+								note(v, "the case %s of a switch on %s is unsupported: the VM gives what is switched on no type and finds it equal to none that has one, so name it first", types.ExprString(v), types.ExprString(x.Tag))
+							}
 						}
 					}
 				}
@@ -462,6 +484,25 @@ func looseShift(e ast.Expr, info *types.Info) bool {
 		}
 		l, r := looseShift(x.X, info), looseShift(x.Y, info)
 		return l && (r || looseConst(x.Y, info)) || r && looseConst(x.X, info)
+	}
+	return false
+}
+
+// typelessOnVM: e is no constant, yet on the VM it has no type of its own, as a
+// constant. An operator gives the type of its left part, unless the right one
+// has a type or neither is a constant.
+func typelessOnVM(e ast.Expr, info *types.Info) bool {
+	if info.Types[e].Value != nil {
+		return false
+	}
+	switch x := ast.Unparen(e).(type) {
+	case *ast.UnaryExpr:
+		return typelessOnVM(x.X, info)
+	case *ast.BinaryExpr:
+		if x.Op == token.SHL || x.Op == token.SHR {
+			return typelessOnVM(x.X, info) || looseResult(x.X, info)
+		}
+		return comparison(x.Op) || typelessOnVM(x.X, info) && looseResult(x.Y, info) || typelessOnVM(x.Y, info) && looseResult(x.X, info)
 	}
 	return false
 }
