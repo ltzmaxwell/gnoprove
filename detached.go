@@ -39,8 +39,20 @@ func annotationLines(lines []string, line int) []int {
 	return out
 }
 
-// blockSpecRe is a contract written in a /* */ comment nothing reads.
-var blockSpecRe = regexp.MustCompile(`^/\*\s+@\s*(requires|ensures|preserves|invariant|rule|nopanic|decreases|assert|assume|pure|use)\b`)
+// blockSpec finds a contract line in a /* */ comment, which nothing reads; the
+// line may begin with stars, as in a doc comment. `/*@ ` is read elsewhere.
+func blockSpec(comment string) (line int, found bool) {
+	if !strings.HasPrefix(comment, "/*") || strings.HasPrefix(comment, "/*@") {
+		return 0, false
+	}
+	for i, text := range strings.Split(strings.TrimSuffix(comment[2:], "*/"), "\n") {
+		clause, ok := strings.CutPrefix(strings.TrimLeft(text, "* \t\r/"), "@")
+		if clause = strings.TrimSpace(clause); ok && (meantAsClause(clause, []string{"use"}) || unreadClause(clause) != "") {
+			return i, true
+		}
+	}
+	return 0, false
+}
 
 // gluedSpecRe is a clause keyword with a sign right after it: `ensures(x > 0)`.
 var gluedSpecRe = regexp.MustCompile(`^(requires|ensures|preserves|invariant|rule|noreentry|nopanic|decreases|pure|raw|fold|unfold|assert|assume|inhale|exhale|after|slot|label)[^\w\s]`)
@@ -66,18 +78,25 @@ var firstWords = []string{"use", "if", "var"}
 func unknownFirst(lines []string, i int) string {
 	text := strings.TrimSpace(lines[i])
 	clause := specClauseText(text)
-	word := reFirstWord.FindString(clause)
-	known := func(s string) bool {
-		return opensClause(s) || fileKeyword(s) || slices.Contains(firstWords, reFirstWord.FindString(s))
-	}
-	if known(clause) || reGhostSet.MatchString(clause) || len(annotationLines(lines, i+1)) > 0 {
+	if opensAny(clause, firstWords) || reGhostSet.MatchString(clause) || len(annotationLines(lines, i+1)) > 0 {
 		return ""
 	}
-	low := strings.ToLower(word)
-	if !strings.HasPrefix(text, "// @ ") && !strings.HasPrefix(text, "// @\t") && !known(low+clause[len(word):]) && !known(low+"s"+clause[len(word):]) {
+	if !strings.HasPrefix(text, "// @ ") && !strings.HasPrefix(text, "// @\t") && !meantAsClause(clause, firstWords) {
 		return ""
 	}
 	return fmt.Sprintf("unsupported: the contract line `%s` is not read: no contract line begins with `%s`", clause, strings.Fields(clause + " ")[0])
+}
+
+// opensAny: clause opens a contract line, or begins with one of also.
+func opensAny(clause string, also []string) bool {
+	return opensClause(clause) || fileKeyword(clause) || slices.Contains(also, reFirstWord.FindString(clause))
+}
+
+// meantAsClause is opensAny for a word in another case, or without its last s.
+func meantAsClause(clause string, also []string) bool {
+	word := reFirstWord.FindString(clause)
+	low, rest := strings.ToLower(word), clause[len(word):]
+	return opensAny(clause, also) || opensAny(low+rest, also) || opensAny(low+"s"+rest, also)
 }
 
 // reGhostSet is `g := g + 1`, a statement printed on PREMISES.
@@ -244,8 +263,8 @@ func detachedSpecs(src string) []string {
 				out = append(out, fmt.Sprintf("%d: %s", line, oddSignMsg(w)))
 				continue
 			}
-			if blockSpecRe.MatchString(c.Text) {
-				out = append(out, fmt.Sprintf("%d: this contract is in a `/* */` comment, which is not read: write it as `// @` lines", line))
+			if i, ok := blockSpec(c.Text); ok {
+				out = append(out, fmt.Sprintf("%d: unsupported: this contract is in a `/* */` comment, which is not read: write it as `// @` lines", line+i))
 				continue
 			}
 			if clause, ok := lookalikeSpec(c.Text); ok {

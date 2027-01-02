@@ -899,7 +899,7 @@ func (h *holders) assign(s *ast.AssignStmt) {
 		if len(s.Rhs) == len(s.Lhs) {
 			x = s.Rhs[i]
 		}
-		h.put(l, x, calls && !h.steady(l))
+		h.put(l, x, calls && !h.steady(l) || h.rewritten(l, s))
 	}
 }
 
@@ -929,6 +929,62 @@ func (h *holders) callsOwn(s ast.Stmt) (calls bool) {
 		return !calls
 	})
 	return calls
+}
+
+// rewritten: a built-in or library call in s writes values of a kind that l
+// reads on its way, so l may be another place by then: gg[a[0]] and copy(a, b).
+func (h *holders) rewritten(l ast.Expr, s ast.Stmt) (found bool) {
+	info := h.r.c.info
+	var read []types.Type
+	ast.Inspect(l, func(n ast.Node) bool {
+		if n == ast.Node(ast.Unparen(l)) {
+			return true
+		}
+		switch x := n.(type) {
+		case *ast.SelectorExpr: // a field changes with the whole struct, or through a pointer to it
+			if f := info.Selections[x]; f != nil && f.Kind() == types.FieldVal {
+				t := f.Recv()
+				if p, ok := t.Underlying().(*types.Pointer); ok {
+					t = p.Elem()
+				}
+				read = append(read, t)
+			}
+		case *ast.IndexExpr, *ast.StarExpr:
+			switch t := info.TypeOf(x.(ast.Expr)); t.Underlying().(type) {
+			case *types.Struct, *types.Array: // stands there, and is not followed
+			default:
+				read = append(read, t)
+			}
+		}
+		return true
+	})
+	writes := func(e ast.Expr) {
+		var t types.Type
+		switch u := info.TypeOf(e).Underlying().(type) {
+		case *types.Slice:
+			t = u.Elem()
+		case *types.Map:
+			t = u.Elem()
+		case *types.Pointer:
+			t = u.Elem()
+		default:
+			return
+		}
+		found = found || slices.ContainsFunc(read, func(r types.Type) bool {
+			return types.Identical(t.Underlying(), r.Underlying()) || hasPart(t, r)
+		})
+	}
+	ast.Inspect(s, func(n ast.Node) bool {
+		x, ok := n.(*ast.CallExpr)
+		if !ok || info.Types[ast.Unparen(x.Fun)].IsType() {
+			return true
+		}
+		for _, a := range x.Args {
+			writes(a)
+		}
+		return true
+	})
+	return found
 }
 
 // steady: no call makes l another place: it is a variable, or one step from

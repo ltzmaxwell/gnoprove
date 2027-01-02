@@ -67,6 +67,11 @@ func TestDetachedContractRefused(t *testing.T) {
 		"end of file":                 f + "\n// @ ensures result == 2\n",
 		"after code":                  "func F(n int) int { // @ ensures result == 2\n\treturn n\n}\n",
 		"block comment":               "/* @ ensures result == n + 1 */\n" + f,
+		"doc comment":                 "/**\n * F gives more.\n * @ ensures result == n + 1\n */\n" + f,
+		"one-line doc comment":        "/** @ensures result == n + 1 */\n" + f,
+		"line in a block comment":     "/*\n// @ ensures result == n + 1\n*/\n" + f,
+		"its word in another case":    "/* F gives more\n@ Ensure result == n + 1 */\n" + f,
+		"package rule in a comment":   "/*\n * @ invariant x >= 0\n */\nvar x = 1\n\n" + f,
 		"above a case":                "func F(n int) int {\n\tswitch n {\n\t// @ assert n == 7\n\tcase 1:\n\t\treturn 2\n\t}\n\treturn n\n}\n",
 	} {
 		_, refused := translateSrc(t, "package p\n\n"+src)
@@ -76,6 +81,7 @@ func TestDetachedContractRefused(t *testing.T) {
 	}
 	for name, src := range map[string]string{
 		"a mention":        "// @alice wrote this\nvar x int // @bob\n\n" + f,
+		"a doc comment":    "/**\n * @param n the number, see a@b.c\n * @return n\n */\n" + f,
 		"a raw string":     "var s = `\n// @ ensures false\n//  @ x\n`\n\n" + f,
 		"commented out":    "// // @ ensures false\n\n" + f,
 		"a line by itself": "// @ use \"std/strings\"\n\nvar x int\n\n" + f,

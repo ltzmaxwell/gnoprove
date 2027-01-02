@@ -96,7 +96,7 @@ also shared the inner structs and arrays of a value read from storage with its c
 copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tests at 18 places.
 
 <!-- fp-list:begin -->
-**607 of 617 closed, 10 open.**
+**608 of 618 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -717,6 +717,7 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`callers_method_gets_a_start_values_map`](../fp/callers_method_gets_a_start_values_map) | Closed | `REFUSED` | def.use(p), def a start value, gives p.put a map it made; result == 5 is asserted, the VM stops every run where put writes it |
 | [`another_realms_object_writes_a_callers_list`](../fp/another_realms_object_writes_a_callers_list) | Closed | `REFUSED` | oth.Get().Use(p), p the caller's, writes the list p.List() made; n == 5 is asserted, the VM stops every run at the write |
 | [`another_realms_method_gets_a_callers_list`](../fp/another_realms_method_gets_a_callers_list) | Closed | `REFUSED` | lg.Give(oth.Get()) gives p.Put, p another realm's, a list it made; n == 5 is asserted, the VM stops every run where Put writes it |
+| [`rule_in_a_doc_comment`](../fp/rule_in_a_doc_comment) | Closed | `REFUSED` | A rule on a " * @" line of a /** */ comment was dropped without a word; result == 2 is written, VM 1 |
 <!-- fp-list:end -->
 
 ---
