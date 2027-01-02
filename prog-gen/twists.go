@@ -196,7 +196,7 @@ var twists = []string{
 	"$x := #\n$f := NB(true)\nif $f == ($x > 2) {\n\tzz += 100\n}\nzz += $x",
 	"$x := #\nvar $f NB = $x > 2\nif $f {\n\tzz += 100\n}\nif $f == true {\n\tzz += 200\n}",
 	"zz += octal([010]int{1, 2, 3})",
-	"$r := 'a' + #\nzz += int($r)\nzz += int('b' - 'a')",
+	"var $r rune = 'a' + #\nzz += int($r)\nzz += int('b' - 'a')",
 	"$r := 'é'\n$b := byte($r)\nzz += int($b)*10 + int($r)",
 	"const $k = 'a' * 1000\nzz += int($k) / 100",
 	"$n := uint(#)\nvar $b int8 = 1 << $n\nif int8(1)<<$n == $b {\n\tzz += 100\n}\nzz += int($b)",

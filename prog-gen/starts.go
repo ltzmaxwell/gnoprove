@@ -76,7 +76,7 @@ var starts = []string{
 	"~ int b g\nvar b = uint8(g)\n\nvar g = 25# + 3\n= int(b)",
 	"~ int g h\nvar g = -7 / 2\n\nvar h = -# % 4\n= g*10 + h",
 	"~ int g h\nvar g = 1 << #\n\nvar h = ^uint8(#)\n= g + int(h)",
-	"~ int g r\nvar r = 'a' + #\n\nvar g = int(r)\n= g",
+	"~ int g r\nvar r rune = 'a' + #\n\nvar g = int(r)\n= g",
 	"~ str s u\nvar s = \"a\"\n\nvar u = s + \"b\"\n\nfunc init() { s += \"cd\" }\n= len(s)*10 + len(u)",
 	"~ str s\n~ int g\nvar g = len(s)\n\nvar s = \"h\u00e9llo\"\n= g",
 	"~ bool ok\n~ int g\nvar ok = g > 3\n\nvar g = #\n\nfunc init() {\n\tif !ok {\n\t\tg = ##\n\t}\n}\n= g",
@@ -106,6 +106,10 @@ var starts = []string{
 	"~ ptr t\nvar t = &T{#, #}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\nfunc via() int {\n\tl := append(t.list(), ##)\n\treturn l[0] + l[2]\n}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\n// @ ensures ownsAll(result) && len(result) == 2 && cap(result) == 2\nfunc (t *T) list() []int { return []int{t.y, t.x} }\n= via()",
 	"~ ptr t\nvar t = &T{#, #}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\nfunc via() int {\n\to, u := &T{}, t\n\tu.fill(o)\n\treturn o.x\n}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\n// @ preserves o != nil && owns(o.x) && owns(o.y)\nfunc (t *T) fill(o *T) { o.x = t.y }\n= via()",
 	"~ ptr t\nvar t = &T{#, #}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\nfunc via() int {\n\to := &T{x: #}\n\to.fill(t.twin())\n\treturn o.x\n}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\n// @ ensures result != nil && owns(result.x) && owns(result.y)\nfunc (t *T) twin() *T { return &T{t.y, t.x} }\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\n// @ preserves o != nil && owns(o.x) && owns(o.y)\nfunc (t *T) fill(o *T) { t.x = o.y }\n= via()",
+	"~ ptr t\nvar t = &T{#, #}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\nfunc via() int { return t.use(&T{x: #}) }\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\n// @ preserves o != nil && owns(o.x) && owns(o.y)\nfunc (t *T) use(o *T) int {\n\tl := o.list()\n\tl[0] = ##\n\treturn l[0] + l[1]*100 + t.y\n}\n\n// @ preserves o != nil && owns(o.x) && owns(o.y)\n// @ ensures ownsAll(result) && len(result) == 2\nfunc (o *T) list() []int { return []int{o.y, o.x} }\n= via()",
+	"~ ptr t\nvar t = &T{#, #}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\nfunc via() int { return t.use(&T{x: #}) }\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\n// @ preserves o != nil && owns(o.x) && owns(o.y)\nfunc (t *T) use(o *T) int {\n\tl := []int{t.x, t.y}\n\to.put(l)\n\treturn l[0]*100 + l[1]\n}\n\n// @ preserves o != nil && owns(o.x) && owns(o.y)\n// @ preserves ownsAll(l) && len(l) == 2\nfunc (o *T) put(l []int) { l[1] = o.x }\n= via()",
+	"~ ptr t\nvar t = &T{#, #}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\nfunc via() int { return t.use(&T{x: #}) }\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\n// @ preserves o != nil && owns(o.x) && owns(o.y)\nfunc (t *T) use(o *T) int {\n\tq := o.twin()\n\tq.x += 2\n\treturn q.x*10 + o.x\n}\n\n// @ preserves o != nil && owns(o.x) && owns(o.y)\n// @ ensures result != nil && owns(result.x) && owns(result.y)\nfunc (o *T) twin() *T { return &T{o.y, o.x} }\n= via()",
+	"~ ptr t\nvar t = &T{#, #}\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\nfunc via() int { return t.use(&T{x: #}) }\n\n// @ preserves t != nil && owns(t.x) && owns(t.y)\n// @ preserves o != nil && owns(o.x) && owns(o.y)\nfunc (t *T) use(o *T) int {\n\tl := o.list()\n\treturn l[1]*10 + t.x\n}\n\n// @ preserves o != nil && owns(o.x) && owns(o.y)\n// @ ensures ownsAll(result) && len(result) == 2\nfunc (o *T) list() []int { return []int{o.y, o.x} }\n= via()",
 	"~ int old result\nvar old = #\n\nvar result = old + 1\n\nfunc init() { old, result = result, old }\n= old*10 + result",
 }
 

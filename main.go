@@ -666,6 +666,9 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		}
 	}
 	if !opts.structured {
+		for _, c := range t.cuts {
+			fmt.Printf("CUT %s\n", c)
+		}
 		if line := runPremisesLine(t); line != "" {
 			fmt.Println(line)
 		}

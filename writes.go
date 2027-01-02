@@ -222,7 +222,12 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 			pidx = sig.Params().Len() - 1
 		}
 		if it.isRecv {
-			if t.refuseGiven(call, callee, it.label, it.objs, it.typ, func(how int) *writeKinds { return t.writeKindsVia(f, -1, isMethodExpr, how) }, false) {
+			if t.refuseGiven(call, callee, it.label, it.objs, it.typ, func(how int) *writeKinds {
+				if how == owned { // its own methods run as it does
+					return &writeKinds{}
+				}
+				return t.writeKindsVia(f, -1, isMethodExpr, how)
+			}, false) {
 				continue
 			}
 			if !writableRecv(sig.Recv().Type()) {
@@ -332,7 +337,7 @@ func (t *translator) refuseGiven(call *gnolang.CallExpr, callee, what string, ob
 	}
 	kinds, lent := kindsOf(returned), kindsOf(lentOut)
 	if kinds.none() && lent.none() {
-		return false
+		return t.refuseTwoRealms(call, callee, what, objs, kindsOf, borrows)
 	}
 	results, params := t.pt.gives(t, objs, typ)
 	// its code is another realm's, or a library's literal that keeps such an object, and so may its result be
@@ -355,7 +360,21 @@ func (t *translator) refuseGiven(call *gnolang.CallExpr, callee, what string, ob
 			return true
 		}
 	}
-	return false
+	return t.refuseTwoRealms(call, callee, what, objs, kindsOf, borrows)
+}
+
+// refuseTwoRealms refuses a call when it or an argument may be another realm's,
+// for the VM runs a method on that argument as the argument's owner.
+func (t *translator) refuseTwoRealms(call *gnolang.CallExpr, callee, what string, objs []string, kindsOf func(how int) *writeKinds, borrows bool) bool {
+	if !borrows && !mayBeForeign(objs) {
+		return false
+	}
+	k := kindsOf(owned)
+	if k.none() && !k.puts {
+		return false
+	}
+	t.errorf(call.GetSpan(), "unsupported: %s and a method it calls on %s may run as two realms, and one may write what the other made: the VM rejects that write", callee, what)
+	return true
 }
 
 // keptByLib: a library was handed another realm's object to keep in what objs lead to.

@@ -24,6 +24,7 @@ type writeKinds struct {
 	made   bool         // the code may put a watched value in new memory
 	boxes  []types.Type // the new values it puts a watched one in
 	gave   bool         // code behind the parameter was handed, or returned, a reference
+	puts   bool         // a method on the parameter writes what the code made and handed it
 	wide   bool         // the code asks a watched value for another interface
 	typs   []types.Type // every type of the checked packages that may have methods
 	exact  bool         // an object is such memory itself, not what leads to it
@@ -344,6 +345,7 @@ const (
 	direct = iota
 	returned
 	lentOut
+	owned      // returned, but by a method on the parameter, which runs as the parameter's owner
 	whole      // direct with what a receiver's owner writes, and without this package's own code
 	everything // whole with this package's own code
 )
@@ -380,7 +382,7 @@ func (t *translator) unitKindsVia(u *codeUnit, i int, byExpr bool, how int) *wri
 		s.run(false)
 		via := s
 		s = newWriteScan(t.ti, ix, false, true)
-		s.given, s.every = via, how == lentOut
+		s.given, s.every, s.methods = via, how == lentOut, how == owned
 		s.reach(u, false)
 	}
 	s.kinds = &writeKinds{}
@@ -391,7 +393,7 @@ func (t *translator) unitKindsVia(u *codeUnit, i int, byExpr bool, how int) *wri
 	if k.typs, k.wide = ix.withMethods(), s.given != nil && s.widens(); s.given != nil && !s.gave {
 		k = &writeKinds{}
 	}
-	k.gave = s.gave
+	k.gave, k.puts = s.gave, s.puts
 	ix.kinds[key] = k
 	return k
 }

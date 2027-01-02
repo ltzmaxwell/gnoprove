@@ -42,7 +42,9 @@ const (
 	outRuleForm  = "a rule of a form that is not tested"
 	outSibling   = "a rule about package variables in a file this run does not read"
 	outNotLoaded = "a package the VM does not load"
+	outOtherType = "a name to which the VM gives another type"
 	outNoPath    = "a package variable that changes, in a package with no realm path"
+	outConvert   = "a conversion of what another realm may own"
 )
 
 // ranger collects what lies outside, each with the first place it is seen.
@@ -77,6 +79,9 @@ func (t *translator) outsideRange(vpr string) []string {
 	}
 	if len(notes) > 0 {
 		return notes
+	}
+	if len(t.cuts) > 0 {
+		return []string{outConvert}
 	}
 	// What the translator met and the source did not show.
 	if floats, _ := detectCoreDomains(vpr); floats || len(t.dynamicHavocs(vpr))+len(t.launderWrites)+len(t.bindings)+len(t.userRawViper) > 0 {
@@ -137,8 +142,12 @@ func (t *translator) outsideSource() []string {
 		return r.notes
 	}
 	for _, c := range read {
-		if why := c.refusedByVM(); why != "" {
+		why, typed := c.refusedByVM()
+		if why != "" {
 			return []string{outNotLoaded + " (" + why + ")"}
+		}
+		if typed != "" {
+			return []string{outOtherType + " (" + typed + ")"}
 		}
 	}
 	return nil
@@ -364,6 +373,7 @@ func (r *ranger) function(d *ast.FuncDecl) {
 	r.out(r.typ(sig.Params()), d.Pos())
 	r.out(r.typ(sig.Results()), d.Pos())
 	h := newHolders(r, sig)
+	h.pointed = pointedIn(d.Body, r.c.info)
 	r.h = h
 	r.stmts(d.Body.List, h)
 	r.h = nil
@@ -389,12 +399,15 @@ func (r *ranger) general(d *ast.GenDecl, h *holders) {
 				r.variable(n, h == nil && d.Tok == token.VAR)
 			}
 			for _, v := range s.Values {
-				r.expr(v)
-				if h == nil && d.Tok == token.VAR {
-					start := newHolders(r, nil)
-					start.keep(v, nil)
-					start.finish()
+				if h != nil || d.Tok != token.VAR {
+					r.expr(v)
+					continue
 				}
+				r.h = newHolders(r, nil)
+				r.expr(v)
+				r.h.keep(v, nil)
+				r.h.finish()
+				r.h = nil
 			}
 		}
 	}
@@ -812,7 +825,8 @@ type holders struct {
 	from    map[types.Object][]ast.Expr // what a local is given; nil is an unknown value
 	results []types.Object
 	keeps   []keeping
-	gives   [][]ast.Expr // what each return gives
+	gives   [][]ast.Expr          // what each return gives
+	pointed map[types.Object]bool // what a call may change, though it is a local
 	loops   []*ast.BlockStmt
 }
 
@@ -879,12 +893,13 @@ func (h *holders) local(e ast.Expr) types.Object {
 }
 
 func (h *holders) assign(s *ast.AssignStmt) {
+	calls := h.callsOwn(s)
 	for i, l := range s.Lhs {
 		var x ast.Expr = s.Rhs[0]
 		if len(s.Rhs) == len(s.Lhs) {
 			x = s.Rhs[i]
 		}
-		h.put(l, x)
+		h.put(l, x, calls && !h.steady(l))
 	}
 }
 
@@ -892,14 +907,86 @@ func (h *holders) declare(d *ast.GenDecl) {
 	for _, s := range d.Specs {
 		if v, ok := s.(*ast.ValueSpec); ok && d.Tok == token.VAR && len(v.Values) > 0 {
 			for i, n := range v.Names {
-				h.put(n, v.Values[min(i, len(v.Values)-1)])
+				h.put(n, v.Values[min(i, len(v.Values)-1)], false)
 			}
 		}
 	}
 }
 
-// put notes that l gets the value x.
-func (h *holders) put(l, x ast.Expr) {
+// callsOwn: s runs code of this package, which may change what its places read.
+func (h *holders) callsOwn(s ast.Stmt) (calls bool) {
+	ast.Inspect(s, func(n ast.Node) bool {
+		if x, ok := n.(*ast.CallExpr); ok {
+			fun := ast.Unparen(x.Fun)
+			tv := h.r.c.info.Types[fun]
+			if sel, ok := fun.(*ast.SelectorExpr); ok {
+				fun = sel.Sel
+			}
+			id, _ := fun.(*ast.Ident)
+			fn, _ := h.r.c.info.Uses[id].(*types.Func)
+			calls = calls || !tv.IsType() && !tv.IsBuiltin() && (fn == nil || fn.Pkg() == h.r.c.pkg)
+		}
+		return !calls
+	})
+	return calls
+}
+
+// steady: no call makes l another place: it is a variable, or one step from
+// locals that nothing points to.
+func (h *holders) steady(l ast.Expr) bool {
+	fixed := func(e ast.Expr) bool {
+		o := h.local(e)
+		return o != nil && !h.pointed[o] || h.r.c.info.Types[e].Value != nil
+	}
+	switch x := ast.Unparen(l).(type) {
+	case *ast.Ident:
+		return true
+	case *ast.SelectorExpr:
+		return fixed(x.X)
+	case *ast.StarExpr:
+		return fixed(x.X)
+	case *ast.IndexExpr:
+		return fixed(x.X) && fixed(x.Index)
+	}
+	return false
+}
+
+// pointedIn are the locals of body whose address is taken, as x.m() does too.
+func pointedIn(body *ast.BlockStmt, info *types.Info) map[types.Object]bool {
+	out := map[types.Object]bool{}
+	note := func(e ast.Expr) {
+		for {
+			switch x := ast.Unparen(e).(type) {
+			case *ast.SelectorExpr:
+				e = x.X
+			case *ast.IndexExpr:
+				e = x.X
+			case *ast.Ident:
+				out[info.Uses[x]] = true
+				return
+			default:
+				return
+			}
+		}
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.UnaryExpr:
+			if x.Op == token.AND {
+				note(x.X)
+			}
+		case *ast.SelectorExpr:
+			if s := info.Selections[x]; s != nil && s.Kind() != types.FieldVal && isPointer(s.Obj().(*types.Func).Signature().Recv().Type()) && !isPointer(info.TypeOf(x.X)) {
+				note(x.X)
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// put notes that l gets the value x; moves says l may be another place by then.
+func (h *holders) put(l, x ast.Expr, moves bool) {
 	if id, ok := ast.Unparen(l).(*ast.Ident); ok && id.Name == "_" || !h.shared(l) {
 		return
 	}
@@ -911,13 +998,18 @@ func (h *holders) put(l, x ast.Expr) {
 		}
 		return
 	}
+	if moves {
+		l = nil
+	}
 	h.keep(x, l)
 }
 
 // copies reports a struct value that shares its objects with where x reads it.
-func (h *holders) copies(x ast.Expr) bool {
-	_, ok := h.r.c.info.TypeOf(x).Underlying().(*types.Struct)
-	return ok && h.shared(x)
+func (h *holders) copies(x ast.Expr) bool { return isSharedStruct(h.r.c.info.TypeOf(x)) }
+
+func isSharedStruct(t types.Type) bool {
+	_, ok := t.Underlying().(*types.Struct)
+	return ok && isShared(t)
 }
 
 // copied notes that a struct is copied from where x reads it, with its objects.
@@ -942,6 +1034,9 @@ func (h *holders) passed(x *ast.CallExpr, sig *types.Signature) {
 		return
 	}
 	if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && sig.Recv() != nil && !isPointer(sig.Recv().Type()) {
+		if t := h.r.c.info.TypeOf(s.X); isPointer(t) && isSharedStruct(t.Underlying().(*types.Pointer).Elem()) {
+			h.r.out(outHolders, s.Pos()) // p.m() copies *p
+		}
 		h.copied(s.X)
 	}
 	for i, a := range x.Args {
@@ -1194,6 +1289,9 @@ func (h *holders) originIn(x, into ast.Expr, seen map[types.Object]bool) origin 
 	case *ast.SliceExpr:
 		if placeAgain(x.X, into) {
 			return originNew
+		}
+		if _, ok := h.r.c.info.TypeOf(x.X).Underlying().(*types.Array); ok && len(h.storage(x.X)) == 0 {
+			return originHeld // the array of a variable that is not ours
 		}
 		return h.originIn(x.X, into, seen)
 	case *ast.CallExpr:

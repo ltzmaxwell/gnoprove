@@ -95,6 +95,8 @@ type writeScan struct {
 	behind  bool              // what code it is handed returns is handed code too
 	given   *writeScan        // when set, the scan that knows the code the caller handed over: what that returns is watched
 	gave    bool              // such code returned a reference, or, with every, was handed one
+	methods bool              // given: a method on what the caller handed over is such code too
+	puts    bool              // with methods: one writes what it is handed and the caller did not make
 	every   bool              // every reference is watched: what is written at all
 
 	apart    bool                           // code handed over and not known here is another's part (runsForeign)
@@ -227,6 +229,12 @@ func (s *writeScan) asLibrary(c callee, fun ast.Expr) bool {
 	if !s.libs || s.lending || c.unit == nil {
 		return false
 	}
+	return s.runsAsHeld(c, fun)
+}
+
+// runsAsHeld: c runs as the owner of a watched reference: its receiver, or the
+// value that is called.
+func (s *writeScan) runsAsHeld(c callee, fun ast.Expr) bool {
 	if c.fn == nil {
 		return fun != nil && s.holds(fun)
 	}
@@ -281,7 +289,7 @@ func (s *writeScan) toLent(x *ast.CallExpr, a ast.Expr) bool {
 	if s.made != nil {
 		by = s.made
 	}
-	if !by.libs || by.lent == nil || s.at == nil || by.lent.units[s.at.node] == nil || !holdsRef(s.ti.typeOfAST(a)) || !by.lent.lentCode(x) {
+	if !by.libs || by.lent == nil || s.at == nil || by.lent.units[s.at.node] == nil || !holdsRef(s.ti.typeOfAST(a)) || !by.lent.callersCode(x) {
 		return false
 	}
 	by.gives = true
@@ -1175,10 +1183,10 @@ func (s *writeScan) callHolds(x *ast.CallExpr, slot int) bool {
 		}
 		return b == "recover" && s.thrown
 	}
-	if (s.lending || s.behind) && s.lentCode(x) {
+	if s.lending && s.callersCode(x) || s.behind && s.lentCode(x) {
 		return true
 	}
-	if s.given != nil && s.given.lentCode(x) && holdsRef(s.ti.typeOfAST(x)) {
+	if s.given != nil && holdsRef(s.ti.typeOfAST(x)) && (!s.methods && s.given.lentCode(x) || s.methods && s.given.ownMethod(x) && !s.given.callHolds(x, slot)) {
 		s.gave = true
 		return true
 	}
@@ -1201,6 +1209,37 @@ func (s *writeScan) callHolds(x *ast.CallExpr, slot int) bool {
 		}
 	}
 	return !all && s.handed(x)
+}
+
+// callersCode: x runs as the caller: code it handed over, or a method on what
+// it handed over.
+func (s *writeScan) callersCode(x *ast.CallExpr) bool {
+	return s.lentCode(x) || s.ownMethod(x)
+}
+
+// ownMethod: x runs a method on what the caller handed over, which is not lentCode.
+func (s *writeScan) ownMethod(x *ast.CallExpr) bool {
+	if s.lentCode(x) {
+		return false
+	}
+	cs, _ := s.callees(x)
+	return slices.ContainsFunc(cs, func(c callee) bool { return c.unit != nil && s.runsAsHeld(c, x.Fun) })
+}
+
+// putsInto: c writes one of args that is not what the caller handed over.
+func (s *writeScan) putsInto(c callee, args []ast.Expr) bool {
+	if c.unit == nil || c.expr {
+		return c.unit == nil
+	}
+	in, ps := newWriteScan(s.ti, s.ix, false, true), paramObjs(s.ti, c.unit.typ.Params)
+	in.reach(c.unit, false)
+	for i, a := range args {
+		if len(ps) > 0 && holdsRef(s.ti.typeOfAST(a)) && !s.given.holds(a) {
+			in.hold(ps[min(i, len(ps)-1)])
+		}
+	}
+	in.run(true)
+	return in.wrote
 }
 
 // lentCode: x runs a function or an interface's method that the caller handed over.
@@ -1462,6 +1501,9 @@ func (s *writeScan) call(x *ast.CallExpr) {
 		}
 	}
 	cs, all := s.callees(x)
+	if s.methods && !s.puts && s.given.ownMethod(x) {
+		s.puts = slices.ContainsFunc(cs, func(c callee) bool { return s.putsInto(c, x.Args) })
+	}
 	for _, c := range cs {
 		c.call = x
 		s.bind(c)

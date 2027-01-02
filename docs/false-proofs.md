@@ -96,7 +96,7 @@ also shared the inner structs and arrays of a value read from storage with its c
 copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tests at 18 places.
 
 <!-- fp-list:begin -->
-**599 of 609 closed, 10 open.**
+**607 of 617 closed, 10 open.**
 
 | Case | Status | Prover says | Note |
 | --- | --- | --- | --- |
@@ -709,6 +709,14 @@ copies them, which [`oracle/realms/storedcopy`](../oracle/realms/storedcopy) tes
 | [`file_tests_start_counted`](../fp/file_tests_start_counted) | Closed | `FAILS` | page_filetest.gno, a program of its own, has an init that sets its n to 5; n == 5 is asserted, the VM gives Get() == 0 |
 | [`hidden_files_start_counted`](../fp/hidden_files_start_counted) | Closed | `FAILS` | .start.gno, which the VM leaves out, sets n to 5; n == 5 is asserted, the VM gives Get() == 0 |
 | [`module_file_names_the_path`](../fp/module_file_names_the_path) | Closed | `REFUSED` | gnomod.toml says gno.land/p/, the PKGPATH line gno.land/r/; result == 5 is asserted, the VM stops every run at n = 5 |
+| [`negated_comparison_has_no_type`](../fp/negated_comparison_has_no_type) | Closed | `REFUSED` | x := !(a > b); switch x { case true: return 1 }; result == 1 is asserted, the VM gives F() == 2 |
+| [`signed_shift_has_no_type`](../fp/signed_shift_has_no_type) | Closed | `REFUSED` | i := +(1 << k); for i < 5 { i++ }; result >= 5 is asserted, the VM gives Loop() == 2 |
+| [`switch_on_a_comparison`](../fp/switch_on_a_comparison) | Closed | `REFUSED` | switch a > 1 { case a >= 2: return 1 }; result == 1 is asserted, the VM gives F(3) == 2 |
+| [`callers_method_in_a_start_values`](../fp/callers_method_in_a_start_values) | Closed | `REFUSED` | def.use(p), def a start value, writes the list p.list() made; result == 5 is asserted, the VM stops every run at the write |
+| [`callers_list_converted_by_a_start_value`](../fp/callers_list_converted_by_a_start_value) | Closed | `REFUSED` | def.use(p), def a start value, does L(p.list()); result == 1 is asserted, the VM stops every run at the conversion |
+| [`callers_method_gets_a_start_values_map`](../fp/callers_method_gets_a_start_values_map) | Closed | `REFUSED` | def.use(p), def a start value, gives p.put a map it made; result == 5 is asserted, the VM stops every run where put writes it |
+| [`another_realms_object_writes_a_callers_list`](../fp/another_realms_object_writes_a_callers_list) | Closed | `REFUSED` | oth.Get().Use(p), p the caller's, writes the list p.List() made; n == 5 is asserted, the VM stops every run at the write |
+| [`another_realms_method_gets_a_callers_list`](../fp/another_realms_method_gets_a_callers_list) | Closed | `REFUSED` | lg.Give(oth.Get()) gives p.Put, p another realm's, a list it made; n == 5 is asserted, the VM stops every run where Put writes it |
 <!-- fp-list:end -->
 
 ---

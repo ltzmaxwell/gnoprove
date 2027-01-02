@@ -248,6 +248,17 @@ func TestRangeHolders(t *testing.T) {
 		"parts a call lists":        "func rows(l ...[]int) int { return len(l) }\nfunc F() int { l := []int{1, 2}; return rows(l[:1], l[1:]) }",
 		"a call's result, looped":   "func id(n *N) *N { return n }\nfunc F() { l := make([]*N, 2); n := &N{}; for i := 0; i < 2; i++ { m := id(n); l[i] = m } }",
 		"a place that moves":        "var gl [][]int\nfunc next() int { gb.m = nil; return 0 }\nfunc F() { gl[next()] = append(gl[next()], 5) }",
+		"a place a call moves":      "var gl [][]int\nfunc (p *P) bump() int { p.k++; return p.k }\nfunc F(p *P) { _, gl[p.k] = p.bump(), gl[p.k][:1] }",
+		"a local a call moves":      "var gl [][]int\nfunc bump(k *int) int { *k++; return *k }\nfunc F() { k := 0; _, gl[k] = bump(&k), gl[k][:1] }",
+		"a value method":            "func (b B) set() { b.m[0] = 5 }\nfunc F() int { b := &B{m: []int{1}}; b.set(); return b.m[0] }",
+		"a value method of a part":  "type O struct{ b *B }\nfunc (b B) set() { b.m[0] = 5 }\nfunc F(o *O) { o.b.set() }",
+		"a start's copy":            "var ga = []*N{{n: 1}}\nvar gc = len(append([]*N{}, ga...))",
+		"a start's literal":         "var gc = len(append([][]int{{1}}, gb.m))",
+		"a start's call":            "func count(l ...*N) int { return len(l) }\nvar gc = count(g, g)",
+		"a start's value method":    "func (b B) set() int { b.m[0] = 5; return 1 }\nvar gc = gb.set()",
+		"an array's list":           "var ga [3]int\nfunc F() { gb.m = ga[:] }",
+		"an array's list, given":    "var ga [3]int\nfunc F() []int { return ga[:] }",
+		"an array's list at start":  "var ga [3]int\nvar gl = ga[:]",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if out := rangeNames(outsideOf(t, rangeSource(decls+src))); !slices.Contains(out, outHolders) {
@@ -277,6 +288,10 @@ func TestRangeHolders(t *testing.T) {
 		"a walk":               "func F() int { k := 0; for n := g; n != nil; n = n.next { k += n.n }; return k }",
 		"its own method":       "var gv P\nfunc (p *P) n() int { return p.k }\nfunc F() int { var p P; return gv.n() + p.n() }",
 		"own helper":           "func mk() *N { return &N{} }\nfunc F() { g = mk() }",
+		"a call beside":        "func mk() *N { return &N{} }\nfunc F(b *B, i int) { b.l = append(b.l, mk()); b.l[i], b.n = mk(), mk() }",
+		"a plain value method": "func (p P) n() int { return p.k }\nfunc F(p *P) int { return p.n() + gp.n() }",
+		"a plain start":        "func mk(k int) *N { return &N{n: k} }\nvar gc = mk(2)\nvar gd = []*N{mk(1), {n: 3}}\nvar ge = len(gd)",
+		"a list of an array":   "func F() int { var a [3]int; l := a[:2]; l[0] = 1; return a[0] }",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if out := outsideOf(t, rangeSource(decls+src)); len(out) > 0 {
