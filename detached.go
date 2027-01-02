@@ -144,10 +144,14 @@ func unreadClause(clause string) string {
 	if m := gluedSpecRe.FindStringSubmatch(clause); m != nil {
 		return fmt.Sprintf("unsupported: the contract line `%s` is not read: write a space after `%s`", clause, m[1])
 	}
+	note, ends := strings.CutPrefix(clause, stripComments(clause))
+	note = strings.TrimLeft(note, " \t/*")
 	if _, second, two := strings.Cut(clause, "// @"); two && opensClause(strings.TrimSpace(second)) {
-		return fmt.Sprintf("unsupported: `%s` on the same line is read as a note: put it on a line of its own", strings.TrimSpace(second))
+		note = strings.TrimSpace(second)
+	} else if !ends || !saysContract(note) {
+		return ""
 	}
-	return ""
+	return fmt.Sprintf("unsupported: the contract `%s` on the same line is read as a note: put it on a line of its own", strings.TrimSpace(strings.TrimSuffix(note, "*/")))
 }
 
 // firstWords open a contract line besides opensClause's and fileKeyword's: the

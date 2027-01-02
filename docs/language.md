@@ -3250,7 +3250,6 @@ reason about.
 | ``unsupported: `%s` is a list of %s and a %s is wanted here`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` may hold another realm's object, and the VM looks when it is written: give the new value a name on a line before, and assign it alone`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` names `%s`, which is %s in one file and %s in another, and every file reads this rule: rename an import`` | give it a name nothing else in the package has |
-| ``unsupported: `%s` on the same line is read as a note: put it on a line of its own`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` reads what an embedded pointer points to: name the embedded field`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `%s` takes the address of `%s`, and a specification reads its value: call it on a pointer`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `use "avl/map" %s`, because %s is not a struct: name the struct whose avl.Tree fields are maps`` | use a map key and value type the ghost language carries |
@@ -3302,6 +3301,7 @@ reason about.
 | `unsupported: storing the realm value %s in the closure capture: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: the %s operand may hold a %s that reaches a %s, whose reach cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: the argument of type %s reaches a %s, whose reach through a container or a field cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: the contract `%s` on the same line is read as a note: put it on a line of its own`` | supply a function literal, package function or method value that fits the contract |
 | `` unsupported: the contract line `%s` is not read: no contract line begins with `%s` `` | begin the line with a clause word, or drop the `@` from a plain comment |
 | ``unsupported: the contract line `%s` is not read: write `// @ ` before it, on the same line`` | supply a function literal, package function or method value that fits the contract |
 | `` unsupported: the contract line `%s` is not read: write a space after `%s` `` | supply a function literal, package function or method value that fits the contract |
