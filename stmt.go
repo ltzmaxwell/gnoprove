@@ -4071,7 +4071,7 @@ func rangeBodyWritesName(body gnolang.Body, name string) bool {
 			case *gnolang.RangeStmt:
 				check(x.Key)
 				check(x.Value)
-			case *gnolang.CallExpr: // a number has no methods, and &i is a node of its own
+			case *gnolang.CallExpr: // an i.M() that takes &i gives i a box, which the caller looks at
 			default:
 				unlisted(n, kWrites) // only what writes; the parts are visited
 			}
